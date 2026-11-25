@@ -1,6 +1,18 @@
 # RpSuite
 
-RpSuite coordina WordPress e WooCommerce, un agente Windows e un'estensione Chrome attraverso un gateway MCP. Questo repository contiene i sorgenti di sviluppo. La copia sul Desktop tiene gli archivi di rilascio in `artifacts/`.
+RpSuite collega ChatGPT, WordPress e WooCommerce a un agente Windows e a un'estensione Chrome tramite MCP. Da una chat autorizzata puoi leggere catalogo e metadati, avviare operazioni WordPress, navigare con Playwright, acquisire osservazioni e seguire i task fino al risultato verificato.
+
+**Per installare o aggiornare**, parti dalla [guida d'installazione](docs/installazione.md). Per compilare e collaudare i sorgenti, usa la [guida di sviluppo e rilascio](docs/sviluppo-e-rilascio.md).
+
+## Cosa fa ogni componente
+
+| Componente | Funzione |
+|---|---|
+| WordPress e WooCommerce | Espone le operazioni autorizzate sul sito e sul catalogo, verifica gli effetti e conserva le ricevute dei task. |
+| Gateway MCP | Gestisce il collegamento OAuth da ChatGPT, inoltra richieste al componente corretto e permette di seguire i job usando il loro ID. |
+| RpSuite Local | Esegue azioni sul PC e sessioni Playwright autonome in un contesto browser dedicato. |
+| Estensione Chrome | Esegue azioni sulle schede autorizzate del profilo Chrome e si collega a Local tramite Native Messaging. |
+| RpConnector e RpSuite Personal | Forniscono il collegamento e le skill di ChatGPT per scegliere operazioni, raccogliere evidenze e riprendere i job interrotti. |
 
 ## Da dove partire
 
@@ -27,4 +39,4 @@ Il primo comando controlla sorgenti e contratti. Il secondo genera gli ZIP WordP
 
 ## Stato del rilascio
 
-La base importata proviene dal candidato coordinato del 25 novembre 2026. La pubblicazione GitHub versiona il progetto. Il rilascio sul negozio e l'attivazione delle integrazioni conservano il loro collaudo separato.
+La base importata proviene dal candidato coordinato del 25 novembre 2026. GitHub contiene i sorgenti e i controlli automatici. Gli ZIP sono generati in `dist/`, mentre `artifacts/` conserva le copie locali. L'installazione effettiva è documentata nelle ricevute del rilascio coordinato.
