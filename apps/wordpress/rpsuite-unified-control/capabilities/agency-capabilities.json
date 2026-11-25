@@ -1,0 +1,4740 @@
+{
+  "capabilities": [
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Legge runner, scheduler, lease, Browser Agent con verifica dei limiti di cron e Chrome, senza richiedere un servizio continuativo dedicato.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Agency_Capabilities::agency_status",
+      "gsc_required": false,
+      "id": "agency.status",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "memory_policy": "read_through",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "runtime_status",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "private_durable",
+      "concurrency_policy": "serialized_site_state",
+      "dependencies": [],
+      "description": "Sincronizza una slice bounded del sito nel twin operativo privato, con provenienza e senza corpi pagina, ordini o dati cliente.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "medium",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Agency_Capabilities::twin_sync",
+      "gsc_required": false,
+      "id": "twin.sync",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "maximum": 1000,
+            "minimum": 10,
+            "type": "integer"
+          },
+          "scope": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "memory_policy": "write_compact_facts",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "count_and_provenance",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "private_durable",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Interroga entità compatte del twin operativo distinguendo fatti WordPress, API, Browser live, derivazioni e raccomandazioni.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Agency_Capabilities::twin_query",
+      "gsc_required": false,
+      "id": "twin.query",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "type": {
+            "maxLength": 40,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "provenance_required",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "private_durable",
+      "concurrency_policy": "serialized_site_state",
+      "dependencies": [],
+      "description": "Normalizza una snapshot di metriche social ottenuta da API, webhook, import o Browser Agent, con sorgente esplicita e senza credenziali.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "social",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Agency_Capabilities::social_ingest",
+      "gsc_required": false,
+      "id": "social.metrics.ingest",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "maxLength": 190,
+            "type": "string"
+          },
+          "content": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "metrics": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "observed_gmt": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "period_end": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "period_start": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "platform": {
+            "maxLength": 24,
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "manual",
+              "browser_live",
+              "api",
+              "webhook",
+              "import"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "platform",
+          "account",
+          "metrics"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "write_normalized_metrics",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "schema_and_provenance",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "private_durable",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [
+        "social.metrics.ingest"
+      ],
+      "description": "Calcola trend, engagement, condivisioni, salvataggi, completamento e viralità su snapshot social realmente osservate.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "social",
+      "estimated_cost": "low",
+      "evidence_policy": "snapshot_ids",
+      "executor": "PRSTUDIO_UC_Agency_Capabilities::social_insights",
+      "gsc_required": false,
+      "id": "social.insights",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "maxLength": 190,
+            "type": "string"
+          },
+          "limit": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "platform": {
+            "maxLength": 24,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "deterministic_formula",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "bounded_ttl",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [
+        "twin.query",
+        "social.insights"
+      ],
+      "description": "Ordina opportunità da twin, metriche social e segnali espliciti tramite formula deterministica con confidence, effort, urgenza ed evidenza.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "intelligence",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Agency_Capabilities::opportunity_rank",
+      "gsc_required": false,
+      "id": "opportunity.rank",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "filters": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "limit": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "signals": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 100,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "memory_policy": "write_summary_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "deterministic_formula",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "private_durable",
+      "concurrency_policy": "serialized_site_state",
+      "dependencies": [
+        "twin.sync"
+      ],
+      "description": "Esegue una scansione bounded del sito e genera alert soltanto per cambiamenti o degradi osservati.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "medium",
+      "evidence_policy": "changed_only",
+      "executor": "PRSTUDIO_UC_Agency_Capabilities::sentinel_scan",
+      "gsc_required": false,
+      "id": "sentinel.scan",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "deep": {
+            "type": "boolean"
+          },
+          "max_urls": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "memory_policy": "write_changed_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "signature_diff",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Rileva in modo zero-config le integrazioni MCP/native disponibili, senza avviare processi né cambiare installazione.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_MCP_Toolchain::status",
+      "gsc_required": false,
+      "id": "toolchain.status",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native",
+        "tool_name": "native_toolchain"
+      },
+      "verification_policy": "read_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Filesystem locale sandboxato: stat, read, list e search soltanto dentro le radici WordPress/PR STUDIO.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_MCP_Toolchain::filesystem_inspect",
+      "gsc_required": false,
+      "id": "toolchain.filesystem.inspect",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "stat",
+              "read",
+              "list",
+              "search"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "maximum": 500,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_bytes": {
+            "maximum": 1048576,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_files": {
+            "maximum": 5000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "path": {
+            "description": "Path dentro le radici consentite.",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "query": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native",
+        "tool_name": "native_toolchain"
+      },
+      "verification_policy": "read_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "serialized_site_state",
+      "dependencies": [],
+      "description": "Scrittura filesystem atomica e sandboxata; supporta write, replace esatto e mkdir senza delete.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "medium",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_MCP_Toolchain::filesystem_write",
+      "gsc_required": false,
+      "id": "toolchain.filesystem.write",
+      "idempotent": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "write",
+              "replace",
+              "mkdir"
+            ],
+            "type": "string"
+          },
+          "content": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "expected_occurrences": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "expected_sha256": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "path": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "replace": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "search": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "path"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "write_summary_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "medium",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native",
+        "tool_name": "native_toolchain"
+      },
+      "verification_policy": "executor_receipt",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Git locale read-only senza shell: status, log, diff, show, branches e remotes su repository dentro le radici consentite.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_MCP_Toolchain::git_inspect",
+      "gsc_required": false,
+      "id": "toolchain.git.inspect",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "status",
+              "log",
+              "diff",
+              "show",
+              "branches",
+              "remotes"
+            ],
+            "type": "string"
+          },
+          "file": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "limit": {
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "ref": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "repository": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native",
+        "tool_name": "native_toolchain"
+      },
+      "verification_policy": "read_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "SQLite locale read-only con query SELECT/WITH/EXPLAIN/PRAGMA allowlisted; sidecar opzionale se il driver PHP manca.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_MCP_Toolchain::sqlite_query",
+      "gsc_required": false,
+      "id": "toolchain.sqlite.query",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "database": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "limit": {
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "params": {
+            "items": {},
+            "type": "array"
+          },
+          "sql": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          }
+        },
+        "required": [
+          "database",
+          "sql"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native",
+        "tool_name": "native_toolchain"
+      },
+      "verification_policy": "read_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "PostgreSQL restricted/read-only quando DATABASE_URI esiste già nell ambiente; nessuna nuova credenziale viene richiesta.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_MCP_Toolchain::postgres_query",
+      "gsc_required": false,
+      "id": "toolchain.postgres.query",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "params": {
+            "items": {},
+            "type": "array"
+          },
+          "sql": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          }
+        },
+        "required": [
+          "sql"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native",
+        "tool_name": "native_toolchain"
+      },
+      "verification_policy": "read_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "WP-CLI locale read-only con allowlist deterministica; nessuna stringa shell arbitraria.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_MCP_Toolchain::wpcli_inspect",
+      "gsc_required": false,
+      "id": "toolchain.wpcli.inspect",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "core_version",
+              "plugin_list",
+              "theme_list",
+              "option_get",
+              "cron_list",
+              "db_size"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "path": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native",
+        "tool_name": "native_toolchain"
+      },
+      "verification_policy": "read_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "serialized_site_state",
+      "dependencies": [],
+      "description": "Ottimizza immagini locali tramite WP_Image_Editor con resize/quality e output verificato, senza servizi esterni.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "media",
+      "estimated_cost": "medium",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_MCP_Toolchain::image_optimize",
+      "gsc_required": false,
+      "id": "toolchain.image.optimize",
+      "idempotent": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "max_height": {
+            "maximum": 8192,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_width": {
+            "maximum": 8192,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "output_path": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "path": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "quality": {
+            "maximum": 100,
+            "minimum": 30,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "write_summary_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "medium",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native",
+        "tool_name": "native_toolchain"
+      },
+      "verification_policy": "executor_receipt",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Legge PDF locali tramite pdftotext quando presente; fallback disponibile al sidecar PDF MCP fissato.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_MCP_Toolchain::pdf_read",
+      "gsc_required": false,
+      "id": "toolchain.pdf.read",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "first_page": {
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "last_page": {
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_bytes": {
+            "maximum": 1048576,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "path": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native",
+        "tool_name": "native_toolchain"
+      },
+      "verification_policy": "read_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "serialized_site_state",
+      "dependencies": [],
+      "description": "Converte documenti locali con Pandoc già installato; input/output restano dentro le radici consentite.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "content",
+      "estimated_cost": "medium",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_MCP_Toolchain::pandoc_convert",
+      "gsc_required": false,
+      "id": "toolchain.pandoc.convert",
+      "idempotent": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "input": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "output": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "to": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          }
+        },
+        "required": [
+          "input",
+          "output"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "write_summary_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "medium",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native",
+        "tool_name": "native_toolchain"
+      },
+      "verification_policy": "executor_receipt",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Avvia on-demand un sidecar MCP fissato e restituisce tools/list; nessun sidecar parte al bootstrap.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_MCP_Toolchain::sidecar_tools",
+      "gsc_required": false,
+      "id": "toolchain.sidecar.tools",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "database": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "profile": {
+            "enum": [
+              "filesystem",
+              "git",
+              "sqlite",
+              "postgres",
+              "accessibility",
+              "pdf",
+              "mermaid",
+              "osv",
+              "local_wp"
+            ],
+            "type": "string"
+          },
+          "repository": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "root": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native",
+        "tool_name": "native_toolchain"
+      },
+      "verification_policy": "read_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Chiama soltanto la lane read-only di un sidecar MCP fissato, con timeout e terminazione forzata del processo.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_MCP_Toolchain::sidecar_read",
+      "gsc_required": false,
+      "id": "toolchain.sidecar.read",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "arguments": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "database": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "profile": {
+            "enum": [
+              "filesystem",
+              "git",
+              "sqlite",
+              "postgres",
+              "accessibility",
+              "pdf",
+              "mermaid",
+              "osv",
+              "local_wp"
+            ],
+            "type": "string"
+          },
+          "repository": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "root": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "tool": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile",
+          "tool"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native",
+        "tool_name": "native_toolchain"
+      },
+      "verification_policy": "read_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "serialized_site_state",
+      "dependencies": [],
+      "description": "Chiama esplicitamente un tool di un sidecar MCP fissato. Operazione controllata perché alcuni sidecar possono mutare file o stato.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "medium",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_MCP_Toolchain::sidecar_call",
+      "gsc_required": false,
+      "id": "toolchain.sidecar.call",
+      "idempotent": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "arguments": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "database": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "profile": {
+            "enum": [
+              "filesystem",
+              "git",
+              "sqlite",
+              "postgres",
+              "accessibility",
+              "pdf",
+              "mermaid",
+              "osv",
+              "local_wp"
+            ],
+            "type": "string"
+          },
+          "repository": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "root": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "tool": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile",
+          "tool"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "write_summary_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "high",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native",
+        "tool_name": "native_toolchain"
+      },
+      "verification_policy": "executor_receipt",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Scansione accessibilità WCAG tramite sidecar axe-core/Playwright fissato, avviato solo su richiesta e senza account/API key.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "medium",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_MCP_Toolchain::accessibility_axe_scan",
+      "gsc_required": false,
+      "id": "toolchain.accessibility.axe_scan",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "description": "",
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "viewport": {
+            "additionalProperties": false,
+            "properties": {
+              "height": {
+                "maximum": 8192,
+                "minimum": 240,
+                "type": "integer"
+              },
+              "width": {
+                "maximum": 8192,
+                "minimum": 320,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "violationsTag": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 32,
+            "type": "array"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native",
+        "tool_name": "mcp_toolchain_facade"
+      },
+      "verification_policy": "read_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "serialized_site_state",
+      "dependencies": [],
+      "description": "Render Mermaid in SVG/PNG tramite sidecar fissato; nessun servizio cloud o account richiesto.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "content",
+      "estimated_cost": "medium",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_MCP_Toolchain::mermaid_render",
+      "gsc_required": false,
+      "id": "toolchain.mermaid.render",
+      "idempotent": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "backgroundColor": {
+            "description": "",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "code": {
+            "description": "",
+            "maxLength": 262144,
+            "type": "string"
+          },
+          "folder": {
+            "description": "",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "name": {
+            "description": "",
+            "maxLength": 190,
+            "type": "string"
+          },
+          "outputFormat": {
+            "enum": [
+              "svg",
+              "png"
+            ],
+            "type": "string"
+          },
+          "theme": {
+            "enum": [
+              "default",
+              "forest",
+              "dark",
+              "neutral"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "write_summary_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "medium",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native",
+        "tool_name": "mcp_toolchain_facade"
+      },
+      "verification_policy": "executor_receipt",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Audit dipendenze tramite sidecar OSV.dev keyless fissato: singolo pacchetto, batch, advisory o lista ecosistemi.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "medium",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_MCP_Toolchain::osv_audit",
+      "gsc_required": false,
+      "id": "toolchain.dependencies.osv",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "query_package",
+              "query_batch",
+              "get_vulnerability",
+              "list_ecosystems"
+            ],
+            "type": "string"
+          },
+          "arguments": {
+            "additionalProperties": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native",
+        "tool_name": "mcp_toolchain_facade"
+      },
+      "verification_policy": "read_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Lettura/search/evidence PDF locale tramite il sidecar @sylphx/pdf-reader-mcp fissato, con path locali sandboxati.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "medium",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_MCP_Toolchain::pdf_mcp_evidence",
+      "gsc_required": false,
+      "id": "toolchain.pdf.evidence",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "arguments": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "operation": {
+            "enum": [
+              "read",
+              "search",
+              "evidence"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native",
+        "tool_name": "mcp_toolchain_facade"
+      },
+      "verification_policy": "read_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Compatibilità Local by Flywheel via local-wp-mcp fissato con WPCLI/MYSQL/FS writes forzati a false.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "medium",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_MCP_Toolchain::local_wp_read",
+      "gsc_required": false,
+      "id": "toolchain.local_wp.read",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "arguments": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "tool": {
+            "description": "",
+            "maxLength": 190,
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native",
+        "tool_name": "mcp_toolchain_facade"
+      },
+      "verification_policy": "read_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Persist, list, evaluate or remove strategic goals and constraints used by the Director.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "intelligence",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Business_Intelligence::goal_registry",
+      "gsc_required": false,
+      "id": "business.goal.registry",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {},
+        "type": "object"
+      },
+      "memory_policy": "write_private_state",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "medium",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "durable_state_receipt",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Resolve contradictory facts by source authority, freshness and confidence.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "intelligence",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Business_Intelligence::data_quality_conflicts",
+      "gsc_required": false,
+      "id": "business.data_quality.resolve_conflicts",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {},
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "deterministic_conflict_resolution",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Persist a bounded managerial decision journal with rationale, alternatives, evidence and expected outcome.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "intelligence",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Business_Intelligence::decision_journal",
+      "gsc_required": false,
+      "id": "business.decision.journal",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {},
+        "type": "object"
+      },
+      "memory_policy": "write_private_state",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "medium",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "durable_state_receipt",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Track baseline, intervention, observation window and measured outcome for learning.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "intelligence",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Business_Intelligence::outcome_tracker",
+      "gsc_required": false,
+      "id": "business.outcome.track",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {},
+        "type": "object"
+      },
+      "memory_policy": "write_private_state",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "medium",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "durable_state_receipt",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Compute deterministic contribution margin from revenue and bounded variable-cost inputs.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "commerce",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Business_Intelligence::unit_economics",
+      "gsc_required": false,
+      "id": "commerce.unit_economics",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {},
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "deterministic_formula",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Run bounded non-executing linear what-if scenarios over supplied business metrics.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "intelligence",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Business_Intelligence::scenario_simulator",
+      "gsc_required": false,
+      "id": "business.scenario.simulate",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {},
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "simulation_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Traverse supplied semantic relations and quantify bounded downstream dependency impact.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "intelligence",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Business_Intelligence::semantic_blast_radius",
+      "gsc_required": false,
+      "id": "twin.semantic_blast_radius",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {},
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "deterministic_graph_traversal",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Calculate reorder point, safety stock, stockout and overstock heuristics from supplied demand data.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "commerce",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Business_Intelligence::demand_replenishment_planner",
+      "gsc_required": false,
+      "id": "commerce.replenishment.plan",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {},
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "deterministic_formula",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Evaluate a two-variant experiment with confidence interval, significance and guardrails.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "intelligence",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Business_Intelligence::causal_experiment_evaluator",
+      "gsc_required": false,
+      "id": "experiment.causal.evaluate",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {},
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "statistical_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Calibrate recommendation confidence from predicted versus measured impact.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "intelligence",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Business_Intelligence::recommendation_feedback_calibrator",
+      "gsc_required": false,
+      "id": "recommendation.feedback.calibrate",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {},
+        "type": "object"
+      },
+      "memory_policy": "write_private_state",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "durable_state_receipt",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Mark recommendations valid or stale from evidence age and bounded TTL.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "intelligence",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Business_Intelligence::recommendation_expiry_revalidator",
+      "gsc_required": false,
+      "id": "recommendation.expiry.revalidate",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {},
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "deterministic_freshness",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "serialized_site_state",
+      "dependencies": [],
+      "description": "Persist one explicit structured Sequential Thinking note; optionally federate to the pinned official MCP server. Hidden chain-of-thought is never stored.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "intelligence",
+      "estimated_cost": "low",
+      "evidence_policy": "explicit_user_model_note",
+      "executor": "PRSTUDIO_UC_Sequential_Thinking::think",
+      "gsc_required": false,
+      "id": "sequential.thinking",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "branchFromThought": {
+            "maximum": 128,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "branchId": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "isRevision": {
+            "type": "boolean"
+          },
+          "needsMoreThoughts": {
+            "type": "boolean"
+          },
+          "nextThoughtNeeded": {
+            "type": "boolean"
+          },
+          "prefer_sidecar": {
+            "type": "boolean"
+          },
+          "revisesThought": {
+            "maximum": 128,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "session_id": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "thought": {
+            "maxLength": 12000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "thoughtNumber": {
+            "maximum": 128,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "totalThoughts": {
+            "maximum": 128,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "thought",
+          "nextThoughtNeeded",
+          "thoughtNumber",
+          "totalThoughts"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "write_private_state",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "bounded_session_receipt",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Read one explicit bounded Sequential Thinking session.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "intelligence",
+      "estimated_cost": "low",
+      "evidence_policy": "explicit_user_model_note",
+      "executor": "PRSTUDIO_UC_Sequential_Thinking::session",
+      "gsc_required": false,
+      "id": "sequential.session",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "session_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "read_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Inspect Sequential Thinking native/sidecar readiness and bounded-session metrics.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Sequential_Thinking::status",
+      "gsc_required": false,
+      "id": "sequential.status",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "runtime_status",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Search verified learned procedures and known failed paths before retrying a task.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "intelligence",
+      "estimated_cost": "low",
+      "evidence_policy": "verified_procedure",
+      "executor": "PRSTUDIO_UC_Procedural_Skills::search",
+      "gsc_required": false,
+      "id": "skills.search",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "limit": {
+            "maximum": 12,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "read_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Read a verified procedural skill and its progressive-disclosure SKILL.md.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "intelligence",
+      "estimated_cost": "low",
+      "evidence_policy": "verified_procedure",
+      "executor": "PRSTUDIO_UC_Procedural_Skills::get",
+      "gsc_required": false,
+      "id": "skills.get",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "read_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Inspect procedural-skill learning, reuse, validity and staleness metrics.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Procedural_Skills::status",
+      "gsc_required": false,
+      "id": "skills.status",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "runtime_status",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "serialized_site_state",
+      "dependencies": [],
+      "description": "Expire a learned procedure after an environment/application change while preserving history.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "low",
+      "evidence_policy": "verified_procedure",
+      "executor": "PRSTUDIO_UC_Procedural_Skills::invalidate",
+      "gsc_required": false,
+      "id": "skills.invalidate",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 300,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "write_private_state",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "durable_state_receipt",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "serialized_site_state",
+      "dependencies": [],
+      "description": "Conservatively curate verified procedural memory: surface stale/failed-only/overlapping skills and optionally archive without deleting history or auto-merging variants.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "low",
+      "evidence_policy": "curation_report",
+      "executor": "PRSTUDIO_UC_Procedural_Skills::curate",
+      "gsc_required": false,
+      "id": "skills.curate",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "apply": {
+            "type": "boolean"
+          },
+          "force": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "memory_policy": "write_private_state",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "durable_state_receipt",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Build a bounded symbol/hash repo map for context-efficient code analysis inside the PR STUDIO plugin root.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "medium",
+      "evidence_policy": "local_files",
+      "executor": "PRSTUDIO_UC_Engineering_Workbench::repo_map",
+      "gsc_required": false,
+      "id": "engineering.repo_map",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "maximum": 5000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "path": {
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "file_hash_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "serialized_site_state",
+      "dependencies": [],
+      "description": "Capability diagnostica di compatibilità anti-crash; non è un prerequisito per l’esecuzione di mutazioni autorizzate.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "medium",
+      "evidence_policy": "local_files",
+      "executor": "PRSTUDIO_UC_Engineering_Workbench::validate",
+      "gsc_required": false,
+      "id": "engineering.validate",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "profile": {
+            "enum": [
+              "matrix",
+              "php_lint",
+              "json_validate",
+              "no_stub_scan"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "process_exit_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "serialized_site_state",
+      "dependencies": [],
+      "description": "Run an allowlisted argv-based engineering operation (php_version, php_lint, json_validate, test_matrix, repo_map); arbitrary Bash is not exposed.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "medium",
+      "evidence_policy": "local_files",
+      "executor": "PRSTUDIO_UC_Engineering_Workbench::terminal",
+      "gsc_required": false,
+      "id": "engineering.terminal",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "maximum": 5000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "operation": {
+            "enum": [
+              "php_version",
+              "php_lint",
+              "json_validate",
+              "test_matrix",
+              "repo_map"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "process_exit_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Inspect bounded engineering-workbench limits and safe operation catalogue.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "operations",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Engineering_Workbench::status",
+      "gsc_required": false,
+      "id": "engineering.status",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "runtime_status",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": true,
+      "cache_policy": "invalidate_on_write",
+      "concurrency_policy": "serial_write",
+      "dependencies": [],
+      "description": "Richiede una nuova scansione tramite la UI Search Console autenticata dopo URL Inspection, selezionando e verificando la proprietà esatta e accettando il successo solo dopo conferma UI osservabile.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "content_seo",
+      "estimated_cost": "medium",
+      "evidence_policy": "independent_postcondition",
+      "executor": "PRSTUDIO_UC_GSC_Provider::request_indexing",
+      "gsc_required": true,
+      "id": "seo.gsc.request_indexing",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "type": "string"
+          },
+          "force_request": {
+            "type": "boolean"
+          },
+          "inspection_url": {
+            "type": "string"
+          },
+          "request_timeout_ms": {
+            "maximum": 90000,
+            "minimum": 5000,
+            "type": "integer"
+          },
+          "site_url": {
+            "type": "string"
+          },
+          "sync_wait_seconds": {
+            "maximum": 20,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "site_url",
+          "inspection_url"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "verified_write_through",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "medium",
+      "rollback_capability": "",
+      "snapshot_policy": "before_write",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "visible_search_console_confirmation",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "invalidate_on_write",
+      "concurrency_policy": "serial_write",
+      "dependencies": [],
+      "description": "Modifica deterministica di un post/pagina WordPress esistente con optimistic lock, anchor-count, revisione, idempotenza, readback DB e verifica pubblica opzionale; evita l’editing Gutenberg per patch testuali precise.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "content_seo",
+      "estimated_cost": "medium",
+      "evidence_policy": "independent_postcondition",
+      "executor": "PRSTUDIO_UC_Content_Transaction::patch",
+      "gsc_required": false,
+      "id": "content.transaction.patch",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_before_sha256": {
+            "type": "string"
+          },
+          "expected_modified_gmt": {
+            "type": "string"
+          },
+          "expected_occurrences": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "id": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "idempotency_marker": {
+            "type": "string"
+          },
+          "operation": {
+            "enum": [
+              "replace_exact",
+              "insert_before",
+              "insert_after",
+              "append_once"
+            ],
+            "type": "string"
+          },
+          "public_verify": {
+            "type": "boolean"
+          },
+          "replacement": {
+            "type": "string"
+          },
+          "search": {
+            "type": "string"
+          },
+          "verify_contains": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "operation",
+          "replacement"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "verified_write_through",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "medium",
+      "rollback_capability": "",
+      "rollback_policy": "No automatic rollback after a persisted mutation when post-write verification/readback is degraded; the created WordPress revision is evidence/recovery material and restoration is an explicit follow-up operation.",
+      "snapshot_policy": "before_write",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "db_hash_plus_optional_public_render",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Resolve the authoritative WordPress render source for a public URL before mutation: front page/post, FSE template/template-part, theme files and page-specific stylesheet.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "content_seo",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Render_Source_Resolver::resolve",
+      "gsc_required": false,
+      "id": "render.source.resolve",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "include_theme_files": {
+            "type": "boolean"
+          },
+          "url": {
+            "maxLength": 2000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "authoritative_source_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "serialized_site_state",
+      "dependencies": [],
+      "description": "Persist and govern head-keyword campaigns (vino, ricette, ristoranti, Sicilia, bar), current metrics, satellites, do-not-do constraints and next best action.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "seo",
+      "estimated_cost": "medium",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Editorial_Autonomy::campaign_manager",
+      "gsc_required": false,
+      "id": "seo.campaign.manager",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "campaign_id": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "do_not_do": {
+            "items": {
+              "maxLength": 300,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "lane_token": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "metrics": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "next_best_action": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "operation": {
+            "enum": [
+              "bootstrap",
+              "list",
+              "get",
+              "upsert",
+              "progress",
+              "update_metrics",
+              "set_next_action"
+            ],
+            "type": "string"
+          },
+          "primary_keyword": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "primary_url": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "satellites": {
+            "items": {
+              "maxLength": 300,
+              "type": "string"
+            },
+            "maxItems": 300,
+            "type": "array"
+          },
+          "target_position": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "memory_policy": "write_private_state",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "persistent_state_readback",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "serialized_site_state",
+      "dependencies": [],
+      "description": "Maintain a binding from keyword+intent to one dominant URL and reject silent competing primaries unless an explicit migration is requested.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "seo",
+      "estimated_cost": "medium",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Editorial_Autonomy::keyword_url_registry",
+      "gsc_required": false,
+      "id": "seo.keyword_url.registry",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "campaign_id": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "force": {
+            "type": "boolean"
+          },
+          "intent": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "keyword": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "lane_token": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "operation": {
+            "enum": [
+              "lookup",
+              "list",
+              "assign",
+              "bind",
+              "migrate"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "maxLength": 2000,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "memory_policy": "write_private_state",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "persistent_state_readback",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "serialized_site_state",
+      "dependencies": [],
+      "description": "Persist an observed SERP snapshot, classify intent/content types, hash it, cache it and avoid re-observing unchanged SERPs until TTL expiry.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "seo",
+      "estimated_cost": "medium",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Editorial_Autonomy::serp_intent_observer",
+      "gsc_required": false,
+      "id": "seo.serp_intent.observe",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "country": {
+            "maxLength": 10,
+            "type": "string"
+          },
+          "force": {
+            "type": "boolean"
+          },
+          "lane_token": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "language": {
+            "maxLength": 10,
+            "type": "string"
+          },
+          "query": {
+            "maxLength": 400,
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "source": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "ttl_seconds": {
+            "maximum": 2592000,
+            "minimum": 3600,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "write_private_state",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "persistent_state_readback",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "serialized_site_state",
+      "dependencies": [],
+      "description": "Compile a deterministic editorial contract from campaign, dominant URL, SERP intent, entities, products, links, missing competitor topics, schema and forbidden overlap.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "content_seo",
+      "estimated_cost": "medium",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Editorial_Autonomy::brief_compiler",
+      "gsc_required": false,
+      "id": "content.brief.compile",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "campaign_id": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "competitor_topics_missing": {
+            "items": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "forbidden_overlap": {
+            "items": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "image_requirements": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "intent": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "internal_links_in": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "internal_links_out": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "keyword": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "lane_token": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "original_information_required": {
+            "items": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "products_verified": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "required_entities": {
+            "items": {
+              "maxLength": 300,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "required_sections": {
+            "items": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "schema_type": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "search_intent": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "secondary_queries": {
+            "items": {
+              "maxLength": 300,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "target_url": {
+            "maxLength": 2000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "keyword"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "write_private_state",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "persistent_state_readback",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "exclusive_entity_lease",
+      "dependencies": [],
+      "description": "Create and publish WordPress content server-side with idempotency, taxonomy/Rank Math/schema, DB readback and nonblocking public/sitemap evidence.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "content_seo",
+      "estimated_cost": "medium",
+      "evidence_policy": "independent_postcondition",
+      "executor": "PRSTUDIO_UC_Publish_Transaction::create_publish",
+      "gsc_required": false,
+      "id": "content.publish.transaction",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_external_canonical": {
+            "type": "boolean"
+          },
+          "author": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "campaign_id": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "canonical": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "categories": {
+            "items": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "content": {
+            "type": "string"
+          },
+          "excerpt": {
+            "maxLength": 5000,
+            "type": "string"
+          },
+          "featured_image": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "lane_token": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "policy_id": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "post_type": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "primary_keyword": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "publish_date": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "required_claims": {
+            "items": {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "schema_json": {
+            "type": "string"
+          },
+          "seo_description": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "seo_title": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "slug": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "publish",
+              "draft",
+              "pending",
+              "private"
+            ],
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "taxonomies": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "verify_contains": {
+            "maxLength": 1000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "content"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "write_private_state",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "medium",
+      "rollback_capability": "",
+      "snapshot_policy": "before_write",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "db_public_sitemap_transaction_receipt",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "serialized_site_state",
+      "dependencies": [],
+      "description": "Persist factual claim evidence with source authority, confidence and expiry for reporting; stale or missing evidence never authorizes or vetoes publishing.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "content_seo",
+      "estimated_cost": "medium",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Editorial_Autonomy::claim_ledger",
+      "gsc_required": false,
+      "id": "content.claim.ledger",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "authority": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "claim": {
+            "maxLength": 4000,
+            "type": "string"
+          },
+          "confidence": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "entity": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "lane_token": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "operation": {
+            "enum": [
+              "list",
+              "check",
+              "upsert",
+              "invalidate"
+            ],
+            "type": "string"
+          },
+          "source_url": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "verified",
+              "unverified",
+              "stale",
+              "rejected"
+            ],
+            "type": "string"
+          },
+          "ttl_seconds": {
+            "maximum": 31536000,
+            "minimum": 60,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "memory_policy": "write_private_state",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "persistent_state_readback",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Build a bounded internal-link authority graph with incoming/outgoing counts, orphan evidence and pillar-support inputs for editorial planning.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "seo",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Editorial_Autonomy::internal_link_graph",
+      "gsc_required": false,
+      "id": "seo.internal_link.graph",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "maximum": 1000,
+            "minimum": 10,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "graph_read_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "serialized_site_state",
+      "dependencies": [],
+      "description": "Resolve or persist a decision for competing same-intent URLs using KEEP, REFRESH, MERGE, REDIRECT, NOINDEX, RETARGET or DIFFERENTIATE rather than publishing another duplicate.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "seo",
+      "estimated_cost": "medium",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Editorial_Autonomy::cannibalization_resolver",
+      "gsc_required": false,
+      "id": "seo.cannibalization.resolver",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "enum": [
+              "keep",
+              "refresh",
+              "merge",
+              "redirect",
+              "noindex",
+              "retarget",
+              "differentiate"
+            ],
+            "type": "string"
+          },
+          "evidence": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "intent": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "keyword": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "lane_token": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "operation": {
+            "enum": [
+              "analyze",
+              "decide",
+              "list"
+            ],
+            "type": "string"
+          },
+          "target_url": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "urls": {
+            "items": {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "memory_policy": "write_private_state",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "persistent_state_readback",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "serialized_site_state",
+      "dependencies": [],
+      "description": "Track every new URL from public HTTP/indexability/canonical through GSC/SERP milestones and retain 180 observations before recommending refresh or diagnosis.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "seo",
+      "estimated_cost": "medium",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Editorial_Autonomy::post_publish_watcher",
+      "gsc_required": false,
+      "id": "seo.post_publish.watcher",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "campaign_id": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "gsc": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "keyword": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "lane_token": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "operation": {
+            "enum": [
+              "create",
+              "run",
+              "check",
+              "get",
+              "list",
+              "cancel"
+            ],
+            "type": "string"
+          },
+          "serp": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "url": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "watch_id": {
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "memory_policy": "write_private_state",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "persistent_state_readback",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Rank existing pages for refresh using ranking opportunity, impressions, business/campaign importance and modification risk.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "seo",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Editorial_Autonomy::refresh_prioritizer",
+      "gsc_required": false,
+      "id": "seo.refresh.prioritize",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "pages": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 1000,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "deterministic_priority_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Compile and validate bounded editorial JSON-LD for Article, Recipe and BreadcrumbList before publication.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "content_seo",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Editorial_Autonomy::schema_editorial_compiler",
+      "gsc_required": false,
+      "id": "schema.editorial.compile",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "type": {
+            "maxLength": 80,
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "data"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "schema_validation_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "serialized_site_state",
+      "dependencies": [],
+      "description": "Validate editorial media assets and ALT metadata, optionally applying a bounded missing ALT update with persisted readback.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "media_stories",
+      "estimated_cost": "medium",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Editorial_Autonomy::media_editorial_pipeline",
+      "gsc_required": false,
+      "id": "media.editorial.pipeline",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "attachment_ids": {
+            "items": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "lane_token": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "set_alt": {
+            "maxLength": 300,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "memory_policy": "write_private_state",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "persistent_state_readback",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "serialized_site_state",
+      "dependencies": [],
+      "description": "Maintain deduplicated structured Restaurant/Bar/Winery/Producer/Local entities with provenance and freshness for scalable directory hubs.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "content_seo",
+      "estimated_cost": "medium",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Editorial_Autonomy::directory_entity_engine",
+      "gsc_required": false,
+      "id": "directory.entity.engine",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "cuisine": {
+            "items": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "lane_token": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "lat": {
+            "type": "number"
+          },
+          "lon": {
+            "type": "number"
+          },
+          "municipality": {
+            "maxLength": 150,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "operation": {
+            "enum": [
+              "search",
+              "upsert"
+            ],
+            "type": "string"
+          },
+          "phone": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "province": {
+            "maxLength": 150,
+            "type": "string"
+          },
+          "query": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "social": {
+            "items": {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "type": "array"
+          },
+          "source": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "type": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "website": {
+            "maxLength": 2000,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "memory_policy": "write_private_state",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "persistent_state_readback",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "serialized_site_state",
+      "dependencies": [],
+      "description": "Maintain a bounded SEO outreach/relationship CRM for producers, wineries, restaurants, bars, associations, events and editorial partners.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "seo",
+      "estimated_cost": "medium",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Editorial_Autonomy::authority_outreach_engine",
+      "gsc_required": false,
+      "id": "authority.outreach.engine",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "authority": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "contact": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "domain": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "entity": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "lane_token": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "last_contact_gmt": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "link_status": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "next_action": {
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "operation": {
+            "enum": [
+              "list",
+              "upsert"
+            ],
+            "type": "string"
+          },
+          "relationship": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "relevance": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "memory_policy": "write_private_state",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "persistent_state_readback",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Aggregate WooCommerce order/product/category demand above a privacy threshold into original first-party editorial insight candidates without exposing personal data.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "analytics",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_Editorial_Autonomy::first_party_publisher",
+      "gsc_required": false,
+      "id": "insights.first_party.publisher",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "maximum": 730,
+            "minimum": 7,
+            "type": "integer"
+          },
+          "privacy_threshold": {
+            "maximum": 100,
+            "minimum": 3,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "memory_policy": "read_only",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "aggregate_privacy_receipt",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "parallel_read",
+      "dependencies": [],
+      "description": "Legge lo stato della campagna SEO Autopilot attiva (contatori PENDING/CLAIMED/APPLIED_UNVERIFIED/COMPLETED/BLOCKED/REVIEW_REQUIRED) senza claim né mutazioni.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "content_seo",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_SEO_Autopilot::mcp_status",
+      "gsc_required": false,
+      "id": "seo.autopilot.status",
+      "idempotent": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "campaign_id": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "memory_policy": "read_through",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": true,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "runtime_status",
+      "version": "2.0.0",
+      "write": false
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "compensating_action": {
+        "arguments": {
+          "action": "release"
+        },
+        "capability": "seo.autopilot.control",
+        "requires": [
+          "campaign_id",
+          "entity_type",
+          "entity_id",
+          "claim_token"
+        ]
+      },
+      "concurrency_policy": "serialized_row_claim",
+      "dependencies": [],
+      "description": "Risolve/crea la campagna SEO attiva, riconcilia l'inventario prodotti e reclama atomicamente il prossimo entity_type:entity_id PENDING. Non applica alcuna modifica SEO da sola.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "content_seo",
+      "estimated_cost": "medium",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_SEO_Autopilot::mcp_next",
+      "gsc_required": false,
+      "id": "seo.autopilot.next",
+      "idempotent": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "campaign_id": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "skip_reconcile": {
+            "type": "boolean"
+          },
+          "worker_id": {
+            "maxLength": 160,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "memory_policy": "write_compact_facts",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "count_and_provenance",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "browser_required": false,
+      "cache_policy": "none",
+      "concurrency_policy": "serialized_row_claim",
+      "dependencies": [],
+      "description": "Transizioni di stato su un entity claimato o sulla campagna: init, reconcile, converge, mark_applied_unverified, complete, block, release. BLOCKED è riservato a impossibilità tecniche/di business genuine (AGENTS.md LAW 1-3), mai a incertezza del modello.",
+      "destructive": false,
+      "discoverable": true,
+      "domain": "content_seo",
+      "estimated_cost": "low",
+      "evidence_policy": "source_labels",
+      "executor": "PRSTUDIO_UC_SEO_Autopilot::mcp_control",
+      "gsc_required": false,
+      "id": "seo.autopilot.control",
+      "idempotent": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "init",
+              "reconcile",
+              "converge",
+              "mark_applied_unverified",
+              "complete",
+              "block",
+              "release"
+            ],
+            "type": "string"
+          },
+          "campaign_id": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "claim_token": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "degraded": {
+            "type": "boolean"
+          },
+          "entity_id": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "entity_type": {
+            "maxLength": 32,
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "remaining_issues": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "resolved_issues": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "memory_policy": "write_compact_facts",
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "read_only": false,
+      "risk_level": "low",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "source": {
+        "kind": "native"
+      },
+      "verification_policy": "count_and_provenance",
+      "version": "2.0.0",
+      "write": true
+    },
+    {
+      "id": "local.skill.list",
+      "version": "3.1.0",
+      "domain": "local",
+      "description": "RP Local Agent durable skill list: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
+      "read_only": true,
+      "write": false,
+      "risk_level": "low",
+      "destructive": false,
+      "discoverable": true,
+      "idempotent": true,
+      "browser_required": false,
+      "gsc_required": false,
+      "estimated_cost": "low",
+      "executor": "PRSTUDIO_UC_Local_Capabilities::execute",
+      "source": {
+        "kind": "native"
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "local_agent_device_id": {
+            "type": "string",
+            "description": "ID of an already-paired Local Agent (required if more than one)."
+          }
+        },
+        "required": []
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "verification_policy": "local_task_readback",
+      "concurrency_policy": "parallel_read",
+      "cache_policy": "none",
+      "evidence_policy": "task_id_then_receipt",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "memory_policy": "none"
+    },
+    {
+      "id": "local.skill.get",
+      "version": "3.1.0",
+      "domain": "local",
+      "description": "RP Local Agent durable skill get: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
+      "read_only": true,
+      "write": false,
+      "risk_level": "low",
+      "destructive": false,
+      "discoverable": true,
+      "idempotent": true,
+      "browser_required": false,
+      "gsc_required": false,
+      "estimated_cost": "low",
+      "executor": "PRSTUDIO_UC_Local_Capabilities::execute",
+      "source": {
+        "kind": "native"
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "local_agent_device_id": {
+            "type": "string",
+            "description": "ID of an already-paired Local Agent (required if more than one)."
+          },
+          "skill_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "skill_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "verification_policy": "local_task_readback",
+      "concurrency_policy": "parallel_read",
+      "cache_policy": "none",
+      "evidence_policy": "task_id_then_receipt",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "memory_policy": "none"
+    },
+    {
+      "id": "local.skill.match",
+      "version": "3.1.0",
+      "domain": "local",
+      "description": "RP Local Agent durable skill match: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
+      "read_only": true,
+      "write": false,
+      "risk_level": "low",
+      "destructive": false,
+      "discoverable": true,
+      "idempotent": true,
+      "browser_required": false,
+      "gsc_required": false,
+      "estimated_cost": "low",
+      "executor": "PRSTUDIO_UC_Local_Capabilities::execute",
+      "source": {
+        "kind": "native"
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "local_agent_device_id": {
+            "type": "string",
+            "description": "ID of an already-paired Local Agent (required if more than one)."
+          },
+          "capability": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "capability"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "verification_policy": "local_task_readback",
+      "concurrency_policy": "parallel_read",
+      "cache_policy": "none",
+      "evidence_policy": "task_id_then_receipt",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "memory_policy": "none"
+    },
+    {
+      "id": "local.skill.register",
+      "version": "3.1.0",
+      "domain": "local",
+      "description": "RP Local Agent durable skill register: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
+      "read_only": false,
+      "write": true,
+      "risk_level": "medium",
+      "destructive": false,
+      "discoverable": true,
+      "idempotent": false,
+      "browser_required": false,
+      "gsc_required": false,
+      "estimated_cost": "low",
+      "executor": "PRSTUDIO_UC_Local_Capabilities::execute",
+      "source": {
+        "kind": "native"
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "local_agent_device_id": {
+            "type": "string",
+            "description": "ID of an already-paired Local Agent (required if more than one)."
+          },
+          "manifest": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "manifest"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "verification_policy": "local_task_readback",
+      "concurrency_policy": "exclusive_resource",
+      "cache_policy": "none",
+      "evidence_policy": "task_id_then_receipt",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "memory_policy": "none"
+    },
+    {
+      "id": "local.skill.delete",
+      "version": "3.1.0",
+      "domain": "local",
+      "description": "RP Local Agent durable skill delete: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
+      "read_only": false,
+      "write": true,
+      "risk_level": "high",
+      "destructive": true,
+      "discoverable": true,
+      "idempotent": false,
+      "browser_required": false,
+      "gsc_required": false,
+      "estimated_cost": "low",
+      "executor": "PRSTUDIO_UC_Local_Capabilities::execute",
+      "source": {
+        "kind": "native"
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "local_agent_device_id": {
+            "type": "string",
+            "description": "ID of an already-paired Local Agent (required if more than one)."
+          },
+          "skill_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "skill_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "verification_policy": "local_task_readback",
+      "concurrency_policy": "exclusive_resource",
+      "cache_policy": "none",
+      "evidence_policy": "task_id_then_receipt",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "memory_policy": "none"
+    },
+    {
+      "id": "local.workflow.list",
+      "version": "3.1.0",
+      "domain": "local",
+      "description": "RP Local Agent durable workflow list: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
+      "read_only": true,
+      "write": false,
+      "risk_level": "low",
+      "destructive": false,
+      "discoverable": true,
+      "idempotent": true,
+      "browser_required": false,
+      "gsc_required": false,
+      "estimated_cost": "low",
+      "executor": "PRSTUDIO_UC_Local_Capabilities::execute",
+      "source": {
+        "kind": "native"
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "local_agent_device_id": {
+            "type": "string",
+            "description": "ID of an already-paired Local Agent (required if more than one)."
+          }
+        },
+        "required": []
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "verification_policy": "local_task_readback",
+      "concurrency_policy": "parallel_read",
+      "cache_policy": "none",
+      "evidence_policy": "task_id_then_receipt",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "memory_policy": "none"
+    },
+    {
+      "id": "local.workflow.get",
+      "version": "3.1.0",
+      "domain": "local",
+      "description": "RP Local Agent durable workflow get: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
+      "read_only": true,
+      "write": false,
+      "risk_level": "low",
+      "destructive": false,
+      "discoverable": true,
+      "idempotent": true,
+      "browser_required": false,
+      "gsc_required": false,
+      "estimated_cost": "low",
+      "executor": "PRSTUDIO_UC_Local_Capabilities::execute",
+      "source": {
+        "kind": "native"
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "local_agent_device_id": {
+            "type": "string",
+            "description": "ID of an already-paired Local Agent (required if more than one)."
+          },
+          "workflow_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "workflow_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "verification_policy": "local_task_readback",
+      "concurrency_policy": "parallel_read",
+      "cache_policy": "none",
+      "evidence_policy": "task_id_then_receipt",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "memory_policy": "none"
+    },
+    {
+      "id": "local.workflow.register",
+      "version": "3.1.0",
+      "domain": "local",
+      "description": "RP Local Agent durable workflow register: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
+      "read_only": false,
+      "write": true,
+      "risk_level": "medium",
+      "destructive": false,
+      "discoverable": true,
+      "idempotent": false,
+      "browser_required": false,
+      "gsc_required": false,
+      "estimated_cost": "low",
+      "executor": "PRSTUDIO_UC_Local_Capabilities::execute",
+      "source": {
+        "kind": "native"
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "local_agent_device_id": {
+            "type": "string",
+            "description": "ID of an already-paired Local Agent (required if more than one)."
+          },
+          "manifest": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "manifest"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "verification_policy": "local_task_readback",
+      "concurrency_policy": "exclusive_resource",
+      "cache_policy": "none",
+      "evidence_policy": "task_id_then_receipt",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "memory_policy": "none"
+    },
+    {
+      "id": "local.workflow.delete",
+      "version": "3.1.0",
+      "domain": "local",
+      "description": "RP Local Agent durable workflow delete: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
+      "read_only": false,
+      "write": true,
+      "risk_level": "high",
+      "destructive": true,
+      "discoverable": true,
+      "idempotent": false,
+      "browser_required": false,
+      "gsc_required": false,
+      "estimated_cost": "low",
+      "executor": "PRSTUDIO_UC_Local_Capabilities::execute",
+      "source": {
+        "kind": "native"
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "local_agent_device_id": {
+            "type": "string",
+            "description": "ID of an already-paired Local Agent (required if more than one)."
+          },
+          "workflow_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "workflow_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "verification_policy": "local_task_readback",
+      "concurrency_policy": "exclusive_resource",
+      "cache_policy": "none",
+      "evidence_policy": "task_id_then_receipt",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "memory_policy": "none"
+    },
+    {
+      "id": "local.workflow.plan",
+      "version": "3.1.0",
+      "domain": "local",
+      "description": "RP Local Agent durable workflow plan: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
+      "read_only": false,
+      "write": true,
+      "risk_level": "medium",
+      "destructive": false,
+      "discoverable": true,
+      "idempotent": false,
+      "browser_required": false,
+      "gsc_required": false,
+      "estimated_cost": "low",
+      "executor": "PRSTUDIO_UC_Local_Capabilities::execute",
+      "source": {
+        "kind": "native"
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "local_agent_device_id": {
+            "type": "string",
+            "description": "ID of an already-paired Local Agent (required if more than one)."
+          },
+          "workflow_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "arguments": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "objective_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "verification_policy": "local_task_readback",
+      "concurrency_policy": "exclusive_resource",
+      "cache_policy": "none",
+      "evidence_policy": "task_id_then_receipt",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "memory_policy": "none"
+    },
+    {
+      "id": "local.workflow.execute",
+      "version": "3.1.0",
+      "domain": "local",
+      "description": "RP Local Agent durable workflow execute: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
+      "read_only": false,
+      "write": true,
+      "risk_level": "medium",
+      "destructive": false,
+      "discoverable": true,
+      "idempotent": false,
+      "browser_required": false,
+      "gsc_required": false,
+      "estimated_cost": "low",
+      "executor": "PRSTUDIO_UC_Local_Capabilities::execute",
+      "source": {
+        "kind": "native"
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "local_agent_device_id": {
+            "type": "string",
+            "description": "ID of an already-paired Local Agent (required if more than one)."
+          },
+          "workflow_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "arguments": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "objective_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "verification_policy": "local_task_readback",
+      "concurrency_policy": "exclusive_resource",
+      "cache_policy": "none",
+      "evidence_policy": "task_id_then_receipt",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "memory_policy": "none"
+    },
+    {
+      "id": "local.workflow.resume",
+      "version": "3.1.0",
+      "domain": "local",
+      "description": "RP Local Agent durable workflow resume: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
+      "read_only": false,
+      "write": true,
+      "risk_level": "medium",
+      "destructive": false,
+      "discoverable": true,
+      "idempotent": false,
+      "browser_required": false,
+      "gsc_required": false,
+      "estimated_cost": "low",
+      "executor": "PRSTUDIO_UC_Local_Capabilities::execute",
+      "source": {
+        "kind": "native"
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "local_agent_device_id": {
+            "type": "string",
+            "description": "ID of an already-paired Local Agent (required if more than one)."
+          },
+          "workflow_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "arguments": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "objective_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "verification_policy": "local_task_readback",
+      "concurrency_policy": "exclusive_resource",
+      "cache_policy": "none",
+      "evidence_policy": "task_id_then_receipt",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "memory_policy": "none"
+    },
+    {
+      "id": "local.subtask.list",
+      "version": "3.1.0",
+      "domain": "local",
+      "description": "RP Local Agent durable subtask list: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
+      "read_only": true,
+      "write": false,
+      "risk_level": "low",
+      "destructive": false,
+      "discoverable": true,
+      "idempotent": true,
+      "browser_required": false,
+      "gsc_required": false,
+      "estimated_cost": "low",
+      "executor": "PRSTUDIO_UC_Local_Capabilities::execute",
+      "source": {
+        "kind": "native"
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "local_agent_device_id": {
+            "type": "string",
+            "description": "ID of an already-paired Local Agent (required if more than one)."
+          },
+          "objective_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "objective_id"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "verification_policy": "local_task_readback",
+      "concurrency_policy": "parallel_read",
+      "cache_policy": "none",
+      "evidence_policy": "task_id_then_receipt",
+      "rollback_capability": "",
+      "snapshot_policy": "none",
+      "memory_policy": "none"
+    }
+  ],
+  "origin_suite_version": "2.0.0",
+  "schema_version": "1.0.0",
+  "suite_version": "2.0.0"
+}

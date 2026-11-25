@@ -1,0 +1,22 @@
+---
+name: rpsuite-continuity
+description: Resume RpSuite/RpConnector job and browser task identities across polling, timeout, disconnection, recovery and different chats without duplicate mutations.
+---
+# RpSuite task continuity
+
+Preserve the exact `job_id`, `task_id`, `correlation_id`, target and executor returned by RpConnector. Resume only with `next_action` or the appropriate status/job tool for the *original* handle. Poll after the provider's `poll_after_ms`; do not flood a waiting queue and do not invent a completed state. If the polling budget is exhausted, leave a concrete pending handle for continuation.
+
+Distinguish admission, dispatch, execution, terminality and independent verification. The gateway can report `ok:true,status:pending` with a Browser task still `queued`; that is pending, not successful navigation. `preflight` with `simulation:true` has performed no effect.
+
+When `job_store_unavailable` or `gateway_job_capacity` occurs, do not clear gateway state, tokens, secrets or production receipts. Diagnose with a read-only route, preserve original job handles, identify active versus terminal jobs and require receipt integrity before any operational compaction. Do not create fresh mutations as a recovery shortcut.
+
+Do not trust a client-supplied owner. Authenticated task identity must be established server-side and checked on readback. Never relabel a forbidden task as a missing task to bypass authorization. Legacy ownerless task readback needs an explicit migration policy, not an anonymous bypass.
+
+Device Local offline, Browser disconnected, WordPress available and gateway alive are independent facts. Do not infer one from another. If RpConnector is not mounted, state that limitation and preserve handles; do not silently redirect to another provider. Report terminal error details and the next safe action.
+
+## Time-budgeted completion for simple reports
+
+For short read-only reports, use a 3–5 minute *target*, not an endless recovery cycle. After one grounded alternate provider attempt, provide the best independently verified partial report and clear blockers, retaining handles for future continuation. This policy is not a hard system timeout and must not be represented as one. While pending, provide meaningful user-visible findings promptly; do not substitute repeated updates for a terminal report.
+
+## App reauthentication and uncertain jobs
+If the ChatGPT tool wrapper returns `UNAUTHORIZED` or explicitly requests reauthentication, the current App call cannot establish gateway health or queue state. Preserve the same App binding and any original job handle. After the account owner reauthenticates, verify read-only gateway capacity and capability discovery before resuming. Reconcile previously dispatched work via its original handle. A public anonymous 401 and healthy OAuth metadata do not establish the state of the authenticated connection.

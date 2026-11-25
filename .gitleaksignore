@@ -1,0 +1,2 @@
+# Chrome manifest key is a public DER key. It binds the unpacked extension ID to Native Messaging.
+apps/chrome/manifest.json:generic-api-key:32

@@ -1,0 +1,39 @@
+{
+  "name": "rpsuite-personal",
+  "version": "2.0.8",
+  "description": "Personal RpSuite/RpConnector operating layer: exact native routing, fail-closed browser ownership, end-to-end task continuity and independent verification.",
+  "author": {
+    "name": "RpSuite"
+  },
+  "keywords": [
+    "rpsuite",
+    "rpconnector",
+    "wordpress",
+    "woocommerce",
+    "browser",
+    "local-core"
+  ],
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "apps": "./.app.json",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "RpSuite",
+        "shortDescription": "Route work through RpConnector",
+        "longDescription": "Use RpSuite/RpConnector coherently across WordPress, WooCommerce, Local Core and browser operations, with exact native route selection, durable continuation and verified outcomes.",
+        "developerName": "RpSuite",
+        "category": "Productivity",
+        "capabilities": [
+          "Exact native execution routing",
+          "Preserve job and Browser task identity",
+          "Verify frontend changes with actual browser evidence",
+          "Recover without replaying uncertain mutations"
+        ],
+        "defaultPrompt": [
+          "Use RpSuite to inspect the connected site and execute the requested exact native operation.",
+          "Use RpSuite browser to verify this frontend change with DOM, viewport, computed styles and screenshots."
+        ]
+      }
+    }
+  }
+}

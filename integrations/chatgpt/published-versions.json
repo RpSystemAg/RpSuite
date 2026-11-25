@@ -1,0 +1,12 @@
+{
+  "rpconnector": {
+    "plugin_id": "plugin_asdk_app_6ab38de1c10081919a7bd5e4bc68d984",
+    "current_release_id": "pluginrel_6b06930f03988191a3df9aabddb9a94b",
+    "version": "1.0.6"
+  },
+  "rpsuite-personal": {
+    "plugin_id": "plugins_6ab37a6928c481918b23a8e60c5fc1e2",
+    "current_release_id": "pluginrel_6b069318d79081918c6481001e783488",
+    "version": "2.0.8"
+  }
+}

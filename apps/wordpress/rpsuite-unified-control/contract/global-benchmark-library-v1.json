@@ -1,0 +1,78 @@
+{
+  "schema_version": "1.0.0",
+  "purpose": "derived_principles_not_style_imitation",
+  "proprietary_creative_copying_forbidden": true,
+  "families": {
+    "creative": [
+      "LePub",
+      "Publicis Conseil",
+      "Rethink",
+      "TBWA\\Media Arts Lab",
+      "DAVID",
+      "VML",
+      "Motion Sickness",
+      "Fallon",
+      "Ogilvy",
+      "AlmapBBDO",
+      "Leo",
+      "McCann",
+      "DDB",
+      "Mischief",
+      "Serviceplan",
+      "Wieden+Kennedy"
+    ],
+    "seo_search": [
+      "Reboot Online",
+      "Re:signal",
+      "Digitaloft",
+      "Impression",
+      "Peak Ace",
+      "Hallam",
+      "Wolfgang Digital",
+      "Cedarwood Digital",
+      "Eskimoz",
+      "Elephate"
+    ],
+    "marketing_science": [
+      "Ehrenberg-Bass",
+      "System1",
+      "Kantar",
+      "NielsenIQ",
+      "Ipsos",
+      "Journal of Consumer Research",
+      "Journal of Marketing Research",
+      "Nature Human Behaviour"
+    ],
+    "ux_ecommerce": [
+      "Baymard Institute",
+      "Nielsen Norman Group",
+      "W3C/WAI"
+    ],
+    "food_editorial": [
+      "Gambero Rosso",
+      "Michelin Guide",
+      "Eater",
+      "Serious Eats",
+      "Food & Wine",
+      "Bon Appétit",
+      "Decanter"
+    ],
+    "science": [
+      "Nature",
+      "Science/AAAS",
+      "Cochrane",
+      "The Lancet",
+      "NEJM"
+    ]
+  },
+  "record_contract": [
+    "principle",
+    "mechanism",
+    "applicability",
+    "source_provenance",
+    "freshness",
+    "confidence",
+    "counterexamples",
+    "copyright_boundary"
+  ]
+}

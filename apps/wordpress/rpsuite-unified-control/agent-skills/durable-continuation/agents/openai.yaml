@@ -1,0 +1,10 @@
+interface:
+  display_name: "Durable Continuation"
+  short_description: "Continue, diagnose or recover RpSuite jobs that are queued, waiting, non-terminal, timed out or interrupted."
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "rpsuite"
+      description: "RpSuite MCP control plane"
+      transport: "streamable_http"
+      url: "https://idealmarket1987.com/wp-json/prstudio-unified/v1/mcp"

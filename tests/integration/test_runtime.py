@@ -1,0 +1,103 @@
+import json
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+
+sys.path.insert(0, str(Path(sys.argv[1]).resolve()))
+from rp_local_agent.browser_provider import BrowserProvider
+from rp_local_agent.db import Database
+from rp_local_agent.dispatcher import Dispatcher
+from rp_local_agent.supervisor import DurableObjectiveSupervisor
+from rp_local_agent.worker import OutboundWorker
+
+
+class Transport:
+    def __init__(self):
+        self.completions = {}
+        self.failures = {}
+        self.interrupt_completion = True
+
+    def creds(self):
+        return {'site_url': 'https://store.invalid', 'device_id': 'local-test'}
+
+    def running(self, *args, **kwargs):
+        pass
+
+    def task_heartbeat(self, *args, **kwargs):
+        return {'ok': True}
+
+    def complete(self, tid, lease, result, receipt=None, **kwargs):
+        if self.interrupt_completion:
+            self.interrupt_completion = False
+            raise ConnectionError('fixture received no delivery acknowledgement')
+        self.completions[tid] = {'result': result, 'receipt': receipt}
+
+    def fail(self, tid, lease, error, **kwargs):
+        self.failures[tid] = error
+
+
+def task(action, **arguments):
+    return {'task_uuid': str(uuid4()), 'lease_token': str(uuid4()), 'executor_role': 'local_agent',
+            'action': f'local.playwright.{action}', 'arguments': {'_prstudio_owner_hash': 'a' * 64, **arguments}}
+
+
+with TemporaryDirectory(dir=Path(__file__).resolve().parent) as directory:
+    root = Path(directory)
+    db = Database(root / 'agent.sqlite3')
+    browser = BrowserProvider(root)
+    transport = Transport()
+    worker = OutboundWorker(transport, None, Dispatcher(None, None, browser, None), DurableObjectiveSupervisor(db))
+    try:
+        launch = task('launch')
+        worker._handle(launch)
+        assert not transport.completions and len(browser._standalone_owners) == 1
+        worker._handle(launch)
+        launch_proof = transport.completions[launch['task_uuid']]
+        sid = launch_proof['result']['session_id']
+        assert len(browser._standalone_owners) == 1
+        assert launch_proof['receipt']['task_id'] == launch['task_uuid']
+        assert launch_proof['receipt']['readback']['url'] == 'about:blank'
+
+        def install_fixture():
+            context = browser._contexts[sid]
+            context.route('https://fixture.invalid/redirect', lambda route: route.fulfill(status=200, content_type='text/html', body='<script>history.replaceState(null,"","/changed")</script>'))
+            context.route('https://fixture.invalid/', lambda route: route.fulfill(status=200, content_type='text/html', body='<h1>Playwright worker</h1><button onclick="document.querySelector(\'h1\').innerText=\'Changed\'">Change</button>'))
+
+        browser._call(install_fixture)
+        navigation = task('navigate', session_id=sid, url='https://fixture.invalid/')
+        worker._handle(navigation)
+        nav_proof = transport.completions[navigation['task_uuid']]
+        assert nav_proof['receipt']['readback']['url'] == 'https://fixture.invalid/'
+        assert nav_proof['receipt']['verified'] is True
+
+        observation = task('observe', session_id=sid, selector='h1')
+        worker._handle(observation)
+        screenshot = transport.completions[observation['task_uuid']]['result']['screenshot']
+        assert Path(screenshot['path']).read_bytes().startswith(b'\x89PNG')
+
+        redirected = task('navigate', session_id=sid, url='https://fixture.invalid/redirect')
+        worker._handle(redirected)
+        assert transport.failures[redirected['task_uuid']]['readback_required'] is True
+        assert transport.failures[redirected['task_uuid']]['do_not_replay'] is True
+        return_to_fixture = task('navigate', session_id=sid, url='https://fixture.invalid/')
+        worker._handle(return_to_fixture)
+        assert transport.completions[return_to_fixture['task_uuid']]['receipt']['verified'] is True
+
+        click = task('click', session_id=sid, role='button', name='Change')
+        worker._handle(click)
+        assert transport.failures[click['task_uuid']]['do_not_replay'] is True
+        after_click = task('observe', session_id=sid, selector='h1')
+        worker._handle(after_click)
+        assert transport.completions[after_click['task_uuid']]['result']['text'] == 'Changed'
+
+        close = task('close', session_id=sid)
+        worker._handle(close)
+        assert transport.completions[close['task_uuid']]['receipt']['readback']['present'] is False
+        assert not browser._standalone_owners
+        for original in (launch, navigation, observation, close):
+            reply = transport.completions[original['task_uuid']]
+            print(json.dumps({'task': original, 'result': reply['result'], 'receipt': reply['receipt']}))
+    finally:
+        browser.shutdown()
+        db.close_all()

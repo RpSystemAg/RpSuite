@@ -1,0 +1,2684 @@
+{
+  "prstudio_command": {
+    "name": "prstudio_command",
+    "title": "RpSuite exact structured execution",
+    "description": "Execute exact structured operations: domain/entity/operation/targets bind the route; objective is audit only. Preflight never executes. Continue with the original job handle.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "objective": {
+          "type": "string",
+          "description": "Audit context only. Supply an exact operation/intent or ordered commands; prose never chooses an executor."
+        },
+        "domain": {
+          "type": "string",
+          "description": "Declared execution domain. It must agree with the exact operation."
+        },
+        "entity": {
+          "type": "string",
+          "description": "Optional primary entity, e.g. plugin, theme, file, product, order, database or browser."
+        },
+        "correlation_id": {
+          "type": "string",
+          "description": "Link an independent readback to an existing operation; never an idempotency key.",
+          "pattern": "^corr_[a-f0-9]{32}$"
+        },
+        "operation_kind": {
+          "type": "string",
+          "description": "Exact inventory namespace when the same ID has multiple owners.",
+          "enum": [
+            "capability",
+            "workflow",
+            "tool"
+          ]
+        },
+        "operation": {
+          "type": "string",
+          "description": "Exact operation selected by ChatGPT. Required unless intent or commands supplies exact executable IR."
+        },
+        "facet": {
+          "type": "string",
+          "description": "Optional specialization hint."
+        },
+        "goal": {
+          "type": "string",
+          "description": "Optional compound-goal hint."
+        },
+        "targets": {
+          "type": "array",
+          "description": "Optional exact plugin names/slugs, IDs, URLs, paths or entity handles. One or many; batch is selected automatically.",
+          "items": {
+            "type": [
+              "string",
+              "integer",
+              "number"
+            ]
+          },
+          "maxItems": 5000
+        },
+        "args": {
+          "type": "object",
+          "description": "Operation arguments. Native plugin patch examples: plugin/path/search/replace/allow_multiple; plugin write: plugin/path/content; filesystem patch: path/search/replace. Browser evaluate accepts expression as canonical JavaScript source and also normalizes script, source, code or function. Inspect the exact schema when arguments are unknown.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "commands": {
+          "type": "array",
+          "description": "Optional already-known child commands compiled into one server-side dependency DAG.",
+          "items": {
+            "type": "object",
+            "description": "Nested command.",
+            "properties": {},
+            "additionalProperties": true
+          },
+          "maxItems": 100
+        },
+        "intent": {
+          "type": "string",
+          "description": "Exact canonical capability/intent selected by ChatGPT; never natural-language routing."
+        },
+        "request_id": {
+          "type": "string",
+          "description": "Optional caller-generated request identity. Reuse only when intentionally retrying the same logical operation; omit for a new invocation."
+        },
+        "idempotency_key": {
+          "type": "string",
+          "description": "Optional stable idempotency key for an intentional retry of the same logical mutation."
+        },
+        "mode": {
+          "type": "string",
+          "description": "Optional execution intent. Use read_only/inspect/probe when the user explicitly asks for no changes.",
+          "enum": [
+            "auto",
+            "read_only",
+            "inspect",
+            "probe",
+            "execute"
+          ]
+        },
+        "read_only": {
+          "type": "boolean",
+          "description": "Hard no-write lock. When true, a route that is not proven read-only is blocked before execution."
+        },
+        "work_id": {
+          "type": "string",
+          "description": "Optional durable RpSuite work-session id returned by a prior preflight/checkpoint."
+        },
+        "dry_run": {
+          "type": "boolean",
+          "description": "Preview only when explicitly requested by the user."
+        }
+      },
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "objective": {
+              "type": "string",
+              "description": "Audit context only. Supply an exact operation/intent or ordered commands; prose never chooses an executor."
+            },
+            "domain": {
+              "type": "string",
+              "description": "Declared execution domain. It must agree with the exact operation."
+            },
+            "entity": {
+              "type": "string",
+              "description": "Optional primary entity, e.g. plugin, theme, file, product, order, database or browser."
+            },
+            "correlation_id": {
+              "type": "string",
+              "description": "Link an independent readback to an existing operation; never an idempotency key.",
+              "pattern": "^corr_[a-f0-9]{32}$"
+            },
+            "operation_kind": {
+              "type": "string",
+              "description": "Exact inventory namespace when the same ID has multiple owners.",
+              "enum": [
+                "capability",
+                "workflow",
+                "tool"
+              ]
+            },
+            "operation": {
+              "type": "string",
+              "description": "Exact operation selected by ChatGPT. Required unless intent or commands supplies exact executable IR.",
+              "minLength": 1
+            },
+            "facet": {
+              "type": "string",
+              "description": "Optional specialization hint."
+            },
+            "goal": {
+              "type": "string",
+              "description": "Optional compound-goal hint."
+            },
+            "targets": {
+              "type": "array",
+              "description": "Optional exact plugin names/slugs, IDs, URLs, paths or entity handles. One or many; batch is selected automatically.",
+              "items": {
+                "type": [
+                  "string",
+                  "integer",
+                  "number"
+                ]
+              },
+              "maxItems": 5000
+            },
+            "args": {
+              "type": "object",
+              "description": "Operation arguments. Native plugin patch examples: plugin/path/search/replace/allow_multiple; plugin write: plugin/path/content; filesystem patch: path/search/replace. Browser evaluate accepts expression as canonical JavaScript source and also normalizes script, source, code or function. Inspect the exact schema when arguments are unknown.",
+              "properties": {},
+              "additionalProperties": true
+            },
+            "commands": {
+              "type": "array",
+              "description": "Optional already-known child commands compiled into one server-side dependency DAG.",
+              "items": {
+                "type": "object",
+                "description": "Nested command.",
+                "properties": {},
+                "additionalProperties": true
+              },
+              "maxItems": 100
+            },
+            "intent": {
+              "type": "string",
+              "description": "Exact canonical capability/intent selected by ChatGPT; never natural-language routing."
+            },
+            "request_id": {
+              "type": "string",
+              "description": "Optional caller-generated request identity. Reuse only when intentionally retrying the same logical operation; omit for a new invocation."
+            },
+            "idempotency_key": {
+              "type": "string",
+              "description": "Optional stable idempotency key for an intentional retry of the same logical mutation."
+            },
+            "mode": {
+              "type": "string",
+              "description": "Optional execution intent. Use read_only/inspect/probe when the user explicitly asks for no changes.",
+              "enum": [
+                "auto",
+                "read_only",
+                "inspect",
+                "probe",
+                "execute"
+              ]
+            },
+            "read_only": {
+              "type": "boolean",
+              "description": "Hard no-write lock. When true, a route that is not proven read-only is blocked before execution."
+            },
+            "work_id": {
+              "type": "string",
+              "description": "Optional durable RpSuite work-session id returned by a prior preflight/checkpoint."
+            },
+            "dry_run": {
+              "type": "boolean",
+              "description": "Preview only when explicitly requested by the user."
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "operation"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "objective": {
+              "type": "string",
+              "description": "Audit context only. Supply an exact operation/intent or ordered commands; prose never chooses an executor."
+            },
+            "domain": {
+              "type": "string",
+              "description": "Declared execution domain. It must agree with the exact operation."
+            },
+            "entity": {
+              "type": "string",
+              "description": "Optional primary entity, e.g. plugin, theme, file, product, order, database or browser."
+            },
+            "correlation_id": {
+              "type": "string",
+              "description": "Link an independent readback to an existing operation; never an idempotency key.",
+              "pattern": "^corr_[a-f0-9]{32}$"
+            },
+            "operation_kind": {
+              "type": "string",
+              "description": "Exact inventory namespace when the same ID has multiple owners.",
+              "enum": [
+                "capability",
+                "workflow",
+                "tool"
+              ]
+            },
+            "operation": {
+              "type": "string",
+              "description": "Exact operation selected by ChatGPT. Required unless intent or commands supplies exact executable IR."
+            },
+            "facet": {
+              "type": "string",
+              "description": "Optional specialization hint."
+            },
+            "goal": {
+              "type": "string",
+              "description": "Optional compound-goal hint."
+            },
+            "targets": {
+              "type": "array",
+              "description": "Optional exact plugin names/slugs, IDs, URLs, paths or entity handles. One or many; batch is selected automatically.",
+              "items": {
+                "type": [
+                  "string",
+                  "integer",
+                  "number"
+                ]
+              },
+              "maxItems": 5000
+            },
+            "args": {
+              "type": "object",
+              "description": "Operation arguments. Native plugin patch examples: plugin/path/search/replace/allow_multiple; plugin write: plugin/path/content; filesystem patch: path/search/replace. Browser evaluate accepts expression as canonical JavaScript source and also normalizes script, source, code or function. Inspect the exact schema when arguments are unknown.",
+              "properties": {},
+              "additionalProperties": true
+            },
+            "commands": {
+              "type": "array",
+              "description": "Optional already-known child commands compiled into one server-side dependency DAG.",
+              "items": {
+                "type": "object",
+                "description": "Nested command.",
+                "properties": {},
+                "additionalProperties": true
+              },
+              "maxItems": 100
+            },
+            "intent": {
+              "type": "string",
+              "description": "Exact canonical capability/intent selected by ChatGPT; never natural-language routing.",
+              "minLength": 1
+            },
+            "request_id": {
+              "type": "string",
+              "description": "Optional caller-generated request identity. Reuse only when intentionally retrying the same logical operation; omit for a new invocation."
+            },
+            "idempotency_key": {
+              "type": "string",
+              "description": "Optional stable idempotency key for an intentional retry of the same logical mutation."
+            },
+            "mode": {
+              "type": "string",
+              "description": "Optional execution intent. Use read_only/inspect/probe when the user explicitly asks for no changes.",
+              "enum": [
+                "auto",
+                "read_only",
+                "inspect",
+                "probe",
+                "execute"
+              ]
+            },
+            "read_only": {
+              "type": "boolean",
+              "description": "Hard no-write lock. When true, a route that is not proven read-only is blocked before execution."
+            },
+            "work_id": {
+              "type": "string",
+              "description": "Optional durable RpSuite work-session id returned by a prior preflight/checkpoint."
+            },
+            "dry_run": {
+              "type": "boolean",
+              "description": "Preview only when explicitly requested by the user."
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "intent"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "objective": {
+              "type": "string",
+              "description": "Audit context only. Supply an exact operation/intent or ordered commands; prose never chooses an executor."
+            },
+            "domain": {
+              "type": "string",
+              "description": "Declared execution domain. It must agree with the exact operation."
+            },
+            "entity": {
+              "type": "string",
+              "description": "Optional primary entity, e.g. plugin, theme, file, product, order, database or browser."
+            },
+            "correlation_id": {
+              "type": "string",
+              "description": "Link an independent readback to an existing operation; never an idempotency key.",
+              "pattern": "^corr_[a-f0-9]{32}$"
+            },
+            "operation_kind": {
+              "type": "string",
+              "description": "Exact inventory namespace when the same ID has multiple owners.",
+              "enum": [
+                "capability",
+                "workflow",
+                "tool"
+              ]
+            },
+            "operation": {
+              "type": "string",
+              "description": "Exact operation selected by ChatGPT. Required unless intent or commands supplies exact executable IR."
+            },
+            "facet": {
+              "type": "string",
+              "description": "Optional specialization hint."
+            },
+            "goal": {
+              "type": "string",
+              "description": "Optional compound-goal hint.",
+              "minLength": 1
+            },
+            "targets": {
+              "type": "array",
+              "description": "Optional exact plugin names/slugs, IDs, URLs, paths or entity handles. One or many; batch is selected automatically.",
+              "items": {
+                "type": [
+                  "string",
+                  "integer",
+                  "number"
+                ]
+              },
+              "maxItems": 5000
+            },
+            "args": {
+              "type": "object",
+              "description": "Operation arguments. Native plugin patch examples: plugin/path/search/replace/allow_multiple; plugin write: plugin/path/content; filesystem patch: path/search/replace. Browser evaluate accepts expression as canonical JavaScript source and also normalizes script, source, code or function. Inspect the exact schema when arguments are unknown.",
+              "properties": {},
+              "additionalProperties": true
+            },
+            "commands": {
+              "type": "array",
+              "description": "Optional already-known child commands compiled into one server-side dependency DAG.",
+              "items": {
+                "type": "object",
+                "description": "Nested command.",
+                "properties": {},
+                "additionalProperties": true
+              },
+              "maxItems": 100
+            },
+            "intent": {
+              "type": "string",
+              "description": "Exact canonical capability/intent selected by ChatGPT; never natural-language routing."
+            },
+            "request_id": {
+              "type": "string",
+              "description": "Optional caller-generated request identity. Reuse only when intentionally retrying the same logical operation; omit for a new invocation."
+            },
+            "idempotency_key": {
+              "type": "string",
+              "description": "Optional stable idempotency key for an intentional retry of the same logical mutation."
+            },
+            "mode": {
+              "type": "string",
+              "description": "Optional execution intent. Use read_only/inspect/probe when the user explicitly asks for no changes.",
+              "enum": [
+                "auto",
+                "read_only",
+                "inspect",
+                "probe",
+                "execute"
+              ]
+            },
+            "read_only": {
+              "type": "boolean",
+              "description": "Hard no-write lock. When true, a route that is not proven read-only is blocked before execution."
+            },
+            "work_id": {
+              "type": "string",
+              "description": "Optional durable RpSuite work-session id returned by a prior preflight/checkpoint."
+            },
+            "dry_run": {
+              "type": "boolean",
+              "description": "Preview only when explicitly requested by the user."
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "goal"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "objective": {
+              "type": "string",
+              "description": "Audit context only. Supply an exact operation/intent or ordered commands; prose never chooses an executor."
+            },
+            "domain": {
+              "type": "string",
+              "description": "Declared execution domain. It must agree with the exact operation."
+            },
+            "entity": {
+              "type": "string",
+              "description": "Optional primary entity, e.g. plugin, theme, file, product, order, database or browser."
+            },
+            "correlation_id": {
+              "type": "string",
+              "description": "Link an independent readback to an existing operation; never an idempotency key.",
+              "pattern": "^corr_[a-f0-9]{32}$"
+            },
+            "operation_kind": {
+              "type": "string",
+              "description": "Exact inventory namespace when the same ID has multiple owners.",
+              "enum": [
+                "capability",
+                "workflow",
+                "tool"
+              ]
+            },
+            "operation": {
+              "type": "string",
+              "description": "Exact operation selected by ChatGPT. Required unless intent or commands supplies exact executable IR."
+            },
+            "facet": {
+              "type": "string",
+              "description": "Optional specialization hint."
+            },
+            "goal": {
+              "type": "string",
+              "description": "Optional compound-goal hint."
+            },
+            "targets": {
+              "type": "array",
+              "description": "Optional exact plugin names/slugs, IDs, URLs, paths or entity handles. One or many; batch is selected automatically.",
+              "items": {
+                "type": [
+                  "string",
+                  "integer",
+                  "number"
+                ]
+              },
+              "maxItems": 5000
+            },
+            "args": {
+              "type": "object",
+              "description": "Operation arguments. Native plugin patch examples: plugin/path/search/replace/allow_multiple; plugin write: plugin/path/content; filesystem patch: path/search/replace. Browser evaluate accepts expression as canonical JavaScript source and also normalizes script, source, code or function. Inspect the exact schema when arguments are unknown.",
+              "properties": {},
+              "additionalProperties": true
+            },
+            "commands": {
+              "type": "array",
+              "description": "Optional already-known child commands compiled into one server-side dependency DAG.",
+              "items": {
+                "type": "object",
+                "description": "Nested command.",
+                "properties": {},
+                "additionalProperties": true
+              },
+              "maxItems": 100,
+              "minItems": 1
+            },
+            "intent": {
+              "type": "string",
+              "description": "Exact canonical capability/intent selected by ChatGPT; never natural-language routing."
+            },
+            "request_id": {
+              "type": "string",
+              "description": "Optional caller-generated request identity. Reuse only when intentionally retrying the same logical operation; omit for a new invocation."
+            },
+            "idempotency_key": {
+              "type": "string",
+              "description": "Optional stable idempotency key for an intentional retry of the same logical mutation."
+            },
+            "mode": {
+              "type": "string",
+              "description": "Optional execution intent. Use read_only/inspect/probe when the user explicitly asks for no changes.",
+              "enum": [
+                "auto",
+                "read_only",
+                "inspect",
+                "probe",
+                "execute"
+              ]
+            },
+            "read_only": {
+              "type": "boolean",
+              "description": "Hard no-write lock. When true, a route that is not proven read-only is blocked before execution."
+            },
+            "work_id": {
+              "type": "string",
+              "description": "Optional durable RpSuite work-session id returned by a prior preflight/checkpoint."
+            },
+            "dry_run": {
+              "type": "boolean",
+              "description": "Preview only when explicitly requested by the user."
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "commands"
+          ]
+        }
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "description": "Execution status."
+        },
+        "result": {
+          "type": "object",
+          "description": "Legacy nested result retained for compatibility; read canonical data for the payload.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "provider": {
+          "type": "string",
+          "description": "Provider/source when applicable."
+        },
+        "task_id": {
+          "type": "string",
+          "description": "Browser task ID when applicable."
+        },
+        "job_id": {
+          "type": "string",
+          "description": "Active execution job ID when applicable."
+        },
+        "correlation_id": {
+          "type": "string",
+          "description": "Opaque request correlation ID; never a client secret."
+        },
+        "terminal": {
+          "type": "boolean",
+          "description": "Whether this result is terminal."
+        },
+        "poll_after_ms": {
+          "type": "integer",
+          "description": "Minimum delay before the documented next action.",
+          "minimum": 0
+        },
+        "deadline_gmt": {
+          "type": "string",
+          "description": "Observational continuation horizon in ISO-8601 form; elapsed time alone never terminalizes valid work."
+        },
+        "deadline_enforced": {
+          "type": "boolean",
+          "description": "Always false for RpSuite application continuations; deadline_gmt is telemetry only."
+        },
+        "deadline_exceeded_observed": {
+          "type": "boolean",
+          "description": "Whether the observational horizon has elapsed while durable work remains valid."
+        },
+        "next_action": {
+          "type": "object",
+          "properties": {
+            "tool": {
+              "type": "string"
+            },
+            "arguments": {
+              "type": "object"
+            },
+            "instruction": {
+              "type": "string",
+              "description": ""
+            },
+            "target": {
+              "type": "object",
+              "description": "",
+              "properties": {},
+              "additionalProperties": true
+            },
+            "prior_operation": {
+              "type": "string",
+              "description": ""
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "arguments"
+          ]
+        },
+        "schema_version": {
+          "type": "string",
+          "description": "Canonical public outcome schema."
+        },
+        "resolved_operation": {
+          "type": "string",
+          "description": "Exact resolved operation."
+        },
+        "executor": {
+          "type": "string",
+          "description": "Selected executor lane."
+        },
+        "target": {
+          "type": "object",
+          "description": "Exact object IDs and browser tab.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "effect": {
+          "type": "object",
+          "description": "Executed, mutated and committed are boolean or null when unknown.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "verified": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "verification": {
+          "type": "object",
+          "description": "Verification status and independent evidence.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "phase": {
+          "type": "string",
+          "description": "Observed lifecycle phase; cancellation does not imply rollback."
+        },
+        "data": {},
+        "trace": {
+          "type": "object",
+          "description": "Original correlation, route, executor, job and task.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "do_not_repeat_mutation": {
+          "type": "boolean",
+          "description": ""
+        },
+        "readback_required_before_retry": {
+          "type": "boolean",
+          "description": ""
+        },
+        "attempt": {
+          "type": "integer",
+          "description": "Current execution attempt.",
+          "minimum": 0
+        },
+        "evidence": {},
+        "human_action": {},
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Stable error code."
+            },
+            "message": {
+              "type": "string",
+              "description": "Safe error message."
+            },
+            "retryable": {
+              "type": "boolean",
+              "description": "Whether retry is safe."
+            },
+            "details": {
+              "type": "object",
+              "description": "Redacted structured error details.",
+              "properties": {},
+              "additionalProperties": true
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "message",
+            "retryable",
+            "details"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ok",
+        "status",
+        "result",
+        "provider",
+        "task_id",
+        "job_id",
+        "correlation_id",
+        "schema_version",
+        "resolved_operation",
+        "executor",
+        "target",
+        "effect",
+        "verified",
+        "verification",
+        "phase",
+        "data",
+        "trace"
+      ]
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "prstudio.read",
+          "prstudio.write"
+        ]
+      }
+    ],
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    },
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "prstudio.read",
+            "prstudio.write"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model",
+          "app"
+        ]
+      }
+    }
+  },
+  "prstudio_job": {
+    "name": "prstudio_job",
+    "title": "Read active RpSuite work",
+    "description": "Read active RpSuite execution state. Terminal WordPress state is consumed/garbage-collected; this does not create new work.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "description": "Active job UUID or work_* handle."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "job_id"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "description": "Execution status."
+        },
+        "result": {
+          "type": "object",
+          "description": "Legacy nested result retained for compatibility; read canonical data for the payload.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "provider": {
+          "type": "string",
+          "description": "Provider/source when applicable."
+        },
+        "task_id": {
+          "type": "string",
+          "description": "Browser task ID when applicable."
+        },
+        "job_id": {
+          "type": "string",
+          "description": "Active execution job ID when applicable."
+        },
+        "correlation_id": {
+          "type": "string",
+          "description": "Opaque request correlation ID; never a client secret."
+        },
+        "terminal": {
+          "type": "boolean",
+          "description": "Whether this result is terminal."
+        },
+        "poll_after_ms": {
+          "type": "integer",
+          "description": "Minimum delay before the documented next action.",
+          "minimum": 0
+        },
+        "deadline_gmt": {
+          "type": "string",
+          "description": "Observational continuation horizon in ISO-8601 form; elapsed time alone never terminalizes valid work."
+        },
+        "deadline_enforced": {
+          "type": "boolean",
+          "description": "Always false for RpSuite application continuations; deadline_gmt is telemetry only."
+        },
+        "deadline_exceeded_observed": {
+          "type": "boolean",
+          "description": "Whether the observational horizon has elapsed while durable work remains valid."
+        },
+        "next_action": {
+          "type": "object",
+          "properties": {
+            "tool": {
+              "type": "string"
+            },
+            "arguments": {
+              "type": "object"
+            },
+            "instruction": {
+              "type": "string",
+              "description": ""
+            },
+            "target": {
+              "type": "object",
+              "description": "",
+              "properties": {},
+              "additionalProperties": true
+            },
+            "prior_operation": {
+              "type": "string",
+              "description": ""
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "arguments"
+          ]
+        },
+        "schema_version": {
+          "type": "string",
+          "description": "Canonical public outcome schema."
+        },
+        "resolved_operation": {
+          "type": "string",
+          "description": "Exact resolved operation."
+        },
+        "executor": {
+          "type": "string",
+          "description": "Selected executor lane."
+        },
+        "target": {
+          "type": "object",
+          "description": "Exact object IDs and browser tab.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "effect": {
+          "type": "object",
+          "description": "Executed, mutated and committed are boolean or null when unknown.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "verified": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "verification": {
+          "type": "object",
+          "description": "Verification status and independent evidence.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "phase": {
+          "type": "string",
+          "description": "Observed lifecycle phase; cancellation does not imply rollback."
+        },
+        "data": {},
+        "trace": {
+          "type": "object",
+          "description": "Original correlation, route, executor, job and task.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "do_not_repeat_mutation": {
+          "type": "boolean",
+          "description": ""
+        },
+        "readback_required_before_retry": {
+          "type": "boolean",
+          "description": ""
+        },
+        "attempt": {
+          "type": "integer",
+          "description": "Current execution attempt.",
+          "minimum": 0
+        },
+        "evidence": {},
+        "human_action": {},
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Stable error code."
+            },
+            "message": {
+              "type": "string",
+              "description": "Safe error message."
+            },
+            "retryable": {
+              "type": "boolean",
+              "description": "Whether retry is safe."
+            },
+            "details": {
+              "type": "object",
+              "description": "Redacted structured error details.",
+              "properties": {},
+              "additionalProperties": true
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "message",
+            "retryable",
+            "details"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ok",
+        "status",
+        "result",
+        "provider",
+        "task_id",
+        "job_id",
+        "correlation_id",
+        "schema_version",
+        "resolved_operation",
+        "executor",
+        "target",
+        "effect",
+        "verified",
+        "verification",
+        "phase",
+        "data",
+        "trace"
+      ]
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "prstudio.read"
+        ]
+      }
+    ],
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "prstudio.read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model",
+          "app"
+        ]
+      }
+    }
+  },
+  "prstudio_cancel": {
+    "name": "prstudio_cancel",
+    "title": "Cancel RpSuite job/task",
+    "description": "Request cancellation of the original identifier. Does not undo effects already dispatched.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "description": "Job or work identifier."
+        },
+        "task_id": {
+          "type": "string",
+          "description": "Browser task identifier."
+        }
+      },
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "job_id"
+          ]
+        },
+        {
+          "required": [
+            "task_id"
+          ]
+        }
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "description": "Execution status."
+        },
+        "result": {
+          "type": "object",
+          "description": "Legacy nested result retained for compatibility; read canonical data for the payload.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "provider": {
+          "type": "string",
+          "description": "Provider/source when applicable."
+        },
+        "task_id": {
+          "type": "string",
+          "description": "Browser task ID when applicable."
+        },
+        "job_id": {
+          "type": "string",
+          "description": "Active execution job ID when applicable."
+        },
+        "correlation_id": {
+          "type": "string",
+          "description": "Opaque request correlation ID; never a client secret."
+        },
+        "terminal": {
+          "type": "boolean",
+          "description": "Whether this result is terminal."
+        },
+        "poll_after_ms": {
+          "type": "integer",
+          "description": "Minimum delay before the documented next action.",
+          "minimum": 0
+        },
+        "deadline_gmt": {
+          "type": "string",
+          "description": "Observational continuation horizon in ISO-8601 form; elapsed time alone never terminalizes valid work."
+        },
+        "deadline_enforced": {
+          "type": "boolean",
+          "description": "Always false for RpSuite application continuations; deadline_gmt is telemetry only."
+        },
+        "deadline_exceeded_observed": {
+          "type": "boolean",
+          "description": "Whether the observational horizon has elapsed while durable work remains valid."
+        },
+        "next_action": {
+          "type": "object",
+          "properties": {
+            "tool": {
+              "type": "string"
+            },
+            "arguments": {
+              "type": "object"
+            },
+            "instruction": {
+              "type": "string",
+              "description": ""
+            },
+            "target": {
+              "type": "object",
+              "description": "",
+              "properties": {},
+              "additionalProperties": true
+            },
+            "prior_operation": {
+              "type": "string",
+              "description": ""
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "arguments"
+          ]
+        },
+        "schema_version": {
+          "type": "string",
+          "description": "Canonical public outcome schema."
+        },
+        "resolved_operation": {
+          "type": "string",
+          "description": "Exact resolved operation."
+        },
+        "executor": {
+          "type": "string",
+          "description": "Selected executor lane."
+        },
+        "target": {
+          "type": "object",
+          "description": "Exact object IDs and browser tab.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "effect": {
+          "type": "object",
+          "description": "Executed, mutated and committed are boolean or null when unknown.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "verified": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "verification": {
+          "type": "object",
+          "description": "Verification status and independent evidence.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "phase": {
+          "type": "string",
+          "description": "Observed lifecycle phase; cancellation does not imply rollback."
+        },
+        "data": {},
+        "trace": {
+          "type": "object",
+          "description": "Original correlation, route, executor, job and task.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "do_not_repeat_mutation": {
+          "type": "boolean",
+          "description": ""
+        },
+        "readback_required_before_retry": {
+          "type": "boolean",
+          "description": ""
+        },
+        "attempt": {
+          "type": "integer",
+          "description": "Current execution attempt.",
+          "minimum": 0
+        },
+        "evidence": {},
+        "human_action": {},
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Stable error code."
+            },
+            "message": {
+              "type": "string",
+              "description": "Safe error message."
+            },
+            "retryable": {
+              "type": "boolean",
+              "description": "Whether retry is safe."
+            },
+            "details": {
+              "type": "object",
+              "description": "Redacted structured error details.",
+              "properties": {},
+              "additionalProperties": true
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "message",
+            "retryable",
+            "details"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ok",
+        "status",
+        "result",
+        "provider",
+        "task_id",
+        "job_id",
+        "correlation_id",
+        "schema_version",
+        "resolved_operation",
+        "executor",
+        "target",
+        "effect",
+        "verified",
+        "verification",
+        "phase",
+        "data",
+        "trace"
+      ]
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "prstudio.read",
+          "prstudio.write"
+        ]
+      }
+    ],
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "prstudio.read",
+            "prstudio.write"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model",
+          "app"
+        ]
+      }
+    }
+  },
+  "prstudio_recover": {
+    "name": "prstudio_recover",
+    "title": "Inspect interrupted RpSuite work",
+    "description": "Read the original job/task or inspect a new exact plan. Recovery never silently repeats a prior mutation.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "string",
+          "description": "Original job identifier."
+        },
+        "task_id": {
+          "type": "string",
+          "description": "Original browser task identifier."
+        },
+        "work_id": {
+          "type": "string",
+          "description": "Original work handle."
+        },
+        "objective": {
+          "type": "string",
+          "description": "Audit context only."
+        },
+        "operation": {
+          "type": "string",
+          "description": "Exact lifecycle/inspection operation."
+        },
+        "domain": {
+          "type": "string",
+          "description": ""
+        },
+        "entity": {
+          "type": "string",
+          "description": ""
+        },
+        "args": {
+          "type": "object",
+          "description": "",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "read_only": {
+          "type": "boolean",
+          "description": "No write lock."
+        }
+      },
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "job_id"
+          ]
+        },
+        {
+          "required": [
+            "task_id"
+          ]
+        },
+        {
+          "required": [
+            "work_id"
+          ]
+        },
+        {
+          "required": [
+            "operation"
+          ]
+        }
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "description": "Execution status."
+        },
+        "result": {
+          "type": "object",
+          "description": "Legacy nested result retained for compatibility; read canonical data for the payload.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "provider": {
+          "type": "string",
+          "description": "Provider/source when applicable."
+        },
+        "task_id": {
+          "type": "string",
+          "description": "Browser task ID when applicable."
+        },
+        "job_id": {
+          "type": "string",
+          "description": "Active execution job ID when applicable."
+        },
+        "correlation_id": {
+          "type": "string",
+          "description": "Opaque request correlation ID; never a client secret."
+        },
+        "terminal": {
+          "type": "boolean",
+          "description": "Whether this result is terminal."
+        },
+        "poll_after_ms": {
+          "type": "integer",
+          "description": "Minimum delay before the documented next action.",
+          "minimum": 0
+        },
+        "deadline_gmt": {
+          "type": "string",
+          "description": "Observational continuation horizon in ISO-8601 form; elapsed time alone never terminalizes valid work."
+        },
+        "deadline_enforced": {
+          "type": "boolean",
+          "description": "Always false for RpSuite application continuations; deadline_gmt is telemetry only."
+        },
+        "deadline_exceeded_observed": {
+          "type": "boolean",
+          "description": "Whether the observational horizon has elapsed while durable work remains valid."
+        },
+        "next_action": {
+          "type": "object",
+          "properties": {
+            "tool": {
+              "type": "string"
+            },
+            "arguments": {
+              "type": "object"
+            },
+            "instruction": {
+              "type": "string",
+              "description": ""
+            },
+            "target": {
+              "type": "object",
+              "description": "",
+              "properties": {},
+              "additionalProperties": true
+            },
+            "prior_operation": {
+              "type": "string",
+              "description": ""
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "arguments"
+          ]
+        },
+        "schema_version": {
+          "type": "string",
+          "description": "Canonical public outcome schema."
+        },
+        "resolved_operation": {
+          "type": "string",
+          "description": "Exact resolved operation."
+        },
+        "executor": {
+          "type": "string",
+          "description": "Selected executor lane."
+        },
+        "target": {
+          "type": "object",
+          "description": "Exact object IDs and browser tab.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "effect": {
+          "type": "object",
+          "description": "Executed, mutated and committed are boolean or null when unknown.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "verified": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "verification": {
+          "type": "object",
+          "description": "Verification status and independent evidence.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "phase": {
+          "type": "string",
+          "description": "Observed lifecycle phase; cancellation does not imply rollback."
+        },
+        "data": {},
+        "trace": {
+          "type": "object",
+          "description": "Original correlation, route, executor, job and task.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "do_not_repeat_mutation": {
+          "type": "boolean",
+          "description": ""
+        },
+        "readback_required_before_retry": {
+          "type": "boolean",
+          "description": ""
+        },
+        "attempt": {
+          "type": "integer",
+          "description": "Current execution attempt.",
+          "minimum": 0
+        },
+        "evidence": {},
+        "human_action": {},
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Stable error code."
+            },
+            "message": {
+              "type": "string",
+              "description": "Safe error message."
+            },
+            "retryable": {
+              "type": "boolean",
+              "description": "Whether retry is safe."
+            },
+            "details": {
+              "type": "object",
+              "description": "Redacted structured error details.",
+              "properties": {},
+              "additionalProperties": true
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "message",
+            "retryable",
+            "details"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ok",
+        "status",
+        "result",
+        "provider",
+        "task_id",
+        "job_id",
+        "correlation_id",
+        "schema_version",
+        "resolved_operation",
+        "executor",
+        "target",
+        "effect",
+        "verified",
+        "verification",
+        "phase",
+        "data",
+        "trace"
+      ]
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "prstudio.read"
+        ]
+      }
+    ],
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "prstudio.read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model",
+          "app"
+        ]
+      }
+    }
+  },
+  "prstudio_capability_search": {
+    "name": "prstudio_capability_search",
+    "title": "Search capabilities",
+    "description": "Search server-side WordPress, WooCommerce, database, and SEO capabilities when no direct typed tool fits. Find candidate capabilities before execution when the exact ID is unknown.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Capability intent or keywords in Italian or English.",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "domain": {
+          "type": "string",
+          "description": "Optional domain filter.",
+          "minLength": 1,
+          "maxLength": 64,
+          "examples": [
+            "wordpress",
+            "woocommerce",
+            "database",
+            "seo"
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum results.",
+          "minimum": 1,
+          "maximum": 25
+        },
+        "include_legacy": {
+          "type": "boolean",
+          "description": "Include 2.x compatibility mappings. Default true; set false only to restrict discovery to native capabilities.",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "query"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "description": "Execution status."
+        },
+        "result": {
+          "type": "object",
+          "description": "Legacy nested result retained for compatibility; read canonical data for the payload.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "provider": {
+          "type": "string",
+          "description": "Provider/source when applicable."
+        },
+        "task_id": {
+          "type": "string",
+          "description": "Browser task ID when applicable."
+        },
+        "job_id": {
+          "type": "string",
+          "description": "Active execution job ID when applicable."
+        },
+        "correlation_id": {
+          "type": "string",
+          "description": "Opaque request correlation ID; never a client secret."
+        },
+        "terminal": {
+          "type": "boolean",
+          "description": "Whether this result is terminal."
+        },
+        "poll_after_ms": {
+          "type": "integer",
+          "description": "Minimum delay before the documented next action.",
+          "minimum": 0
+        },
+        "deadline_gmt": {
+          "type": "string",
+          "description": "Observational continuation horizon in ISO-8601 form; elapsed time alone never terminalizes valid work."
+        },
+        "deadline_enforced": {
+          "type": "boolean",
+          "description": "Always false for RpSuite application continuations; deadline_gmt is telemetry only."
+        },
+        "deadline_exceeded_observed": {
+          "type": "boolean",
+          "description": "Whether the observational horizon has elapsed while durable work remains valid."
+        },
+        "next_action": {
+          "type": "object",
+          "properties": {
+            "tool": {
+              "type": "string"
+            },
+            "arguments": {
+              "type": "object"
+            },
+            "instruction": {
+              "type": "string",
+              "description": ""
+            },
+            "target": {
+              "type": "object",
+              "description": "",
+              "properties": {},
+              "additionalProperties": true
+            },
+            "prior_operation": {
+              "type": "string",
+              "description": ""
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "arguments"
+          ]
+        },
+        "schema_version": {
+          "type": "string",
+          "description": "Canonical public outcome schema."
+        },
+        "resolved_operation": {
+          "type": "string",
+          "description": "Exact resolved operation."
+        },
+        "executor": {
+          "type": "string",
+          "description": "Selected executor lane."
+        },
+        "target": {
+          "type": "object",
+          "description": "Exact object IDs and browser tab.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "effect": {
+          "type": "object",
+          "description": "Executed, mutated and committed are boolean or null when unknown.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "verified": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "verification": {
+          "type": "object",
+          "description": "Verification status and independent evidence.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "phase": {
+          "type": "string",
+          "description": "Observed lifecycle phase; cancellation does not imply rollback."
+        },
+        "data": {},
+        "trace": {
+          "type": "object",
+          "description": "Original correlation, route, executor, job and task.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "do_not_repeat_mutation": {
+          "type": "boolean",
+          "description": ""
+        },
+        "readback_required_before_retry": {
+          "type": "boolean",
+          "description": ""
+        },
+        "attempt": {
+          "type": "integer",
+          "description": "Current execution attempt.",
+          "minimum": 0
+        },
+        "evidence": {},
+        "human_action": {},
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Stable error code."
+            },
+            "message": {
+              "type": "string",
+              "description": "Safe error message."
+            },
+            "retryable": {
+              "type": "boolean",
+              "description": "Whether retry is safe."
+            },
+            "details": {
+              "type": "object",
+              "description": "Redacted structured error details.",
+              "properties": {},
+              "additionalProperties": true
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "message",
+            "retryable",
+            "details"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ok",
+        "status",
+        "result",
+        "provider",
+        "task_id",
+        "job_id",
+        "correlation_id",
+        "schema_version",
+        "resolved_operation",
+        "executor",
+        "target",
+        "effect",
+        "verified",
+        "verification",
+        "phase",
+        "data",
+        "trace"
+      ]
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "prstudio.read"
+        ]
+      }
+    ],
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "prstudio.read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model",
+          "app"
+        ]
+      }
+    }
+  },
+  "prstudio_capability_describe": {
+    "name": "prstudio_capability_describe",
+    "title": "Describe capability",
+    "description": "Resolve one capability ID to its exact argument contract, prerequisites, and risk before execution. Read the exact capability input/output schema before constructing Command IR.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "capability": {
+          "type": "string",
+          "description": "Exact capability ID returned by prstudio_capability_search.",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "capability"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "description": "Execution status."
+        },
+        "result": {
+          "type": "object",
+          "description": "Legacy nested result retained for compatibility; read canonical data for the payload.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "provider": {
+          "type": "string",
+          "description": "Provider/source when applicable."
+        },
+        "task_id": {
+          "type": "string",
+          "description": "Browser task ID when applicable."
+        },
+        "job_id": {
+          "type": "string",
+          "description": "Active execution job ID when applicable."
+        },
+        "correlation_id": {
+          "type": "string",
+          "description": "Opaque request correlation ID; never a client secret."
+        },
+        "terminal": {
+          "type": "boolean",
+          "description": "Whether this result is terminal."
+        },
+        "poll_after_ms": {
+          "type": "integer",
+          "description": "Minimum delay before the documented next action.",
+          "minimum": 0
+        },
+        "deadline_gmt": {
+          "type": "string",
+          "description": "Observational continuation horizon in ISO-8601 form; elapsed time alone never terminalizes valid work."
+        },
+        "deadline_enforced": {
+          "type": "boolean",
+          "description": "Always false for RpSuite application continuations; deadline_gmt is telemetry only."
+        },
+        "deadline_exceeded_observed": {
+          "type": "boolean",
+          "description": "Whether the observational horizon has elapsed while durable work remains valid."
+        },
+        "next_action": {
+          "type": "object",
+          "properties": {
+            "tool": {
+              "type": "string"
+            },
+            "arguments": {
+              "type": "object"
+            },
+            "instruction": {
+              "type": "string",
+              "description": ""
+            },
+            "target": {
+              "type": "object",
+              "description": "",
+              "properties": {},
+              "additionalProperties": true
+            },
+            "prior_operation": {
+              "type": "string",
+              "description": ""
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "arguments"
+          ]
+        },
+        "schema_version": {
+          "type": "string",
+          "description": "Canonical public outcome schema."
+        },
+        "resolved_operation": {
+          "type": "string",
+          "description": "Exact resolved operation."
+        },
+        "executor": {
+          "type": "string",
+          "description": "Selected executor lane."
+        },
+        "target": {
+          "type": "object",
+          "description": "Exact object IDs and browser tab.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "effect": {
+          "type": "object",
+          "description": "Executed, mutated and committed are boolean or null when unknown.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "verified": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "verification": {
+          "type": "object",
+          "description": "Verification status and independent evidence.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "phase": {
+          "type": "string",
+          "description": "Observed lifecycle phase; cancellation does not imply rollback."
+        },
+        "data": {},
+        "trace": {
+          "type": "object",
+          "description": "Original correlation, route, executor, job and task.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "do_not_repeat_mutation": {
+          "type": "boolean",
+          "description": ""
+        },
+        "readback_required_before_retry": {
+          "type": "boolean",
+          "description": ""
+        },
+        "attempt": {
+          "type": "integer",
+          "description": "Current execution attempt.",
+          "minimum": 0
+        },
+        "evidence": {},
+        "human_action": {},
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Stable error code."
+            },
+            "message": {
+              "type": "string",
+              "description": "Safe error message."
+            },
+            "retryable": {
+              "type": "boolean",
+              "description": "Whether retry is safe."
+            },
+            "details": {
+              "type": "object",
+              "description": "Redacted structured error details.",
+              "properties": {},
+              "additionalProperties": true
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "message",
+            "retryable",
+            "details"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ok",
+        "status",
+        "result",
+        "provider",
+        "task_id",
+        "job_id",
+        "correlation_id",
+        "schema_version",
+        "resolved_operation",
+        "executor",
+        "target",
+        "effect",
+        "verified",
+        "verification",
+        "phase",
+        "data",
+        "trace"
+      ]
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "prstudio.read"
+        ]
+      }
+    ],
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "prstudio.read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model",
+          "app"
+        ]
+      }
+    }
+  },
+  "prstudio_workflow": {
+    "name": "prstudio_workflow",
+    "title": "Workflow contract discovery",
+    "description": "Inspect cataloged workflow contracts.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "description": "search, describe, catalog or validate. Execution always uses prstudio_command.",
+          "enum": [
+            "search",
+            "describe",
+            "catalog",
+            "validate"
+          ]
+        },
+        "query": {
+          "type": "string",
+          "description": "Search text for action=search."
+        },
+        "workflow_id": {
+          "type": "string",
+          "description": "Canonical workflow id for describe/validate."
+        },
+        "domain": {
+          "type": "string",
+          "description": "Optional domain filter."
+        },
+        "wave": {
+          "type": "integer",
+          "description": "Optional workflow wave.",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "risk_class": {
+          "type": "string",
+          "description": "Optional risk filter, e.g. low, medium, high or critical."
+        },
+        "browser_requirement": {
+          "type": "string",
+          "description": "Optional browser filter, e.g. none, optional or required."
+        },
+        "execution_mode": {
+          "type": "string",
+          "description": "Optional execution-mode filter."
+        },
+        "offset": {
+          "type": "integer",
+          "description": "Pagination offset for catalog/search.",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum search/catalog results per page.",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "inputs": {
+          "type": "object",
+          "description": "Workflow inputs shared with compatible phase schemas.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "phase_arguments": {
+          "type": "object",
+          "description": "Per-phase argument overrides keyed by phase id.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "dry_run": {
+          "type": "boolean",
+          "description": "Compile and return the plan without executing."
+        },
+        "continue_after_decision": {
+          "type": "boolean",
+          "description": "Deprecated compatibility flag. RpSuite 2.0.0 treats decision metadata as advisory and does not pause an authenticated requested run for a second model turn."
+        },
+        "stop_on_error": {
+          "type": "boolean",
+          "description": "Stop after the first failed phase. Default true."
+        },
+        "lane_handle": {
+          "type": "string",
+          "description": "Optional existing lane handle."
+        },
+        "work_id": {
+          "type": "string",
+          "description": "Optional compatibility correlation/session id; not a mutation prerequisite."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "action"
+      ]
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "description": "Execution status."
+        },
+        "result": {
+          "type": "object",
+          "description": "Legacy nested result retained for compatibility; read canonical data for the payload.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "provider": {
+          "type": "string",
+          "description": "Provider/source when applicable."
+        },
+        "task_id": {
+          "type": "string",
+          "description": "Browser task ID when applicable."
+        },
+        "job_id": {
+          "type": "string",
+          "description": "Active execution job ID when applicable."
+        },
+        "correlation_id": {
+          "type": "string",
+          "description": "Opaque request correlation ID; never a client secret."
+        },
+        "terminal": {
+          "type": "boolean",
+          "description": "Whether this result is terminal."
+        },
+        "poll_after_ms": {
+          "type": "integer",
+          "description": "Minimum delay before the documented next action.",
+          "minimum": 0
+        },
+        "deadline_gmt": {
+          "type": "string",
+          "description": "Observational continuation horizon in ISO-8601 form; elapsed time alone never terminalizes valid work."
+        },
+        "deadline_enforced": {
+          "type": "boolean",
+          "description": "Always false for RpSuite application continuations; deadline_gmt is telemetry only."
+        },
+        "deadline_exceeded_observed": {
+          "type": "boolean",
+          "description": "Whether the observational horizon has elapsed while durable work remains valid."
+        },
+        "next_action": {
+          "type": "object",
+          "properties": {
+            "tool": {
+              "type": "string"
+            },
+            "arguments": {
+              "type": "object"
+            },
+            "instruction": {
+              "type": "string",
+              "description": ""
+            },
+            "target": {
+              "type": "object",
+              "description": "",
+              "properties": {},
+              "additionalProperties": true
+            },
+            "prior_operation": {
+              "type": "string",
+              "description": ""
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "arguments"
+          ]
+        },
+        "schema_version": {
+          "type": "string",
+          "description": "Canonical public outcome schema."
+        },
+        "resolved_operation": {
+          "type": "string",
+          "description": "Exact resolved operation."
+        },
+        "executor": {
+          "type": "string",
+          "description": "Selected executor lane."
+        },
+        "target": {
+          "type": "object",
+          "description": "Exact object IDs and browser tab.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "effect": {
+          "type": "object",
+          "description": "Executed, mutated and committed are boolean or null when unknown.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "verified": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "verification": {
+          "type": "object",
+          "description": "Verification status and independent evidence.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "phase": {
+          "type": "string",
+          "description": "Observed lifecycle phase; cancellation does not imply rollback."
+        },
+        "data": {},
+        "trace": {
+          "type": "object",
+          "description": "Original correlation, route, executor, job and task.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "do_not_repeat_mutation": {
+          "type": "boolean",
+          "description": ""
+        },
+        "readback_required_before_retry": {
+          "type": "boolean",
+          "description": ""
+        },
+        "attempt": {
+          "type": "integer",
+          "description": "Current execution attempt.",
+          "minimum": 0
+        },
+        "evidence": {},
+        "human_action": {},
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Stable error code."
+            },
+            "message": {
+              "type": "string",
+              "description": "Safe error message."
+            },
+            "retryable": {
+              "type": "boolean",
+              "description": "Whether retry is safe."
+            },
+            "details": {
+              "type": "object",
+              "description": "Redacted structured error details.",
+              "properties": {},
+              "additionalProperties": true
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "message",
+            "retryable",
+            "details"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ok",
+        "status",
+        "result",
+        "provider",
+        "task_id",
+        "job_id",
+        "correlation_id",
+        "schema_version",
+        "resolved_operation",
+        "executor",
+        "target",
+        "effect",
+        "verified",
+        "verification",
+        "phase",
+        "data",
+        "trace"
+      ]
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "prstudio.read"
+        ]
+      }
+    ],
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "prstudio.read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model",
+          "app"
+        ]
+      }
+    }
+  },
+  "prstudio_tool_manual": {
+    "name": "prstudio_tool_manual",
+    "title": "Tool manual",
+    "description": "Read complete operating guidance, safety annotations, and the exact input schema for one tool.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tool": {
+          "type": "string",
+          "description": "Exact MCP tool name. Omit to return the manual index.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "description": "Execution status."
+        },
+        "result": {
+          "type": "object",
+          "description": "Legacy nested result retained for compatibility; read canonical data for the payload.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "provider": {
+          "type": "string",
+          "description": "Provider/source when applicable."
+        },
+        "task_id": {
+          "type": "string",
+          "description": "Browser task ID when applicable."
+        },
+        "job_id": {
+          "type": "string",
+          "description": "Active execution job ID when applicable."
+        },
+        "correlation_id": {
+          "type": "string",
+          "description": "Opaque request correlation ID; never a client secret."
+        },
+        "terminal": {
+          "type": "boolean",
+          "description": "Whether this result is terminal."
+        },
+        "poll_after_ms": {
+          "type": "integer",
+          "description": "Minimum delay before the documented next action.",
+          "minimum": 0
+        },
+        "deadline_gmt": {
+          "type": "string",
+          "description": "Observational continuation horizon in ISO-8601 form; elapsed time alone never terminalizes valid work."
+        },
+        "deadline_enforced": {
+          "type": "boolean",
+          "description": "Always false for RpSuite application continuations; deadline_gmt is telemetry only."
+        },
+        "deadline_exceeded_observed": {
+          "type": "boolean",
+          "description": "Whether the observational horizon has elapsed while durable work remains valid."
+        },
+        "next_action": {
+          "type": "object",
+          "properties": {
+            "tool": {
+              "type": "string"
+            },
+            "arguments": {
+              "type": "object"
+            },
+            "instruction": {
+              "type": "string",
+              "description": ""
+            },
+            "target": {
+              "type": "object",
+              "description": "",
+              "properties": {},
+              "additionalProperties": true
+            },
+            "prior_operation": {
+              "type": "string",
+              "description": ""
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "arguments"
+          ]
+        },
+        "schema_version": {
+          "type": "string",
+          "description": "Canonical public outcome schema."
+        },
+        "resolved_operation": {
+          "type": "string",
+          "description": "Exact resolved operation."
+        },
+        "executor": {
+          "type": "string",
+          "description": "Selected executor lane."
+        },
+        "target": {
+          "type": "object",
+          "description": "Exact object IDs and browser tab.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "effect": {
+          "type": "object",
+          "description": "Executed, mutated and committed are boolean or null when unknown.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "verified": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "verification": {
+          "type": "object",
+          "description": "Verification status and independent evidence.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "phase": {
+          "type": "string",
+          "description": "Observed lifecycle phase; cancellation does not imply rollback."
+        },
+        "data": {},
+        "trace": {
+          "type": "object",
+          "description": "Original correlation, route, executor, job and task.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "do_not_repeat_mutation": {
+          "type": "boolean",
+          "description": ""
+        },
+        "readback_required_before_retry": {
+          "type": "boolean",
+          "description": ""
+        },
+        "attempt": {
+          "type": "integer",
+          "description": "Current execution attempt.",
+          "minimum": 0
+        },
+        "evidence": {},
+        "human_action": {},
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Stable error code."
+            },
+            "message": {
+              "type": "string",
+              "description": "Safe error message."
+            },
+            "retryable": {
+              "type": "boolean",
+              "description": "Whether retry is safe."
+            },
+            "details": {
+              "type": "object",
+              "description": "Redacted structured error details.",
+              "properties": {},
+              "additionalProperties": true
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "message",
+            "retryable",
+            "details"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ok",
+        "status",
+        "result",
+        "provider",
+        "task_id",
+        "job_id",
+        "correlation_id",
+        "schema_version",
+        "resolved_operation",
+        "executor",
+        "target",
+        "effect",
+        "verified",
+        "verification",
+        "phase",
+        "data",
+        "trace"
+      ]
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "prstudio.read"
+        ]
+      }
+    ],
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "prstudio.read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model",
+          "app"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,10 @@
+interface:
+  display_name: "Frontend Visual Qa"
+  short_description: "Audit and repair frontend CSS, responsive rendering, overlays, banners, wishlist UI, and performance regressions."
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "rpsuite"
+      description: "RpSuite MCP control plane"
+      transport: "streamable_http"
+      url: "https://idealmarket1987.com/wp-json/prstudio-unified/v1/mcp"

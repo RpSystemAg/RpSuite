@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PR STUDIO Enterprise Research Receipt",
+  "type": "object",
+  "required": [
+    "mission_id",
+    "as_of",
+    "market",
+    "language",
+    "sources",
+    "contradictions",
+    "unknowns",
+    "confidence",
+    "ready_for_strategy",
+    "ready_for_execution"
+  ],
+  "properties": {
+    "mission_id": {
+      "type": "string"
+    },
+    "as_of": {
+      "type": "string"
+    },
+    "market": {
+      "type": "string"
+    },
+    "language": {
+      "type": "string"
+    },
+    "brand_status": {
+      "type": "string"
+    },
+    "audience_status": {
+      "type": "string"
+    },
+    "platform_status": {
+      "type": "string"
+    },
+    "cultural_status": {
+      "type": "string"
+    },
+    "competitor_status": {
+      "type": "string"
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "source_origin",
+          "tier",
+          "observed_at",
+          "freshness_class",
+          "confidence"
+        ],
+        "properties": {
+          "source_origin": {
+            "type": "string"
+          },
+          "tier": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          },
+          "published_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "observed_at": {
+            "type": "string"
+          },
+          "market": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "freshness_class": {
+            "enum": [
+              "ULTRA_LIVE",
+              "FAST",
+              "CURRENT",
+              "STRUCTURAL"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "syndication_origin": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "contradictions": {
+      "type": "array"
+    },
+    "rejected_assumptions": {
+      "type": "array"
+    },
+    "unknowns": {
+      "type": "array"
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "ready_for_strategy": {
+      "type": "boolean"
+    },
+    "ready_for_execution": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": true
+}

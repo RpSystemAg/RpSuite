@@ -1,0 +1,382 @@
+from __future__ import annotations
+import fnmatch, hashlib, json, mimetypes, os, re, shutil, subprocess, tarfile, tempfile, uuid, zipfile
+from pathlib import Path
+from typing import Iterable
+from .path_policy import RootPolicy, PathPolicyError
+from .util import atomic_write, sha256_file, utc_ts
+
+
+def file_write_bytes(data, binary=False):
+    return bytes.fromhex(data) if binary else str(data).encode('utf-8')
+
+
+class FilesystemProvider:
+    def __init__(self, policy: RootPolicy, db=None): self.policy=policy; self.db=db
+    def _p(self,path,write=False): return self.policy.resolve(path,for_write=write)
+    def read(self,path,offset=0,limit=1024*1024,encoding='utf-8'):
+        p=self._p(path); size=p.stat().st_size
+        with open(p,'rb') as f: f.seek(max(0,int(offset))); data=f.read(max(0,min(int(limit),16*1024*1024)))
+        try: text=data.decode(encoding); binary=False
+        except UnicodeDecodeError: text=None; binary=True
+        return {'path':str(p),'size':size,'offset':offset,'bytes':len(data),'binary':binary,'text':text,'hex':data.hex() if binary and len(data)<=65536 else None,'sha256':sha256_file(p)}
+    def write(self,path,data,binary=False,expected_sha256=None):
+        p=self._p(path,True)
+        if expected_sha256 is not None:
+            current=sha256_file(p) if p.exists() else None
+            if current!=expected_sha256: raise RuntimeError(f'precondition_sha_mismatch:{current}')
+        b=file_write_bytes(data, binary)
+        atomic_write(p,b); return self.stat(p)
+    def append(self,path,data,binary=False):
+        p=self._p(path,True); p.parent.mkdir(parents=True,exist_ok=True)
+        b=bytes.fromhex(data) if binary else str(data).encode('utf-8')
+        with open(p,'ab') as f: f.write(b); f.flush(); os.fsync(f.fileno())
+        return self.stat(p)
+    def patch(self,path,old,new,count=1,expected_sha256=None):
+        p=self._p(path,True)
+        if expected_sha256 is not None and sha256_file(p)!=expected_sha256: raise RuntimeError('precondition_sha_mismatch')
+        text=p.read_text(encoding='utf-8')
+        occurrences=text.count(old)
+        if occurrences < count: raise ValueError(f'patch_match_missing:{occurrences}<{count}')
+        out=text.replace(old,new,count)
+        atomic_write(p,out.encode('utf-8')); return {'matches_before':occurrences,**self.stat(p)}
+    def _safe_walk(self,root):
+        root=self._p(root)
+        for cur,dirs,files in os.walk(root,topdown=True,followlinks=False):
+            cp=Path(cur); safe_dirs=[]; safe_files=[]
+            for name in dirs:
+                q=cp/name
+                if self._safe(q): safe_dirs.append(name)
+            dirs[:]=safe_dirs
+            for name in files:
+                q=cp/name
+                if self._safe(q): safe_files.append(name)
+            yield cp,list(safe_dirs),safe_files
+    def _copy_tree_safe_to(self,src,dst):
+        src=self._p(src); dst=Path(dst); dst.mkdir(parents=True,exist_ok=True)
+        for cp,dirs,files in self._safe_walk(src):
+            rel=cp.relative_to(src); td=dst/rel; td.mkdir(parents=True,exist_ok=True)
+            for name in dirs:(td/name).mkdir(parents=True,exist_ok=True)
+            for name in files:shutil.copy2(self._p(cp/name),td/name)
+        return dst
+    @staticmethod
+    def _within(child,parent):
+        try:return os.path.commonpath([str(child),str(parent)])==str(parent)
+        except ValueError:return False
+    def copy(self,src,dst,overwrite=False):
+        s=self._p(src); d=self._p(dst,True)
+        if s.is_dir() and self._within(d,s): raise PathPolicyError('copy_destination_inside_source')
+        if d.exists() and not overwrite: raise FileExistsError(d)
+        d.parent.mkdir(parents=True,exist_ok=True)
+        if s.is_dir():
+            if d.exists() and not d.is_dir(): self.delete(d,recursive=True)
+            self._copy_tree_safe_to(s,d)
+        else:
+            if d.exists() and d.is_dir(): raise IsADirectoryError(d)
+            shutil.copy2(s,d)
+        return self.stat(d)
+    def move(self,src,dst,overwrite=False):
+        s=self._p(src,True); d=self._p(dst,True)
+        if d.exists() and not overwrite: raise FileExistsError(d)
+        d.parent.mkdir(parents=True,exist_ok=True)
+        if overwrite and d.exists(): self.delete(d,recursive=True)
+        os.replace(s,d) if s.parent==d.parent else shutil.move(str(s),str(d))
+        return self.stat(d)
+    def delete(self,path,recursive=False):
+        p=self._p(path,True)
+        if p.is_dir():
+            if recursive: shutil.rmtree(p)
+            else: p.rmdir()
+        else: p.unlink()
+        return {'ok':True,'path':str(p)}
+    def mkdir(self,path,parents=True):
+        p=self._p(path,True); p.mkdir(parents=parents,exist_ok=True); return self.stat(p)
+    def cleanup_empty(self,path,remove_zero_byte_files=True,remove_empty_dirs=True):
+        root=self._p(path,True); removed_files=[]; removed_dirs=[]
+        if not root.is_dir(): raise NotADirectoryError(root)
+        for cur,dirs,files in os.walk(root,topdown=False,followlinks=False):
+            cp=Path(cur)
+            for name in files:
+                q=cp/name
+                try: rq=self._p(q,True)
+                except PathPolicyError: continue
+                if remove_zero_byte_files and rq.stat().st_size==0:
+                    rq.unlink(); removed_files.append(str(rq))
+            for name in dirs:
+                q=cp/name
+                try: rq=self._p(q,True)
+                except PathPolicyError: continue
+                if remove_empty_dirs:
+                    try: rq.rmdir(); removed_dirs.append(str(rq))
+                    except OSError: pass
+        return {'ok':True,'root':str(root),'removed_zero_byte_files':removed_files,'removed_empty_directories':removed_dirs,'removed_count':len(removed_files)+len(removed_dirs)}
+    def stat(self,path):
+        p=self._p(path); st=p.stat()
+        kind='dir' if p.is_dir() else 'file'
+        return {'path':str(p),'name':p.name,'kind':kind,'size':st.st_size,'mtime_ns':st.st_mtime_ns,'sha256':sha256_file(p) if p.is_file() else None,'mime':mimetypes.guess_type(p.name)[0] if p.is_file() else None}
+    def tree(self,path,max_depth=4,max_entries=5000):
+        max_depth=max(0,min(int(max_depth),64));max_entries=max(1,min(int(max_entries),50000))
+        root=self._p(path); out=[]; base_depth=len(root.parts)
+        for cur,dirs,files in os.walk(root,followlinks=False):
+            cp=Path(cur); depth=len(cp.parts)-base_depth
+            if depth>=max_depth: dirs[:]=[]
+            for name in sorted(dirs+files):
+                q=cp/name
+                try: rq=self._p(q)
+                except PathPolicyError: continue
+                out.append({'path':str(rq.relative_to(root)),'kind':'dir' if q.is_dir() else 'file'})
+                if len(out)>=max_entries:return {'root':str(root),'entries':out,'truncated':True}
+        return {'root':str(root),'entries':out,'truncated':False}
+    def search(self,path,glob='*',content=None,max_results=1000,max_file_bytes=2*1024*1024,regex=False):
+        max_results=max(1,min(int(max_results),10000));max_file_bytes=max(1,min(int(max_file_bytes),64*1024*1024))
+        root=self._p(path); out=[]
+        rx=re.compile(content) if content and regex else None
+        for cur,dirs,files in os.walk(root,followlinks=False):
+            cp=Path(cur)
+            # validate dirs before descending; reject symlink/reparse traversal.
+            dirs[:]=[d for d in dirs if self._safe(cp/d)]
+            for n in files:
+                q=cp/n
+                if not fnmatch.fnmatch(n,glob) or not self._safe(q): continue
+                item={'path':str(q),'relative':str(q.relative_to(root))}
+                if content is not None:
+                    try:
+                        if q.stat().st_size>max_file_bytes: continue
+                        txt=q.read_text(errors='replace')
+                    except Exception: continue
+                    if rx:
+                        m=rx.search(txt)
+                        if not m: continue
+                        item['match']={'start':m.start(),'end':m.end(),'text':m.group(0)[:500]}
+                    else:
+                        pos=txt.find(content)
+                        if pos<0: continue
+                        item['match']={'start':pos,'text':txt[pos:pos+500]}
+                out.append(item)
+                if len(out)>=max_results:return {'results':out,'truncated':True}
+        return {'results':out,'truncated':False}
+    def _safe(self,p):
+        try:self._p(p);return True
+        except PathPolicyError:return False
+    def hash(self,path,algorithm='sha256'):
+        p=self._p(path); h=hashlib.new(algorithm)
+        with open(p,'rb') as f:
+            for b in iter(lambda:f.read(1024*1024),b''):h.update(b)
+        return {'path':str(p),'algorithm':algorithm,'digest':h.hexdigest(),'size':p.stat().st_size}
+    def archive(self,paths,destination,format='zip'):
+        dest=self._p(destination,True); dest.parent.mkdir(parents=True,exist_ok=True)
+        srcs=[self._p(x) for x in paths]
+        for src in srcs:
+            if src.is_dir() and self._within(dest,src): raise PathPolicyError('archive_destination_inside_source')
+        if format=='zip':
+            with zipfile.ZipFile(dest,'w',zipfile.ZIP_DEFLATED) as z:
+                for src in srcs:
+                    if src.is_dir():
+                        # Explicit validated walk: never serialize symlink/junction/reparse metadata.
+                        for cp,dirs,files in self._safe_walk(src):
+                            rel=cp.relative_to(src); arcdir=Path(src.name)/rel
+                            if not dirs and not files and rel!=Path('.'):
+                                z.writestr(arcdir.as_posix().rstrip('/')+'/',b'')
+                            for name in files:
+                                q=self._p(cp/name); z.write(q,arcname=str(Path(src.name)/q.relative_to(src)))
+                    else:z.write(src,arcname=src.name)
+        elif format in ('tar','tar.gz','tgz'):
+            mode='w:gz' if format!='tar' else 'w'
+            with tarfile.open(dest,mode) as t:
+                for src in srcs:
+                    if src.is_dir():
+                        t.add(src,arcname=src.name,recursive=False)
+                        for cp,dirs,files in self._safe_walk(src):
+                            rel=cp.relative_to(src)
+                            for name in dirs:
+                                q=self._p(cp/name); t.add(q,arcname=str(Path(src.name)/q.relative_to(src)),recursive=False)
+                            for name in files:
+                                q=self._p(cp/name); t.add(q,arcname=str(Path(src.name)/q.relative_to(src)),recursive=False)
+                    else:t.add(src,arcname=src.name,recursive=False)
+        elif format=='7z':
+            seven=self._seven_zip()
+            if not seven: raise RuntimeError('7zip_tool_unavailable')
+            names=[src.name for src in srcs]
+            if len(names)!=len(set(names)): raise ValueError('7z_duplicate_top_level_name')
+            if dest.exists(): dest.unlink()
+            stage=Path(tempfile.mkdtemp(prefix='.rp-7z-stage-',dir=str(dest.parent)))
+            try:
+                for src in srcs:
+                    td=stage/src.name
+                    if src.is_dir(): self._copy_tree_safe_to(src,td)
+                    else: shutil.copy2(src,td)
+                r=subprocess.run([seven,'a','-t7z','-y',str(dest),*names],cwd=str(stage),capture_output=True,text=True,timeout=3600)
+                if r.returncode not in (0,1): raise RuntimeError('7z_create_failed:'+r.stderr[-1000:]+r.stdout[-1000:])
+            finally: shutil.rmtree(stage,ignore_errors=True)
+        else: raise ValueError('unsupported_archive_format')
+        return self.stat(dest)
+    def extract(self,archive,destination,max_entries=100000,max_total_bytes=2*1024*1024*1024,max_file_bytes=512*1024*1024):
+        a=self._p(archive); d=self._p(destination,True); d.mkdir(parents=True,exist_ok=True)
+        max_entries=max(1,min(int(max_entries),200000));max_total_bytes=max(1,min(int(max_total_bytes),8*1024*1024*1024));max_file_bytes=max(1,min(int(max_file_bytes),2*1024*1024*1024))
+        def safe_target(name):
+            name=self._validate_archive_member(name.rstrip('/')) if str(name).rstrip('/') else ''
+            if not name:return d
+            target=d/name; t=self._p(target,True)
+            if os.path.commonpath([str(d),str(t)])!=str(d): raise PathPolicyError('archive_traversal')
+            return t
+        def check_budget(entries):
+            total=0;count=0
+            for name,size in entries:
+                count+=1;size=max(0,int(size or 0))
+                if count>max_entries: raise ValueError('archive_entry_budget_exceeded')
+                if size>max_file_bytes: raise ValueError('archive_file_budget_exceeded')
+                total+=size
+                if total>max_total_bytes: raise ValueError('archive_total_size_budget_exceeded')
+            return count,total
+        if zipfile.is_zipfile(a):
+            with zipfile.ZipFile(a) as z:
+                infos=z.infolist(); check_budget((i.filename,i.file_size) for i in infos)
+                for info in infos:
+                    target=safe_target(info.filename)
+                    mode=(info.external_attr>>16)&0o170000
+                    if mode==0o120000: raise PathPolicyError('archive_symlink_forbidden')
+                    if info.is_dir(): target.mkdir(parents=True,exist_ok=True); continue
+                    target.parent.mkdir(parents=True,exist_ok=True)
+                    with z.open(info) as src, open(target,'wb') as dst: shutil.copyfileobj(src,dst,1024*1024)
+        elif tarfile.is_tarfile(a):
+            with tarfile.open(a) as t:
+                members=[];total=0
+                for m in t:
+                    if len(members)>=max_entries: raise ValueError('archive_entry_budget_exceeded')
+                    if m.size>max_file_bytes: raise ValueError('archive_file_budget_exceeded')
+                    total+=max(0,int(m.size or 0))
+                    if total>max_total_bytes: raise ValueError('archive_total_size_budget_exceeded')
+                    if m.issym() or m.islnk() or m.isdev(): raise PathPolicyError('archive_link_or_device_forbidden')
+                    safe_target(m.name);members.append(m)
+            with tarfile.open(a) as t:
+                byname={m.name:m for m in t}
+                for prior in members:
+                    m=byname[prior.name];target=safe_target(m.name)
+                    if m.isdir():target.mkdir(parents=True,exist_ok=True)
+                    elif m.isfile():
+                        target.parent.mkdir(parents=True,exist_ok=True);src=t.extractfile(m)
+                        if src:
+                            with src, open(target,'wb') as dst:shutil.copyfileobj(src,dst,1024*1024)
+        else:
+            seven=self._seven_zip()
+            if not seven: raise ValueError('unsupported_archive_no_7zip_tool')
+            entries=self._seven_list(a,max_entries+1)
+            if len(entries)>max_entries: raise ValueError('archive_entry_budget_exceeded')
+            check_budget((item.get('path',''),int(item.get('size') or 0)) for item in entries)
+            for item in entries:
+                name=item.get('path','');self._validate_archive_member(name)
+                if item.get('symbolic_link') or item.get('hard_links'): raise PathPolicyError('archive_link_forbidden')
+            temp=Path(tempfile.mkdtemp(prefix='.rp-7z-extract-',dir=str(d.parent)))
+            try:
+                r=subprocess.run([seven,'x','-y',f'-o{temp}',str(a)],capture_output=True,text=True,timeout=3600)
+                if r.returncode not in (0,1): raise RuntimeError('7z_extract_failed:'+r.stderr[-1000:]+r.stdout[-1000:])
+                for cur,dirs,files in os.walk(temp,topdown=True,followlinks=False):
+                    cp=Path(cur)
+                    for name in list(dirs)+list(files):
+                        q=cp/name
+                        if q.is_symlink(): raise PathPolicyError('archive_symlink_forbidden')
+                        try:
+                            st=q.lstat()
+                            if os.name=='nt' and getattr(st,'st_file_attributes',0)&0x400: raise PathPolicyError('archive_reparse_forbidden')
+                        except FileNotFoundError: raise PathPolicyError('archive_entry_changed_during_extract')
+                for q in sorted(temp.rglob('*'),key=lambda x:(len(x.parts),str(x))):
+                    rel=q.relative_to(temp);target=safe_target(str(rel))
+                    if q.is_dir():target.mkdir(parents=True,exist_ok=True)
+                    elif q.is_file():target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(q,target)
+            finally:shutil.rmtree(temp,ignore_errors=True)
+        return self.tree(d,max_depth=8,max_entries=min(max_entries,10000))
+    def temp_workspace(self,prefix='rp-'):
+        base=self.policy.roots[0] if self.policy.roots and not self.policy.full_access else Path(tempfile.gettempdir())
+        p=Path(tempfile.mkdtemp(prefix=prefix,dir=base)); return {'path':str(p)}
+    def _watch_snapshot(self,path,recursive=True,glob='*',max_entries=20000):
+        root=self._p(path); rows={}
+        def add(q):
+            if len(rows)>=max_entries: return False
+            try:
+                rq=self._p(q); st=rq.stat()
+            except (OSError,PathPolicyError): return True
+            rel='.' if rq==root else rq.relative_to(root).as_posix() if root.is_dir() else rq.name
+            if rq.is_file() and not fnmatch.fnmatch(rq.name,glob): return True
+            rows[rel]={'kind':'dir' if rq.is_dir() else 'file','size':st.st_size,'mtime_ns':st.st_mtime_ns}
+            return True
+        if root.is_file(): add(root)
+        else:
+            add(root)
+            if recursive:
+                for cur,dirs,files in os.walk(root,followlinks=False):
+                    cp=Path(cur); dirs[:]=[d for d in dirs if self._safe(cp/d)]
+                    for name in sorted(dirs+files):
+                        if not add(cp/name): return rows,True
+            else:
+                for q in sorted(root.iterdir()):
+                    if self._safe(q) and not add(q): return rows,True
+        return rows,False
+    def watch_start(self,path,recursive=True,glob='*',max_entries=20000):
+        if self.db is None: raise RuntimeError('persistent_watch_requires_database')
+        root=self._p(path); snap,truncated=self._watch_snapshot(root,recursive,glob,max_entries); wid=str(uuid.uuid4()); now=utc_ts()
+        self.db.connect().execute('INSERT INTO file_watches(watch_id,root_path,recursive,glob_pattern,snapshot,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',(wid,str(root),1 if recursive else 0,str(glob),json.dumps(snap,separators=(',',':'),sort_keys=True),'active',now,now))
+        return {'ok':True,'watch_id':wid,'path':str(root),'recursive':bool(recursive),'glob':str(glob),'entries':len(snap),'truncated':truncated}
+    def watch_list(self):
+        if self.db is None: raise RuntimeError('persistent_watch_requires_database')
+        return [dict(r) | {'recursive':bool(r['recursive'])} for r in self.db.connect().execute("SELECT watch_id,root_path,recursive,glob_pattern,status,created_at,updated_at FROM file_watches WHERE status='active' ORDER BY created_at")]
+    def watch_poll(self,watch_id,max_events=2000,max_entries=20000):
+        if self.db is None: raise RuntimeError('persistent_watch_requires_database')
+        r=self.db.connect().execute('SELECT * FROM file_watches WHERE watch_id=?',(watch_id,)).fetchone()
+        if not r: raise KeyError(watch_id)
+        if r['status']!='active': return {'ok':False,'watch_id':watch_id,'status':r['status'],'events':[]}
+        before=json.loads(r['snapshot'] or '{}'); after,truncated_scan=self._watch_snapshot(r['root_path'],bool(r['recursive']),r['glob_pattern'],max_entries)
+        events=[]
+        for key in sorted(before.keys()-after.keys()): events.append({'kind':'deleted','path':key,'before':before[key]})
+        for key in sorted(after.keys()-before.keys()): events.append({'kind':'created','path':key,'after':after[key]})
+        for key in sorted(before.keys() & after.keys()):
+            if before[key]!=after[key]: events.append({'kind':'modified','path':key,'before':before[key],'after':after[key]})
+        now=utc_ts(); self.db.connect().execute('UPDATE file_watches SET snapshot=?,updated_at=? WHERE watch_id=?',(json.dumps(after,separators=(',',':'),sort_keys=True),now,watch_id))
+        limit=max(1,min(int(max_events),10000)); return {'ok':True,'watch_id':watch_id,'events':events[:limit],'event_count':len(events),'truncated':len(events)>limit or truncated_scan,'updated_at':now}
+    def watch_stop(self,watch_id):
+        if self.db is None: raise RuntimeError('persistent_watch_requires_database')
+        cur=self.db.connect().execute("UPDATE file_watches SET status='stopped',updated_at=? WHERE watch_id=? AND status='active'",(utc_ts(),watch_id)); return {'ok':True,'watch_id':watch_id,'stopped':cur.rowcount==1}
+    def _seven_zip(self):
+        bundled=Path(__file__).resolve().parent.parent/'runtime'/'tools'/'7zip'/'7zr.exe'
+        candidates=[os.environ.get('RPSUITE_7ZIP'),str(bundled) if os.name=='nt' else None,shutil.which('7z'),shutil.which('7zz'),shutil.which('7za')]
+        if os.name=='nt':
+            for base in (os.environ.get('ProgramFiles'),os.environ.get('ProgramFiles(x86)')):
+                if base: candidates.append(str(Path(base)/'7-Zip'/'7z.exe'))
+        return next((x for x in candidates if x and Path(x).is_file()),None)
+    def _validate_archive_member(self,name):
+        n=str(name).replace('\\','/')
+        if not n or n.startswith('/') or n.startswith('//') or re.match(r'^[A-Za-z]:',n): raise PathPolicyError('absolute_archive_member')
+        if any(part in ('','..') for part in n.split('/')): raise PathPolicyError('archive_traversal')
+        return n
+    def _seven_list(self,archive,max_entries=10000):
+        seven=self._seven_zip()
+        if not seven: raise RuntimeError('7zip_tool_unavailable')
+        r=subprocess.run([seven,'l','-slt',str(archive)],capture_output=True,text=True,timeout=120)
+        if r.returncode not in (0,1): raise ValueError('unsupported_or_invalid_archive:'+r.stderr[-500:]+r.stdout[-500:])
+        out=[]
+        for block in re.split(r'\r?\n\r?\n',r.stdout):
+            item={}
+            for line in block.splitlines():
+                if ' = ' in line:
+                    k,v=line.split(' = ',1); item[k.strip().lower().replace(' ','_')]=v.strip()
+            path=item.get('path')
+            # -slt includes an archive-level block; only keep member blocks.
+            if path and Path(path).name!=Path(str(archive)).name and item.get('type') is None:
+                out.append(item)
+            if len(out)>=max_entries: break
+        return out
+    def inspect_archive(self,archive,max_entries=10000):
+        a=self._p(archive); out=[]
+        if zipfile.is_zipfile(a):
+            with zipfile.ZipFile(a) as z:
+                for i in z.infolist()[:max_entries]: out.append({'path':i.filename,'size':i.file_size,'compressed_size':i.compress_size,'dir':i.is_dir()})
+            return {'format':'zip','entries':out,'truncated':len(out)>=max_entries}
+        if tarfile.is_tarfile(a):
+            with tarfile.open(a) as t:
+                members=t.getmembers(); out=[{'path':m.name,'size':m.size,'dir':m.isdir(),'link':m.issym() or m.islnk()} for m in members[:max_entries]]
+            return {'format':'tar','entries':out,'truncated':len(members)>max_entries}
+        seven=self._seven_zip()
+        if seven:
+            out=self._seven_list(a,max_entries)
+            for item in out:
+                self._validate_archive_member(item.get('path',''))
+            return {'format':'7z-compatible','entries':out,'truncated':len(out)>=max_entries,'tool':seven}
+        raise ValueError('unsupported_archive_no_7zip_tool')

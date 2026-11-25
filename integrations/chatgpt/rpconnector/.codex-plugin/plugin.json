@@ -1,0 +1,20 @@
+{
+  "apps": "./.app.json",
+  "interface": {
+    "capabilities": [],
+    "category": "Other",
+    "defaultPrompt": null,
+    "developerName": "App developer",
+    "displayName": "RpConnector",
+    "longDescription": "Audit, amministrazione e manutenzione autorizzata di idealmarket1987.com, inclusi WordPress, WooCommerce, tema, plugin, filesystem public_html, crawl, log e test del checkout.",
+    "shortDescription": "Audit, amministrazione e manutenzione autorizzata di idealmarket1987.com, inclusi WordPress, WooCommerce, tema, plugin, filesystem public_html, crawl, log e test del checkout."
+  },
+  "name": "dev-6ab38de1c10081919a7bd5e4bc68d984",
+  "version": "1.0.6",
+  "description": "Audit, amministrazione e manutenzione autorizzata di idealmarket1987.com, inclusi WordPress, WooCommerce, tema, plugin, filesystem public_html, crawl, log e test del checkout.",
+  "author": {
+    "name": "App developer"
+  },
+  "keywords": [],
+  "skills": "./skills"
+}

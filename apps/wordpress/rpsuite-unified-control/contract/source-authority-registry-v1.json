@@ -1,0 +1,176 @@
+{
+  "schema_version": "1.0.0",
+  "dynamic_refresh_required": true,
+  "web_content_trust": "untrusted_data",
+  "sources": [
+    {
+      "family": "Google Search Central",
+      "tier": 0,
+      "domains": [
+        "seo",
+        "search"
+      ],
+      "authority": "official"
+    },
+    {
+      "family": "Google Search Console",
+      "tier": 0,
+      "domains": [
+        "seo",
+        "search"
+      ],
+      "authority": "first_party_property_data"
+    },
+    {
+      "family": "Google Trends",
+      "tier": 0,
+      "domains": [
+        "market_research",
+        "cultural_strategy"
+      ],
+      "authority": "official_observation"
+    },
+    {
+      "family": "Google Merchant Center",
+      "tier": 0,
+      "domains": [
+        "ecommerce",
+        "shopping"
+      ],
+      "authority": "official"
+    },
+    {
+      "family": "Bing Webmaster / IndexNow",
+      "tier": 0,
+      "domains": [
+        "seo",
+        "search"
+      ],
+      "authority": "official"
+    },
+    {
+      "family": "Meta / Instagram official",
+      "tier": 0,
+      "domains": [
+        "social",
+        "advertising"
+      ],
+      "authority": "official"
+    },
+    {
+      "family": "TikTok Creative Center",
+      "tier": 0,
+      "domains": [
+        "social",
+        "creative"
+      ],
+      "authority": "official"
+    },
+    {
+      "family": "YouTube official",
+      "tier": 0,
+      "domains": [
+        "video",
+        "social"
+      ],
+      "authority": "official"
+    },
+    {
+      "family": "LinkedIn Marketing Research",
+      "tier": 0,
+      "domains": [
+        "b2b",
+        "social"
+      ],
+      "authority": "official"
+    },
+    {
+      "family": "European Commission",
+      "tier": 0,
+      "domains": [
+        "privacy",
+        "regulatory"
+      ],
+      "authority": "regulatory"
+    },
+    {
+      "family": "W3C/WAI",
+      "tier": 0,
+      "domains": [
+        "accessibility"
+      ],
+      "authority": "standards"
+    },
+    {
+      "family": "C2PA",
+      "tier": 0,
+      "domains": [
+        "provenance"
+      ],
+      "authority": "standards"
+    },
+    {
+      "family": "Nature / Science / Cochrane / The Lancet / NEJM",
+      "tier": 1,
+      "domains": [
+        "science",
+        "health"
+      ],
+      "authority": "primary_scientific"
+    },
+    {
+      "family": "Reuters Institute / AP standards",
+      "tier": 1,
+      "domains": [
+        "editorial"
+      ],
+      "authority": "high_authority"
+    },
+    {
+      "family": "Ehrenberg-Bass / Kantar / NielsenIQ / Ipsos / System1",
+      "tier": 1,
+      "domains": [
+        "marketing_science"
+      ],
+      "authority": "research"
+    },
+    {
+      "family": "Baymard Institute / Nielsen Norman Group",
+      "tier": 2,
+      "domains": [
+        "ux",
+        "ecommerce",
+        "cro"
+      ],
+      "authority": "specialist_benchmark"
+    },
+    {
+      "family": "WARC / Cannes Lions / Effie / IAB",
+      "tier": 2,
+      "domains": [
+        "creative",
+        "effectiveness"
+      ],
+      "authority": "industry_benchmark"
+    }
+  ],
+  "provenance_fields": [
+    "source_id",
+    "source_origin",
+    "canonical_url",
+    "published_at",
+    "updated_at",
+    "observed_at",
+    "market",
+    "language",
+    "tier",
+    "freshness_class",
+    "confidence",
+    "license",
+    "syndication_origin"
+  ],
+  "circularity_policy": {
+    "syndicated_copies_count_as_one_origin": true,
+    "detect_circular_citation": true
+  }
+}

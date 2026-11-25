@@ -1,0 +1,10 @@
+interface:
+  display_name: "Browser Agent Operations"
+  short_description: "Use RpSuite Browser for signed-in UI, screenshots, DOM/CDP diagnostics, responsive testing, and external web surfaces."
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "rpsuite"
+      description: "RpSuite MCP control plane"
+      transport: "streamable_http"
+      url: "https://idealmarket1987.com/wp-json/prstudio-unified/v1/mcp"
