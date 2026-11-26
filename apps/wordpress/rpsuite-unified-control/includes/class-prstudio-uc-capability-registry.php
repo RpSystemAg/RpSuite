@@ -11,6 +11,7 @@ final class PRSTUDIO_UC_Capability_Registry {
     private static ?array $compact_document = null;
     private static ?array $legacy_direct_contracts = null;
     private static ?array $enterprise_contracts = null;
+    private static ?array $lookup_offsets = null;
 
     private static function path(): string {
         return ( defined( 'PRSTUDIO_UC_DIR' ) ? PRSTUDIO_UC_DIR : dirname( __DIR__ ) . '/' ) . 'capabilities/capability-registry.json';
@@ -346,12 +347,23 @@ final class PRSTUDIO_UC_Capability_Registry {
     public static function is_executable( string $id ): bool { $cap=self::get($id); return is_array($cap) && self::executor_available($cap); }
     public static function get( string $id ): ?array {
         $id = strtolower( trim( $id ) );
-        foreach ( self::all() as $cap ) {
-            if ( strtolower( (string) ( $cap['id'] ?? '' ) ) === $id ) { return $cap; }
-            $source = (array) ( $cap['source'] ?? array() );
-            if ( strtolower( (string) ( $source['tool_name'] ?? '' ) ) === $id ) { return $cap; }
+        if ( '' === $id ) { return null; }
+        $rows = self::all();
+        if ( null === self::$lookup_offsets ) {
+            $canonical = array();
+            $aliases = array();
+            foreach ( $rows as $offset => $cap ) {
+                $canonical[ strtolower( $cap['id'] ) ] = $offset;
+                $alias = strtolower( trim( (string) ( $cap['source']['tool_name'] ?? '' ) ) );
+                if ( '' !== $alias ) {
+                    $aliases[ $alias ] = array_key_exists( $alias, $aliases ) ? null : $offset;
+                }
+            }
+            // Canonical IDs always win. A shared executor alias cannot select a capability.
+            self::$lookup_offsets = $canonical + $aliases;
         }
-        return null;
+        $offset = self::$lookup_offsets[ $id ] ?? null;
+        return null === $offset ? null : $rows[ $offset ];
     }
     /**
      * Tokens that identify the concrete executable, excluding broad taxonomy

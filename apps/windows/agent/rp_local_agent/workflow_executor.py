@@ -50,14 +50,18 @@ class WorkflowExecutor:
 
     @staticmethod
     def _nested_explicit_negative(value, depth=0):
-        if depth>5 or not isinstance(value,dict):
+        if not isinstance(value,dict):
             return False
+        if depth > 16:
+            return True
         if value.get('ok') is False or value.get('verified') is False or value.get('effect_verified') is False:
             return True
-        if value.get('terminal') is False or value.get('degraded') is True or value.get('continuation_required') is True:
+        if (value.get('terminal') is False or value.get('complete') is False
+                or value.get('applicationAccepted') is False or value.get('readback_required_before_retry') is True
+                or value.get('degraded') is True or value.get('continuation_required') is True):
             return True
-        status=str(value.get('status') or '').lower()
-        if status in {'queued','waiting','waiting_external','running','ready','failed','error',
+        status=str(value.get('status') or '').strip().lower()
+        if status in {'queued','pending','accepted','waiting','waiting_external','waiting_for_browser','running','ready','failed','error',
                       'technical_error','degraded','blocked','timeout','cancelled','canceled','partial','execution_result_unverified'}:
             return True
         if value.get('error'):

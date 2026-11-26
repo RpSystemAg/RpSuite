@@ -4115,6 +4115,7 @@
     },
     {
       "id": "local.skill.list",
+      "dependencies": [],
       "version": "3.1.0",
       "domain": "local",
       "description": "RP Local Agent durable skill list: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
@@ -4156,6 +4157,7 @@
     },
     {
       "id": "local.skill.get",
+      "dependencies": [],
       "version": "3.1.0",
       "domain": "local",
       "description": "RP Local Agent durable skill get: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
@@ -4203,6 +4205,7 @@
     },
     {
       "id": "local.skill.match",
+      "dependencies": [],
       "version": "3.1.0",
       "domain": "local",
       "description": "RP Local Agent durable skill match: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
@@ -4250,6 +4253,7 @@
     },
     {
       "id": "local.skill.register",
+      "dependencies": [],
       "version": "3.1.0",
       "domain": "local",
       "description": "RP Local Agent durable skill register: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
@@ -4297,6 +4301,7 @@
     },
     {
       "id": "local.skill.delete",
+      "dependencies": [],
       "version": "3.1.0",
       "domain": "local",
       "description": "RP Local Agent durable skill delete: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
@@ -4344,6 +4349,7 @@
     },
     {
       "id": "local.workflow.list",
+      "dependencies": [],
       "version": "3.1.0",
       "domain": "local",
       "description": "RP Local Agent durable workflow list: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
@@ -4385,6 +4391,7 @@
     },
     {
       "id": "local.workflow.get",
+      "dependencies": [],
       "version": "3.1.0",
       "domain": "local",
       "description": "RP Local Agent durable workflow get: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
@@ -4432,6 +4439,7 @@
     },
     {
       "id": "local.workflow.register",
+      "dependencies": [],
       "version": "3.1.0",
       "domain": "local",
       "description": "RP Local Agent durable workflow register: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
@@ -4479,6 +4487,7 @@
     },
     {
       "id": "local.workflow.delete",
+      "dependencies": [],
       "version": "3.1.0",
       "domain": "local",
       "description": "RP Local Agent durable workflow delete: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
@@ -4526,6 +4535,7 @@
     },
     {
       "id": "local.workflow.plan",
+      "dependencies": [],
       "version": "3.1.0",
       "domain": "local",
       "description": "RP Local Agent durable workflow plan: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
@@ -4580,6 +4590,7 @@
     },
     {
       "id": "local.workflow.execute",
+      "dependencies": [],
       "version": "3.1.0",
       "domain": "local",
       "description": "RP Local Agent durable workflow execute: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
@@ -4634,6 +4645,7 @@
     },
     {
       "id": "local.workflow.resume",
+      "dependencies": [],
       "version": "3.1.0",
       "domain": "local",
       "description": "RP Local Agent durable workflow resume: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",
@@ -4688,6 +4700,7 @@
     },
     {
       "id": "local.subtask.list",
+      "dependencies": [],
       "version": "3.1.0",
       "domain": "local",
       "description": "RP Local Agent durable subtask list: dispatch via paired device, inspect original task_id; executor is on Windows, not the WordPress host. Required: connected Local and signed task delivery.",

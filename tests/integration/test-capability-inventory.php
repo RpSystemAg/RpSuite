@@ -1,0 +1,117 @@
+<?php
+declare(strict_types=1);
+define('PRSTUDIO_UC_TESTING', true);
+define('ABSPATH', __DIR__);
+final class WP_Error {
+    public function __construct(public string $code, string $message, array $details) {}
+}
+function is_wp_error($value): bool { return $value instanceof WP_Error; }
+function demand(bool $ok, string $message): void {
+    if (!$ok) { throw new RuntimeException($message); }
+}
+
+$root = $argv[1];
+require $root . '/includes/class-prstudio-uc-capability-registry.php';
+$expected = [];
+$aliases = [];
+foreach (['capability-registry', 'agency-capabilities'] as $name) {
+    $doc = json_decode(file_get_contents("$root/capabilities/$name.json"), true, 512, JSON_THROW_ON_ERROR);
+    foreach ($doc['capabilities'] as $cap) { $expected[$cap['id']] = $cap; }
+}
+demand(count($expected) > 0, 'Empty capability inventory');
+$executors = array_unique(array_column($expected, 'executor'));
+foreach ($executors as $executor) {
+    [$class, $method] = explode('::', $executor);
+    if (!class_exists($class)) {
+        $stem = $root . '/includes/class-' . strtolower(str_replace('_', '-', $class));
+        $file = is_file("$stem.php") ? "$stem.php" : "$stem-v3.php";
+        require_once $file;
+    }
+    demand(is_callable([$class, $method]), "Unavailable executor $executor");
+}
+
+$seen = [];
+$cursor = '';
+$pages = 0;
+do {
+    $page = PRSTUDIO_UC_Capability_Registry::catalog(['page_size'=>25, 'cursor'=>$cursor]);
+    demand(!is_wp_error($page) && $page['page']['offset'] === count($seen), 'Invalid page offset');
+    demand($page['page']['total'] === count($expected) && count($page['items']) > 0, 'Invalid page total');
+    foreach ($page['items'] as $item) {
+        $id = $item['name'];
+        demand(isset($expected[$id]) && !isset($seen[$id]), "Missing or repeated ID $id");
+        $seen[$id] = true;
+        $desc = PRSTUDIO_UC_Capability_Registry::describe($id);
+        demand($desc && $desc['id'] === $id && $item['executor'] === $expected[$id]['executor'], "Broken route $id");
+        demand(is_array($desc['dependencies']), "Invalid dependencies for $id");
+        foreach ($desc['dependencies'] as $dependency) {
+            demand(isset($expected[$dependency]), "Unresolved dependency $dependency for $id");
+        }
+        demand($desc['input_schema'] === $item['inputSchema'] && $desc['output_schema'] === $item['outputSchema']
+            && $desc['tool_annotations'] === $item['annotations'], "Inconsistent contract $id");
+        $alias = strtolower($expected[$id]['source']['tool_name'] ?? '');
+        if ($alias !== '') { $aliases[$alias][] = $id; }
+    }
+    $cursor = $page['page']['nextCursor'];
+    demand($page['complete'] === ($cursor === ''), 'Inconsistent continuation');
+    if ($pages++ === 0 && $cursor !== '') {
+        $wrong = PRSTUDIO_UC_Capability_Registry::catalog(['page_size'=>25, 'cursor'=>$cursor, 'domain'=>'browser']);
+        demand(is_wp_error($wrong), 'Cross-domain cursor accepted');
+    }
+} while ($cursor !== '');
+foreach ($aliases as $alias => $ids) {
+    $want = isset($expected[$alias]) ? $alias : (count($ids) === 1 ? $ids[0] : null);
+    demand((PRSTUDIO_UC_Capability_Registry::get($alias)['id'] ?? null) === $want, "Ambiguous lookup $alias");
+}
+demand(PRSTUDIO_UC_Capability_Registry::get(' ') === null, 'Blank ID resolved');
+demand(PRSTUDIO_UC_Capability_Registry::get('missing.inventory.fixture') === null, 'Unknown ID resolved');
+printf("PASS %d capabilities, %d pages, %d executor methods\n", count($seen), $pages, count($executors));
+
+require_once $root . '/includes/class-prstudio-uc-mcp-v5.php';
+$tools = [];
+foreach (PRSTUDIO_UC_MCP_V5::tools() as $tool) {
+    $name = $tool['name'];
+    demand(!isset($tools[$name]) && isset($tool['inputSchema'], $tool['annotations']), "Invalid tool $name");
+    $tools[$name] = true;
+}
+$public = json_decode(file_get_contents("$root/standalone-gateway/public-tools.json"), true, 512, JSON_THROW_ON_ERROR);
+foreach ($public as $name => $tool) {
+    demand($tool['name'] === $name && isset($tools[$name]), "Unknown public tool $name");
+}
+
+$directory = "$root/runtime/workflows";
+function load_workflow_document(string $path): array {
+    return json_decode(gzdecode(file_get_contents($path)), true, 512, JSON_THROW_ON_ERROR);
+}
+$manifest = load_workflow_document("$directory/manifest.json.gz");
+$index = load_workflow_document("$directory/index.json.gz")['items'];
+$workflows = [];
+$phaseCount = 0;
+foreach ($manifest['shards'] as $shard) {
+    $file = "$directory/" . $shard['path'] . '.gz';
+    demand(hash_file('sha256', $file) === $shard['runtime_gzip_sha256'], "Changed shard $file");
+    $raw = gzdecode(file_get_contents($file));
+    demand(hash('sha256', $raw) === $shard['runtime_payload_sha256'], "Changed workflow payload $file");
+    $items = json_decode($raw, true, 512, JSON_THROW_ON_ERROR)['items'];
+    demand(count($items) === $shard['workflow_count'], "Incomplete shard $file");
+    foreach ($items as $id => $workflow) {
+        demand(isset($index[$id]) && !isset($workflows[$id]) && $id === $workflow['id'], "Invalid workflow $id");
+        demand(basename($shard['path']) === $index[$id]['shard'], "Wrong shard for $id");
+        $workflows[$id] = true;
+        demand(count($workflow['phases']) === $index[$id]['phase_count'], "Phase count mismatch $id");
+        $phases = [];
+        foreach ($workflow['phases'] as $phase) {
+            demand(!isset($phases[$phase['id']]), "Duplicate phase in $id");
+            $phases[$phase['id']] = true;
+            $kind = $phase['executor_kind'];
+            $known = ($kind === 'tool' && isset($tools[$phase['tool']]))
+                || ($kind === 'capability' && isset($seen[$phase['capability']]));
+            demand($known, "Unknown phase destination in $id");
+            ++$phaseCount;
+        }
+    }
+}
+demand(count($index) === count($workflows) && count($workflows) === $manifest['workflow_count'], 'Incomplete workflow index');
+demand($phaseCount === $manifest['phase_count'], 'Incomplete workflow phases');
+printf("PASS %d MCP tool descriptors, %d gateway tools, %d workflows, %d phase destinations\n",
+    count($tools), count($public), count($workflows), $phaseCount);

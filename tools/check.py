@@ -35,6 +35,7 @@ def main():
         ('test-admission.php', [WP]),
         ('test-playwright-route.php', [WP, WP]),
         ('test-gateway-continuity.php', [WP]),
+        ('test-capability-inventory.php', [WP]),
         ('test_term_meta.php', [WP]),
     ):
         run(PHP, '-n', INTEGRATION / name, *args)
