@@ -26,7 +26,7 @@ final class PRSTUDIO_UC_Flow_Continuation {
         $digest=hash('sha256',wp_json_encode(array('steps'=>$steps,'scope'=>(string)($args['workflow_id']??''),'authorization'=>!empty($args['authorize_storage_snapshot_write']))));
         $record=array('schema'=>'r89','owner'=>$owner,'request_id'=>$request_id,'fingerprint'=>$digest,
             'state'=>'starting','created_at'=>time(),'lease_until'=>time()+120,'revision'=>1,
-            'steps'=>$steps,'args'=>array_intersect_key($args,array_flip(array('authorize_storage_snapshot_write','work_id','idempotency_key','workflow_id'))),
+            'steps'=>$steps,'args'=>array_intersect_key($args,array_flip(array('authorize_storage_snapshot_write','work_id','idempotency_key','workflow_id','read_only','dry_run','stop_on_error'))),
             'cursor'=>0,'rows'=>array(),'vars'=>array(),'handle'=>array(),'result'=>null);
         if(strlen(wp_json_encode($record))>140000)return array('ok'=>false,'reason'=>'checkpoint_too_large');
         if(add_option($key,$record,'','no'))return array('ok'=>true,'created'=>true,'key'=>$key,'record'=>$record);
@@ -73,8 +73,8 @@ final class PRSTUDIO_UC_Flow_Continuation {
         $key=self::key($request_id,$auth);
         $r=self::fetch($key);
         if(!$r||!hash_equals((string)($r['owner']??''),self::owner($auth)))return array('ok'=>false,'reason'=>'checkpoint_not_found_or_owner_mismatch');
-        if(($r['state']??'')==='completed')return array('ok'=>true,'terminal'=>true,'key'=>$key,'record'=>$r);
-        if(($r['state']??'')==='blocked')return array('ok'=>false,'reason'=>'previous_execution_blocked_no_replay');
+        if(in_array($r['state']??'',array('completed','blocked'),true))
+            return array('ok'=>true,'terminal'=>true,'key'=>$key,'record'=>$r);
         if(($r['state']??'')==='starting'||($r['state']??'')==='dispatching')
             return array('ok'=>false,'reason'=>'dispatch_in_progress_or_uncertain_do_not_replay');
         if(($r['state']??'')==='polling'&&time()<=(int)($r['lease_until']??0))

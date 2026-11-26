@@ -213,6 +213,22 @@ final class PRSTUDIO_UC_Turn {
             return $value;
         }
 
+        $status = strtolower((string)($value['status'] ?? ''));
+        if (in_array($status, array('failed','dead_letter','expired'), true)) {
+            $failure = self::failure_from_payload($value, array(), 'prstudio_job_'.$status, 'The operation ended without completing.');
+            return self::technical_error($failure['code'], $failure['message'], $failure['details'], false);
+        }
+        if ('waiting_external' === $status && false === ($value['terminal'] ?? null)) {
+            $next = $value['next_action'] ?? null;
+            if (!is_array($next) || !in_array($next['tool'] ?? '', array('prstudio_command','prstudio_job','prstudio_recover'), true)
+                || !is_array($next['arguments'] ?? null) || !$next['arguments']) {
+                $value['no_replay'] = true;
+                return self::technical_error('prstudio_workflow_continuation_unavailable',
+                    'The original operation must be reconciled before continuing.', $value);
+            }
+            return self::pending($correlation_id, $next, $attempt, $value);
+        }
+
         // Already a 16.0 turn.
         if ( isset( $value['status'] ) && is_string( $value['status'] )
             && ( self::is_terminal( $value['status'] ) || self::PENDING === $value['status'] ) ) {

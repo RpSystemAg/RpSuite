@@ -2180,10 +2180,10 @@ final class PRSTUDIO_UC_MCP_V5 {
     private static function flow_phase_outcome(array $step,$value,float $elapsed): array {
         $status=self::flow_result_status($value);$success=(array)($step['success']??array());$allowed=array_values(array_filter(array_map('strtolower',(array)($success['status']??array()))));
         $allowed=array_values(array_diff($allowed,array('degraded')));
-        $terminal_bad=array('failed','failure','error','technical_error','blocked','cancelled','canceled','regression','postcondition_failed','degraded','resumed_context');
+        $terminal_bad=array('failed','failure','error','technical_error','blocked','cancelled','canceled','expired','dead_letter','execution_result_unverified','regression','postcondition_failed','degraded','resumed_context');
         // A dispatched asynchronous step is neither verified nor terminal.
         // Preserve its original handle and never replay it merely because it is queued.
-        $pending_states=array('queued','running','waiting','waiting_for_browser','ready');
+        $pending_states=array('pending','queued','running','waiting','waiting_external','waiting_for_browser','ready','leased');
         if(in_array($status,$pending_states,true)){
             $negative=self::flow_pending_explicit_error($value);
             if(''!==$negative)return array('ok'=>false,'pending'=>false,'status'=>'failed','reason'=>$negative,
@@ -2253,13 +2253,28 @@ final class PRSTUDIO_UC_MCP_V5 {
 
         $execution_id='flow_'.wp_generate_uuid4();
         $flow_started=microtime(true);$q0=isset($GLOBALS['wpdb'])?(int)($GLOBALS['wpdb']->num_queries??0):0;$rows=array();$failed=0;$writes_succeeded=false;$rollback=null;
+        $flow_key = trim((string)($args['idempotency_key'] ?? $args['request_id'] ?? ''));
+        $phase_offset = (int)($args['_r89_phase_offset'] ?? 0);
         foreach($prepared as $index=>$step){
+            $phase_key = $flow_key === '' ? '' : hash('sha256', 'workflow-phase|' . $flow_key . '|' . ($phase_offset + $index));
             $retry=(array)($step['retry']??array());$failure=(array)($step['failure']??array());$max_attempts=max(1,min(5,(int)($retry['max_attempts']??$failure['max_attempts']??1)));$policy=strtolower((string)($retry['policy']??$failure['retry']??'none'));$backoffs=array_values((array)($retry['backoff_seconds']??array()));$value=null;$outcome=array('ok'=>false,'reason'=>'not_executed');$attempt=0;$step_started=microtime(true);
             for($attempt=1;$attempt<=$max_attempts;$attempt++){
                 $attempt_started=microtime(true);$step_args=self::flow_value($step['arguments'],$vars);
-                foreach(array('lane_handle','work_id','idempotency_key','_prstudio_correlation_id') as $carry){if(isset($args[$carry])&&!isset($step_args[$carry]))$step_args[$carry]=$args[$carry];}
+                foreach(array('lane_handle','_prstudio_correlation_id') as $carry){if(isset($args[$carry])&&!isset($step_args[$carry]))$step_args[$carry]=$args[$carry];}
                 foreach(array('_prstudio_lane_id','_client_id','lane_token') as $carry){if(isset($args[$carry]))$step_args[$carry]=$args[$carry];}
-                if('tool'===$step['kind']){$value=self::call_tool($step['name'],$step_args,$auth);}else{[$capability_args,$transport]=self::split_capability_transport($step_args,$args);$req=array('capability'=>$step['name'],'arguments'=>$capability_args,'execution_mode'=>'sync','_owner_client_id'=>(string)($auth['client_id']??''));foreach(array('work_id','idempotency_key') as $carry){if(isset($args[$carry]))$req[$carry]=$args[$carry];}if(!empty($transport['correlation_id']))$req['request_id']=(string)$transport['correlation_id'];if(!empty($transport['lane_token']))$req['lane_token']=(string)$transport['lane_token'];$value=PRSTUDIO_UC_Execution_Gateway::execute($req);}
+                if ($step['kind'] === 'tool') {
+                    if (isset($args['work_id']) && !isset($step_args['work_id'])) $step_args['work_id'] = $args['work_id'];
+                    if ($phase_key !== '' && !isset($step_args['idempotency_key'])) $step_args['idempotency_key'] = $phase_key;
+                    $value = self::call_tool($step['name'], $step_args, $auth);
+                } else {
+                    [$capability_args,$transport] = self::split_capability_transport($step_args,$args);
+                    $req = array('capability'=>$step['name'],'arguments'=>$capability_args,'execution_mode'=>'sync','_owner_client_id'=>(string)($auth['client_id']??''));
+                    if (isset($args['work_id'])) $req['work_id'] = $args['work_id'];
+                    if ($phase_key !== '') $req['idempotency_key'] = $phase_key;
+                    if (!empty($transport['correlation_id'])) $req['request_id'] = (string)$transport['correlation_id'];
+                    if (!empty($transport['lane_token'])) $req['lane_token'] = (string)$transport['lane_token'];
+                    $value = PRSTUDIO_UC_Execution_Gateway::execute($req);
+                }
                 $outcome=self::flow_phase_outcome($step,$value,microtime(true)-$attempt_started);
                 if(!empty($outcome['ok'])||!empty($outcome['pending']))break;
                 $error_data=is_wp_error($value)?(array)$value->get_error_data():(array)($value['error']['details']??array());
@@ -2309,11 +2324,14 @@ final class PRSTUDIO_UC_MCP_V5 {
         if(''===$request_id)return self::execute_flow($args,$auth);
         $steps=is_array($args['steps']??null)?array_values($args['steps']):array();
         if(!$steps)return new WP_Error('r89_flow_steps_required','Missing steps.',array('status'=>400));
+        if (PRSTUDIO_UC_Execution_Guard::restricted()) $args['read_only'] = true;
         $created=PRSTUDIO_UC_Flow_Continuation::begin($request_id,$auth,$steps,$args);
         if(empty($created['ok']))return new WP_Error('r89_flow_admission_rejected',(string)($created['reason']??'unknown'),array('status'=>409));
         $key=$created['key'];$record=$created['record'];
         if(empty($created['created'])){
-            if(($record['state']??'')==='completed')return (array)$record['result']+array('deduplicated'=>true);
+            if (in_array($record['state'] ?? '', array('completed','blocked'), true)) {
+                return (array)$record['result'] + array('deduplicated'=>true);
+            }
             return array('ok'=>false,'terminal'=>false,'status'=>'waiting_external','reason'=>'original_request_already_admitted',
                 'request_id'=>$request_id,'run_state'=>$record['state'],'original_task_id'=>($record['handle']['kind']??'')==='browser_task'?($record['handle']['id']??null):null,
                 'original_job_id'=>($record['handle']['kind']??'')==='gateway_job'?($record['handle']['id']??null):null,'no_replay'=>true);
@@ -2423,12 +2441,17 @@ final class PRSTUDIO_UC_MCP_V5 {
                 return $terminal;
             }
             $continued=(array)($stored['args']??array());$continued['steps']=$remaining;
+            $continued['request_id'] = $request_id;
+            $continued['_r89_phase_offset'] = $idx + 1;
             self::$r89_internal_vars=$vars;
+            PRSTUDIO_UC_Execution_Guard::enter($continued);
             try{$next=self::execute_flow($continued,$auth);}
             catch(Throwable $exception){
                 $fail=array('ok'=>false,'status'=>'failed','terminal'=>true,'reason'=>'dispatch_may_have_occurred_no_replay');
                 PRSTUDIO_UC_Flow_Continuation::record_result($key,$dispatch,$fail,$rows,$idx+1,$vars);
                 throw $exception;
+            } finally {
+                PRSTUDIO_UC_Execution_Guard::leave();
             }
             if(is_wp_error($next)){
                 $fail=array('ok'=>false,'status'=>'failed','terminal'=>true,'reason'=>'resumed_phase_rejected','code'=>$next->get_error_code());
@@ -2454,6 +2477,27 @@ final class PRSTUDIO_UC_MCP_V5 {
         return $blocked['result'];
     }
 
+    private static function workflow_continuation_result(string $workflow_id, array $result, string $request_id, array $args): array {
+        if (($result['status'] ?? '') === 'completed_verified' && ($result['terminal'] ?? null) === true
+            && ($result['ok'] ?? null) === true) {
+            $result['verified'] = true;
+            $result['business_outcome_verified'] = false;
+        }
+        if (($result['status'] ?? '') !== 'waiting_external' || ($result['terminal'] ?? null) !== false) return $result;
+        if (!preg_match('/^[A-Za-z0-9_.:-]{8,128}$/D', $request_id)) {
+            $result['next_action'] = null;
+            return $result;
+        }
+        $resume = array(
+            'operation'=>$workflow_id, 'operation_kind'=>'workflow', 'mode'=>'execute',
+            'args'=>array('resume'=>true,'request_id'=>$request_id),
+        );
+        if (!empty($args['work_id'])) $resume['work_id'] = (string)$args['work_id'];
+        if (PRSTUDIO_UC_Execution_Guard::restricted() || !empty($args['read_only'])) $resume['read_only'] = true;
+        $result['next_action'] = array('tool'=>'prstudio_command','arguments'=>$resume);
+        return $result;
+    }
+
     private static function execute_enterprise_workflow(array $args,array $auth){
         if(!class_exists('PRSTUDIO_UC_Enterprise_Workflows'))return new WP_Error('prstudio_workflow_unavailable','Enterprise workflow registry is unavailable.',array('status'=>500));
         $action=sanitize_key((string)($args['action']??''));
@@ -2477,7 +2521,10 @@ final class PRSTUDIO_UC_MCP_V5 {
             $c_rec=PRSTUDIO_UC_Flow_Continuation::fetch($c_key);
             if(!is_array($c_rec)||($c_rec['args']['workflow_id']??'')!==$workflow_id)
                 return new WP_Error('r89_resume_workflow_mismatch','Original workflow identity does not match the resume request.',array('status'=>409));
-            return self::durable_flow_resume((string)$inputs['request_id'],$auth);
+            if (!empty($c_rec['args']['read_only'])) $args['read_only'] = true;
+            $resumed = self::durable_flow_resume((string)$inputs['request_id'], $auth);
+            return is_wp_error($resumed) ? $resumed
+                : self::workflow_continuation_result($workflow_id, $resumed, (string)$inputs['request_id'], $args);
         }
         $compiled=PRSTUDIO_UC_Enterprise_Workflows::compile($workflow_id,$inputs,$phase_args);
         if(empty($compiled['phases']))return new WP_Error('prstudio_workflow_compile_failed','Workflow could not be compiled.',array('status'=>404,'compiled'=>$compiled));
@@ -2510,10 +2557,14 @@ final class PRSTUDIO_UC_MCP_V5 {
         foreach(array('lane_handle','work_id','idempotency_key','_prstudio_correlation_id','_prstudio_lane_id','_client_id','lane_token') as $carry){if(isset($args[$carry]))$flow_args[$carry]=$args[$carry];}
         if(true===($inputs['authorize_storage_snapshot_write']??null))
             $flow_args['authorize_storage_snapshot_write']=true;
-        if(isset($inputs['request_id']))$flow_args['request_id']=(string)$inputs['request_id'];
+        $request_id = (string)($inputs['request_id'] ?? $args['request_id'] ?? '');
+        if ($request_id !== '') $flow_args['request_id'] = $request_id;
         $flow_args['workflow_id']=$workflow_id;
         $result=self::durable_flow_run($flow_args,$auth);if(is_wp_error($result))return $result;
-        return array('workflow_version'=>'2.0.0','workflow_id'=>$workflow_id,'wave'=>(int)($compiled['wave']??0),'label'=>(string)($compiled['label']??''),'execution_mode'=>(string)($compiled['execution_mode']??''),'dry_run'=>!empty($args['dry_run']),'decision_required'=>false,'decision_gate'=>is_array($compiled['decision_gate']??null)?$compiled['decision_gate']:null,'decision_gate_advisory'=>true,'phases_total'=>count((array)$compiled['phases']),'phases_executed'=>(int)($result['steps_executed']??0),'business_outcome_verified'=>false,'completion_scope'=>'declared_phase_contracts_only','registry_hash'=>(string)($compiled['registry_hash']??''),'result'=>$result,'status'=>(string)($result['status']??'failed'),'terminal'=>!empty($result['terminal']),'original_task_id'=>$result['original_task_id']??null,'next_action'=>$result['next_action']??null);
+        $result = self::workflow_continuation_result($workflow_id, $result, $request_id, $args);
+        $verified = ($result['status'] ?? '') === 'completed_verified' && ($result['ok'] ?? null) === true
+            && ($result['terminal'] ?? null) === true;
+        return array('ok'=>!empty($result['ok']),'verified'=>$verified,'workflow_version'=>'2.0.0','workflow_id'=>$workflow_id,'wave'=>(int)($compiled['wave']??0),'label'=>(string)($compiled['label']??''),'execution_mode'=>(string)($compiled['execution_mode']??''),'dry_run'=>!empty($args['dry_run']),'decision_required'=>false,'decision_gate'=>is_array($compiled['decision_gate']??null)?$compiled['decision_gate']:null,'decision_gate_advisory'=>true,'phases_total'=>count((array)$compiled['phases']),'phases_executed'=>(int)($result['steps_executed']??0),'business_outcome_verified'=>false,'completion_scope'=>'declared_phase_contracts_only','registry_hash'=>(string)($compiled['registry_hash']??''),'result'=>$result,'status'=>(string)($result['status']??'failed'),'terminal'=>!empty($result['terminal']),'original_task_id'=>$result['original_task_id']??null,'next_action'=>$result['next_action']??null);
     }
 
     /** Explicit caller-side no-write lock. It is both structured and linguistic on purpose:
@@ -3319,6 +3370,7 @@ final class PRSTUDIO_UC_MCP_V5 {
             if(isset($source_args['dry_run']))$wa['dry_run']=(bool)$source_args['dry_run'];
             if(!empty($source_args['idempotency_key']))$wa['idempotency_key']=(string)$source_args['idempotency_key'];
             if(!empty($source_args['work_id']))$wa['work_id']=(string)$source_args['work_id'];
+            if(!empty($source_args['request_id']))$wa['request_id']=(string)$source_args['request_id'];
             return self::execute_enterprise_workflow($wa,$auth);
         }
         if('tool'===$kind){

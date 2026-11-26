@@ -32,6 +32,10 @@ final class PRSTUDIO_UC_Outcome {
   $write=array_key_exists('read_only',$meta)?!$meta['read_only']:(!empty($meta['mutation'])||true===$mutated);
   $status=strtolower((string)($envelope['status']??'completed'));
   if($simulation){$status=!empty($envelope['ok'])?'preflight':'technical_error';$verified=false;$executed=false;$mutated=false;$committed=false;}
+  elseif($status==='pending'&&false===($envelope['terminal']??null)){
+   $verified=false;
+   $committed=null;
+  }
   elseif($write&&true!==$verified&&((empty($job)&&empty($task))||in_array($status,array('completed','degraded','done','succeeded'),true))&&!in_array($status,array('technical_error','error','anti_crash','cancelled'),true)){$status='execution_result_unverified';}
   if($status==='execution_result_unverified'){
    $envelope['ok']=false;

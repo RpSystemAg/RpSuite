@@ -39,6 +39,7 @@ def main():
         ('test-compound-routing.php', [WP]),
         ('test-capability-inventory.php', [WP]),
         ('test-workflow-catalog.php', [WP]),
+        ('test-workflow-continuity.php', [WP]),
         ('test_term_meta.php', [WP]),
     ):
         run(PHP, '-n', INTEGRATION / name, *args)
