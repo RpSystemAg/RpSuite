@@ -3,13 +3,33 @@ import fs from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import { actionToSteps } from '../lib/protocol.js';
-import { officialArgumentsForStep } from '../lib/playwright-official-lane.js';
+import { officialActionForStep, officialArgumentsForStep } from '../lib/playwright-official-lane.js';
 import {
   normalizeResponsiveMatrixViewports,
   compareResponsiveViewportEvidence,
 } from '../lib/responsive-contract.js';
 
 const source = fs.readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
+
+test('Playwright compatibility receives step-specific timing and valid readiness states', () => {
+  const navigation = {type:'navigate', url:'https://example.com', waitUntil:'interactive', timeoutMs:4000};
+  const args = officialArgumentsForStep('browser_batch', {wait_until:'load', timeout_ms:20000}, navigation);
+  assert.equal(args.wait_until, 'domcontentloaded');
+  assert.equal(args.timeout_ms, 4000);
+  const waitRequest = {url:'https://example.com', tab_id:5, timeout_ms:3500, wait_until:'commit'};
+  const [wait] = actionToSteps('playwright_wait_for_url', waitRequest);
+  const waitArgs = officialArgumentsForStep('playwright_wait_for_url', waitRequest, wait);
+  assert.equal(waitArgs.timeout_ms, 3500);
+  assert.equal(waitArgs.wait_until, 'commit');
+});
+
+test('a batch preserves triple click instead of sending it to the double click executor', () => {
+  const step = {type:'click', button:'right', clickCount:3};
+  assert.equal(officialActionForStep('browser_batch', step), 'playwright_click');
+  const args = officialArgumentsForStep('browser_batch', {}, step);
+  assert.equal(args.click_count, 3);
+  assert.equal(args.button, 'right');
+});
 
 test('normalizes one viewport (the previously silently ignored live shape)', () => {
   assert.deepEqual(normalizeResponsiveMatrixViewports({ viewport: { width: 390, height: 844 } }), [

@@ -24,6 +24,8 @@ php -n tests/integration/test_job_engine.php $wp $wp dist/worker-proofs.jsonl
 
 Il test completo dell'estensione richiede un browser Chromium compatibile con il caricamento di estensioni in un profilo temporaneo. Imposta `RPSUITE_TEST_BROWSER_EXE` al percorso di Chrome for Testing e `RPSUITE_TEST_WORK` a una cartella temporanea dedicata, poi esegui `node apps/chrome/tests/cdp-only-e2e.cjs apps/chrome`.
 
+Per collaudare il caricamento tramite CDP, imposta `RPSUITE_TEST_LOAD_EXTENSION_API=1` e lascia attiva la configurazione della modalità sviluppatore nel profilo temporaneo. Con Chrome for Testing 158.0.8127.88 questo percorso ha superato anche il reload del worker e la navigazione successiva. Con `RPSUITE_TEST_SKIP_DEVMODE_UI=1` il collaudo ha perso il worker al reload.
+
 ## Windows e firma
 
 I sorgenti del launcher sono in `apps/windows/launcher`. Il progetto richiede Windows, .NET SDK, le reference assemblies .NET Framework 4.8 e il ripristino del pacchetto NuGet indicato nel progetto. La ricetta Inno Setup è in `apps/windows/install/RpSuite-Setup.iss`.

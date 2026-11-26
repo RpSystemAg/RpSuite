@@ -199,7 +199,7 @@ class BrowserProvider:
             except Exception:pass
             self._extension_sessions.pop(key,None)
         endpoint=self.bridge.cdp_endpoint(bridge_session)
-        browser=self._pw.chromium.connect_over_cdp(endpoint,timeout=15000)
+        browser=self._pw.chromium.connect_over_cdp(endpoint,timeout=15000,no_defaults=True)
         contexts=browser.contexts
         if not contexts:raise RuntimeError('extension_bridge_has_no_context')
         ctx=contexts[0];sid='extension:'+key
@@ -549,7 +549,10 @@ class BrowserProvider:
         if args.get('selector'):return p.locator(args['selector'])
         if args.get('role'):
             kw={}
-            if args.get('name') is not None:kw['name']=args.get('name')
+            if args.get('name') is not None:
+                kw['name']=args['name']
+                if 'exact' in args:
+                    kw['exact']=bool(args['exact'])
             return p.get_by_role(args['role'],**kw)
         if args.get('text') is not None:return p.get_by_text(str(args['text']),exact=bool(args.get('exact',False)))
         raise ValueError('selector_role_or_text_required')
@@ -687,12 +690,12 @@ class BrowserProvider:
         if action=='set_content':
             p.set_content(str(args.get('html','')),wait_until=args.get('wait_until','load'),timeout=timeout);return {'ok':True,'url':p.url,'title':p.title()}
         if action=='click':
-            loc=self._locator(p,args);probe=self._start_effect_probe(sid,p,loc);loc.click(timeout=timeout);effect=self._finish_effect_probe(sid,p,probe,loc,args.get('effect_wait_ms',120));after_url=p.url
+            loc=self._locator(p,args);probe=self._start_effect_probe(sid,p,loc);loc.click(button=args.get('button','left'),click_count=int(args.get('click_count',1)),timeout=timeout);effect=self._finish_effect_probe(sid,p,probe,loc,args.get('effect_wait_ms',120));after_url=p.url
             return {'ok':True,'url':after_url,'before':{'url':probe.get('url')},'after':{'url':after_url},'targetHitVerified':True,'effectEvidence':effect,**self._effect_acceptance(effect)}
         if action=='coordinate_click':
             probe=self._start_effect_probe(sid,p);p.mouse.click(float(args['x']),float(args['y']),button=args.get('button','left'),click_count=int(args.get('click_count',1)));effect=self._finish_effect_probe(sid,p,probe,None,args.get('effect_wait_ms',120));return {'ok':True,'coordinate_space':'css_pixels','x':float(args['x']),'y':float(args['y']),'dpr':p.evaluate('window.devicePixelRatio'),'effectEvidence':effect,**self._effect_acceptance(effect)}
         if action=='double_click':
-            loc=self._locator(p,args);probe=self._start_effect_probe(sid,p,loc);loc.dblclick(timeout=timeout);effect=self._finish_effect_probe(sid,p,probe,loc,args.get('effect_wait_ms',120));after_url=p.url
+            loc=self._locator(p,args);probe=self._start_effect_probe(sid,p,loc);loc.dblclick(button=args.get('button','left'),timeout=timeout);effect=self._finish_effect_probe(sid,p,probe,loc,args.get('effect_wait_ms',120));after_url=p.url
             return {'ok':True,'url':after_url,'before':{'url':probe.get('url')},'after':{'url':after_url},'targetHitVerified':True,'effectEvidence':effect,**self._effect_acceptance(effect)}
         if action=='hover':
             loc=self._locator(p,args);loc.hover(timeout=timeout);hovered=bool(loc.evaluate('(el)=>el.matches(":hover")'))
@@ -705,7 +708,7 @@ class BrowserProvider:
             loc=self._locator(p,args); before=loc.input_value(timeout=timeout); requested=str(args.get('value','')); loc.fill(requested,timeout=timeout); after=loc.input_value(timeout=timeout)
             return {'ok':True,'element':{'valueLength':len(before)},'before':{'valueLength':len(before)},'after':{'valueLength':len(after)},'value_length':len(after),'applicationAccepted':after==requested}
         if action=='type':
-            loc=self._locator(p,args); before=loc.input_value(timeout=timeout); text=str(args.get('text','')); loc.press_sequentially(text,delay=float(args.get('delay_ms',0))); after=loc.input_value(timeout=timeout)
+            loc=self._locator(p,args); before=loc.input_value(timeout=timeout); text=str(args.get('text','')); loc.press_sequentially(text,delay=float(args.get('delay_ms',0)),timeout=timeout); after=loc.input_value(timeout=timeout)
             return {'ok':True,'element':{'valueLength':len(before)},'before':{'valueLength':len(before)},'after':{'valueLength':len(after)},'value_length':len(after)}
         if action=='press':
             loc=self._locator(p,args if any(k in args for k in ('selector','role','text')) else {'selector':'body'});probe=self._start_effect_probe(sid,p,loc);loc.press(args['key'],timeout=timeout);effect=self._finish_effect_probe(sid,p,probe,loc,args.get('effect_wait_ms',120));after_url=p.url
@@ -752,13 +755,48 @@ class BrowserProvider:
             loc=self._locator(p,args if any(k in args for k in ('selector','role','text')) else {'selector':'body'});mode=str(args.get('mode',args.get('format','text')) or 'text').lower();max_chars=min(max(int(args.get('max_chars',args.get('maxChars',2_000_000))),1),2_000_000)
             value=loc.inner_html(timeout=timeout) if mode in ('html','inner_html','innerhtml') else loc.inner_text(timeout=timeout)
             return {'url':p.url,'title':p.title(),'mode':'html' if mode in ('html','inner_html','innerhtml') else 'text','content':str(value)[:max_chars],'truncated':len(str(value))>max_chars}
-        if action=='dom_snapshot':return {'url':p.url,'title':p.title(),'html':p.content()[:int(args.get('max_chars',2_000_000))]}
+        if action=='dom_snapshot':
+            html = p.content()
+            limit = min(max(int(args.get('max_chars',args.get('maxChars',2_000_000))),1),2_000_000)
+            offset = max(int(args.get('offset',0)),0)
+            end = offset + limit
+            return {'url':p.url,'title':p.title(),'html':html[offset:end], 'offset':offset,
+                    'total_chars':len(html),'truncated':offset > 0 or end < len(html),
+                    'next_offset':end if end < len(html) else None}
         if action in ('locator_snapshot','find'):
-            loc=self._locator(p,args);total=loc.count();n=min(total,int(args.get('max_results',100)))
-            items=[]
-            for i in range(n):
-                q=loc.nth(i);box=q.bounding_box();items.append({'index':i,'text':q.inner_text(timeout=timeout)[:2000],'visible':q.is_visible(),'enabled':q.is_enabled(),'bounding_box':box})
-            return {'count':total,'items':items}
+            locator_args = args
+            if action == 'locator_snapshot' and not (args.get('selector') or args.get('role') or args.get('text') is not None):
+                locator_args = {'selector': (
+                    'a[href], button, input:not([type=hidden]), select, textarea, '
+                    '[role=button], [role=link], [contenteditable=true]'
+                )}
+            loc = self._locator(p, locator_args)
+            total = loc.count()
+            limit = min(max(int(args.get('max_results', args.get('max_items', args.get('maxItems', 100)))), 1), 100)
+            offset = max(int(args.get('offset', 0)), 0)
+            end = min(total, offset + limit)
+            deadline = time.monotonic() + timeout / 1000
+            items = []
+            for i in range(offset, end):
+                remaining = int((deadline - time.monotonic()) * 1000)
+                if remaining <= 0:
+                    break
+                item = loc.nth(i)
+                evidence = item.evaluate('''el => {
+                    const bounds = el.getBoundingClientRect();
+                    const text = el.getAttribute("aria-label") || el.labels?.[0]?.innerText || el.innerText || "";
+                    return {
+                        text: text.slice(0, 2000),
+                        visible: bounds.width > 0 && bounds.height > 0 && getComputedStyle(el).visibility === "visible",
+                        enabled: !el.matches(":disabled") && !el.closest("[aria-disabled=true]"),
+                        bounding_box: bounds.toJSON(),
+                    };
+                }''', timeout=remaining)
+                items.append({'index': i, **evidence})
+            next_offset = offset + len(items)
+            return {'count': total, 'items': items, 'offset': offset,
+                    'truncated': offset > 0 or next_offset < total,
+                    'next_offset': next_offset if next_offset < total else None}
         if action=='accessibility_snapshot':
             try:return {'aria':self._locator(p,args if any(k in args for k in ('selector','role','text')) else {'selector':'body'}).aria_snapshot(timeout=timeout)}
             except Exception as e:return {'aria':None,'degraded':True,'error':str(e)}
@@ -766,7 +804,7 @@ class BrowserProvider:
             out=Path(args.get('path') or self.state_dir/'screenshots'/f'{uuid.uuid4()}.png');out.parent.mkdir(parents=True,exist_ok=True)
             loc_args={k:args[k] for k in ('selector','role','text','name','exact') if k in args}
             if loc_args:self._locator(p,loc_args).screenshot(path=str(out),timeout=timeout)
-            else:p.screenshot(path=str(out),full_page=bool(args.get('full_page',False)))
+            else:p.screenshot(path=str(out),full_page=bool(args.get('full_page',False)),timeout=timeout)
             return {'path':str(out),'sha256':sha256_file(out),'bytes':out.stat().st_size,'viewport':p.viewport_size,'dpr':p.evaluate('window.devicePixelRatio'),'coordinate_space':'css_pixels'}
         if action=='viewport':
             if 'width' in args:p.set_viewport_size({'width':int(args['width']),'height':int(args['height'])})

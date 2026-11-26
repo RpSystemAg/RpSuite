@@ -570,9 +570,9 @@ export function actionToSteps(action, args = {}) {
     playwright_reload: [{ type: "reload", tabId: tabArg(args) }],
     playwright_go_back: [{ type: "history", direction: "back", tabId: tabArg(args) }],
     playwright_go_forward: [{ type: "history", direction: "forward", tabId: tabArg(args) }],
-    playwright_wait_for_load_state: [{ type: "wait_load", tabId: tabArg(args), state: args.state || args.load_state || "complete", timeoutMs: boundedTimeout(args.timeout, 30000, 120000), selector: args.selector || args.ready_selector || "" }],
-    playwright_wait_for_url: [{ type: "wait_url", tabId: tabArg(args), url: args.url || args.pattern || "", timeoutMs: boundedTimeout(args.timeout, 30000, 120000) }],
-    playwright_wait_for_selector: [{ type: "wait_selector", ...s, timeoutMs: boundedTimeout(args.timeout, 30000, 120000) }],
+    playwright_wait_for_load_state: [{ type: "wait_load", tabId: tabArg(args), state: args.state || args.load_state || "complete", timeoutMs: boundedTimeout(args.timeout_ms ?? args.timeoutMs ?? args.timeout, 30000, 120000), selector: args.selector || args.ready_selector || "" }],
+    playwright_wait_for_url: [{ type: "wait_url", tabId: tabArg(args), url: args.url || args.pattern || "", timeoutMs: boundedTimeout(args.timeout_ms ?? args.timeoutMs ?? args.timeout, 30000, 120000) }],
+    playwright_wait_for_selector: [{ type: "wait_selector", ...s, timeoutMs: boundedTimeout(args.timeout_ms ?? args.timeoutMs ?? args.timeout, 30000, 120000) }],
     // button and clickCount reach the input layer, which has always supported
     // them. Without this a right click (context menu) and a triple click
     // (select a field's whole value before replacing it) were unreachable.

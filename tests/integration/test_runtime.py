@@ -76,6 +76,12 @@ with TemporaryDirectory(dir=Path(__file__).resolve().parent) as directory:
         screenshot = transport.completions[observation['task_uuid']]['result']['screenshot']
         assert Path(screenshot['path']).read_bytes().startswith(b'\x89PNG')
 
+        assert browser.act(sid, 'screenshot', {'timeout_ms': 2000})['bytes'] > 0
+        first = browser.act(sid, 'dom_snapshot', {'max_chars': 40})
+        second = browser.act(sid, 'dom_snapshot', {'max_chars': 1000, 'offset': first['next_offset']})
+        assert first['truncated'] and first['next_offset'] == 40 and second['next_offset'] is None
+        assert len(first['html'] + second['html']) == first['total_chars']
+
         redirected = task('navigate', session_id=sid, url='https://fixture.invalid/redirect')
         worker._handle(redirected)
         assert transport.failures[redirected['task_uuid']]['readback_required'] is True
@@ -90,6 +96,19 @@ with TemporaryDirectory(dir=Path(__file__).resolve().parent) as directory:
         after_click = task('observe', session_id=sid, selector='h1')
         worker._handle(after_click)
         assert transport.completions[after_click['task_uuid']]['result']['text'] == 'Changed'
+
+        browser.act(sid, 'set_content', {'html': '''<button>Search products</button>
+          <button oncontextmenu="event.preventDefault(); document.title = 'Context seen'"
+                  onclick="document.title = String(event.detail)">Search</button>'''})
+        target = {'role': 'button', 'name': 'Search', 'exact': True, 'timeout_ms': 2000}
+        first_control = browser.act(sid, 'locator_snapshot', {'maxItems': 1, 'timeout_ms': 2000})
+        assert first_control['count'] == 2 and first_control['truncated'] and first_control['next_offset'] == 1
+        second_control = browser.act(sid, 'locator_snapshot', {'maxItems': 1, 'offset': first_control['next_offset']})
+        assert second_control['items'][0]['text'] == 'Search' and second_control['next_offset'] is None
+        browser.act(sid, 'click', {**target, 'button': 'right'})
+        assert browser.act(sid, 'content')['title'] == 'Context seen'
+        browser.act(sid, 'click', {**target, 'click_count': 3})
+        assert browser.act(sid, 'content')['title'] == '3'
 
         close = task('close', session_id=sid)
         worker._handle(close)

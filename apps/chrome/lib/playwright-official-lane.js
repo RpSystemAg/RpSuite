@@ -60,6 +60,10 @@ const MUTATING = new Set([
 ]);
 
 const SAFE_PAGE_SCHEMES = new Set(["http:", "https:"]);
+const PLAYWRIGHT_READINESS_ALIASES = new Map([
+  ["interactive", "domcontentloaded"], ["dom_content_loaded", "domcontentloaded"],
+  ["complete", "load"], ["network_idle", "networkidle"],
+]);
 
 export function isOfficialPlaywrightCandidate(action = "") {
   return Object.prototype.hasOwnProperty.call(OFFICIAL_STEP_TYPES, String(action || ""));
@@ -80,7 +84,7 @@ export function officialActionForStep(taskAction = "", step = {}) {
   if (type === "list_tabs") return "playwright_list_pages";
   if (type === "reload") return "playwright_reload";
   if (type === "history") return String(step?.direction || "back").toLowerCase() === "forward" ? "playwright_go_forward" : "playwright_go_back";
-  if (type === "click") return Number(step?.clickCount || step?.click_count || 1) >= 2 ? "playwright_double_click" : "playwright_click";
+  if (type === "click") return Number(step?.clickCount || step?.click_count || 1) === 2 ? "playwright_double_click" : "playwright_click";
   if (type === "hover") return "playwright_hover";
   if (type === "focus") return "playwright_focus";
   if (type === "blur") return "playwright_blur";
@@ -119,6 +123,14 @@ export function officialArgumentsForStep(taskAction = "", taskArgs = {}, step = 
   let args = { ...base, ...(step && typeof step === "object" && !Array.isArray(step) ? step : {}) };
   delete args.type;
   if (step?.type === "contract_action" && step?.args && typeof step.args === "object" && !Array.isArray(step.args)) args = { ...base, ...step.args };
+  const stepArgs = step?.type === "contract_action" ? step.args || {} : step;
+  const timeout = stepArgs.timeout_ms ?? stepArgs.timeoutMs ?? stepArgs.timeout
+    ?? base.timeout_ms ?? base.timeoutMs ?? base.timeout;
+  if (timeout !== undefined) args.timeout_ms = timeout;
+  const readiness = stepArgs.wait_until ?? stepArgs.waitUntil ?? base.wait_until ?? base.waitUntil;
+  if (readiness !== undefined) {
+    args.wait_until = PLAYWRIGHT_READINESS_ALIASES.get(readiness) ?? readiness;
+  }
   if (action === "playwright_set_viewport") {
     const value = step?.value && typeof step.value === "object" && !Array.isArray(step.value) ? step.value : {};
     const viewport = args.viewport && typeof args.viewport === "object" && !Array.isArray(args.viewport) ? args.viewport : {};

@@ -69,7 +69,15 @@ function rpsg_id(int $bytes = 12): string { return bin2hex(random_bytes($bytes))
 
 function rpsg_bound_operational_value($value, int $depth = 0) {
     if ($depth > 8) { return '[DEPTH_LIMIT]'; }
-    if (is_string($value)) { return strlen($value) > RPSG_MAX_OPERATIONAL_SCALAR_BYTES ? substr($value, 0, RPSG_MAX_OPERATIONAL_SCALAR_BYTES) . '[TRUNCATED]' : $value; }
+    if (is_string($value)) {
+        if (strlen($value) <= RPSG_MAX_OPERATIONAL_SCALAR_BYTES) { return $value; }
+        $marker = '[TRUNCATED]';
+        $end = RPSG_MAX_OPERATIONAL_SCALAR_BYTES - strlen($marker);
+        // These values come from JSON. Back up to the start of a UTF-8 code point
+        // so the shortened value cannot prevent encoding the entire checkpoint.
+        while ((ord($value[$end]) & 0xC0) === 0x80) { --$end; }
+        return substr($value, 0, $end) . $marker;
+    }
     if (!is_array($value)) { return $value; }
     $out=[]; $n=0;
     foreach ($value as $key=>$item) { if ($n++ >= 128) { $out['_truncated_items']=true; break; } $out[$key]=rpsg_bound_operational_value($item,$depth+1); }
