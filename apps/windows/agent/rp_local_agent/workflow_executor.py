@@ -276,11 +276,18 @@ class WorkflowExecutor:
         if not self.supervisor.get_objective(oid): self.supervisor.create_objective(oid,correlation_id='workflow:'+workflow_id)
         subtasks=self.registry.list_subtasks(oid)
         if not subtasks: self.registry.plan_workflow(oid,workflow_id,arguments or {}); subtasks=self.registry.list_subtasks(oid)
+        for sub in subtasks:
+            if sub['workflow_id'] != workflow_id:
+                raise WorkflowExecutionError('workflow_reentry_identity_conflict')
+            saved_args = (sub.get('arguments') or {}).get('workflow_arguments', {})
+            if arguments is not None and arguments != saved_args:
+                raise WorkflowExecutionError('workflow_reentry_arguments_conflict')
         results=[]
         for sub in subtasks:
-            if sub['workflow_id']!=workflow_id: continue
             if sub['status']=='completed': results.append(sub.get('result')); continue
-            step=(sub.get('arguments') or {}).get('step') or {}; wfargs=(sub.get('arguments') or {}).get('workflow_arguments') or {}; ctx={**wfargs,**(step.get('arguments') or {})}
+            step=(sub.get('arguments') or {}).get('step') or {}
+            wfargs=(sub.get('arguments') or {}).get('workflow_arguments') or {}
+            ctx={**wfargs, **self._render(step.get('arguments') or {}, wfargs)}
             skill_manifest=None; steps=[step]
             if step.get('skill_id'):
                 if sub.get('skill_manifest'):
