@@ -27,3 +27,30 @@ foreach (array('launch','navigate','observe','click','fill','press','close') as 
 }
 $bad = PRSTUDIO_UC_Command_Compiler::compile($request + array('operation'=>'evaluate'));
 check_playwright(empty($bad['compiled']) && ($bad['error'] ?? null) === 'local_playwright_operation_unknown', 'unknown operation does not fall through to browser or shell');
+
+require $root . '/includes/class-prstudio-uc-verifier.php';
+require $root . '/includes/class-prstudio-uc-bridge.php';
+require $root . '/includes/class-prstudio-uc-memory.php';
+$handle = 'd8abfccc-2f72-4c8a-9477-bf528a04959f';
+$task = [
+    'action'=>'local.playwright.launch',
+    'status'=>'completed',
+    'task_uuid'=>'task-fixture',
+    'result'=>['provider'=>'playwright_local','session_id'=>$handle,'url'=>'about:blank','applicationAccepted'=>true],
+];
+$receipt = [
+    'schema'=>'rpsuite.task-effect.v1', 'task_id'=>'task-fixture', 'operation_id'=>'op-fixture',
+    'attempt'=>1, 'mutation_class'=>'mutation', 'effect'=>'confirmed',
+    'verified'=>true, 'do_not_replay'=>true, 'readback_required'=>false,
+    'readback'=>['method'=>'playwright_session_state','action'=>'launch','session_id'=>$handle,'url'=>'about:blank','present'=>true],
+];
+$task['verification'] = PRSTUDIO_UC_Verifier::standalone_lifecycle_receipt($task, $task['result'], $receipt);
+$public = PRSTUDIO_UC_Memory::redact(PRSTUDIO_UC_Bridge::local_task_response($task));
+check_playwright($public['status'] === 'completed' && $public['_control_outcome']['verified'] === true, 'verified lifecycle status survives public task response');
+check_playwright($public['result']['local_browser_ref'] === $handle && $public['result']['session_id'] === '[REDACTED]', 'owner-bound browser reference survives transport with session redaction intact');
+
+$task['verification']['receipt']['task_id'] = 'other-task';
+$task['result']['verified'] = true;
+$task['result']['local_browser_ref'] = $handle;
+$public = PRSTUDIO_UC_Bridge::local_task_response($task);
+check_playwright($public['status'] === 'execution_result_unverified' && !isset($public['result']['local_browser_ref']), 'cross-task or self-reported proof cannot expose a browser reference');

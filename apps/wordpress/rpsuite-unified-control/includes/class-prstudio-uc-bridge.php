@@ -325,8 +325,22 @@ final class PRSTUDIO_UC_Bridge {
             'playwright_content','local.playwright.observe'
         );
         $read_only=in_array($action,$read_only_actions,true);
-        $verified=$completed&&true===($task['verification']['ok']??false)
-            &&($read_only || true===($task['result']['verified']??false));
+        $result = is_array( $task['result'] ?? null ) ? $task['result'] : array();
+        $verification = (array) ( $task['verification'] ?? array() );
+        $lifecycle = class_exists( 'PRSTUDIO_UC_Verifier' ) && PRSTUDIO_UC_Verifier::is_standalone_lifecycle( $action );
+        $verified = $completed && true === ( $verification['ok'] ?? false );
+        if ( $lifecycle ) {
+            unset( $result['local_browser_ref'] );
+            $verified = $verified && 'rpsuite_local_playwright_readback' === ( $verification['verifier'] ?? '' )
+                && PRSTUDIO_UC_Verifier::standalone_lifecycle_receipt( $task, $result, (array) ( $verification['receipt'] ?? array() ) )['ok'];
+            if ( $verified && 'local.playwright.launch' === $action ) {
+                // This UUID identifies an automation context. Local still checks the
+                // OAuth-derived owner on every operation that receives it as session_id.
+                $result['local_browser_ref'] = $result['session_id'];
+            }
+        } else {
+            $verified = $verified && ( $read_only || true === ( $result['verified'] ?? false ) );
+        }
         $mutated=$read_only?false:($task['result']['_control_outcome']['mutated']??$task['result']['mutated']??null);
 		$task_id = (string) ( $task['task_uuid'] ?? '' );
 		return array(
@@ -338,7 +352,7 @@ final class PRSTUDIO_UC_Bridge {
 			'status'=>$completed&&!$verified?'execution_result_unverified':$status,
             '_mcp_operation_context'=>$context,
             'verification'=>(array)($task['verification']??array()),
-			'result'=>is_array( $task['result'] ?? null ) ? $task['result'] : array(),
+			'result'=>$result,
 			'error'=>is_array( $task['error'] ?? null ) ? $task['error'] : array(),
 			'poll_after_ms'=>$terminal ? 0 : 1000,
 			'next_action'=>$terminal ? null : array(

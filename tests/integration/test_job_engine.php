@@ -4,6 +4,7 @@ define('PRSTUDIO_UC_TESTING', true);
 $root = $argv[1];
 require $root . '/includes/class-prstudio-uc-verifier.php';
 require $root . '/includes/class-prstudio-uc-job-engine.php';
+require $root . '/includes/class-prstudio-uc-bridge.php';
 require $argv[2] . '/includes/class-prstudio-uc-state-machine.php';
 
 final class PRSTUDIO_UC_Store {
@@ -34,6 +35,8 @@ foreach (file($argv[3], FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line)
     PRSTUDIO_UC_Store::$task = $base + $task;
     $result = PRSTUDIO_UC_Job_Engine::complete_browser_task(...$arguments);
     expect_result(($result['status'] ?? null) === 'completed' && ($result['verification']['ok'] ?? false) === true, 'worker result verified by actual PHP engine for '.$task['action']);
+    $response = PRSTUDIO_UC_Bridge::local_task_response($result);
+    expect_result($response['status'] === 'completed' && $response['_control_outcome']['verified'] === true, 'public bridge preserves verification for '.$task['action']);
     $duplicate = PRSTUDIO_UC_Job_Engine::complete_browser_task(...$arguments);
     expect_result(!empty($duplicate['idempotent_replay']), 'same task can return its existing receipt');
 
