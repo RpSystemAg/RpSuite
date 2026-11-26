@@ -36,6 +36,7 @@ def main():
         ('test-playwright-route.php', [WP, WP]),
         ('test-gateway-continuity.php', [WP]),
         ('test-gateway-worker.php', [WP]),
+        ('test-compound-routing.php', [WP]),
         ('test-capability-inventory.php', [WP]),
         ('test_term_meta.php', [WP]),
     ):

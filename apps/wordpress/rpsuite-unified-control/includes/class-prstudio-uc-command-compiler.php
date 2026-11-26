@@ -644,13 +644,15 @@ final class PRSTUDIO_UC_Command_Compiler {
         );
     }
 
+    private const STEP_BINDING = '/\A\$steps\.(\d+)\.([^.]+(?:\.[^.]+)*)\z/';
+
     private static function build_dag( array $steps ): array {
         $nodes = array(); $node_ids = array();
         foreach ( array_keys(array_values($steps)) as $i ) { $node_ids['n'.$i] = true; }
         foreach ( array_values($steps) as $i=>$step ) {
             $deps = array();
             foreach ( (array)($step['bindings']??array()) as $expr ) {
-                if ( ! is_string($expr) || ! preg_match('/^\$steps\.(\d+)\./',$expr,$m) ) {
+                if ( ! is_string($expr) || ! preg_match(self::STEP_BINDING,$expr,$m) ) {
                     return array('valid'=>false,'error'=>'compound_binding_invalid','step'=>$i,'binding'=>(string)$expr,'nodes'=>$nodes,'waves'=>array());
                 }
                 $dep='n'.(int)$m[1];
@@ -1656,7 +1658,13 @@ final class PRSTUDIO_UC_Command_Compiler {
                         $command[$constraint]=$envelope[$constraint];
                     }
                 }
+                if (!empty($command['commands']) || !empty($command['command']['commands'])) {
+                    return self::invalid_ir('compound_nested_unsupported', $envelope);
+                }
                 $compiled = self::compile( $command );
+                if ('compound' === ($compiled['kind'] ?? '')) {
+                    return self::invalid_ir('compound_nested_unsupported', $envelope);
+                }
                 if ( empty($compiled['compiled']) ) {
                     return array('compiled'=>false,'compiler_version'=>self::VERSION,'kind'=>'invalid','intent'=>'compound','error'=>'compound_step_compile_failed','step'=>$i,'step_error'=>$compiled,'normal_discovery_round_trips'=>0,'single_execution_plane'=>true);
                 }
@@ -2420,36 +2428,23 @@ final class PRSTUDIO_UC_Command_Compiler {
         return $out;
     }
 
-    private static function find_key_recursive( $value, string $needle, int $depth = 0 ) {
-        if ( $depth > 8 ) { return null; }
-        if ( is_object( $value ) ) { $value = get_object_vars( $value ); }
-        if ( ! is_array( $value ) ) { return null; }
-        if ( array_key_exists( $needle, $value ) ) { return $value[ $needle ]; }
-        foreach ( $value as $child ) {
-            $found = self::find_key_recursive( $child, $needle, $depth + 1 );
-            if ( null !== $found ) { return $found; }
-        }
-        return null;
-    }
-
-    private static function dig( $value, array $path ) {
-        $original = $value;
-        foreach ( $path as $key ) {
-            if ( is_array( $value ) && array_key_exists( $key, $value ) ) { $value = $value[$key]; continue; }
-            if ( is_object( $value ) && isset( $value->{$key} ) ) { $value = $value->{$key}; continue; }
-            if ( 1 === count( $path ) ) { return self::find_key_recursive( $original, (string) $path[0] ); }
-            return null;
-        }
-        return $value;
-    }
-
-    public static function bind_step( array $step, array $step_results ): array {
+    /** Bind only the declared path. A missing value must stop the caller. */
+    public static function bind_step( array $step, array $step_results ): array|WP_Error {
         foreach ( (array) ( $step['bindings'] ?? array() ) as $argument => $expr ) {
-            if ( ! is_string( $expr ) || ! preg_match( '/^\$steps\.(\d+)\.(.+)$/', $expr, $m ) ) { continue; }
-            $index = (int) $m[1];
-            $path = explode( '.', (string) $m[2] );
-            $value = self::dig( $step_results[$index] ?? null, $path );
-            if ( null !== $value ) { $step['arguments'][(string)$argument] = $value; }
+            if ( ! is_string( $expr ) || ! preg_match( self::STEP_BINDING, $expr, $match ) ) {
+                return new WP_Error('compound_binding_invalid', 'Malformed compound binding.', array('status'=>400,'argument'=>$argument));
+            }
+            $value = $step_results[(int)$match[1]] ?? null;
+            foreach ( explode( '.', $match[2] ) as $key ) {
+                if ( is_object( $value ) ) $value = get_object_vars( $value );
+                $value = is_array( $value ) ? ($value[$key] ?? null) : null;
+                if ( $value === null ) {
+                    return new WP_Error('compound_binding_result_missing', 'The exact dependency field is missing or null.', array(
+                        'status'=>409, 'argument'=>$argument, 'binding'=>$expr, 'retryable'=>false,
+                    ));
+                }
+            }
+            $step['arguments'][(string)$argument] = $value;
         }
         return $step;
     }

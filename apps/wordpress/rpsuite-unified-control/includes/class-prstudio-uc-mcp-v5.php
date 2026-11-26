@@ -3329,8 +3329,21 @@ final class PRSTUDIO_UC_MCP_V5 {
     /** RpSuite 2.0.0: execute one compiled plan; compound DAG nodes bind previous outputs server-side. */
     private static function execute_compiled_command(array $compiled,array $auth,array $source_args=array()) {
         if('compound'!==(string)($compiled['kind']??''))return self::execute_compiled_leaf($compiled,$auth,$source_args);
-        $steps=(array)($compiled['steps']??array());$results=array();$all_verified=true;$executed=array();
-        foreach($steps as $planned){if(in_array((string)($planned['executor_lane']??''),array('browser','local_core'),true)&&!in_array((string)($planned['intent']??''),array('browser.task.status','local.task.status'),true))return new WP_Error('compound_async_requires_orchestrator_sequence','Execute asynchronous dependent steps one at a time with the public tools, polling the original handle and binding its verified output before the next step.',array('status'=>400,'executed'=>false,'mutated'=>false,'plan'=>$compiled,'next_step_index'=>0));}
+        $steps=(array)($compiled['steps']??array());$results=array();$executed=array();
+        foreach ($steps as $planned) {
+            $lane = $planned['executor_lane'] ?? '';
+            $intent = $planned['intent'] ?? '';
+            // This tool inspects the WordPress PHP workbench synchronously.
+            $resident_status = ($planned['kind'] ?? '') === 'tool'
+                && ($planned['tool'] ?? '') === 'engineering_status'
+                && self::compiled_route_read_only($planned);
+            if (in_array($lane, array('browser','local_core'), true) && !$resident_status
+                && !in_array($intent, array('browser.task.status','local.task.status'), true)) {
+                return new WP_Error('compound_async_requires_orchestrator_sequence',
+                    'Execute asynchronous steps one at a time. Poll the original handle and bind its verified output before continuing.',
+                    array('status'=>400,'executed'=>false,'mutated'=>false,'plan'=>$compiled,'next_step_index'=>0));
+            }
+        }
         $waves=(array)($compiled['dag']['waves']??array());
         if(!$waves){$waves=array(array_map(static fn($i)=>'n'.$i,array_keys($steps)));}
         foreach($waves as $wave){
@@ -3338,18 +3351,35 @@ final class PRSTUDIO_UC_MCP_V5 {
                 $index=(int)preg_replace('/\D+/','',(string)$node_id);
                 if(!isset($steps[$index])||!is_array($steps[$index]))continue;
                 $step=PRSTUDIO_UC_Command_Compiler::bind_step($steps[$index],$results);
+                if (is_wp_error($step)) {
+                    return new WP_Error($step->get_error_code(), $step->get_error_message(), $step->get_error_data() + array(
+                        'partial_results'=>$results, 'executed_nodes'=>$executed, 'failed_step'=>$index,
+                        'do_not_repeat_mutation'=>!empty($results), 'readback_required_before_retry'=>!empty($results),
+                    ));
+                }
                 $step_source=$source_args;
                 if(!empty($source_args['idempotency_key']))$step_source['idempotency_key']=hash('sha256','compound-step|'.$source_args['idempotency_key'].'|'.$node_id);
                 $result=self::execute_compiled_leaf($step,$auth,$step_source);
                 if(is_wp_error($result))return new WP_Error($result->get_error_code(),$result->get_error_message(),array_replace((array)$result->get_error_data(),array('partial_results'=>$results,'executed_nodes'=>$executed,'failed_step'=>$index,'correlation_id'=>(string)($source_args['_prstudio_correlation_id']??''),'do_not_repeat_mutation'=>!empty($results),'readback_required_before_retry'=>!empty($results))));
                 $results[$index]=$result;$executed[]=(string)$node_id;
-                $observed=PRSTUDIO_UC_Outcome::normalize(array('ok'=>true,'result'=>$result));
-                if(false===($result['ok']??true)||in_array(strtolower((string)($observed['status']??'')),array('technical_error','failed','cancelled','expired'),true)||(!self::compiled_route_read_only($step)&&true!==($observed['verified']??null))||false===($result['verified']??true))return new WP_Error('compound_step_not_verified','Compound stopped at an unsuccessful or uncertain effect; inspect the original result before any continuation.',array('status'=>409,'partial_results'=>$results,'executed_nodes'=>$executed,'failed_step'=>$index,'correlation_id'=>(string)($source_args['_prstudio_correlation_id']??''),'do_not_repeat_mutation'=>true,'readback_required_before_retry'=>true,'retryable'=>false));
-                if(!self::compiled_route_read_only($step)){$outcome=PRSTUDIO_UC_Outcome::normalize(array('ok'=>true,'result'=>$result));if(true!==($outcome['verified']??null))$all_verified=false;}elseif(is_array($result)&&array_key_exists('verified',$result)&&false===$result['verified'])$all_verified=false;
+                $status = strtolower((string)($result['status'] ?? 'completed'));
+                $observed = PRSTUDIO_UC_Outcome::normalize(array('ok'=>true,'status'=>$status,'result'=>$result));
+                $pending = false === ($result['terminal'] ?? null) || !empty($result['continuation_required'])
+                    || in_array($status, array('pending','queued','running','ready','waiting','waiting_external','waiting_for_browser'), true);
+                $verified = $observed['verified'] ?? null;
+                if ($pending || false === ($result['ok'] ?? true) || false === $verified
+                    || in_array($observed['status'], array('technical_error','error','failed','cancelled','expired','dead_letter','execution_result_unverified'), true)
+                    || (!self::compiled_route_read_only($step) && true !== $verified)) {
+                    return new WP_Error('compound_step_not_verified', 'Compound stopped at an unfinished or uncertain step. Inspect its original result before continuing.', array(
+                        'status'=>409, 'partial_results'=>$results, 'executed_nodes'=>$executed, 'failed_step'=>$index,
+                        'correlation_id'=>(string)($source_args['_prstudio_correlation_id']??''),
+                        'do_not_repeat_mutation'=>true, 'readback_required_before_retry'=>true, 'retryable'=>false,
+                    ));
+                }
             }
         }
         ksort($results);$results=array_values($results);
-        return array('ok'=>true,'compiled'=>true,'compiler_version'=>PRSTUDIO_UC_Command_Compiler::VERSION,'kind'=>'compound','intent'=>(string)($compiled['intent']??'compound'),'steps'=>$results,'dag'=>(array)($compiled['dag']??array()),'executed_nodes'=>$executed,'verified'=>$all_verified,'verification'=>'inline','normal_discovery_round_trips'=>0,'single_execution_plane'=>true);
+        return array('ok'=>true,'compiled'=>true,'compiler_version'=>PRSTUDIO_UC_Command_Compiler::VERSION,'kind'=>'compound','intent'=>(string)($compiled['intent']??'compound'),'steps'=>$results,'dag'=>(array)($compiled['dag']??array()),'executed_nodes'=>$executed,'verified'=>true,'verification'=>'inline','normal_discovery_round_trips'=>0,'single_execution_plane'=>true);
     }
 
     /** Public control helpers share the same resident registries and primary router. */
