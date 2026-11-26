@@ -21,7 +21,27 @@ final class PRSTUDIO_UC_Memory {
     public static function summary_path(): string { return ''; }
     private static function defaults(): array { return array('version'=>5,'sequence'=>0,'last_hash'=>str_repeat('0',64),'resources'=>array(),'missions'=>array(),'metrics'=>array(),'context'=>array(),'context_expires'=>0,'updated_gmt'=>gmdate('c')); }
     private static function clean($value,string $key='',int $depth=0){if($depth>6)return'[MAX_DEPTH]';if(preg_match('/password|secret|token|api[_-]?key|credential|authorization|cookie|session|oauth|code_verifier|private_key/i',$key))return'[REDACTED]';if(is_object($value))$value=get_object_vars($value);if(is_array($value)){$o=array();$n=0;foreach($value as $k=>$v){if($n++>=60){$o['_truncated']=true;break;}$o[$k]=self::clean($v,(string)$k,$depth+1);}return$o;}if(is_string($value)){$value=(string)preg_replace('/\\bBearer\\s+\\S+/i','Bearer [REDACTED]',$value);$value=(string)preg_replace('/([?&](?:access_token|refresh_token|token|api[_-]?key|secret|password|code|code_verifier)=)[^&#\\s]+/i','$1[REDACTED]',$value);return strlen($value)>self::MAX_VALUE_BYTES?substr($value,0,self::MAX_VALUE_BYTES).'[TRUNCATED]':$value;}return$value;}
-    private static function redact_transport($value,string $key='',int $depth=0){if($depth>64)return'[MAX_TRANSPORT_DEPTH]';if(preg_match('/password|secret|token|api[_-]?key|credential|authorization|cookie|session|oauth|code_verifier|private_key/i',$key))return'[REDACTED]';if(is_object($value))$value=get_object_vars($value);if(is_array($value)){$o=array();foreach($value as $k=>$v)$o[$k]=self::redact_transport($v,(string)$k,$depth+1);return$o;}if(is_string($value)){$value=(string)preg_replace('/\\bBearer\\s+\\S+/i','Bearer [REDACTED]',$value);$value=(string)preg_replace('/([?&](?:access_token|refresh_token|token|api[_-]?key|secret|password|code|code_verifier)=)[^&#\\s]+/i','$1[REDACTED]',$value);}return$value;}
+    private static function redact_transport($value, string $key = '', int $depth = 0) {
+        if ($depth > 64) return '[MAX_TRANSPORT_DEPTH]';
+        if (preg_match('/password|secret|token|api[_-]?key|credential|authorization|cookie|session|oauth|code_verifier|private_key/i', $key)) {
+            return '[REDACTED]';
+        }
+        // A schema properties map can be empty. It still has an object wire type.
+        if ($value instanceof stdClass && get_object_vars($value) === array()) return $value;
+        if (is_object($value)) $value = get_object_vars($value);
+        if (is_array($value)) {
+            $clean = array();
+            foreach ($value as $name => $item) {
+                $clean[$name] = self::redact_transport($item, (string)$name, $depth + 1);
+            }
+            return $clean;
+        }
+        if (is_string($value)) {
+            $value = (string)preg_replace('/\bBearer\s+\S+/i', 'Bearer [REDACTED]', $value);
+            $value = (string)preg_replace('/([?&](?:access_token|refresh_token|token|api[_-]?key|secret|password|code|code_verifier)=)[^&#\s]+/i', '$1[REDACTED]', $value);
+        }
+        return $value;
+    }
     public static function redact($value){return self::redact_transport($value);}
     private static function fingerprint_value($value,int $depth=0){if($depth>128)throw new RuntimeException('Fingerprint structure exceeds maximum depth.');if(is_object($value))$value=get_object_vars($value);if(is_array($value)){$o=array();foreach($value as $k=>$v)$o[$k]=self::fingerprint_value($v,$depth+1);return$o;}return$value;}
     public static function fingerprint($value):string{$identity=self::fingerprint_value($value);$json=class_exists('PRSTUDIO_UC_Idempotency')?PRSTUDIO_UC_Idempotency::canonical_json($identity):json_encode($identity,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE);return hash('sha256',(string)$json);}

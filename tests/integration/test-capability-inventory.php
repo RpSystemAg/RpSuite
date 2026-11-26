@@ -68,6 +68,10 @@ demand(PRSTUDIO_UC_Capability_Registry::get('missing.inventory.fixture') === nul
 printf("PASS %d capabilities, %d pages, %d executor methods\n", count($seen), $pages, count($executors));
 
 require_once $root . '/includes/class-prstudio-uc-mcp-v5.php';
+require_once $root . '/includes/class-prstudio-uc-memory.php';
+function sanitize_key($value): string {
+    return preg_replace('/[^a-z0-9_-]/', '', strtolower((string)$value));
+}
 $tools = [];
 foreach (PRSTUDIO_UC_MCP_V5::tools() as $tool) {
     $name = $tool['name'];
@@ -85,6 +89,14 @@ foreach ($public as $name => $tool) {
             === json_encode($tools[$name][$field], JSON_THROW_ON_ERROR), "Gateway contract drift in $name.$field");
     }
 }
+
+$manual = PRSTUDIO_UC_MCP_V5::tool_manual(['tool'=>'prstudio_command']);
+$wire = PRSTUDIO_UC_Memory::redact($manual + ['session_token'=>'private-fixture']);
+$encoded = json_decode(json_encode($wire, JSON_THROW_ON_ERROR), false, 512, JSON_THROW_ON_ERROR);
+demand(is_object($encoded->input_schema->properties->args->properties),
+    'Transport redaction converted JSON Schema properties into a list');
+demand($encoded->session_token === '[REDACTED]', 'Transport change exposed a sensitive key');
+echo "PASS sanitized tool manual preserves JSON object schemas and redacts sensitive fields\n";
 
 $directory = "$root/runtime/workflows";
 function load_workflow_document(string $path): array {
