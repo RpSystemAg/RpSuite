@@ -222,6 +222,17 @@ final class PRSTUDIO_UC_MCP_V5 {
         return null;
     }
 
+    private static function normalize_tool_arguments(string $name, array $args): array {
+        if (isset($args['dry_run']) && !is_bool($args['dry_run'])) {
+            $args['dry_run'] = filter_var($args['dry_run'], FILTER_VALIDATE_BOOLEAN);
+        }
+        // Workflow discovery uses execution_mode as an optional catalogue filter.
+        if ($name !== 'prstudio_workflow' && (!isset($args['execution_mode']) || $args['execution_mode'] === '')) {
+            $args['execution_mode'] = 'sync';
+        }
+        return $args;
+    }
+
     private static function dispatch_rpc( array $rpc, array $auth ) {
         $id = $rpc['id'] ?? null;
         if ( '2.0' !== (string) ( $rpc['jsonrpc'] ?? '' ) || empty( $rpc['method'] ) ) { return self::rpc_error( $id, -32600, 'Invalid Request' ); }
@@ -340,8 +351,7 @@ final class PRSTUDIO_UC_MCP_V5 {
             // RpSuite 2.0.0 transport write-auth validates connector identity only. No internal
             // anti-crash, risk, preview, work-session or human-confirmation gate
             // is inserted before an authenticated Command Compiler execution.
-            if ( isset( $args['dry_run'] ) && ! is_bool( $args['dry_run'] ) ) { $args['dry_run'] = filter_var( $args['dry_run'], FILTER_VALIDATE_BOOLEAN ); }
-            if ( ! isset( $args['execution_mode'] ) || '' === (string) $args['execution_mode'] ) { $args['execution_mode'] = 'sync'; }
+            $args = self::normalize_tool_arguments($name, $args);
 
             $args['_prstudio_correlation_id'] = $correlation_id;
             $attempt = (int) ( $args['_prstudio_attempt'] ?? 1 );

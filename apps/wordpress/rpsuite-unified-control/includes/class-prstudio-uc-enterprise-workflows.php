@@ -154,15 +154,19 @@ final class PRSTUDIO_UC_Enterprise_Workflows {
         $mode = sanitize_key( (string) ( $args['execution_mode'] ?? '' ) );
         $limit = max( 1, min( 100, (int) ( $args['limit'] ?? 50 ) ) );
         $offset = max( 0, min( (int) ( $d['workflow_count'] ?? 0 ), (int) ( $args['offset'] ?? 0 ) ) );
-        $matched = array();
+        $matched = 0;
+        $rows = array();
         foreach ( (array) $d['items'] as $w ) {
             if ( ! is_array( $w ) || ! self::matches_filters( $w, $domain, $wave, $risk, $browser, $mode ) ) { continue; }
-            $matched[] = self::compact( $w );
+            if ( $matched >= $offset && count( $rows ) < $limit ) {
+                $rows[] = self::compact( $w );
+            }
+            ++$matched;
         }
-        $rows = array_slice( $matched, $offset, $limit ); $next = $offset + count( $rows );
+        $next = $offset + count( $rows );
         return self::metadata( $d ) + array(
-            'items'=>$rows,'returned'=>count( $rows ),'matched'=>count( $matched ),'offset'=>$offset,
-            'has_more'=>$next < count( $matched ),'next_offset'=>$next < count( $matched ) ? $next : null,
+            'items'=>$rows,'returned'=>count( $rows ),'matched'=>$matched,'offset'=>$offset,
+            'has_more'=>$next < $matched,'next_offset'=>$next < $matched ? $next : null,
             'filters'=>array( 'domain'=>$domain,'wave'=>$wave,'risk_class'=>$risk,'browser_requirement'=>$browser,'execution_mode'=>$mode ),
         );
     }

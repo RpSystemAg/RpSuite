@@ -38,6 +38,7 @@ def main():
         ('test-gateway-worker.php', [WP]),
         ('test-compound-routing.php', [WP]),
         ('test-capability-inventory.php', [WP]),
+        ('test-workflow-catalog.php', [WP]),
         ('test_term_meta.php', [WP]),
     ):
         run(PHP, '-n', INTEGRATION / name, *args)
