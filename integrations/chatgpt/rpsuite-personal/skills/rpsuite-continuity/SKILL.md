@@ -20,3 +20,11 @@ For short read-only reports, use a 3–5 minute *target*, not an endless recover
 
 ## App reauthentication and uncertain jobs
 If the ChatGPT tool wrapper returns `UNAUTHORIZED` or explicitly requests reauthentication, the current App call cannot establish gateway health or queue state. Preserve the same App binding and any original job handle. After the account owner reauthenticates, verify read-only gateway capacity and capability discovery before resuming. Reconcile previously dispatched work via its original handle. A public anonymous 401 and healthy OAuth metadata do not establish the state of the authenticated connection.
+
+## Browser actions across gateway jobs
+
+For a browser interaction, first bind a suite-owned tab and its lane. Use `browser_observation_bundle` with `include_screenshot:true` for rendered evidence and visible controls. If the page has a loading view, overlay or closed search control, wait for the relevant readiness signal or open the observed control, then observe again before typing. For sensitive or authenticated pages, keep operations in the existing authorized browser lane.
+
+Keep a stable explicit `objective` for the browser sequence. Dispatch the next interactive step only after the previous outer gateway job reaches a terminal state via `prstudio_job`. A terminal inner Browser task can precede completion of the outer job. Verify the action from its receipt and an independent browser read when needed.
+
+If the gateway returns `prstudio_active_work_requires_verification`, preserve the rejected job, its task ID if present, and the reported `work_id`. Read the original job, task or work to settle its effect. If the new attempt was explicitly rejected before any browser dispatch, and the former work has finished, submit the exact authorized action once with a stable objective and a deduplication key for that logical attempt. If a task was dispatched or the outcome is uncertain, reconcile it before proceeding. Preserve other active work and its verification.
