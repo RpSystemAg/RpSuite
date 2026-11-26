@@ -2785,8 +2785,13 @@ final class PRSTUDIO_UC_MCP_V5 {
         return count($events)===1?$events[0]:array('events'=>$events,'auto_finalized'=>(bool)array_filter($events,static fn($e)=>!empty($e['auto_finalized'])));
     }
 
+    private static function exact_browser_tool(array $compiled): bool {
+        return 'tool' === ($compiled['kind'] ?? '') && 'browser' === ($compiled['executor_lane'] ?? '');
+    }
+
     /** Derive the isolation domain for ephemeral work locking. */
-    private static function work_scope_for_args(array $args): array {
+    private static function work_scope_for_args(array $args, array $compiled = array()): array {
+        if (self::exact_browser_tool($compiled)) return array('browser');
         $domain=sanitize_key((string)($args['domain']??''));
         $operation=strtolower(trim((string)($args['operation']??'')));
         $entity=strtolower(trim((string)($args['entity']??'')));
@@ -2826,7 +2831,9 @@ final class PRSTUDIO_UC_MCP_V5 {
     /** Persist a command checkpoint without coupling resume state to a chat turn. */
     private static function checkpoint_command(array $compiled,$result,array $args): void {
         if(!class_exists('PRSTUDIO_UC_Work_Session')||!method_exists('PRSTUDIO_UC_Work_Session','checkpoint')) return;
-        $active=PRSTUDIO_UC_Work_Session::resolve((string)($args['work_id']??'')); if(!$active)return;
+        $work_id = (string)($args['work_id'] ?? '');
+        if ('' === $work_id && self::exact_browser_tool($compiled)) return;
+        $active=PRSTUDIO_UC_Work_Session::resolve($work_id); if(!$active)return;
         $requested_step=sanitize_key((string)($args['facet']??''));
         $plan_ids=array(); foreach((array)($active['plan']??array()) as $stream){if(is_array($stream)&&!empty($stream['id']))$plan_ids[]=(string)$stream['id'];}
         $step=(''!==$requested_step&&in_array($requested_step,$plan_ids,true))
@@ -2851,6 +2858,7 @@ final class PRSTUDIO_UC_MCP_V5 {
             $result_status=strtolower((string)($result['status']??''));
             $nested_error=is_array($result['error']??null)?$result['error']:array();
             if(in_array($result_status,array('technical_error','failed','error','cancelled','expired'),true)||(!empty($nested_error['code'])&&false===($signals['executed']??null)))$state='failed';
+            elseif(false===($result['terminal']??null)||in_array($result_status,array('pending','queued','waiting','running'),true)||!empty($result['continuation_required']))$state='pending';
             elseif(!empty($result['postcondition_verified'])||'verified'===(string)($result['verification_status']??'')||true===($verification['ok']??null))$state='verified';
             elseif(!empty($result['do_not_report_complete'])||in_array((string)($result['status']??''),array('awaiting_visual_verification','awaiting_visual_evidence','verification_failed'),true))$state='awaiting_verification';
             elseif(!empty($result['readback_required_before_retry'])||'executed_unverified'===(string)($result['write_outcome']??''))$state='completed_unverified';
@@ -3592,7 +3600,7 @@ final class PRSTUDIO_UC_MCP_V5 {
                 }
                 if(self::needs_wordpress_work($compiled,$args)&&empty($args['dry_run'])&&class_exists('PRSTUDIO_UC_Work_Session')&&method_exists('PRSTUDIO_UC_Work_Session','ensure_for_objective')){
                     $objective=trim((string)($args['objective']??$args['task_objective']??''));
-                    $work=PRSTUDIO_UC_Work_Session::ensure_for_objective($objective,(string)($args['work_id']??''),self::work_scope_for_args($args));
+                    $work=PRSTUDIO_UC_Work_Session::ensure_for_objective($objective,(string)($args['work_id']??''),self::work_scope_for_args($args,$compiled));
                     if(is_wp_error($work))return $work;
                     if($work&&!empty($work['work_id']))$args['work_id']=(string)$work['work_id'];
                 }

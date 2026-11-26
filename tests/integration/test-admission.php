@@ -5,6 +5,7 @@ function wp_json_encode($value) { return json_encode($value); }
 
 $plugin = rtrim($argv[1], '/\\');
 require $plugin.'/includes/class-prstudio-uc-control-plane-v2.php';
+require $plugin.'/includes/class-prstudio-uc-command-compiler.php';
 require $plugin.'/includes/class-prstudio-uc-mcp-v5.php';
 $gateway = file_get_contents($plugin.'/standalone-gateway/index.php');
 function extract_function_block($source, $first, $next) {
@@ -51,4 +52,41 @@ check($executionPreview['admission']['allowed'] && $executionPreview['would_muta
 check($executionPreview['simulation'] && !$executionPreview['executed'] && !$executionPreview['mutated'], 'preview still cannot dispatch');
 $readPreview = $preflight->invoke(null, $plan, $readRequest + array('dry_run'=>true));
 check(!$readPreview['admission']['allowed'] && $readPreview['would_mutate'], 'read preview blocks browser session action');
+function sanitize_key($value) { return preg_replace('/[^a-z0-9_-]/', '', strtolower($value)); }
+function is_wp_error($value) { return false; }
+
+final class PRSTUDIO_UC_Work_Session {
+    public static array $journal = [];
+
+    public static function resolve(string $workId): array {
+        return ['work_id' => $workId !== '' ? $workId : 'unrelated-active-work'];
+    }
+
+    public static function checkpoint(string $step, string $state, array $details, string $key): void {
+        self::checkpoint_for('unrelated-active-work', $step, $state, $details, $key);
+    }
+
+    public static function checkpoint_for(string $workId, string $step, string $state, array $details, string $key): void {
+        self::$journal[] = [$workId, $step, $state];
+    }
+}
+
+$scope = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'work_scope_for_args');
+$fillRequest = ['operation'=>'browser_fill', 'operation_kind'=>'tool', 'objective'=>'Type a WooCommerce product name'];
+$fill = PRSTUDIO_UC_Command_Compiler::compile($fillRequest);
+check($scope->invoke(null, $fillRequest, $fill) === ['browser'], 'exact browser input uses the browser work scope');
+check($scope->invoke(null, ['operation'=>'product_update'], ['compiled'=>true, 'kind'=>'tool', 'executor_lane'=>'wordpress_native']) === ['wordpress'], 'native persistent tool retains the WordPress work scope');
+
+$checkpoint = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'checkpoint_command');
+$status = ['compiled'=>true, 'kind'=>'tool', 'tool'=>'browser_status', 'executor_lane'=>'browser'];
+$checkpoint->invoke(null, $status, ['status'=>'completed', 'verified'=>true], []);
+check(PRSTUDIO_UC_Work_Session::$journal === [], 'browser status without work ID cannot write another work checkpoint');
+
+$owned = ['work_id'=>'work-fixture'];
+$checkpoint->invoke(null, $fill, ['ok'=>true, 'status'=>'waiting', 'terminal'=>false], $owned);
+$checkpoint->invoke(null, $fill, ['ok'=>true, 'status'=>'completed', 'terminal'=>true, 'verified'=>true], $owned);
+check(PRSTUDIO_UC_Work_Session::$journal === [
+    ['work-fixture', 'browser_fill', 'pending'],
+    ['work-fixture', 'browser_fill', 'verified'],
+], 'an explicit work records pending dispatch and advances only after verification');
 exit($failed ? 1 : 0);
