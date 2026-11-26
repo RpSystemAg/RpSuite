@@ -32,8 +32,15 @@ final class PRSTUDIO_UC_Outcome {
   $write=array_key_exists('read_only',$meta)?!$meta['read_only']:(!empty($meta['mutation'])||true===$mutated);
   $status=strtolower((string)($envelope['status']??'completed'));
   if($simulation){$status=!empty($envelope['ok'])?'preflight':'technical_error';$verified=false;$executed=false;$mutated=false;$committed=false;}
-  elseif($write&&true!==$verified&&((empty($job)&&empty($task))||in_array($status,array('completed','degraded','done','succeeded'),true))&&!in_array($status,array('technical_error','error','anti_crash','cancelled'),true)){$status='execution_result_unverified';$envelope['terminal']=true;$envelope['do_not_repeat_mutation']=true;$envelope['readback_required_before_retry']=true;}
-  if(true===$verified&&true===$executed&&$write)$committed=true;
+  elseif($write&&true!==$verified&&((empty($job)&&empty($task))||in_array($status,array('completed','degraded','done','succeeded'),true))&&!in_array($status,array('technical_error','error','anti_crash','cancelled'),true)){$status='execution_result_unverified';}
+  if($status==='execution_result_unverified'){
+   $envelope['ok']=false;
+   $envelope['terminal']=true;
+   $envelope['do_not_repeat_mutation']=true;
+   $envelope['readback_required_before_retry']=true;
+   $verified=false;
+   $committed=null;
+  }elseif(true===$verified&&true===$executed&&$write){$committed=true;}
   $phase=$simulation?'routed':(true===$verified?'independently_verified':(true===$committed?'committed':(true===$executed?'executed':(($job||$task)?'dispatched':(!empty($meta['intent'])?'routed':'accepted')))));
   $envelope['schema_version']='rpsuite.public-outcome.v1';$envelope['status']=$status;
   $envelope['resolved_operation']=(string)($meta['intent']??'');$envelope['executor']=(string)($meta['executor_lane']??$meta['owner_runtime']??'');

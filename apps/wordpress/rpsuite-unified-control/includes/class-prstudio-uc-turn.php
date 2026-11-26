@@ -35,8 +35,9 @@ final class PRSTUDIO_UC_Turn {
     /** Non-terminal, carries observational deadline_gmt + poll_after_ms + next_action. */
     public const PENDING = 'pending';
     public const CANCELLED = 'cancelled';
+    public const UNVERIFIED = 'execution_result_unverified';
 
-    private const TERMINAL = array( self::COMPLETED, self::DEGRADED, self::TECHNICAL_ERROR, self::ANTI_CRASH, self::CANCELLED );
+    private const TERMINAL = array( self::COMPLETED, self::DEGRADED, self::TECHNICAL_ERROR, self::ANTI_CRASH, self::CANCELLED, self::UNVERIFIED );
 
     /** Default observational horizon for one continuation chain; never a termination budget. */
     private const DEFAULT_DEADLINE_SECONDS = 180;
@@ -199,6 +200,17 @@ final class PRSTUDIO_UC_Turn {
         }
         if ( ! is_array( $value ) ) {
             return self::completed( array( 'value' => $value ) );
+        }
+
+        if ( self::UNVERIFIED === strtolower( (string) ( $value['status'] ?? '' ) ) ) {
+            $value['status'] = self::UNVERIFIED;
+            $value['terminal'] = true;
+            $value['ok'] = false;
+            $value['verified'] = false;
+            $value['do_not_repeat_mutation'] = true;
+            $value['readback_required_before_retry'] = true;
+            unset( $value['next_action'], $value['poll_after_ms'] );
+            return $value;
         }
 
         // Already a 16.0 turn.
