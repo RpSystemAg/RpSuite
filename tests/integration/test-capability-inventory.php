@@ -72,11 +72,18 @@ $tools = [];
 foreach (PRSTUDIO_UC_MCP_V5::tools() as $tool) {
     $name = $tool['name'];
     demand(!isset($tools[$name]) && isset($tool['inputSchema'], $tool['annotations']), "Invalid tool $name");
-    $tools[$name] = true;
+    foreach (['inputSchema','outputSchema'] as $field) {
+        demand(($tool[$field]['type'] ?? null) === 'object', "Invalid $field root for $name");
+    }
+    $tools[$name] = $tool;
 }
-$public = json_decode(file_get_contents("$root/standalone-gateway/public-tools.json"), true, 512, JSON_THROW_ON_ERROR);
+$public = json_decode(file_get_contents("$root/standalone-gateway/public-tools.json"), false, 512, JSON_THROW_ON_ERROR);
 foreach ($public as $name => $tool) {
-    demand($tool['name'] === $name && isset($tools[$name]), "Unknown public tool $name");
+    demand($tool->name === $name && isset($tools[$name]), "Unknown public tool $name");
+    foreach (['inputSchema','outputSchema','annotations'] as $field) {
+        demand(isset($tool->$field) && json_encode($tool->$field, JSON_THROW_ON_ERROR)
+            === json_encode($tools[$name][$field], JSON_THROW_ON_ERROR), "Gateway contract drift in $name.$field");
+    }
 }
 
 $directory = "$root/runtime/workflows";
@@ -114,4 +121,4 @@ foreach ($manifest['shards'] as $shard) {
 demand(count($index) === count($workflows) && count($workflows) === $manifest['workflow_count'], 'Incomplete workflow index');
 demand($phaseCount === $manifest['phase_count'], 'Incomplete workflow phases');
 printf("PASS %d MCP tool descriptors, %d gateway tools, %d workflows, %d phase destinations\n",
-    count($tools), count($public), count($workflows), $phaseCount);
+    count($tools), count((array)$public), count($workflows), $phaseCount);

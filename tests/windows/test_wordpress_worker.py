@@ -17,7 +17,7 @@ class WordPressPeer:
     def __init__(self):
         self.completions = []
         self.failures = []
-        self.heartbeat_received = threading.Event()
+        self.second_heartbeat = threading.Event()
         self.heartbeat_rejected = threading.Event()
         self.heartbeat_leases = []
         self.lose_completion = False
@@ -33,7 +33,8 @@ class WordPressPeer:
 
     def task_heartbeat(self, task_id, lease, *, expected_pairing=None):
         self.heartbeat_leases.append(lease)
-        self.heartbeat_received.set()
+        if len(self.heartbeat_leases) == 2:
+            self.second_heartbeat.set()
         if self.lose_heartbeat:
             self.heartbeat_rejected.set()
             return {"ok": False}
@@ -148,7 +149,7 @@ class FederatedWorkerTest(unittest.TestCase):
         def slow_write(opcode, args):
             if opcode == "local.fs.write":
                 first_expiry = self.operation()["lease_expires_at"]
-                self.assertTrue(self.wp.heartbeat_received.wait(1.0))
+                self.assertTrue(self.wp.second_heartbeat.wait(2.0))
                 expires = time.monotonic() + 2
                 while time.monotonic() < expires and self.operation()["lease_expires_at"] <= first_expiry:
                     time.sleep(0.02)
