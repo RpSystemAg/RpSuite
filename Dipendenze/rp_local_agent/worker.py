@@ -1,0 +1,397 @@
+from __future__ import annotations
+import hashlib
+import json
+import logging
+import random
+import threading
+import time
+
+from .api import browser_execution_incomplete, browser_execution_rejected
+from .fs_provider import file_write_bytes
+from .lease_heartbeat import LeaseHeartbeat, LostLeaseError
+from .supervisor import LeaseError
+from .util import utc_ts
+from .wordpress_transport import pairing_identity
+
+LOG = logging.getLogger(__name__)
+EFFECT_SCHEMA = 'rpsuite.task-effect.v1'
+EFFECT_RECEIPT_KIND = 'wordpress_effect'
+OUTBOX_MAX_ATTEMPTS = 8
+BROWSER_LIFECYCLE_ACTIONS = frozenset(('local.playwright.launch', 'local.playwright.navigate', 'local.playwright.close'))
+
+
+class _WordPressLeaseHeartbeat:
+    def __init__(self, wp, task_id, lease, pairing, interval):
+        self.wp = wp
+        self.task_id = task_id
+        self.lease = lease
+        self.pairing = pairing
+        self.interval = interval
+        self.stopped = threading.Event()
+        self.failure = None
+        self.thread = threading.Thread(target=self.run, name='rp-wordpress-lease', daemon=True)
+
+    def run(self):
+        while not self.stopped.wait(self.interval):
+            try:
+                response = self.wp.task_heartbeat(self.task_id, self.lease, expected_pairing=self.pairing)
+                if not isinstance(response, dict) or response.get('ok') is not True:
+                    raise LostLeaseError('wordpress_task_lease_rejected')
+            except Exception as exc:
+                self.failure = exc
+                return
+
+    def check(self):
+        if self.failure is not None:
+            raise LostLeaseError('wordpress_task_lease_unconfirmed') from self.failure
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, *exc):
+        self.stopped.set()
+        self.thread.join(timeout=9)
+
+
+class OutboundWorker:
+    heartbeat_interval_seconds = 10.0
+
+    def __init__(self,wp,local_tasks,dispatcher,supervisor):self.wp=wp;self.local_tasks=local_tasks;self.dispatcher=dispatcher;self.supervisor=supervisor;self._stop=threading.Event();self.thread=None
+    def start(self):
+        if self.thread and self.thread.is_alive():return
+        self._stop.clear();self.thread=threading.Thread(target=self.run,daemon=True,name='rp-wordpress-outbound');self.thread.start()
+    def stop(self):self._stop.set()
+    def run(self):
+        delay = 0.25
+        while not self._stop.is_set():
+            try:
+                credentials = self.wp.creds()
+                if not credentials:self._stop.wait(2);continue
+                pairing = pairing_identity(credentials)
+                self._retry_deliveries(credentials)
+                task=self.wp.next_task(10, expected_pairing=pairing)
+                delay = 0.25
+                if not task:continue
+                self._handle(task, pairing)
+            except Exception as exc:
+                LOG.warning('WordPress task polling failed (%s)', type(exc).__name__)
+                self._stop.wait(random.uniform(delay / 2, delay))
+                delay = min(15.0, delay * 2)
+
+    def _handle(self, task, pairing=None):
+        tid=str(task.get('task_uuid') or '');lease=str(task.get('lease_token') or '')
+        if not tid or not lease:return
+        try:
+            pairing = pairing or pairing_identity(self.wp.creds() or {})
+            self.wp.running(tid, lease, expected_pairing=pairing)
+            with _WordPressLeaseHeartbeat(self.wp, tid, lease, pairing, self.heartbeat_interval_seconds) as heartbeat:
+                self._handle_running(task, tid, lease, heartbeat)
+        except Exception as exc:
+            # An unacknowledged delivery cannot prove failure. Preserve local
+            # evidence and use the same task identity on any later delivery.
+            LOG.warning('WordPress task %s delivery interrupted (%s)', tid, type(exc).__name__)
+
+    def _handle_running(self, task, tid, lease, heartbeat):
+        action=str(task.get('action') or '');args=task.get('arguments') or {};objective=str(task.get('objective') or '')
+        # WordPress 2.x Browser Agent tasks include both typed playwright_* actions and the
+        # resident command IR action `prstudio_command`.  RP Local Agent must never try to
+        # interpret resident Browser IR as a local opcode.  When a legacy/upgraded WordPress
+        # queue hands such a task to this peer, forward it only to one explicitly resolved
+        # local Browser Extension.  Never enqueue an unbound task when multiple extensions
+        # are paired: first-claim wins would make tab ownership nondeterministic.
+        executor_role=str(task.get('executor_role') or args.get('executor_role') or '').lower()
+        if action=='prstudio_command' and not (args.get('commands') or args.get('intent') or args.get('workflow_id') or args.get('capability_id') or (args.get('operation') and (args.get('domain') or args.get('entity')))):
+            self.wp.fail(tid,lease,{'code':'orchestrator_structure_required','message':'Local/Browser executor refuses objective-only semantic routing. The model must provide exact structured command fields.'});return
+        # An upstream WordPress operation cannot become a browser command
+        # merely because both use the exact prstudio_command opcode.
+        declared_domain=str(args.get('domain') or '').strip().lower()
+        declared_entity=str(args.get('entity') or '').strip().lower()
+        explicit_browser=executor_role=='browser_executor' or declared_domain in ('browser','browser_agent') or declared_entity in ('browser','tab','page')
+        if action=='prstudio_command' and (declared_domain and declared_domain not in ('browser','browser_agent') or not explicit_browser):
+            self.wp.fail(tid,lease,{'code':'local_browser_route_unproven',
+                'message':'This exact WordPress/operations command is not owned by the Local Browser executor.',
+                'pre_dispatch':True,'effect':{'executed':False,'mutated':False}});return
+        browser_names={'screenshot','navigate','inspect','accessibility_tree','dom_snapshot','computed_styles','headers','network_log','console_log','verify_url','verify_visual'}
+        browser_handoff=(executor_role=='browser_executor' or
+            (action=='prstudio_command' and explicit_browser) or action in browser_names or
+            action.startswith('browser.') or action.startswith('playwright_')) and not (args.get('local_session_id') or args.get('session_id'))
+        if browser_handoff:
+            forwarded=dict(args)
+            requested_peer=str(forwarded.pop('extension_device_id','') or forwarded.pop('local_browser_device_id','') or '')
+            browser=getattr(self.dispatcher,'browser',None) if self.dispatcher is not None else None
+            bridge=getattr(browser,'bridge',None) if browser is not None else None
+            direct_error=None
+            # Discovery is strictly pre-dispatch. It cannot have caused a
+            # browser mutation, so only THIS failure can use a durable fallback.
+            if bridge is None:
+                direct_error=RuntimeError('resident_browser_bridge_not_configured')
+            else:
+                try:
+                    bridge.resolve(
+                        profile_instance_id=str(forwarded.get('profile_instance_id') or '') or None,
+                        browser_family=str(forwarded.get('browser_family') or forwarded.get('browser') or '') or None,
+                    )
+                except Exception as exc:
+                    direct_error=exc
+            if direct_error is None:
+                # The extension may perform an action and lose its receipt.
+                # Any exception after the send is potentially POST-dispatch.
+                # Never automatically dispatch the same task to another peer.
+                heartbeat.check()
+                try:
+                    result=browser.execute_extension(action,forwarded,{},
+                        forwarded.get('profile_instance_id'),
+                        forwarded.get('browser_family') or forwarded.get('browser'))
+                except Exception as exc:
+                    self.wp.fail(tid,lease,{'code':'resident_browser_outcome_unverified',
+                        'message':'Browser action may have been applied; independent readback required before any new attempt.',
+                        'type':type(exc).__name__,'direct_error':str(exc),
+                        'do_not_replay':True,'readback_required':True,'mutation_effect':'unknown',
+                        'task_uuid':tid});return
+                if browser_execution_rejected(result):
+                    self.wp.fail(tid,lease,{'code':'resident_browser_result_rejected',
+                        'message':'Browser action returned a rejected result; do not treat this as success.',
+                        'do_not_replay':True,'readback_required':True,
+                        'mutation_effect':'unknown','task_uuid':tid});return
+                if browser_execution_incomplete(result):
+                    # A queue/in-flight receipt is not proof that the page operation finished.
+                    # Never redispatch this task: its side effect may still be in progress.
+                    self.wp.fail(tid,lease,{'code':'resident_browser_response_not_terminal',
+                        'message':'Browser action has no terminal receipt. Check the effect before retrying.',
+                        'do_not_replay':True,'readback_required':True,
+                        'mutation_effect':'unknown','task_uuid':tid});return
+                heartbeat.check()
+                self.wp.complete(tid,lease,result);return
+            else:
+                # Durable fallback only when no action has been dispatched.
+                heartbeat.check()
+                try:
+                    peer=self.local_tasks.resolve_target_device(requested_peer,role='browser')
+                    self.local_tasks.enqueue(action,forwarded,device_id=peer,objective=objective,idempotency_key='upstream:'+tid,task_uuid=tid,upstream_task_uuid=tid,upstream_lease_token=lease)
+                except Exception as e:
+                    try:self.wp.fail(tid,lease,{'code':'local_browser_handoff_failed','message':str(e),'direct_error':str(direct_error),'type':type(e).__name__})
+                    except Exception:pass
+                    return
+                deadline=time.monotonic()+max(20,float(args.get('timeout_ms',30000))/1000+10)
+                while time.monotonic()<deadline and not self._stop.is_set():
+                    heartbeat.check()
+                    state=self.local_tasks.get(tid)
+                    if state and state['status']=='completed':self.wp.complete(tid,lease,state.get('result') or {});return
+                    if state and state['status']=='failed':self.wp.fail(tid,lease,state.get('error') or {'code':'local_browser_failed'});return
+                    self._stop.wait(.25)
+                heartbeat.check()
+                self.wp.fail(tid,lease,{'code':'local_browser_outcome_unverified',
+                    'message':'Durable Browser peer did not return a terminal receipt; the action may still be running.',
+                    'direct_error':str(direct_error),'task_uuid':tid,
+                    'do_not_replay':True,'readback_required':True,'mutation_effect':'unknown'});return
+        self._handle_local(task, action, args, tid, lease, heartbeat)
+
+    @staticmethod
+    def _effect_receipt(operation, effect, readback=None, task_id=None):
+        verified = effect == 'confirmed'
+        receipt = {
+            'schema': EFFECT_SCHEMA,
+            'operation_id': operation['operation_id'],
+            'attempt': int(operation['fence_version']),
+            'mutation_class': operation['mutation_class'],
+            'effect': effect,
+            'verified': verified,
+            'do_not_replay': True,
+            'readback_required': not verified,
+        }
+        if readback is not None:
+            receipt['readback'] = readback
+        if task_id is not None:
+            receipt['task_id'] = task_id
+        return receipt
+
+    @staticmethod
+    def _unverified_error(receipt):
+        return {
+            'code': 'local_effect_unverified',
+            'message': 'The original operation requires independent readback before a new attempt.',
+            'mutation_effect': receipt['effect'],
+            'do_not_replay': True,
+            'readback_required': True,
+            'retryable': False,
+            'receipt': receipt,
+        }
+
+    def _write_readback(self, action, args):
+        if action != 'local.fs.write':
+            return None
+        expected = hashlib.sha256(file_write_bytes(args.get('data', ''), args.get('binary', False))).hexdigest()
+        try:
+            observed = self.dispatcher.execute('local.fs.hash', {'path': args['path']})['digest']
+        except Exception as exc:
+            LOG.warning('Local file write readback failed (%s)', type(exc).__name__)
+            observed = None
+        return {'method': 'sha256', 'expected_sha256': expected, 'observed_sha256': observed}
+
+    def _publish_local(self, operation, tid, lease, pairing):
+        status = operation['status']
+        effect = self.supervisor.latest_receipt(operation['operation_id'], EFFECT_RECEIPT_KIND)
+        if status == 'completed':
+            result = json.loads(operation['receipt'])
+            if operation['mutation_class'] == 'read_only':
+                self.wp.complete(tid, lease, result, expected_pairing=pairing)
+                return True
+            if effect and effect['verified'] and operation['verification_state'] in ('verified', 'recovered_verified'):
+                self.wp.complete(tid, lease, result, receipt=effect, expected_pairing=pairing)
+                return True
+        if operation['mutation_class'] != 'read_only' and (
+            status in ('completed', 'blocked') or operation['do_not_replay']
+        ):
+            receipt = effect or self._effect_receipt(operation, 'reported' if status == 'completed' else 'unknown')
+            self.wp.fail(tid, lease, self._unverified_error(receipt), expected_pairing=pairing)
+            return True
+        if status == 'failed':
+            self.wp.fail(tid, lease, json.loads(operation['receipt']), expected_pairing=pairing)
+            return True
+        return False
+
+    def _remember_delivery(self, tid, lease, operation_id, pairing, attempt):
+        row = self.supervisor.db.connect().execute(
+            'INSERT INTO wordpress_outbox(task_uuid,operation_id,pairing_identity,lease_token,upstream_attempt,next_attempt_at) '
+            'VALUES(?,?,?,?,?,?) ON CONFLICT(task_uuid) DO UPDATE SET lease_token=excluded.lease_token, '
+            'upstream_attempt=excluded.upstream_attempt, '
+            'next_attempt_at=CASE WHEN wordpress_outbox.lease_token=excluded.lease_token '
+            'THEN wordpress_outbox.next_attempt_at ELSE excluded.next_attempt_at END, '
+            'attempts=CASE WHEN wordpress_outbox.lease_token=excluded.lease_token '
+            'THEN wordpress_outbox.attempts ELSE 0 END WHERE '
+            'wordpress_outbox.operation_id=excluded.operation_id AND '
+            'wordpress_outbox.pairing_identity=excluded.pairing_identity AND '
+            '(excluded.upstream_attempt>wordpress_outbox.upstream_attempt OR '
+            '(excluded.upstream_attempt=wordpress_outbox.upstream_attempt AND '
+            'excluded.lease_token=wordpress_outbox.lease_token))',
+            (tid, operation_id, pairing, lease, attempt, utc_ts() + 2),
+        )
+        if row.rowcount != 1:
+            raise PermissionError('wordpress_task_pairing_or_stale_attempt')
+
+    def _acknowledge_delivery(self, tid, lease):
+        # Keep the task's original pairing binding, but drop its bearer lease.
+        self.supervisor.db.connect().execute(
+            'UPDATE wordpress_outbox SET lease_token=NULL WHERE task_uuid=? AND lease_token=?',
+            (tid, lease),
+        )
+
+    def _retry_deliveries(self, credentials):
+        pairing = pairing_identity(credentials)
+        db = self.supervisor.db.connect()
+        now = utc_ts()
+        waiting = db.execute(
+            'SELECT w.* FROM wordpress_outbox w JOIN operations o USING(operation_id) '
+            'WHERE w.pairing_identity=? AND w.lease_token IS NOT NULL AND w.attempts<? '
+            'AND w.next_attempt_at<=? AND (o.status IN (\'completed\',\'failed\',\'blocked\') '
+            'OR (o.do_not_replay=1 AND o.lease_expires_at<=?)) ORDER BY w.next_attempt_at LIMIT 2',
+            (pairing, OUTBOX_MAX_ATTEMPTS, now, now),
+        ).fetchall()
+        for row in waiting:
+            if self._stop.is_set():
+                return
+            tid, lease = row['task_uuid'], row['lease_token']
+            # Reserve this retry before touching the network and reject an old
+            # selection if a different worker has seen a replacement lease.
+            updated = db.execute(
+                'UPDATE wordpress_outbox SET attempts=attempts+1,next_attempt_at=? '
+                'WHERE task_uuid=? AND lease_token=? AND attempts=?',
+                (now + min(60, 2 ** (int(row['attempts']) + 1)), tid, lease, row['attempts']),
+            )
+            if updated.rowcount != 1:
+                continue
+            operation = self.supervisor.get_operation(row['operation_id'])
+            try:
+                delivered = self._publish_local(operation, tid, lease, pairing)
+            except Exception as exc:
+                LOG.warning('WordPress task %s receipt retry failed (%s)', tid, type(exc).__name__)
+                if isinstance(exc, RuntimeError) and str(exc).startswith('http_409:'):
+                    try:
+                        status = self.wp.task_status(tid, expected_pairing=pairing)['status']
+                    except Exception:
+                        continue
+                    # A terminal WordPress task cannot accept this delivery any
+                    # longer. The Local operation and proof stay in the ledger.
+                    delivered = str(status).lower() in ('completed', 'failed', 'cancelled', 'expired')
+                else:
+                    continue
+            if delivered:
+                self._acknowledge_delivery(tid, lease)
+
+    def _handle_local(self, task, action, args, tid, lease, heartbeat):
+        oid = 'wp:' + tid
+        pairing = heartbeat.pairing
+        self.supervisor.create_objective(oid, work_id=str(task.get('job_uuid') or ''), correlation_id=tid)
+        mutation_class = self.dispatcher.mutation_class(action)
+        op = self.supervisor.plan_operation(oid, 'local', action, args.get('path', ''), args, mutation_class, oid)
+        operation_id = op['operation_id']
+        self._remember_delivery(tid, lease, operation_id, pairing, int(task.get('attempt_count') or 0))
+        # A second process may receive the same durable task after a WordPress
+        # requeue. Its lease is useful for delivery, not for repeating the effect.
+        while op['status'] in ('leased', 'running') and int(op['lease_expires_at'] or 0) > utc_ts():
+            heartbeat.check()
+            if self._stop.wait(.25):
+                return
+            op = self.supervisor.get_operation(operation_id)
+        if op['status'] in ('completed', 'failed', 'blocked', 'cancelled') or op['do_not_replay']:
+            heartbeat.check()
+            if self._publish_local(op, tid, lease, pairing):
+                self._acknowledge_delivery(tid, lease)
+            return
+
+        heartbeat.check()
+        try:
+            claim = self.supervisor.claim(operation_id, 'wordpress-outbound', 60)
+        except LeaseError as exc:
+            LOG.info('WordPress task %s local claim unavailable (%s)', tid, type(exc).__name__)
+            return
+        token, fence = claim['lease_token'], claim['fence_version']
+        mutation_started = False
+        read_only = mutation_class == 'read_only'
+        try:
+            self.supervisor.mark_running(operation_id, token, fence)
+            renewal = LeaseHeartbeat(
+                self.supervisor.db, 'operation', operation_id=operation_id, lease_token=token,
+                fence_version=fence, interval_seconds=self.heartbeat_interval_seconds,
+            ).start()
+            try:
+                heartbeat.check()
+                if pairing_identity(self.wp.creds() or {}) != pairing:
+                    raise RuntimeError('wordpress_pairing_changed')
+                if not read_only:
+                    self.supervisor.begin_mutation(operation_id, token, fence, {'source': 'wordpress-outbound', 'task_uuid': tid})
+                    mutation_started = True
+                result = self.dispatcher.execute(action, args)
+                if browser_execution_rejected(result) or browser_execution_incomplete(result):
+                    raise RuntimeError('local_dispatcher_result_not_successful')
+                if action in BROWSER_LIFECYCLE_ACTIONS:
+                    readback = self.dispatcher.browser.standalone_lifecycle_readback(action.rsplit('.', 1)[1], args, result)
+                else:
+                    readback = self._write_readback(action, args)
+            finally:
+                renewal.stop()
+            verified = read_only or bool(readback and (
+                action in BROWSER_LIFECYCLE_ACTIONS or readback['expected_sha256'] == readback['observed_sha256']
+            ))
+            effect = None if read_only else self._effect_receipt(
+                {**op, 'fence_version': fence}, 'confirmed' if verified else 'reported', readback,
+                task_id=tid if action in BROWSER_LIFECYCLE_ACTIONS else None,
+            )
+            self.supervisor.complete(
+                operation_id, token, fence, result, verified=verified,
+                extra_receipt=(EFFECT_RECEIPT_KIND, effect) if effect is not None else None,
+            )
+        except Exception as exc:
+            if mutation_started:
+                self.supervisor.mutation_uncertain(operation_id, token, fence, 'wordpress_dispatch_uncertain:' + type(exc).__name__)
+            else:
+                self.supervisor.fail(operation_id, token, fence, {
+                    'code': 'local_execution_failed', 'message': str(exc),
+                    'type': type(exc).__name__, 'mutation_effect': 'none',
+                })
+        # Deliver only after the local transaction is durable. A failed POST or
+        # expired WordPress lease must leave the local receipt available.
+        heartbeat.check()
+        if self._publish_local(self.supervisor.get_operation(operation_id), tid, lease, pairing):
+            self._acknowledge_delivery(tid, lease)

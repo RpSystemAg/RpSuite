@@ -1,0 +1,9 @@
+{
+  "allowed_origins": [
+    "chrome-extension://ocpopmjnfhmpbijhghggejdohfakfkpg/"
+  ],
+  "description": "RpSuite Local Native Messaging Host",
+  "name": "com.rpsuite.browser_bridge",
+  "path": "RpSuite-NativeHost.exe",
+  "type": "stdio"
+}

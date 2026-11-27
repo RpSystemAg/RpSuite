@@ -1,0 +1,180 @@
+from __future__ import annotations
+import ctypes, ctypes.wintypes, json, os, signal, subprocess, threading, time, uuid
+from pathlib import Path
+from .db import Database
+from .util import utc_ts
+
+class ProcessProvider:
+    EXEC_PREVIEW_BYTES=1024*1024
+    def __init__(self,db:Database,state_dir:Path):
+        self.db=db; self.state_dir=Path(state_dir); self.state_dir.mkdir(parents=True,exist_ok=True)
+        self._live={};self._watchers={};self._lock=threading.RLock();self._adopt_existing()
+    def _pid_alive(self,pid):
+        try:
+            if os.name=='nt':
+                SYNCHRONIZE=0x00100000;h=ctypes.windll.kernel32.OpenProcess(SYNCHRONIZE,False,int(pid))
+                if not h:return False
+                rc=ctypes.windll.kernel32.WaitForSingleObject(h,0);ctypes.windll.kernel32.CloseHandle(h);return rc==0x102
+            os.kill(int(pid),0);return True
+        except Exception:return False
+    def _process_identity(self,pid):
+        pid=int(pid)
+        try:
+            if os.name=='nt':
+                PROCESS_QUERY_LIMITED_INFORMATION=0x1000
+                h=ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,False,pid)
+                if not h:return None
+                try:
+                    creation=ctypes.wintypes.FILETIME();exitft=ctypes.wintypes.FILETIME();kernel=ctypes.wintypes.FILETIME();user=ctypes.wintypes.FILETIME()
+                    if not ctypes.windll.kernel32.GetProcessTimes(h,ctypes.byref(creation),ctypes.byref(exitft),ctypes.byref(kernel),ctypes.byref(user)):return None
+                    token=(int(creation.dwHighDateTime)<<32)|int(creation.dwLowDateTime)
+                    size=ctypes.wintypes.DWORD(32768);buf=ctypes.create_unicode_buffer(size.value)
+                    exe=None
+                    if ctypes.windll.kernel32.QueryFullProcessImageNameW(h,0,buf,ctypes.byref(size)):exe=os.path.normcase(os.path.abspath(buf.value))
+                    return {'pid':pid,'creation_token':str(token),'executable':exe}
+                finally:ctypes.windll.kernel32.CloseHandle(h)
+            statp=Path(f'/proc/{pid}/stat')
+            if statp.exists():
+                raw=statp.read_text(errors='replace');end=raw.rfind(')');rest=raw[end+2:].split()
+                start=rest[19] if len(rest)>19 else None
+                try:exe=os.path.realpath(f'/proc/{pid}/exe')
+                except Exception:exe=None
+                return {'pid':pid,'creation_token':str(start) if start is not None else None,'executable':exe}
+            # Fallback cannot safely distinguish PID reuse.
+            return None
+        except Exception:return None
+    def _identity_matches(self,pid,metadata):
+        expected=(metadata or {}).get('identity') if isinstance(metadata,dict) else None
+        current=self._process_identity(pid)
+        if not expected or not current:return False
+        if str(expected.get('creation_token'))!=str(current.get('creation_token')):return False
+        ee,ce=expected.get('executable'),current.get('executable')
+        if ee and ce and os.path.normcase(os.path.abspath(ee))!=os.path.normcase(os.path.abspath(ce)):return False
+        return True
+    @staticmethod
+    def _meta(raw):
+        try:return json.loads(raw or '{}')
+        except Exception:return {}
+    def _adopt_existing(self):
+        c=self.db.connect()
+        for r in c.execute("SELECT * FROM processes WHERE status IN ('running','waiting_input','adopted')"):
+            pid=int(r['pid'] or 0);meta=self._meta(r['metadata'])
+            if not pid or not self._pid_alive(pid):c.execute("UPDATE processes SET status='crashed',ended_at=? WHERE process_id=?",(utc_ts(),r['process_id']))
+            elif self._identity_matches(pid,meta):c.execute("UPDATE processes SET status='adopted',adopted=1 WHERE process_id=?",(r['process_id'],))
+            else:c.execute("UPDATE processes SET status='orphaned_unverified',ended_at=? WHERE process_id=?",(utc_ts(),r['process_id']))
+    def _popen_group_kwargs(self):
+        if os.name=='nt':return {'creationflags':getattr(subprocess,'CREATE_NEW_PROCESS_GROUP',0)}
+        return {'start_new_session':True}
+    def spawn(self,command,cwd=None,env=None,shell=False,interactive=True):
+        pid_id=str(uuid.uuid4());out=self.state_dir/f'{pid_id}.stdout.log';err=self.state_dir/f'{pid_id}.stderr.log'
+        fout=open(out,'ab',buffering=0);ferr=open(err,'ab',buffering=0)
+        try:p=subprocess.Popen(command,cwd=cwd,env={**os.environ,**(env or {})},shell=shell,stdin=subprocess.PIPE if interactive else subprocess.DEVNULL,stdout=fout,stderr=ferr,**self._popen_group_kwargs())
+        except Exception:
+            fout.close();ferr.close();raise
+        now=utc_ts();meta={'identity':self._process_identity(p.pid),'process_group':p.pid if os.name!='nt' else None}
+        self.db.connect().execute("INSERT INTO processes(process_id,pid,command,cwd,status,started_at,stdin_capable,stdout_path,stderr_path,metadata) VALUES(?,?,?,?,?,?,?,?,?,?)",(pid_id,p.pid,json.dumps(command),cwd,'running',now,1 if interactive else 0,str(out),str(err),json.dumps(meta,separators=(',',':'))))
+        with self._lock:self._live[pid_id]=(p,fout,ferr)
+        t=threading.Thread(target=self._watch,args=(pid_id,p,fout,ferr),daemon=True,name='rp-process-'+pid_id[:8])
+        with self._lock:self._watchers[pid_id]=t
+        t.start();return self.status(pid_id)
+    def _terminate_popen(self,p,force=False):
+        if p.poll() is not None:return p.returncode
+        try:
+            if os.name=='nt':p.kill() if force else p.terminate()
+            else:os.killpg(p.pid,signal.SIGKILL if force else signal.SIGTERM)
+        except ProcessLookupError:pass
+        try:return p.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            try:
+                if os.name=='nt':p.kill()
+                else:os.killpg(p.pid,signal.SIGKILL)
+            except Exception:pass
+            return p.wait(timeout=10)
+    def _preview(self,path,limit=None):
+        limit=self.EXEC_PREVIEW_BYTES if limit is None else max(1,min(int(limit),8*1024*1024));p=Path(path);size=p.stat().st_size if p.exists() else 0
+        if not p.exists():return '',0,False
+        with open(p,'rb') as f:b=f.read(limit)
+        return b.decode(errors='replace'),size,size>len(b)
+    def exec(self,command,cwd=None,timeout=60,shell=False,env=None):
+        started=time.monotonic();eid='exec-'+str(uuid.uuid4());out=self.state_dir/f'{eid}.stdout.log';err=self.state_dir/f'{eid}.stderr.log'
+        with open(out,'wb',buffering=0) as fo,open(err,'wb',buffering=0) as fe:
+            p=subprocess.Popen(command,cwd=cwd,env={**os.environ,**(env or {})},shell=shell,stdin=subprocess.DEVNULL,stdout=fo,stderr=fe,**self._popen_group_kwargs())
+            timed_out=False
+            try:rc=p.wait(timeout=max(.1,float(timeout)))
+            except subprocess.TimeoutExpired:
+                timed_out=True;rc=self._terminate_popen(p,True)
+        stdout,stdout_bytes,stdout_truncated=self._preview(out);stderr,stderr_bytes,stderr_truncated=self._preview(err)
+        return {'ok':(not timed_out and rc==0),'timeout':timed_out,'return_code':rc,'stdout':stdout,'stderr':stderr,'stdout_path':str(out),'stderr_path':str(err),'stdout_bytes':stdout_bytes,'stderr_bytes':stderr_bytes,'stdout_truncated':stdout_truncated,'stderr_truncated':stderr_truncated,'duration_ms':int((time.monotonic()-started)*1000)}
+    def _watch(self,id,p,fo,fe):
+        try:
+            rc=p.wait();now=utc_ts()
+            try:self.db.connect().execute("UPDATE processes SET status=?,ended_at=?,return_code=? WHERE process_id=?",('completed' if rc==0 else 'crashed',now,rc,id))
+            except Exception:pass
+        finally:
+            # The watcher owns its thread-local SQLite connection. Release it
+            # before another thread tears down the temporary database.
+            try:self.db.close_thread()
+            except Exception:pass
+            try:
+                if p.stdin:p.stdin.close()
+            except Exception:pass
+            try:fo.close()
+            except Exception:pass
+            try:fe.close()
+            except Exception:pass
+            with self._lock:self._live.pop(id,None);self._watchers.pop(id,None)
+    def stdin(self,id,data):
+        with self._lock:item=self._live.get(id)
+        if not item or item[0].stdin is None:raise RuntimeError('process_stdin_unavailable_after_restart_or_noninteractive')
+        item[0].stdin.write(data.encode());item[0].stdin.flush();return {'ok':True,'bytes':len(data.encode())}
+    def read(self,id,stream='stdout',offset=0,limit=1024*1024):
+        r=self.db.connect().execute("SELECT * FROM processes WHERE process_id=?",(id,)).fetchone()
+        if not r:raise KeyError(id)
+        path=Path(r['stdout_path'] if stream=='stdout' else r['stderr_path']);limit=max(1,min(int(limit),8*1024*1024))
+        with open(path,'rb') as f:f.seek(max(0,int(offset)));b=f.read(limit)
+        size=path.stat().st_size
+        return {'stream':stream,'offset':offset,'bytes':len(b),'text':b.decode(errors='replace'),'next_offset':offset+len(b),'total_bytes':size,'truncated':offset+len(b)<size}
+    def status(self,id):
+        r=self.db.connect().execute("SELECT * FROM processes WHERE process_id=?",(id,)).fetchone()
+        if not r:raise KeyError(id)
+        d=dict(r);pid=int(d.get('pid') or 0);meta=self._meta(d.get('metadata'))
+        with self._lock:live=self._live.get(id)
+        if live:
+            rc=live[0].poll()
+            if rc is not None:d['status']='completed' if rc==0 else 'crashed'
+        elif d['status'] in ('running','adopted','waiting_input') and pid:
+            if not self._pid_alive(pid):
+                self.db.connect().execute("UPDATE processes SET status='crashed',ended_at=? WHERE process_id=?",(utc_ts(),id));d['status']='crashed'
+            elif not self._identity_matches(pid,meta):
+                self.db.connect().execute("UPDATE processes SET status='pid_reused',ended_at=? WHERE process_id=?",(utc_ts(),id));d['status']='pid_reused'
+        d['interactive_attached']=live is not None;return d
+    def list(self):
+        # A completed child may still have a watcher updating SQLite and holding
+        # output handles. Reap that watcher before returning a terminal status.
+        ids=[r['process_id'] for r in self.db.connect().execute('SELECT process_id FROM processes ORDER BY started_at DESC')]
+        rows=[]
+        for process_id in ids:
+            state=self.status(process_id)
+            if state['status'] in ('completed','crashed'):
+                with self._lock:watcher=self._watchers.get(process_id)
+                if watcher and watcher is not threading.current_thread():
+                    watcher.join(timeout=12)
+                state=self.status(process_id)
+            rows.append(state)
+        return rows
+    def kill(self,id,force=False):
+        st=self.status(id);pid=int(st.get('pid') or 0)
+        with self._lock:item=self._live.get(id);watcher=self._watchers.get(id)
+        if item:
+            self._terminate_popen(item[0],force)
+            if watcher and watcher is not threading.current_thread():watcher.join(timeout=12)
+        elif st['status']=='adopted' and pid:
+            meta=self._meta(st.get('metadata'))
+            if not self._identity_matches(pid,meta):raise RuntimeError('process_identity_mismatch_pid_reuse')
+            if os.name=='nt':subprocess.run(['taskkill','/PID',str(pid),'/T']+(['/F'] if force else []),capture_output=True,timeout=20)
+            else:os.killpg(pid,signal.SIGKILL if force else signal.SIGTERM)
+        elif st['status'] in ('pid_reused','orphaned_unverified'):
+            raise RuntimeError('process_identity_mismatch_pid_reuse')
+        elif st['status'] in ('running','waiting_input'):
+            raise RuntimeError('process_not_attached_or_identity_unverified')
+        return {'ok':True,'process_id':id,'status':self.status(id)['status']}
