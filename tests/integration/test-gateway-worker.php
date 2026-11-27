@@ -52,6 +52,15 @@ $state = ['secret'=>str_repeat('e', 64), 'jobs'=>[
 ]];
 file_put_contents($private . '/gateway-state.php', RPSG_RECEIPT_PREFIX . json_encode($state, JSON_THROW_ON_ERROR));
 
+$png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aF1sAAAAASUVORK5CYII=';
+$image = ['type'=>'image', 'mimeType'=>'image/png', 'data'=>$png];
+rpsg_store_job_image($jobId, ['result'=>['content'=>[$image]]]);
+$successful = array_replace($seed, ['status'=>'completed', 'result'=>['ok'=>true]]);
+expect_gateway((rpsg_job_tool_result($successful, ['ok'=>true])['content'][1] ?? []) === $image, 'async gateway job preserves the verified image block');
+expect_gateway((rpsg_task_result_from_job($successful, true)['result']['content'][1] ?? []) === $image, 'MCP tasks/get retains the image block');
+expect_gateway(count(rpsg_job_tool_result(array_replace($successful, ['job_id'=>$competitorId]), ['ok'=>true])['content']) === 1, 'another job cannot return these image bytes');
+expect_gateway(!str_contains((string)file_get_contents($private . '/gateway-state.php'), $png), 'image never expands the durable gateway state');
+
 expect_gateway((bool)rpsg_acquire_job_lease($jobId), 'first competing worker obtains the lease');
 expect_gateway(!rpsg_acquire_job_lease($jobId), 'duplicate worker cannot reacquire the same job lease');
 $parallel = rpsg_run_worker($state, $jobId);

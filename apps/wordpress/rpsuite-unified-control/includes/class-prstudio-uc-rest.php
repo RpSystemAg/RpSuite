@@ -619,13 +619,25 @@ final class PRSTUDIO_UC_REST {
 
 	public static function screenshot_store( WP_REST_Request $request ) {
 		$device = (array) $request->get_param( '_prstudio_device' );
+		$mode = sanitize_key( (string) $request->get_param( 'capture_mode' ) );
+		$task_id = (string) $request->get_param( 'task_id' );
+		if ( 'local_playwright_observe' === $mode ) {
+			$task = PRSTUDIO_UC_Store::get_task( $task_id );
+			$lease = (string) $request->get_param( 'lease_token' );
+			if ( ! $task || 'local.playwright.observe' !== $task['action']
+				|| ! hash_equals( (string) $task['device_uuid'], (string) $device['device_uuid'] )
+				|| '' === $lease || ! hash_equals( (string) $task['lease_token'], $lease )
+				|| ! in_array( $task['status'], array( PRSTUDIO_UC_State_Machine::LEASED, PRSTUDIO_UC_State_Machine::RUNNING ), true ) ) {
+				return new WP_Error( 'prstudio_observation_artifact_lease', 'Lo screenshot richiede il task attivo assegnato a Local.', array( 'status'=>409 ) );
+			}
+		}
 		return PRSTUDIO_UC_Artifacts::store(
 			(string) $device['device_uuid'],
 			(string) $request->get_param( 'image' ),
 			array(
-				'task_id' => (string) $request->get_param( 'task_id' ),
+				'task_id' => $task_id,
 				'step_index' => absint( $request->get_param( 'step_index' ) ),
-				'capture_mode' => sanitize_key( (string) $request->get_param( 'capture_mode' ) ),
+				'capture_mode' => $mode,
 				'full_page' => (bool) $request->get_param( 'full_page' ),
 				'full_page_complete' => (bool) $request->get_param( 'full_page_complete' ),
 			)

@@ -1,3 +1,4 @@
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -17,6 +18,7 @@ class Transport:
         self.completions = {}
         self.failures = {}
         self.interrupt_completion = True
+        self.images = {}
 
     def creds(self):
         return {'site_url': 'https://store.invalid', 'device_id': 'local-test'}
@@ -35,6 +37,12 @@ class Transport:
 
     def fail(self, tid, lease, error, **kwargs):
         self.failures[tid] = error
+
+    def upload_observation_screenshot(self, task_id, lease, image, *, expected_pairing):
+        assert lease and expected_pairing
+        self.images[task_id] = image
+        return {'artifact_id': 'a' * 32, 'task_id': task_id, 'bytes': len(image),
+                'sha256': hashlib.sha256(image).hexdigest(), 'mime_type': 'image/png'}
 
 
 def task(action, **arguments):
@@ -75,12 +83,17 @@ with TemporaryDirectory(dir=Path(__file__).resolve().parent) as directory:
         worker._handle(observation)
         screenshot = transport.completions[observation['task_uuid']]['result']['screenshot']
         assert Path(screenshot['path']).read_bytes().startswith(b'\x89PNG')
+        assert transport.images[observation['task_uuid']] == Path(screenshot['path']).read_bytes()
+        assert screenshot['delivery'] == 'wordpress_artifact'
 
         assert browser.act(sid, 'screenshot', {'timeout_ms': 2000})['bytes'] > 0
         first = browser.act(sid, 'dom_snapshot', {'max_chars': 40})
-        second = browser.act(sid, 'dom_snapshot', {'max_chars': 1000, 'offset': first['next_offset']})
+        second = browser.act(sid, 'dom_snapshot', {**first['next_arguments'], 'max_chars': 1000})
         assert first['truncated'] and first['next_offset'] == 40 and second['next_offset'] is None
         assert len(first['html'] + second['html']) == first['total_chars']
+        browser._call(lambda: browser._pages[sid].evaluate("document.querySelector('h1').textContent='Playwright edited'"))
+        assert browser.act(sid, 'dom_snapshot', first['next_arguments'])['error'] == 'snapshot_changed'
+        assert browser.act(sid, 'dom_snapshot', {'offset': 40})['error'] == 'snapshot_fingerprint_required'
 
         redirected = task('navigate', session_id=sid, url='https://fixture.invalid/redirect')
         worker._handle(redirected)

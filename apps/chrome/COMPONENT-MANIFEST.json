@@ -5,8 +5,8 @@
   "files": [
     {
       "path": "BUILD-INFO.json",
-      "bytes": 2362,
-      "sha256": "3097ce97f4bdf5efaebada93c0a04b55a8e04171d80c13f4a250b6e327e336e8"
+      "bytes": 2363,
+      "sha256": "f2f29a62745e8f6be6db122607772106246a5c698a713230dae139411632d70b"
     },
     {
       "path": "CHANGELOG.md",
@@ -1700,8 +1700,8 @@
     },
     {
       "path": "lib/browser-failure-taxonomy.js",
-      "bytes": 5603,
-      "sha256": "f3dbbd85cbef445e3f05f4611d1a8f70e390a4fef72a7af1ae2de675464fce9c"
+      "bytes": 5727,
+      "sha256": "dca0fd39a76acec721bd0f03620c481447b5b5ab89b03ddd7af7ca02d5656440"
     },
     {
       "path": "lib/browser-neutrality.js",
@@ -1860,13 +1860,13 @@
     },
     {
       "path": "lib/playwright-official-lane.js",
-      "bytes": 14827,
-      "sha256": "a366565a6f4f8a9400da449e15c50a9e8a0cd8e06a23ca5cf24ef6fdeb0e972d"
+      "bytes": 15508,
+      "sha256": "7c8331c5b48ed954097d26ff94fcf18c0235495a9f3cc34c68a5e610d884dac1"
     },
     {
       "path": "lib/policy.js",
-      "bytes": 11174,
-      "sha256": "6268bbb7b4fc0fd4034f6a45ae4e15e5a34871f8afd5653caae28bed42c499ff"
+      "bytes": 11507,
+      "sha256": "e5440641ebecfc2b112c16e8de27eb005634272460ef5021f1ec578933934ef7"
     },
     {
       "path": "lib/poll-liveness.js",
@@ -1875,8 +1875,8 @@
     },
     {
       "path": "lib/protocol.js",
-      "bytes": 43754,
-      "sha256": "cba8fd48eb158c39060f0f7ba008c03a965d13c5295ac88ca05c7106f7b233a1"
+      "bytes": 43865,
+      "sha256": "f134e15bfd68c8e8eaba43101c74998233e0f1abe604677543162ce3e6054a86"
     },
     {
       "path": "lib/reconnect-backoff.js",
@@ -1906,7 +1906,7 @@
     {
       "path": "lib/rp-playwright-extension-bridge.js",
       "bytes": 34379,
-      "sha256": "5d0e96fd63ae476b86b6d4fc176762b2a4f7ea5fabc4ca73cd2fad568532f454"
+      "sha256": "b22cc0709f5cfd168bf84a54c2f78f5a116aa43e500866ca9790300d1992fd82"
     },
     {
       "path": "lib/runtime-capabilities.js",
@@ -1985,8 +1985,8 @@
     },
     {
       "path": "manifest.json",
-      "bytes": 1724,
-      "sha256": "6016b8c03128f4096469c8b10cfcdd8ae3a8d36699e48761cc40f8807a3f4ee1"
+      "bytes": 1726,
+      "sha256": "40d424a30cc66624df40c401b38c3518325f5ec68a41349527981db3c1c2e28e"
     },
     {
       "path": "page-runtime-main.js",
@@ -2005,8 +2005,8 @@
     },
     {
       "path": "service-worker.js",
-      "bytes": 746422,
-      "sha256": "7149ae47659591ae7258fec4e875f2b835d7ea7befeb875de3f5334001df868f"
+      "bytes": 746923,
+      "sha256": "8e9efa463e78d75eaea3406e4ea11161badf0df46102bdf5d20105c4beb284ac"
     },
     {
       "path": "sidepanel.css",
@@ -2033,8 +2033,8 @@
   "release": "cycle05-browser-observation-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "c12b1c498ee0ed1b5702787fed4766898d2eb571fc055d2539cc0e248eb44f68",
+  "tree_digest": "97e29bb9d6f71339eeb265f8af515a4bfc80b718c8d03d9e7ee10ecfeecbf97b",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.9",
+  "version": "2.0.10",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }

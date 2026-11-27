@@ -11,7 +11,7 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 23293,
-      "sha256": "61f3831a0a35cf794074a0e2ebd2b76da1007a2812066abefed16a916c352f55"
+      "sha256": "f71bd5fe733f8ea6da042abb8756e5bee876294ac5801d671215a78480ee1662"
     },
     {
       "path": "CHANGELOG.md",
@@ -1355,8 +1355,8 @@
     },
     {
       "path": "capabilities/agency-capabilities.json",
-      "bytes": 142596,
-      "sha256": "58f9031a12e42e45c538813770f95837129530b8d5c4ba685b7a2835f186641c"
+      "bytes": 142949,
+      "sha256": "14c0feb33d6b67b5c811b0e9b4c87f82c3901a747698fbf8dfeee72983432aed"
     },
     {
       "path": "capabilities/capability-registry.json",
@@ -9790,8 +9790,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-artifacts.php",
-      "bytes": 15494,
-      "sha256": "7e8d4fda3890ad34ad3a549884acde21ffd393c2c8fb635b5d21ad980059d07c"
+      "bytes": 16092,
+      "sha256": "8727c599c9fe7afc5c7ddc18dd9f95bb08e1772f89d9e08d4921ac0911a81ecc"
     },
     {
       "path": "includes/class-prstudio-uc-audit-trail.php",
@@ -9815,8 +9815,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-bridge.php",
-      "bytes": 34990,
-      "sha256": "814ac2d6539a3fd1cc58b152f5b01b26ca851df3884b60b57fb81383a0d555e6"
+      "bytes": 35943,
+      "sha256": "8a0d909da62d34430a41ed2c821e65c511faa02f7ea6ae1c2e2faa4af5fade8b"
     },
     {
       "path": "includes/class-prstudio-uc-browser-orchestrator-v3.php",
@@ -9835,8 +9835,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-capability-registry.php",
-      "bytes": 36510,
-      "sha256": "11d8731ef32514d7e60b02ff1c29b59ea1364b64caf3b0a56ad1011e3d0d5371"
+      "bytes": 37094,
+      "sha256": "b9f94805bf95354a15effe1ccbdc784a81462cd1a409cd57336f390a0f8a21e9"
     },
     {
       "path": "includes/class-prstudio-uc-catalog-profile.php",
@@ -9850,8 +9850,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-command-compiler.php",
-      "bytes": 198150,
-      "sha256": "6d56f21d3a51349a9dfdccbf1ee1ed967dd049652f61b4b696e0c134bf369d6e"
+      "bytes": 198172,
+      "sha256": "a1149603eca2ab953c07bf7bee3c50da7eda63bacb06490e5c3c5f48fc1e7360"
     },
     {
       "path": "includes/class-prstudio-uc-commerce-engine.php",
@@ -9935,8 +9935,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-enterprise-workflows.php",
-      "bytes": 20909,
-      "sha256": "2177dac51e3d78554356321088112f4177e6f7943cd299059f9d2d844c52989c"
+      "bytes": 20962,
+      "sha256": "ec1eaba8c2f85c887735464fcf9a1cc5fa0c81727692ca9f70991b4afbd1acf6"
     },
     {
       "path": "includes/class-prstudio-uc-evidence-engine.php",
@@ -9980,8 +9980,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-flow-continuation.php",
-      "bytes": 5704,
-      "sha256": "9c4c50bfa192f63a2ffb2f10e7e81265ac915ff3af5e770ed04e4cd3080e4705"
+      "bytes": 5666,
+      "sha256": "d9339d7e7a86d83eb231db8a9fa740d0940b3df0708dd9d4b8d238d56cca6ca8"
     },
     {
       "path": "includes/class-prstudio-uc-gc.php",
@@ -10000,8 +10000,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-health.php",
-      "bytes": 11843,
-      "sha256": "0d92adfd6814f8ed58a77fcf56de50003b1c888871e85b13a30c73b514d6daa0"
+      "bytes": 12084,
+      "sha256": "8a10ac8d81bdfb2a1ce379a1e7bbafcef60b479057416b5ccaeb82a2f4f7e8ae"
     },
     {
       "path": "includes/class-prstudio-uc-hot-arsenal.php",
@@ -10035,8 +10035,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-job-engine.php",
-      "bytes": 14191,
-      "sha256": "691aa9f24a8f8e57bc987717cbd60556da19645560bb832922c551635c9f1b27"
+      "bytes": 14503,
+      "sha256": "0dcb8571e68c9742f7e9203e329449e67da380ef0947b0b7d67dab22b7601e96"
     },
     {
       "path": "includes/class-prstudio-uc-legacy-capability-executor.php",
@@ -10070,13 +10070,13 @@
     },
     {
       "path": "includes/class-prstudio-uc-mcp-v5.php",
-      "bytes": 395407,
-      "sha256": "d41454ac0b399747f38c9c5baa33bf5e1be38ab71c3c8c052e222d40dd1e55e8"
+      "bytes": 400752,
+      "sha256": "6bc210cf0a571d1963784033461de415c7d274da9de1eb37ee81c3d504077545"
     },
     {
       "path": "includes/class-prstudio-uc-memory.php",
-      "bytes": 12018,
-      "sha256": "acf14c4f3e203c1d8d597943530d9e699eba5d09e216d6db665d04620bc44558"
+      "bytes": 12462,
+      "sha256": "0eead538b5177ae214becacbeaf86c4b86f8eea60fd284ca5acc2c1906eed6a9"
     },
     {
       "path": "includes/class-prstudio-uc-migration-v3.php",
@@ -10130,8 +10130,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-outcome.php",
-      "bytes": 5738,
-      "sha256": "6695f0be37174155330cf8aee5aca1806247dcb3b8a09a50ae7ccd3921e247ff"
+      "bytes": 5995,
+      "sha256": "6b02a5d5b6a73c791662deeca8375981e7a24225619dd64dc47e55117e2d2fbb"
     },
     {
       "path": "includes/class-prstudio-uc-performance-budget.php",
@@ -10195,8 +10195,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-rest.php",
-      "bytes": 38966,
-      "sha256": "a246630f52e4b47fd374e798f520529eeae4f4697da2c49d07f4c5329ea275f3"
+      "bytes": 39695,
+      "sha256": "492bcc0840356fcfef07717290fd6d7250fbc7e8edd61375aabbf15b0f9f30a6"
     },
     {
       "path": "includes/class-prstudio-uc-retry-policy.php",
@@ -10300,8 +10300,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-turn.php",
-      "bytes": 18250,
-      "sha256": "19a96670f50f1f2eb111e11662fd0ea2a390f6f6483392d5f3992f828f9e5f35"
+      "bytes": 19912,
+      "sha256": "5a71bb0d983a4d17b24967a4971614908de7e791eff6caf66ae3b06d88566e34"
     },
     {
       "path": "includes/class-prstudio-uc-verification-engine-v3.php",
@@ -10310,8 +10310,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-verifier.php",
-      "bytes": 23569,
-      "sha256": "98f1a78a33fd4ec092b4bfc3fbcf41bd1a0b44521e2d3c80ed1ec33e241796ea"
+      "bytes": 23885,
+      "sha256": "d7481ebe725697b3b563ff5aff6791e3db13d2c7c60919de35b4cc0c9c12fff7"
     },
     {
       "path": "includes/class-prstudio-uc-wait-channel.php",
@@ -10461,12 +10461,12 @@
     {
       "path": "prstudio-unified-control.php",
       "bytes": 14773,
-      "sha256": "bd695395fbe2cfb455e828fb637cf9d7c42a16e71f984f0fac755a6786226464"
+      "sha256": "4f9812f94e8b1822c5e6f16fc7d399bbd685ada7fe2122e94b471c2f2d2c31b0"
     },
     {
       "path": "readme.txt",
       "bytes": 8292,
-      "sha256": "83457c0205cefda4c626b89a15735a713eabde40f15486d5c8dde2688c52ece6"
+      "sha256": "a1571e5f3838bd2709ca65954b175ab0ae19b4cab77781ffb74081b0960629dd"
     },
     {
       "path": "runtime/observation_budget.py",
@@ -11015,13 +11015,13 @@
     },
     {
       "path": "standalone-gateway/index.php",
-      "bytes": 137822,
-      "sha256": "a825173ddc2db950f8b5ed4321d38d9d301fc115a0d1dd9e10fcee0d5cec77c2"
+      "bytes": 141372,
+      "sha256": "c2d309cb3871e9d808c7c0c60c693c1843a16b7e89cb44436e364b0952edf101"
     },
     {
       "path": "standalone-gateway/public-tools.json",
-      "bytes": 85005,
-      "sha256": "11021a4d36c725bf2d5ff43dec7fe5ba13e0283962fede18f403e231623a335e"
+      "bytes": 89272,
+      "sha256": "5f9a9c0ac6053cb53fee6095b9ec64596901cba29f7e6fe78ba50c8278d998ec"
     },
     {
       "path": "uninstall.php",
@@ -11038,8 +11038,8 @@
   "release": "cycle05-local-playwright-readback-and-term-meta",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "af10f79d65bc4c9d838e86db0e7b67b3812471f9994828fc8fc3276aa782cfbb",
+  "tree_digest": "03684c59af81e0a6c04ea72e67d0d4c4b9ef78cc7e48247ade75100926738410",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.22",
+  "version": "2.0.23",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }

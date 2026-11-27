@@ -131,7 +131,8 @@ final class PRSTUDIO_UC_Health {
 			$tasks = array_map( array( __CLASS__, 'compact_task' ), $tasks );
 		}
 		$browser_actions = class_exists( 'PRSTUDIO_UC_Contract' ) ? array_values( array_filter( PRSTUDIO_UC_Contract::domain_actions( 'browser' ), static fn( $meta ) => 'browser_agent' === (string) ( $meta['executor'] ?? '' ) ) ) : array();
-		return array(
+		$index = class_exists( 'PRSTUDIO_UC_Complete_Runtime_Registry' ) ? PRSTUDIO_UC_Complete_Runtime_Registry::unified_status() : array();
+		$result = array(
 			'ok' => ! in_array( false, $checks, true ),
 			'version' => PRSTUDIO_UC_VERSION,
 			'detail' => $detail,
@@ -146,7 +147,7 @@ final class PRSTUDIO_UC_Health {
 			'recent_browser_tasks' => $tasks,
 			'screenshot_storage' => $artifact_status,
 			'surface' => array(
-				'capabilities' => class_exists( 'PRSTUDIO_UC_Capability_Registry' ) ? PRSTUDIO_UC_Capability_Registry::counts() : array(),
+				'capabilities' => array_intersect_key( (array) ( $index['counts'] ?? array() ), array( 'capabilities'=>true ) ),
 				'browser_executable_actions' => count( $browser_actions ),
 				'mcp_tools' => class_exists( 'PRSTUDIO_UC_MCP_V5' ) ? count( PRSTUDIO_UC_MCP_V5::tools() ) : null,
 				'agent_skills' => class_exists( 'PRSTUDIO_UC_Agent_Skill_Registry' ),
@@ -168,12 +169,15 @@ final class PRSTUDIO_UC_Health {
 			'loading' => class_exists( 'PRSTUDIO_UC_Autoload' ) ? PRSTUDIO_UC_Autoload::stats() : array(),
 			'memory' => class_exists( 'PRSTUDIO_UC_Memory' ) ? PRSTUDIO_UC_Memory::snapshot() : array(),
 			'observability' => class_exists( 'PRSTUDIO_UC_Observability' ) ? PRSTUDIO_UC_Observability::snapshot() : array(),
-			'enterprise' => class_exists( 'PRSTUDIO_UC_Enterprise_Engine' ) ? PRSTUDIO_UC_Enterprise_Engine::registry() : array(),
+			'registry' => array( 'available'=>! empty( $index['available'] ), 'index_hash'=>$index['index_hash'] ?? '', 'counts'=>$index['counts'] ?? array() ),
+			'generated_gmt' => gmdate( 'c' ),
+		);
+		if ( 'compact' === $detail ) { return $result; }
+		return $result + array(
 			'agency_runtime' => class_exists( 'PRSTUDIO_UC_Agency_Runtime' ) ? PRSTUDIO_UC_Agency_Runtime::status() : array(),
 			'operational_twin' => class_exists( 'PRSTUDIO_UC_Operational_Twin' ) ? PRSTUDIO_UC_Operational_Twin::snapshot() : array(),
 			'social_intelligence' => class_exists( 'PRSTUDIO_UC_Social_Intelligence' ) ? PRSTUDIO_UC_Social_Intelligence::snapshot() : array(),
 			'site_sentinel' => class_exists( 'PRSTUDIO_UC_Site_Sentinel' ) ? array( 'status'=>PRSTUDIO_UC_Site_Sentinel::status(), 'last_scan'=>PRSTUDIO_UC_Site_Sentinel::snapshot() ) : array(),
-			'generated_gmt' => gmdate( 'c' ),
 		);
 	}
 }

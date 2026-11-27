@@ -2680,5 +2680,257 @@
         ]
       }
     }
+  },
+  "prstudio_health": {
+    "name": "prstudio_health",
+    "title": "PR STUDIO Health",
+    "description": "Inspect Control, Browser, registry, memory, OAuth, and recovery health at compact or full detail.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "string",
+          "description": "compact or full.",
+          "enum": [
+            "compact",
+            "full"
+          ]
+        },
+        "recent_limit": {
+          "type": "integer",
+          "description": "Recent job/task rows in full mode.",
+          "minimum": 1,
+          "maximum": 20
+        }
+      },
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "description": "Execution status."
+        },
+        "result": {
+          "type": "object",
+          "description": "Legacy nested result retained for compatibility; read canonical data for the payload.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "provider": {
+          "type": "string",
+          "description": "Provider/source when applicable."
+        },
+        "task_id": {
+          "type": "string",
+          "description": "Browser task ID when applicable."
+        },
+        "job_id": {
+          "type": "string",
+          "description": "Active execution job ID when applicable."
+        },
+        "correlation_id": {
+          "type": "string",
+          "description": "Opaque request correlation ID; never a client secret."
+        },
+        "terminal": {
+          "type": "boolean",
+          "description": "Whether this result is terminal."
+        },
+        "poll_after_ms": {
+          "type": "integer",
+          "description": "Minimum delay before the documented next action.",
+          "minimum": 0
+        },
+        "deadline_gmt": {
+          "type": "string",
+          "description": "Observational continuation horizon in ISO-8601 form; elapsed time alone never terminalizes valid work."
+        },
+        "deadline_enforced": {
+          "type": "boolean",
+          "description": "Always false for RpSuite application continuations; deadline_gmt is telemetry only."
+        },
+        "deadline_exceeded_observed": {
+          "type": "boolean",
+          "description": "Whether the observational horizon has elapsed while durable work remains valid."
+        },
+        "next_action": {
+          "type": "object",
+          "properties": {
+            "tool": {
+              "type": "string"
+            },
+            "arguments": {
+              "type": "object"
+            },
+            "instruction": {
+              "type": "string",
+              "description": ""
+            },
+            "target": {
+              "type": "object",
+              "description": "",
+              "properties": {},
+              "additionalProperties": true
+            },
+            "prior_operation": {
+              "type": "string",
+              "description": ""
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "arguments"
+          ]
+        },
+        "schema_version": {
+          "type": "string",
+          "description": "Canonical public outcome schema."
+        },
+        "resolved_operation": {
+          "type": "string",
+          "description": "Exact resolved operation."
+        },
+        "executor": {
+          "type": "string",
+          "description": "Selected executor lane."
+        },
+        "target": {
+          "type": "object",
+          "description": "Exact object IDs and browser tab.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "effect": {
+          "type": "object",
+          "description": "Executed, mutated and committed are boolean or null when unknown.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "verified": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "verification": {
+          "type": "object",
+          "description": "Verification status and independent evidence.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "phase": {
+          "type": "string",
+          "description": "Observed lifecycle phase; cancellation does not imply rollback."
+        },
+        "data": {},
+        "trace": {
+          "type": "object",
+          "description": "Original correlation, route, executor, job and task.",
+          "properties": {},
+          "additionalProperties": true
+        },
+        "do_not_repeat_mutation": {
+          "type": "boolean",
+          "description": ""
+        },
+        "readback_required_before_retry": {
+          "type": "boolean",
+          "description": ""
+        },
+        "attempt": {
+          "type": "integer",
+          "description": "Current execution attempt.",
+          "minimum": 0
+        },
+        "evidence": {},
+        "human_action": {},
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "description": "Stable error code."
+            },
+            "message": {
+              "type": "string",
+              "description": "Safe error message."
+            },
+            "retryable": {
+              "type": "boolean",
+              "description": "Whether retry is safe."
+            },
+            "details": {
+              "type": "object",
+              "description": "Redacted structured error details.",
+              "properties": {},
+              "additionalProperties": true
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "message",
+            "retryable",
+            "details"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "ok",
+        "status",
+        "result",
+        "provider",
+        "task_id",
+        "job_id",
+        "correlation_id",
+        "schema_version",
+        "resolved_operation",
+        "executor",
+        "target",
+        "effect",
+        "verified",
+        "verification",
+        "phase",
+        "data",
+        "trace"
+      ]
+    },
+    "securitySchemes": [
+      {
+        "type": "oauth2",
+        "scopes": [
+          "prstudio.read"
+        ]
+      }
+    ],
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "_meta": {
+      "securitySchemes": [
+        {
+          "type": "oauth2",
+          "scopes": [
+            "prstudio.read"
+          ]
+        }
+      ],
+      "ui": {
+        "visibility": [
+          "model",
+          "app"
+        ]
+      }
+    }
   }
 }

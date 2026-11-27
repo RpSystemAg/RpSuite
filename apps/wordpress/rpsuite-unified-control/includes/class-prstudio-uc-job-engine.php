@@ -123,6 +123,12 @@ final class PRSTUDIO_UC_Job_Engine {
 		} else {
 			$verification = PRSTUDIO_UC_Verifier::browser_result( $task, $result );
 		}
+		if ( 'local.playwright.observe' === $action && is_array( $result['screenshot'] ?? null ) ) {
+			$result['screenshot']['delivery'] = $verification['screenshot_delivery'];
+			if ( 'wordpress_artifact' !== $verification['screenshot_delivery'] ) {
+				unset( $result['screenshot']['artifact_id'] );
+			}
+		}
 		if ( empty( $verification['ok'] ) ) {
 			$result['verification']=$verification; $result['degraded']=true; $result['blocking']=false;
 		}

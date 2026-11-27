@@ -163,8 +163,11 @@ final class PRSTUDIO_UC_Verifier {
 				&& null !== self::standalone_url_parts( $result['url'] ?? null ) && is_string( $result['text'] ?? null )
 				&& 1 === preg_match( '/\A[a-f0-9]{64}\z/', self::text_value( $image['sha256'] ?? '' ) )
 				&& is_int( $image['bytes'] ?? null ) && $image['bytes'] > 0;
+			$task_id = self::text_value( $task['task_uuid'] ?? '' );
+			$stored = $valid && isset( $image['artifact_id'] ) && class_exists( 'PRSTUDIO_UC_Artifacts' )
+				&& PRSTUDIO_UC_Artifacts::matches_observation( self::text_value( $image['artifact_id'] ), $task_id, self::text_value( $task['device_uuid'] ?? '' ), $image );
 			return array( 'ok'=>$valid, 'verifier'=>'rpsuite_local_playwright_observation', 'effect_verified'=>null,
-				'task_id'=>self::text_value( $task['task_uuid'] ?? '' ), 'screenshot_delivery'=>'local_file',
+				'task_id'=>$task_id, 'screenshot_delivery'=>$stored ? 'wordpress_artifact' : 'local_file',
 				'reason'=>$valid ? '' : 'standalone_browser_observation_mismatch' );
 		}
         // S25: Local read-only inventories require typed data, not Browser screenshots.

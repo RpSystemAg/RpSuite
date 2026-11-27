@@ -1098,6 +1098,56 @@ function rpsg_tool_result(array $payload, bool $error = false): array {
     return ['content' => [['type' => 'text', 'text' => is_string($text) ? $text : '{}']], 'structuredContent' => $payload, 'isError' => $error];
 }
 
+function rpsg_job_image_path(string $jobId): ?string {
+    if (!preg_match('/^job_[a-f0-9]{24}$/', $jobId)) return null;
+    return rpsg_state_dir() . DIRECTORY_SEPARATOR . 'image-' . $jobId . '.php';
+}
+
+function rpsg_store_job_image(string $jobId, array $decoded): void {
+    $path = rpsg_job_image_path($jobId);
+    if ($path === null) return;
+    foreach ((array)($decoded['result']['content'] ?? []) as $item) {
+        $mime = $item['mimeType'] ?? '';
+        $encoded = $item['data'] ?? null;
+        if (($item['type'] ?? '') !== 'image' || !in_array($mime, ['image/png','image/jpeg','image/webp'], true)
+            || !is_string($encoded) || strlen($encoded) > 8388608) continue;
+        $raw = base64_decode($encoded, true);
+        if (!is_string($raw) || (@getimagesizefromstring($raw)['mime'] ?? '') !== $mime) continue;
+        $temporary = $path . '-' . bin2hex(random_bytes(8)) . '.php';
+        $header = "<?php http_response_code(404); exit; ?>\n" . $mime . "\n" . hash('sha256', $raw) . "\n";
+        if (@file_put_contents($temporary, $header . $encoded, LOCK_EX) === strlen($header) + strlen($encoded)) {
+            @chmod($temporary, 0600);
+            @rename($temporary, $path);
+        }
+        if (is_file($temporary)) @unlink($temporary);
+        foreach (glob(rpsg_state_dir() . DIRECTORY_SEPARATOR . 'image-job_*.php') ?: [] as $old) {
+            $written = @filemtime($old);
+            if ($written !== false && $written < time() - 300) @unlink($old);
+        }
+        return;
+    }
+}
+
+function rpsg_job_tool_result(array $job, array $payload): array {
+    $result = rpsg_tool_result($payload, false);
+    $path = rpsg_job_image_path((string)($job['job_id'] ?? ''));
+    if ($path === null || ($job['status'] ?? '') !== 'completed') return $result;
+    $written = @filemtime($path);
+    $size = @filesize($path);
+    if ($written === false || $written < time() - 300 || $size === false || $size > 8388864) return $result;
+    $contents = @file_get_contents($path, false, null, 0, 8388864);
+    if (!is_string($contents)) return $result;
+    $fields = explode("\n", $contents, 4);
+    if (count($fields) !== 4) return $result;
+    [, $mime, $hash, $data] = $fields;
+    if (!in_array($mime, ['image/png','image/jpeg','image/webp'], true)) return $result;
+    $raw = base64_decode($data, true);
+    if (is_string($raw) && hash_equals($hash, hash('sha256', $raw))) {
+        $result['content'][] = ['type'=>'image','mimeType'=>$mime,'data'=>$data];
+    }
+    return $result;
+}
+
 function rpsg_is_work_handle(string $id): bool {
     return preg_match('/^work_[A-Za-z0-9._-]+$/', trim($id)) === 1;
 }
@@ -1411,7 +1461,7 @@ function rpsg_job_view(array $job): array {
 function rpsg_task_result_from_job(array $job, bool $get = false): array {
     $status=(string)($job['status']??'working');$mapped=in_array($status,['execution_result_unverified','dead_letter'],true)?'failed':(rpsg_job_terminal($status)?$status:'working');
     $base=['resultType'=>$get?'complete':'task','taskId'=>(string)($job['job_id']??''),'status'=>$mapped,'createdAt'=>gmdate('c',(int)($job['created_at']??time())),'lastUpdatedAt'=>gmdate('c',(int)($job['updated_at']??time())),'ttlMs'=>21600000,'pollIntervalMs'=>max(500,(int)($job['poll_after_ms']??1500))];
-    if($get&&$mapped==='completed'){$base['result']=rpsg_tool_result(is_array($job['result']??null)?$job['result']:['ok'=>true],false);}
+    if($get&&$mapped==='completed'){$base['result']=rpsg_job_tool_result($job,is_array($job['result']??null)?$job['result']:['ok'=>true]);}
     if($get&&$mapped==='failed'){$base['error']=is_array($job['error']??null)?$job['error']:['code'=>-32603,'message'=>'Task failed'];}
     return $base;
 }
@@ -1736,6 +1786,7 @@ function rpsg_run_worker(array $state,string $jobId): array {
             }
             $outcome=rpsg_worker_outcome($structured,($job['effect']??'write')!=='read');
             if($effectId!==''){rpsg_effect_state($effectId,$outcome==='completed'?'COMMITTED':($outcome==='failed'?'FAILED':'UNKNOWN'));}
+            if ($outcome === 'completed') { rpsg_store_job_image($jobId, $decoded); }
             $done=rpsg_update_job($jobId,['status'=>$outcome,'result'=>$structured,'error'=>$outcome==='completed'?null:['class'=>$outcome,'readback_required'=>$outcome==='execution_result_unverified'],'next_action'=>null,'poll_after_ms'=>0]);return rpsg_job_view($done??$job);
         }
         if((int)$resp['status']>=400&&(int)$resp['status']<500&&is_array($decoded)){if($effectId!==''){rpsg_effect_state($effectId,'FAILED');}$failed=rpsg_update_job($jobId,['status'=>'failed','error'=>['class'=>'wordpress_application_error','http_status'=>(int)$resp['status'],'rpc'=>$decoded],'next_action'=>null]);return rpsg_job_view($failed??$job);}
@@ -1826,7 +1877,7 @@ function rpsg_handle_mcp(array $state): never {
     $allowedTools = array_map(static fn($t)=>(string)$t['name'],rpsg_tool_definitions());
     if (!in_array($name, $allowedTools, true)) { rpsg_json(rpsg_rpc_error($id, -32602, 'Tool non consentito.'), 200); }
     $args = is_array($params['arguments'] ?? null) ? $params['arguments'] : [];
-    if(in_array($name,['prstudio_capability_search','prstudio_capability_describe','prstudio_tool_manual','prstudio_workflow'],true)){$up=rpsg_proxy_lifecycle_to_wordpress($state,$raw,$protocol,$clientId);if(!empty($up['handled']))rpsg_json(rpsg_decode_wire_response((string)$up['upstream']['body']),(int)$up['http_status']);rpsg_json(rpsg_rpc_result($id,rpsg_tool_result(['ok'=>false,'status'=>'technical_error','error'=>['code'=>'exact_tool_backend_unavailable'],'executed'=>false,'mutated'=>false],true)),503);}
+    if(in_array($name,['prstudio_capability_search','prstudio_capability_describe','prstudio_tool_manual','prstudio_workflow','prstudio_health'],true)){$up=rpsg_proxy_lifecycle_to_wordpress($state,$raw,$protocol,$clientId);if(!empty($up['handled']))rpsg_json(rpsg_decode_wire_response((string)$up['upstream']['body']),(int)$up['http_status']);rpsg_json(rpsg_rpc_result($id,rpsg_tool_result(['ok'=>false,'status'=>'technical_error','error'=>['code'=>'exact_tool_backend_unavailable'],'executed'=>false,'mutated'=>false],true)),503);}
     if ($name === 'prstudio_introspect') {
         $result = rpsg_local_registry_summary((string)($args['query'] ?? ''), (int)($args['limit'] ?? 40));
         rpsg_telemetry('discovery.local',['operation'=>'introspect','site_calls'=>0]);
@@ -1852,7 +1903,7 @@ function rpsg_handle_mcp(array $state): never {
         }
         $result = $job ? rpsg_job_view($job) : ['ok'=>false,'error'=>'job_not_found','job_id'=>$jobId,'terminal'=>true,'site_calls'=>0];
         if($job&&!empty($result['terminal']))rpsg_consume_terminal_job($jobId);
-        rpsg_json(rpsg_rpc_result($id, rpsg_tool_result($result, !$job)), 200);
+        rpsg_json(rpsg_rpc_result($id, $job ? rpsg_job_tool_result($job, $result) : rpsg_tool_result($result, true)), 200);
     }
     if ($name === 'prstudio_cancel') {
         $jobId=trim((string)($args['job_id'] ?? ''));

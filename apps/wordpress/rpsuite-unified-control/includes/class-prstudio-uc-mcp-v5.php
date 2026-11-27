@@ -1146,7 +1146,7 @@ final class PRSTUDIO_UC_MCP_V5 {
         // the single natural-language command plane. A resident prstudio_command
         // flow can contain screenshot + snapshot steps; returning only nested
         // artifact metadata would force a second tool call just to inspect pixels.
-        if ( in_array( $tool_name, array( 'browser_screenshot', 'browser_screenshot_element', 'prstudio_command' ), true ) && class_exists( 'PRSTUDIO_UC_Artifacts' ) ) {
+        if ( in_array( $tool_name, array( 'browser_screenshot', 'browser_screenshot_element', 'prstudio_command', 'prstudio_job', 'prstudio_job_get' ), true ) && class_exists( 'PRSTUDIO_UC_Artifacts' ) ) {
             $artifact_id = $artifact_before_budget ?: self::find_artifact_id( $value );
             if ( '' !== $artifact_id ) {
                 $image = PRSTUDIO_UC_Artifacts::read_for_mcp( $artifact_id, 8388608 );
@@ -4053,6 +4053,7 @@ final class PRSTUDIO_UC_MCP_V5 {
         'prstudio_job',
         'prstudio_cancel',
         'prstudio_recover',
+        'prstudio_health',
         'prstudio_capability_search',
         'prstudio_capability_describe',
         'prstudio_workflow',

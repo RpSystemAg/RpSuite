@@ -244,6 +244,15 @@ final class PRSTUDIO_UC_Artifacts {
 		return add_query_arg( array( 'expires'=>$expires, 'sig'=>$sig ), rest_url( 'prstudio-unified/v1/artifact/screenshot/' . $id ) );
 	}
 
+	public static function matches_observation( string $id, string $task_id, string $device_uuid, array $image ): bool {
+		if ( ! preg_match( '/^[a-f0-9]{32}$/', $id ) ) { return false; }
+		$meta = self::read_meta( $id );
+		return is_array( $meta ) && 'local_playwright_observe' === ( $meta['capture_mode'] ?? '' )
+			&& $task_id === ( $meta['task_id'] ?? '' ) && $device_uuid === ( $meta['device_uuid'] ?? '' )
+			&& 'image/png' === ( $meta['mime_type'] ?? '' ) && ( $meta['bytes'] ?? null ) === $image['bytes']
+			&& hash_equals( (string) ( $meta['sha256'] ?? '' ), (string) $image['sha256'] );
+	}
+
 	public static function read_for_mcp( string $artifact_id, int $max_bytes = 8388608 ) {
 		$id = strtolower( trim( $artifact_id ) );
 		if ( ! preg_match( '/^[a-f0-9]{32}$/', $id ) ) { return new WP_Error( 'prstudio_artifact_id', 'Screenshot artifact id non valido.', array( 'status'=>400 ) ); }

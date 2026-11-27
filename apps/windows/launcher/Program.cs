@@ -19,7 +19,14 @@ internal static class Program
 
 	private static Mutex GuiMutex;
 
-	private static string Folder => AppDomain.CurrentDomain.BaseDirectory;
+	private static string ApplicationFolder => AppDomain.CurrentDomain.BaseDirectory;
+
+	private static bool HasDesktopLayout =>
+		Directory.Exists(Path.Combine(ApplicationFolder, "Dipendenze"));
+
+	private static string Folder => HasDesktopLayout
+		? Path.Combine(ApplicationFolder, "Dipendenze")
+		: ApplicationFolder;
 
 	[DllImport("user32.dll")]
 	private static extern bool ShowWindow(IntPtr handle, int command);
@@ -188,7 +195,7 @@ internal static class Program
 
 	private static void OpenChromeExtensions()
 	{
-		string text = Path.Combine(Folder, "BrowserExtension");
+		string text = Path.Combine(ApplicationFolder, "BrowserExtension");
 		if (!File.Exists(Path.Combine(text, "manifest.json")))
 		{
 			throw new IOException("I file dell'estensione Chrome non sono presenti. Reinstallare RpSuite.");
@@ -227,7 +234,9 @@ internal static class Program
 
 	private static void OpenWordPressZip()
 	{
-		string text = Path.Combine(Folder, "Resources\\RpSuite-WordPress.zip");
+		string text = HasDesktopLayout
+			? Path.Combine(ApplicationFolder, "RpSuite-WordPress.zip")
+			: Path.Combine(ApplicationFolder, "Resources", "RpSuite-WordPress.zip");
 		if (!File.Exists(text))
 		{
 			throw new IOException("ZIP del plugin WordPress mancante: reinstallare RpSuite.");
@@ -280,7 +289,8 @@ internal static class Program
 			}
 			return 0;
 		}
-		GuiMutex = new Mutex(initiallyOwned: true, "Local\\RpSuiteM11Gui19487", out var createdNew);
+		string mutexName = HasDesktopLayout ? "Local\\RpSuiteDesktopGui19487" : "Local\\RpSuiteM11Gui19487";
+		GuiMutex = new Mutex(initiallyOwned: true, mutexName, out var createdNew);
 		if (!createdNew)
 		{
 			GuiMutex.Dispose();

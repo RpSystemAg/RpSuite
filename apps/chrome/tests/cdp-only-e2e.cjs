@@ -107,6 +107,18 @@ console.log('Fixture created',page.id);
 let tabId=await worker.evaluate(async id=>{await testEngine.registerOwnedTab(id);return id},page.id);
 const call=(action,args={})=>worker.evaluate(async ({tabId,action,args})=>testEngine.runDomAction(tabId,action,args),{tabId,action,args});
 const check=async(name,fn)=>{try {await fn();results.push({name,status:'passed'});console.log('PASS',name)}catch(e){results.push({name,status:'failed',error:String(e.stack||e)});console.error('FAIL',name,e.message)}};
+await check('viewport PNG and reduced crop dimensions are verified', async () => {
+  const shot = await worker.evaluate(id => testEngine.captureScreenshot(id, false, false, {format:'png'}), tabId);
+  const bytes = Buffer.from(shot.dataUrl.split(',')[1], 'base64');
+  assert.equal(bytes.subarray(1,4).toString(), 'PNG');
+  assert.equal(bytes.readUInt32BE(16), shot.width);
+  assert.equal(bytes.readUInt32BE(20), shot.height);
+  const crop = await worker.evaluate(id => testEngine.captureScreenshot(id, false, false, {
+    format:'png', region:{x:0,y:0,width:320,height:240}, scale:0.5,
+  }), tabId);
+  assert.ok(crop.regionComplete && crop.actualDimensionsVerified);
+  assert.deepEqual([crop.width, crop.height], [160, 120]);
+});
 if (process.env.RPSUITE_TEST_OBSERVATION_RECOVERY === '1') {
   await check('plain DOM reads recover after DOM.getDocument timeout', async () => {
     await worker.evaluate(() => { globalThis.testObservationFailure = 'CDP_TIMEOUT'; });

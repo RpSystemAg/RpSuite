@@ -1,6 +1,7 @@
 from __future__ import annotations
 import os, queue, shutil, subprocess, sys, threading, time, uuid
 from hmac import compare_digest
+from hashlib import sha256
 from pathlib import Path
 from re import fullmatch
 from urllib.parse import urlsplit
@@ -759,10 +760,18 @@ class BrowserProvider:
             html = p.content()
             limit = min(max(int(args.get('max_chars',args.get('maxChars',2_000_000))),1),2_000_000)
             offset = max(int(args.get('offset',0)),0)
+            fingerprint = sha256(html.encode('utf-8')).hexdigest()
+            expected = args.get('expected_fingerprint')
+            if offset and not expected:
+                return {'ok':False,'error':'snapshot_fingerprint_required','readback_required':True}
+            if expected and expected != fingerprint:
+                return {'ok':False,'error':'snapshot_changed','readback_required':True}
             end = offset + limit
+            more = end < len(html)
             return {'url':p.url,'title':p.title(),'html':html[offset:end], 'offset':offset,
                     'total_chars':len(html),'truncated':offset > 0 or end < len(html),
-                    'next_offset':end if end < len(html) else None}
+                    'source_fingerprint':fingerprint, 'next_offset':end if more else None,
+                    'next_arguments':{'offset':end,'max_chars':limit,'expected_fingerprint':fingerprint} if more else None}
         if action in ('locator_snapshot','find'):
             locator_args = args
             if action == 'locator_snapshot' and not (args.get('selector') or args.get('role') or args.get('text') is not None):
