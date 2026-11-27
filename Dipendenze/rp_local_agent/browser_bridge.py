@@ -880,7 +880,7 @@ class BrowserBridgeManager:
             "running": bool(connected),
             "ready": bool(connected),
             "engine": "microsoft/playwright-python+rp-extension-protocol-v2",
-            "playwright_version": "1.65.0",
+            "playwright_version": "1.65.2",
             "extension_protocol_version": PLAYWRIGHT_EXTENSION_PROTOCOL_VERSION,
             "exact_extension_tab_binding": True,
             "sessions": sessions,

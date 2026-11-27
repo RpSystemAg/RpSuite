@@ -2,7 +2,7 @@
   "allowed_origins": [
     "chrome-extension://ocpopmjnfhmpbijhghggejdohfakfkpg/"
   ],
-  "description": "RpSuite Local Native Messaging Host",
+  "description": "RpSuite M11 Local isolated Native Host; must be explicitly registered, not registered by this build",
   "name": "com.rpsuite.browser_bridge",
   "path": "RpSuite-NativeHost.exe",
   "type": "stdio"
