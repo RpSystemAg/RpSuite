@@ -222,6 +222,69 @@ export function boundedCrawlerOptions(args = {}) {
   };
 }
 
+function normalizeRobotsPath(path) {
+  return path.replace(/%[0-9a-f]{2}|[^\x00-\x7f]/giu, token => {
+    if (!token.startsWith('%')) return encodeURIComponent(token);
+    const decoded = String.fromCharCode(Number.parseInt(token.slice(1), 16));
+    return /[a-z0-9._~-]/i.test(decoded) ? decoded : token.toUpperCase();
+  });
+}
+
+export function parseRobotsRules(text, product = 'rpsuite') {
+  const groups = [];
+  let group = { agents: [], rules: [], hasRules: false };
+  for (const line of String(text || '').split(/\r\n|[\r\n]/)) {
+    const directive = line.replace(/#.*$/, '').match(/^\s*([\w-]+)\s*:\s*(.*?)\s*$/);
+    if (!directive) continue;
+    const field = directive[1].toLowerCase();
+    const value = directive[2];
+    if (field === 'user-agent') {
+      if (group.hasRules) { groups.push(group); group = { agents: [], rules: [], hasRules: false }; }
+      if (value) group.agents.push(value.toLowerCase());
+    } else if (group.agents.length && (field === 'allow' || field === 'disallow')) {
+      group.hasRules = true;
+      if (!value.startsWith('/')) continue;
+      const normalized = normalizeRobotsPath(value);
+      const anchored = normalized.endsWith('$');
+      const pattern = anchored ? normalized.slice(0, -1) : normalized;
+      const length = pattern.replace(/\*/g, '').replace(/%[0-9a-f]{2}/gi, 'x').length;
+      group.rules.push({ allow: field === 'allow', pattern, anchored, length });
+    }
+  }
+  groups.push(group);
+  const productGroups = groups.filter(row => row.agents.includes(product.toLowerCase()));
+  return (productGroups.length ? productGroups : groups.filter(row => row.agents.includes('*'))).flatMap(row => row.rules);
+}
+
+function matchesRobotsPath(path, { pattern, anchored }) {
+  const [prefix, ...segments] = pattern.split('*');
+  if (!segments.length) return anchored ? path === prefix : path.startsWith(prefix);
+  if (!path.startsWith(prefix)) return false;
+  let cursor = prefix.length;
+  let end = path.length;
+  if (anchored) {
+    const suffix = segments.pop();
+    if (!path.endsWith(suffix)) return false;
+    end -= suffix.length;
+  }
+  for (const segment of segments) {
+    const index = path.indexOf(segment, cursor);
+    if (index < 0 || index + segment.length > end) return false;
+    cursor = index + segment.length;
+  }
+  return cursor <= end;
+}
+
+export function robotsPathAllowed(rules, path) {
+  const normalized = normalizeRobotsPath(path);
+  let selected = null;
+  for (const rule of rules) {
+    const preferred = !selected || rule.length > selected.length || (rule.length === selected.length && rule.allow);
+    if (preferred && matchesRobotsPath(normalized, rule)) selected = rule;
+  }
+  return selected?.allow ?? true;
+}
+
 function inspectionField(label) {
   const h = normalizedHeader(label);
   if (!h) return "";

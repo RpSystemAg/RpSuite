@@ -347,6 +347,8 @@ class OutboundWorker:
                 self._acknowledge_delivery(tid, lease)
 
     def _handle_local(self, task, action, args, tid, lease, heartbeat):
+        if action == 'local.fs.search.start':
+            args = {**args, '_prstudio_search_task': tid}
         oid = 'wp:' + tid
         pairing = heartbeat.pairing
         self.supervisor.create_objective(oid, work_id=str(task.get('job_uuid') or ''), correlation_id=tid)

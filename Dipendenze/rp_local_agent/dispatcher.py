@@ -1,10 +1,12 @@
 from __future__ import annotations
 import os,shutil,time,hashlib,json,hmac,re
 
+SEARCH_ACTIONS = frozenset('local.fs.search.' + action for action in ('start', 'results', 'list', 'cancel'))
+
 class Dispatcher:
-    def __init__(self,fs,proc,browser,desktop,registry=None,analysis=None):self.fs=fs;self.proc=proc;self.browser=browser;self.desktop=desktop;self.registry=registry;self.analysis=analysis;self.workflow_executor=None
+    def __init__(self,fs,proc,browser,desktop,registry=None,analysis=None,*,search=None):self.fs=fs;self.proc=proc;self.browser=browser;self.desktop=desktop;self.registry=registry;self.analysis=analysis;self.search=search;self.workflow_executor=None
     def mutation_class(self,opcode):
-        if opcode in ('playwright.observe', 'local.playwright.observe'):
+        if opcode in SEARCH_ACTIONS or opcode in ('playwright.observe', 'local.playwright.observe', 'local.fs.read_many'):
             return 'read_only'
         readonly={'local.fs.read','local.fs.stat','local.fs.hash','local.fs.list','local.fs.find','local.fs.watch.list','local.fs.watch.poll','local.archive.inspect','local.process.read','local.process.status','local.process.list','local.status','playwright.dom_snapshot','playwright.accessibility_snapshot','playwright.find','playwright.locator_snapshot','playwright.tabs','playwright.list_pages','playwright.cookies','playwright.storage','playwright.console_report','playwright.network_report','playwright_dom_snapshot','playwright_accessibility_snapshot','playwright_find_elements','playwright_locator_snapshot','playwright_list_pages','playwright_cookies','playwright_storage','playwright_console_report','playwright_network_report','playwright_network_idle_report','playwright_screenshot_page','playwright_screenshot_element','playwright_wait_for_selector','playwright_wait_for_url','playwright_wait_for_load_state','playwright_content','desktop.windows.list','desktop.monitors.list','desktop.observe','desktop.uia.tree','desktop.uia.find','desktop.clipboard.get','skill.list','skill.get','workflow.list','workflow.get','skill.match','subtask.list','local.analysis.file'}
         idem={'local.fs.mkdir','local.fs.write','playwright.viewport','playwright.storage_set','workflow.execute','workflow.resume'}
@@ -65,6 +67,12 @@ class Dispatcher:
         if opcode=='subtask.list':return {'subtasks':self.registry.list_subtasks(a['objective_id'])}
         if opcode=='local.fs.read':
             return self.fs.read(a['path'], a.get('offset', 0), a.get('max_bytes', a.get('limit', 1024*1024)), a.get('encoding', 'utf-8'))
+        if opcode == 'local.fs.read_many':
+            return self.fs.read_many(a.get('paths'), a.get('start_index', 0), a.get('max_bytes_per_file', 4096), a.get('encoding', 'utf-8'))
+        if opcode in SEARCH_ACTIONS:
+            if self.search is None:
+                raise RuntimeError('local_search_unavailable')
+            return self.search.call(opcode.rsplit('.', 1)[1], a)
         if opcode=='local.fs.write':return self.fs.write(a['path'],a.get('data',''),a.get('binary',False),a.get('expected_sha256'))
         if opcode=='local.fs.append':return self.fs.append(a['path'],a.get('data',''),a.get('binary',False))
         if opcode=='local.fs.patch':return self.fs.patch(a['path'],a['old'],a['new'],int(a.get('count',1)),a.get('expected_sha256'))

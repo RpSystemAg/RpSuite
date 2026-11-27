@@ -118,6 +118,21 @@ CREATE TABLE IF NOT EXISTS subtasks(
  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS subtasks_objective_status ON subtasks(objective_id,status);
+CREATE TABLE IF NOT EXISTS local_search_jobs (
+ search_id TEXT PRIMARY KEY, owner TEXT NOT NULL, root TEXT NOT NULL, pattern TEXT NOT NULL,
+ needle TEXT, max_results INTEGER NOT NULL, state TEXT NOT NULL, partial INTEGER NOT NULL DEFAULT 0,
+ scanned INTEGER NOT NULL DEFAULT 0, bytes_read INTEGER NOT NULL DEFAULT 0, rows_found INTEGER NOT NULL DEFAULT 0,
+ created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, deadline_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS local_search_owner ON local_search_jobs(owner,updated_at);
+CREATE TABLE IF NOT EXISTS local_search_dirs (
+ search_id TEXT NOT NULL REFERENCES local_search_jobs(search_id) ON DELETE CASCADE,
+ directory TEXT NOT NULL, PRIMARY KEY(search_id,directory)
+);
+CREATE TABLE IF NOT EXISTS local_search_hits (
+ search_id TEXT NOT NULL REFERENCES local_search_jobs(search_id) ON DELETE CASCADE,
+ ordinal INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY(search_id,ordinal)
+);
 '''
 
 class Database:

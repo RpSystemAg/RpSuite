@@ -37,6 +37,41 @@ class FilesystemProvider:
         return {'path':str(p), 'size':size, 'offset':offset, 'bytes':len(data), 'binary':text is None,
                 'text':text, 'hex':data.hex() if text is None else None, 'sha256':sha256_file(p),
                 'truncated':end < size, 'next_offset':end if len(data) and end < size else None}
+
+    def read_many(self, paths, start_index=0, max_bytes_per_file=4096, encoding='utf-8'):
+        if (not isinstance(paths, list) or not 1 <= len(paths) <= 16
+                or any(not isinstance(path, str) or not path.strip() or len(path) > 4096 for path in paths)):
+            raise ValueError('read_many_requires_one_to_sixteen_paths')
+        if type(start_index) is not int or not 0 <= start_index <= len(paths):
+            raise ValueError('read_many_index_invalid')
+        if type(max_bytes_per_file) is not int or not 1 <= max_bytes_per_file <= 8192:
+            raise ValueError('read_many_byte_limit_invalid')
+        if not isinstance(encoding, str) or not encoding:
+            raise ValueError('read_many_encoding_invalid')
+        budget = 48000
+        items = []
+        index = start_index
+        while index < len(paths):
+            path = paths[index]
+            try:
+                item = {'index': index, 'ok': True, 'file': self.read(path, limit=max_bytes_per_file, encoding=encoding)}
+            except PathPolicyError:
+                item = {'index': index, 'ok': False, 'error': 'path_denied'}
+            except FileNotFoundError:
+                item = {'index': index, 'ok': False, 'error': 'file_not_found'}
+            except (OSError, ValueError, LookupError):
+                item = {'index': index, 'ok': False, 'error': 'file_read_failed'}
+            encoded_size = len(json.dumps(item, ensure_ascii=False).encode('utf-8'))
+            if encoded_size >= 48000:
+                item = {'index': index, 'ok': False, 'error': 'result_exceeds_page_budget'}
+                encoded_size = len(json.dumps(item))
+            if encoded_size + 1 > budget:
+                break
+            items.append(item)
+            budget -= encoded_size + 1
+            index += 1
+        return {'items': items, 'total': len(paths), 'complete': index == len(paths),
+                'next_index': index if index < len(paths) else None}
     def write(self,path,data,binary=False,expected_sha256=None):
         p=self._p(path,True)
         if expected_sha256 is not None:

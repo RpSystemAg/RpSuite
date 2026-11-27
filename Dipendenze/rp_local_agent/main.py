@@ -4,6 +4,7 @@ from pathlib import Path
 from .db import Database
 from .path_policy import RootPolicy
 from .fs_provider import FilesystemProvider
+from .search_sessions import SearchSessions
 from .process_provider import ProcessProvider
 from .supervisor import DurableObjectiveSupervisor
 from .task_store import LocalTaskStore
@@ -71,7 +72,8 @@ def build(base:Path):
     roots=[Path(os.path.expandvars(os.path.expanduser(x))) for x in configured_roots]
     policy=RootPolicy.from_paths(roots,full_access=full_access,follow_symlinks=follow_symlinks)
     db=Database(state/'agent.sqlite3'); fs=FilesystemProvider(policy,db); proc=ProcessProvider(db,state/'process-logs'); sup=DurableObjectiveSupervisor(db); tasks=LocalTaskStore(db); secrets=SecretStore(state/'wordpress-credentials.json');wp=WordPressTransport(secrets)
-    bridge=BrowserBridgeManager('127.0.0.1',port);browser=BrowserProvider(state/'browser',bridge);desktop=DesktopProvider(state/'desktop');registry=SkillWorkflowRegistry(db);analysis=AnalysisProvider(fs);dispatcher=Dispatcher(fs,proc,browser,desktop,registry,analysis);workflow_executor=WorkflowExecutor(registry,sup,dispatcher);dispatcher.workflow_executor=workflow_executor;worker=OutboundWorker(wp,tasks,dispatcher,sup)
+    search=SearchSessions(db,policy)
+    bridge=BrowserBridgeManager('127.0.0.1',port);browser=BrowserProvider(state/'browser',bridge);desktop=DesktopProvider(state/'desktop');registry=SkillWorkflowRegistry(db);analysis=AnalysisProvider(fs);dispatcher=Dispatcher(fs,proc,browser,desktop,registry,analysis,search=search);workflow_executor=WorkflowExecutor(registry,sup,dispatcher);dispatcher.workflow_executor=workflow_executor;worker=OutboundWorker(wp,tasks,dispatcher,sup)
     native_secret=ensure_native_host_secret(state);browser_identity=BrowserIdentityBroker(tasks,wp,SecretStore(state/'browser-identities.json'),f'http://127.0.0.1:{port}')
     pair_cache={'code':None,'at':0}
     def pair_code():
@@ -88,7 +90,10 @@ def shutdown_runtime(ctx):
         try:ctx['api'].stop()
         finally:
             try:ctx['browser'].shutdown()
-            finally:ctx['db'].close_all()
+            finally:
+                try:
+                    if 'search' in ctx: ctx['search'].shutdown()
+                finally:ctx['db'].close_all()
 
 def run():
     ap=argparse.ArgumentParser(prog='rp-local-agent');ap.add_argument('--setup',action='store_true');ap.add_argument('--print-pairing-code',action='store_true');ap.add_argument('--health-once',action='store_true');args=ap.parse_args()
@@ -100,6 +105,7 @@ def run():
         finally:shutdown_runtime(ctx)
     try:
         api.start()
+        ctx['search'].start_worker()
         if wp.creds():worker.start()
     except BaseException:
         shutdown_runtime(ctx)

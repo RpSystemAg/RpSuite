@@ -35,7 +35,7 @@ import {
   EXECUTOR_BUILD_ID,
 } from "./lib/executor-meta.js";
 import { adaptivePollDelay, failingTaskBackoffMs } from "./lib/enterprise-runtime.js";
-import { selectOwnedTabCandidate, normalizeMetricGrid, extractMetricRowsFromPayload, dedupeMetricRows, boundedCrawlerOptions, extractSearchConsoleInspection } from "./lib/resilience.js";
+import { selectOwnedTabCandidate, normalizeMetricGrid, extractMetricRowsFromPayload, dedupeMetricRows, boundedCrawlerOptions, parseRobotsRules, robotsPathAllowed, extractSearchConsoleInspection } from "./lib/resilience.js";
 import { RUNTIME_CONTRACT_ACTIONS, hasRuntimeContractAction, isSensitiveRuntimeContractAction } from "./lib/runtime-capabilities.js";
 import { normalizeGscDimensions, unsupportedGscDimensions, gscDimensionAliases, headerMatchesGscDimension, labelMatchesGscDimension, inferGscDimensionFromHeaders, validateGscDimensionRows, shouldNavigateSearchConsole, mergeGscDimensionCollections, normalizeGscProperty, gscPropertyMatches, gscPropertyLabels } from "./lib/gsc-session.js";
 import { DEBUGGER_PROTOCOL_CANDIDATES, attachWithProtocolFallback } from "./lib/cdp-protocol.js";
@@ -9660,6 +9660,25 @@ async function runSmokeAudit(tabId, action, args = {}) {
 
 const robotsCache = new Map();
 
+async function boundedRobotsBody(response) {
+  const reader = response.body?.getReader();
+  if (!reader) return '';
+  const decoder = new TextDecoder();
+  const maxBytes = 512 * 1024;
+  let remaining = maxBytes;
+  let output = '';
+  while (remaining > 0) {
+    const { done, value } = await reader.read();
+    if (done) return output + decoder.decode();
+    const chunk = value.subarray(0, remaining);
+    output += decoder.decode(chunk, { stream: true });
+    remaining -= chunk.length;
+  }
+  await reader.cancel();
+  const lastLine = Math.max(output.lastIndexOf('\n'), output.lastIndexOf('\r'));
+  return lastLine < 0 ? '' : output.slice(0, lastLine);
+}
+
 async function robotsDecisionForUrl(url, requestedTimeoutMs = 5_000) {
   let parsed;
   try { parsed = new URL(url); } catch { return { allowed: false, reason: 'robots_invalid_url', source: 'invalid_url' }; }
@@ -9677,40 +9696,31 @@ async function robotsDecisionForUrl(url, requestedTimeoutMs = 5_000) {
         () => codedError('ROBOTS_FETCH_TIMEOUT', `Fetch robots.txt oltre ${timeoutMs} ms.`, { robotsUrl, timeoutMs }),
         () => controller.abort('prstudio_robots_fetch_timeout'),
       );
-      if (response.status >= 500 && response.status <= 599) {
-        rules = { disallow: ['/'], at: Date.now(), unreachable: true, status: response.status };
+      if (response.status === 401 || response.status === 403 || response.status === 429 || response.status >= 500) {
+        rules = { at: Date.now(), unreachable: true, status: response.status };
       } else if (response.status >= 400 && response.status <= 499) {
         // RFC 9309 §2.3.1.3: unavailable (4xx) may be treated as no restrictions.
-        rules = { disallow: [], at: Date.now(), unavailable: true, status: response.status };
+        rules = { entries: [], at: Date.now(), unavailable: true, status: response.status };
       } else if (!response.ok) {
-        rules = { disallow: ['/'], at: Date.now(), unreachable: true, status: response.status };
+        rules = { at: Date.now(), unreachable: true, status: response.status };
       } else {
         const text = await promiseWithTimeout(
-          response.text(),
+          boundedRobotsBody(response),
           timeoutMs,
           () => codedError('ROBOTS_BODY_TIMEOUT', `Lettura robots.txt oltre ${timeoutMs} ms.`, { robotsUrl, timeoutMs }),
           () => controller.abort('prstudio_robots_body_timeout'),
         );
-        const disallow = [];
-        let applies = false;
-        for (const rawLine of text.split(/\r?\n/)) {
-          const line = rawLine.replace(/#.*$/, '').trim();
-          if (!line) continue;
-          const [rawKey, ...rest] = line.split(':');
-          const value = rest.join(':').trim();
-          if (String(rawKey || '').trim().toLowerCase() === 'user-agent') applies = value === '*';
-          else if (applies && String(rawKey || '').trim().toLowerCase() === 'disallow' && value) disallow.push(value);
-        }
-        rules = { disallow, at: Date.now(), status: response.status };
+        rules = { entries: parseRobotsRules(text), at: Date.now(), status: response.status };
       }
     } catch (error) {
-      rules = { disallow: ['/'], at: Date.now(), unreachable: true, error: serializeError(error) };
+      rules = { at: Date.now(), unreachable: true, error: serializeError(error) };
     }
+    if (!robotsCache.has(key) && robotsCache.size >= 128) robotsCache.delete(robotsCache.keys().next().value);
     robotsCache.set(key, rules);
   }
   if (rules.unreachable) return { allowed: false, reason: 'robots_unreachable', source: 'robots', status: rules.status || null };
-  const disallowed = (rules.disallow || []).includes('/') || (rules.disallow || []).some((prefix) => prefix !== '/' && parsed.pathname.startsWith(prefix));
-  return { allowed: !disallowed, reason: disallowed ? 'robots_disallow' : '', source: 'robots', status: rules.status || null };
+  const allowed = robotsPathAllowed(rules.entries || [], parsed.pathname + parsed.search);
+  return { allowed, reason: allowed ? '' : 'robots_disallow', source: 'robots', status: rules.status || null };
 }
 
 async function robotsAllowsUrl(url, requestedTimeoutMs = 5_000) {
