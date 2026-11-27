@@ -1,4 +1,5 @@
 from __future__ import annotations
+import base64
 import json, threading, time, urllib.parse, urllib.request, urllib.error
 from pathlib import Path
 from .secret_store import SecretStore
@@ -110,6 +111,14 @@ class WordPressTransport:
             'name':str(name)[:160],
             'previous_device_id':str(previous_device_id or ''),
         },20)
+
+    def upload_observation_screenshot(self, task_id, lease, image, *, expected_pairing):
+        return self.api('/artifact/screenshot', 'POST', {
+            'capture_mode': 'local_playwright_observe',
+            'task_id': task_id,
+            'lease_token': lease,
+            'image': 'data:image/png;base64,' + base64.b64encode(image).decode('ascii'),
+        }, timeout=20, expected_pairing=expected_pairing)
     def next_task(self, wait=20, *, expected_pairing=None):
         return self.api('/tasks/next?wait='+str(int(wait)), 'GET', None, max(30, int(wait)+10),
                         expected_pairing=expected_pairing).get('task')

@@ -8163,12 +8163,15 @@ async function captureScreenshot(tabId, fullPage = false, lazyLoad = false, opti
   const capturedCssY = Number(captured.params?.clip?.y ?? metrics.pageY ?? 0);
   const capturedCssWidth = Number(captured.params?.clip?.width || metrics.viewportWidth || plannedWidth);
   const capturedCssHeight = Number(captured.params?.clip?.height || metrics.viewportHeight || plannedHeight);
+  const capturedScale = Number(captured.params?.clip?.scale || 1);
   const bitmapCoversRequestedClip = !captured.actualDimensionsVerified
-    || (Number(captured.actualWidth || 0) >= Math.ceil(capturedCssWidth) && Number(captured.actualHeight || 0) >= Math.ceil(capturedCssHeight));
+    || (Number(captured.actualWidth || 0) >= Math.max(1, Math.floor(capturedCssWidth * capturedScale))
+      && Number(captured.actualHeight || 0) >= Math.max(1, Math.floor(capturedCssHeight * capturedScale)));
   const fullPageComplete = !fullPage || (captured.via === "cdp" && Boolean(captured.params?.clip)
     && capturedCssWidth >= requestedWidth && capturedCssHeight >= requestedHeight && bitmapCoversRequestedClip);
   const regionComplete = !requestedRegion || (captured.via === "cdp" && Boolean(captured.params?.clip)
     && Math.abs(capturedCssX - requestedRegion.x) < 0.01 && Math.abs(capturedCssY - requestedRegion.y) < 0.01
+    && Math.abs(capturedScale - requestedRegion.scale) < 0.01
     && capturedCssWidth >= requestedRegion.width && capturedCssHeight >= requestedRegion.height && bitmapCoversRequestedClip);
   if (requestedRegion && !regionComplete) throw codedError("screenshot_region_incomplete", "Il fallback screenshot non ha rispettato il crop richiesto; acquisizione rifiutata per evitare coordinate errate.");
   const expectedViewport = options.expectedViewport || options.expected_viewport || null;

@@ -3,16 +3,16 @@
   "delivery": "cycle05-browser-observation-recovery",
   "files": {
     "BUILD-INFO.json": {
-      "size": 2362,
-      "sha256": "3097ce97f4bdf5efaebada93c0a04b55a8e04171d80c13f4a250b6e327e336e8"
+      "size": 2363,
+      "sha256": "f2f29a62745e8f6be6db122607772106246a5c698a713230dae139411632d70b"
     },
     "CHANGELOG.md": {
       "size": 27486,
       "sha256": "bfebe81e5aa5447acab9c1a7459b7fab293f11458d5c304b7179ac870167013b"
     },
     "COMPONENT-MANIFEST.json": {
-      "size": 76420,
-      "sha256": "0c1b0d2038ed4ff22d33db18a02c2ddc5962129752691365629785e309c7c308"
+      "size": 76421,
+      "sha256": "710019b55ad190003eb711ee60cbd4700b64613a38953f3b1150d301862db907"
     },
     "THIRD-PARTY-LICENSES/PLAYWRIGHT-APACHE-2.0.txt": {
       "size": 11601,
@@ -1528,7 +1528,7 @@
     },
     "lib/rp-playwright-extension-bridge.js": {
       "size": 34379,
-      "sha256": "5d0e96fd63ae476b86b6d4fc176762b2a4f7ea5fabc4ca73cd2fad568532f454"
+      "sha256": "b22cc0709f5cfd168bf84a54c2f78f5a116aa43e500866ca9790300d1992fd82"
     },
     "lib/runtime-capabilities.js": {
       "size": 2738,
@@ -1591,8 +1591,8 @@
       "sha256": "5399427e335893d8269409da3f6d0b2e41987710635917bc4caf72673448553e"
     },
     "manifest.json": {
-      "size": 1724,
-      "sha256": "6016b8c03128f4096469c8b10cfcdd8ae3a8d36699e48761cc40f8807a3f4ee1"
+      "size": 1726,
+      "sha256": "40d424a30cc66624df40c401b38c3518325f5ec68a41349527981db3c1c2e28e"
     },
     "page-runtime-main.js": {
       "size": 640,
@@ -1607,8 +1607,8 @@
       "sha256": "99a1c6187008aed8117d622d8fdc7938ae795e521085098627d439c985e8c4ba"
     },
     "service-worker.js": {
-      "size": 746725,
-      "sha256": "76b715f650efb71277f925d0ca7fe81099e2d63c6b4c2ffa2d4921541a82f2e3"
+      "size": 746923,
+      "sha256": "8e9efa463e78d75eaea3406e4ea11161badf0df46102bdf5d20105c4beb284ac"
     },
     "sidepanel.css": {
       "size": 3467,

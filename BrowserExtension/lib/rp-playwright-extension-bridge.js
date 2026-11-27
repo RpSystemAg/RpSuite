@@ -508,7 +508,7 @@ async function storeIdentity(identity) {
 
 }
 
-function nativeRequest(payload, timeoutMs = 10_000) {
+function nativeRequest(payload, timeoutMs = 30_000) {
   return new Promise((resolve, reject) => {
     if (!nativePort) {
       try {

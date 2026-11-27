@@ -5,6 +5,8 @@ import logging
 import random
 import threading
 import time
+from pathlib import Path
+from re import fullmatch
 
 from .api import browser_execution_incomplete, browser_execution_rejected
 from .fs_provider import file_write_bytes
@@ -229,6 +231,31 @@ class OutboundWorker:
             observed = None
         return {'method': 'sha256', 'expected_sha256': expected, 'observed_sha256': observed}
 
+    def _deliver_observation_image(self, result, task_id, lease, pairing):
+        image = result['screenshot']
+        try:
+            directory = (self.dispatcher.browser.state_dir / 'screenshots').resolve(strict=True)
+            path = Path(image['path']).resolve(strict=True)
+            if path.parent != directory or path.suffix.lower() != '.png':
+                raise ValueError('observation_image_outside_capture_directory')
+            limit = 6 * 1024 * 1024
+            with path.open('rb') as source:
+                data = source.read(limit + 1)
+            digest = hashlib.sha256(data).hexdigest()
+            if (len(data) > limit or not data.startswith(b'\x89PNG\r\n\x1a\n')
+                    or len(data) != image['bytes'] or digest != image['sha256']):
+                raise ValueError('observation_image_integrity_or_size')
+            artifact = self.wp.upload_observation_screenshot(task_id, lease, data, expected_pairing=pairing)
+            artifact_id = str(artifact.get('artifact_id', ''))
+            if (not fullmatch(r'[a-f0-9]{32}', artifact_id) or artifact.get('task_id') != task_id
+                    or artifact.get('bytes') != len(data) or artifact.get('sha256') != digest
+                    or artifact.get('mime_type') != 'image/png'):
+                raise ValueError('observation_image_receipt_mismatch')
+        except (OSError, RuntimeError, TypeError, AttributeError, KeyError, ValueError) as exc:
+            LOG.warning('Observation image retained locally (%s)', type(exc).__name__)
+            return {**result, 'screenshot': {**image, 'delivery': 'local_file'}}
+        return {**result, 'screenshot': {**image, 'delivery': 'wordpress_artifact', 'artifact_id': artifact_id}}
+
     def _publish_local(self, operation, tid, lease, pairing):
         status = operation['status']
         effect = self.supervisor.latest_receipt(operation['operation_id'], EFFECT_RECEIPT_KIND)
@@ -365,6 +392,8 @@ class OutboundWorker:
                 result = self.dispatcher.execute(action, args)
                 if browser_execution_rejected(result) or browser_execution_incomplete(result):
                     raise RuntimeError('local_dispatcher_result_not_successful')
+                if action == 'local.playwright.observe':
+                    result = self._deliver_observation_image(result, tid, lease, pairing)
                 if action in BROWSER_LIFECYCLE_ACTIONS:
                     readback = self.dispatcher.browser.standalone_lifecycle_readback(action.rsplit('.', 1)[1], args, result)
                 else:
