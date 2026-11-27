@@ -320,7 +320,7 @@ final class PRSTUDIO_UC_MCP_Toolchain {
         return !preg_match('/\b(ATTACH|DETACH|INSERT|UPDATE|DELETE|REPLACE|CREATE|DROP|ALTER|VACUUM|REINDEX|LOAD_EXTENSION|writable_schema)\b/i',$trim);
     }
 
-    private static function sqlite_result_row(array $row, int &$budget): bool {
+    private static function bounded_sql_result_row(array $row, int &$budget): bool {
         if (count($row)>128) return false;
         foreach ($row as $key=>$value) {
             if (strlen((string)$key)>1024 || (is_string($value)&&strlen($value)>65536)) return false;
@@ -364,7 +364,7 @@ final class PRSTUDIO_UC_MCP_Toolchain {
                 }
                 $res=$stmt->execute();
                 while(count($rows)<$limit&&false!==($row=$res->fetchArray(SQLITE3_ASSOC))){
-                    if(!self::sqlite_result_row($row,$budget))return $budget_error();
+                    if(!self::bounded_sql_result_row($row,$budget))return $budget_error();
                     $rows[]=$row;
                 }
                 $truncated=count($rows)===$limit&&false!==$res->fetchArray(SQLITE3_ASSOC);
@@ -380,7 +380,7 @@ final class PRSTUDIO_UC_MCP_Toolchain {
                 $stmt=$pdo->prepare($sql);
                 $stmt->execute($params);
                 while(count($rows)<$limit&&false!==($row=$stmt->fetch(PDO::FETCH_ASSOC))){
-                    if(!self::sqlite_result_row($row,$budget))return $budget_error();
+                    if(!self::bounded_sql_result_row($row,$budget))return $budget_error();
                     $rows[]=$row;
                 }
                 $truncated=count($rows)===$limit&&false!==$stmt->fetch(PDO::FETCH_ASSOC);
@@ -399,15 +399,75 @@ final class PRSTUDIO_UC_MCP_Toolchain {
     }
 
     public static function postgres_query( array $args ) {
-        $uri=(string)getenv('DATABASE_URI');if(''===$uri)return self::error('toolchain_postgres_uri_unavailable','DATABASE_URI is not present in the existing host environment; PR STUDIO will not ask you to configure a new credential.',503);$sql=(string)($args['sql']??'');if(!preg_match('/^\s*(SELECT|WITH|EXPLAIN|SHOW)\b/i',$sql)||preg_match('/\b(INSERT|UPDATE|DELETE|CREATE|DROP|ALTER|TRUNCATE|COPY|GRANT|REVOKE|CALL|DO)\b/i',$sql))return self::error('toolchain_postgres_query_denied','Only restricted read-only PostgreSQL queries are allowed.',403);$limit=max(1,min(1000,(int)($args['limit']??200)));
-        if(class_exists('PDO')&&in_array('pgsql',PDO::getAvailableDrivers(),true)){try{
-            $parts=parse_url($uri);if(!is_array($parts)||!isset($parts['host']))return self::error('toolchain_postgres_uri_invalid','Existing DATABASE_URI is not a valid PostgreSQL URI.',400);
-            $dsn='pgsql:host='.$parts['host'].';port='.(int)($parts['port']??5432).';dbname='.ltrim((string)($parts['path']??''),'/');
-            $user=isset($parts['user'])?rawurldecode((string)$parts['user']):null;$pass=isset($parts['pass'])?rawurldecode((string)$parts['pass']):null;
-            $pdo=new PDO($dsn,$user,$pass,array(PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_TIMEOUT=>5));$pdo->exec('SET default_transaction_read_only = on');
-            $stmt=$pdo->prepare($sql);$stmt->execute(is_array($args['params']??null)?array_values($args['params']):array());$rows=array_slice($stmt->fetchAll(PDO::FETCH_ASSOC),0,$limit);return array('ok'=>true,'rows'=>$rows,'count'=>count($rows),'truncated'=>count($rows)>=$limit,'source'=>'pdo_pgsql_restricted','verified'=>true);
-        }catch(Throwable $e){return self::error('toolchain_postgres_query_failed','Restricted PostgreSQL read failed.',502,array('exception_class'=>get_class($e)));}}
-        return self::error('toolchain_postgres_driver_missing','PHP PostgreSQL support is unavailable; the optional restricted Postgres MCP sidecar can be used instead.',503);
+        $uri = (string) getenv('DATABASE_URI');
+        if ($uri === '') return self::error('toolchain_postgres_uri_unavailable', 'DATABASE_URI is not configured.', 503);
+        if (!class_exists('PDO') || !in_array('pgsql', PDO::getAvailableDrivers(), true)) {
+            return self::error('toolchain_postgres_driver_missing', 'The PHP PostgreSQL driver is unavailable.', 503);
+        }
+        $sql = $args['sql'] ?? '';
+        $params = $args['params'] ?? [];
+        $inputError = static fn() => self::error('toolchain_postgres_input_budget', 'PostgreSQL input exceeds the size or parameter limit.');
+        if (!is_string($sql) || strlen($sql) > 65536 || !is_array($params) || count($params) > 128) return $inputError();
+        $inputBytes = strlen($sql);
+        foreach ($params as $param) {
+            if ($param !== null && !is_scalar($param)) return $inputError();
+            $parameterBytes = strlen((string) $param);
+            $inputBytes += $parameterBytes;
+            if ($parameterBytes > 65536 || $inputBytes > 262144) return $inputError();
+        }
+        $sql = preg_replace('/;\s*\z/', '', trim($sql));
+        if (preg_match('/[;\x00]/', $sql) || !preg_match('/^(SELECT|WITH|EXPLAIN|SHOW)\b/i', $sql, $kind)
+            || preg_match('/\b(INSERT|UPDATE|DELETE|MERGE|CREATE|DROP|ALTER|TRUNCATE|COPY|GRANT|REVOKE|CALL|DO)\b/i', $sql)) {
+            return self::error('toolchain_postgres_query_denied', 'A single restricted read-only PostgreSQL statement is required.', 403);
+        }
+        $limit = max(1, min(1000, (int) ($args['limit'] ?? 200)));
+        $timeoutMs = max(500, min(10000, (int) ($args['timeout_ms'] ?? 5000)));
+        $parts = parse_url($uri);
+        $host = trim((string) ($parts['host'] ?? ''), '[]');
+        $database = rawurldecode(ltrim((string) ($parts['path'] ?? ''), '/'));
+        if (!in_array($parts['scheme'] ?? '', ['postgres', 'postgresql'], true) || $host === '' || $database === ''
+            || preg_match('/[\s;\x00\'\\\\]/', $host . $database)) {
+            return self::error('toolchain_postgres_uri_invalid', 'DATABASE_URI is not a valid PostgreSQL connection URI.', 400);
+        }
+        $tls = in_array(strtolower($host), ['127.0.0.1', '::1', 'localhost'], true) ? 'prefer' : 'verify-full';
+        $dsn = 'pgsql:host=' . $host . ';port=' . (int) ($parts['port'] ?? 5432) . ';dbname=' . $database . ';sslmode=' . $tls;
+        $user = isset($parts['user']) ? rawurldecode($parts['user']) : null;
+        $password = isset($parts['pass']) ? rawurldecode($parts['pass']) : null;
+        $dataQuery = in_array(strtoupper($kind[1]), ['SELECT', 'WITH'], true);
+        // Fetch at most one row beyond the requested page, including on PHP
+        // versions whose pgsql driver buffers all rows sent by the database.
+        $statement = $dataQuery ? "SELECT * FROM (\n{$sql}\n) AS rpsuite_rows LIMIT " . ($limit + 1) : $sql;
+        $budget = 524288;
+        $rows = [];
+        $pdo = null;
+        $stmt = null;
+        try {
+            $pdo = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT=>5]);
+            $pdo->beginTransaction();
+            $pdo->exec('SET TRANSACTION READ ONLY');
+            $pdo->exec("SET LOCAL statement_timeout = '{$timeoutMs}ms'");
+            $pdo->exec("SET LOCAL lock_timeout = '500ms'");
+            $options = PHP_VERSION_ID >= 80500 ? [PDO::ATTR_PREFETCH=>0] : [];
+            $stmt = $pdo->prepare($statement, $options);
+            $stmt->execute(array_values($params));
+            $truncated = false;
+            while (false !== ($row = $stmt->fetch(PDO::FETCH_ASSOC))) {
+                if (count($rows) === $limit) { $truncated = true; break; }
+                if (!self::bounded_sql_result_row($row, $budget)) {
+                    return self::error('toolchain_postgres_result_budget', 'The rows exceed the result size limit.', 413);
+                }
+                $rows[] = $row;
+            }
+            return ['ok'=>true,'rows'=>$rows,'count'=>count($rows),'truncated'=>$truncated,'source'=>'pdo_pgsql_restricted','verified'=>true];
+        } catch (Throwable $error) {
+            if (in_array((string) $error->getCode(), ['57014', '55P03'], true)) {
+                return self::error('toolchain_postgres_query_timeout', 'PostgreSQL stopped the query at its time limit.', 504);
+            }
+            return self::error('toolchain_postgres_query_failed', 'Restricted PostgreSQL read failed.', 502, ['exception_class'=>get_class($error)]);
+        } finally {
+            if ($stmt instanceof PDOStatement) $stmt->closeCursor();
+            if ($pdo instanceof PDO && $pdo->inTransaction()) $pdo->rollBack();
+        }
     }
 
     public static function wpcli_inspect( array $args ) {

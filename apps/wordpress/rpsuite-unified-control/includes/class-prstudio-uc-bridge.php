@@ -302,7 +302,8 @@ final class PRSTUDIO_UC_Bridge {
         $action=strtolower(trim((string)($task['action']??'')));
         $read_only_actions=array(
             'local.status','local.analysis.file',
-            'local.fs.read','local.fs.stat','local.fs.hash','local.fs.list','local.fs.find',
+            'local.fs.read','local.fs.read_many','local.fs.stat','local.fs.hash','local.fs.list','local.fs.find',
+            'local.fs.search.start','local.fs.search.results','local.fs.search.list','local.fs.search.cancel',
             'local.fs.watch.list','local.fs.watch.poll','local.archive.inspect',
             'local.process.read','local.process.status','local.process.list',
             'process.stdout','process.stderr','process.status','process.wait',

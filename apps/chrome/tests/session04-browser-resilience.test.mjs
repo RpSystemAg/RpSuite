@@ -1,12 +1,36 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import { boundedCrawlerOptions } from '../lib/resilience.js';
+import { boundedCrawlerOptions, parseRobotsRules, robotsPathAllowed } from '../lib/resilience.js';
 
 assert.deepEqual(boundedCrawlerOptions({max_pages: 'invalid', max_depth: 0, concurrency: 999, delay_ms: -3, allow_cross_origin: 'false'}), {
   maxPages: 25, maxDepth: 0, concurrency: 4, delayMs: 100, allowCrossOrigin: false,
 });
 assert.equal(boundedCrawlerOptions({browser: {allowCrossOrigin: true}, maxPages: 3.8}).allowCrossOrigin, true);
 assert.equal(boundedCrawlerOptions({maxPages: 3.8}).maxPages, 3);
+
+const robots = parseRobotsRules(`User-agent: *
+Disallow: /
+User-agent: RPsuITE
+User-agent: companion
+Disallow: /private/*
+Allow: /private/download$
+Disallow: /private/tie$
+Allow: /private/tie$
+User-agent: rpsuite
+Disallow: /café
+Disallow: /docs?token=*
+Disallow: /literal%2Fslash
+`);
+assert.equal(robotsPathAllowed(robots, '/public'), true);
+assert.equal(robotsPathAllowed(robots, '/private/secret'), false);
+assert.equal(robotsPathAllowed(robots, '/private/download'), true);
+assert.equal(robotsPathAllowed(robots, '/private/download/extra'), false);
+assert.equal(robotsPathAllowed(robots, '/private/tie'), true);
+assert.equal(robotsPathAllowed(robots, '/caf%C3%A9'), false);
+assert.equal(robotsPathAllowed(robots, '/docs?token=one'), false);
+assert.equal(robotsPathAllowed(robots, '/literal/slash'), true);
+assert.equal(robotsPathAllowed(robots, '/literal%2fslash'), false);
+assert.equal(robotsPathAllowed(parseRobotsRules('User-agent: *\nDisallow: /'), '/anything'), false);
 
 const worker = fs.readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
 const runtime = fs.readFileSync(new URL('../page-runtime.js', import.meta.url), 'utf8');

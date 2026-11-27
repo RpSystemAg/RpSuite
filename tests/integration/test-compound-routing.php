@@ -28,6 +28,19 @@ $root = $argv[1];
 require $root . '/includes/class-prstudio-uc-command-compiler.php';
 require $root . '/includes/class-prstudio-uc-mcp-v5.php';
 
+$batch = PRSTUDIO_UC_Command_Compiler::compile([
+    'domain'=>'local', 'entity'=>'filesystem', 'operation'=>'local.fs.read_many',
+    'args'=>['paths'=>['C:/fixture/a.txt','C:/fixture/b.txt'], 'start_index'=>1],
+]);
+check_compound(($batch['action'] ?? '') === 'local.fs.read_many' && ($batch['read_only'] ?? false)
+    && ($batch['arguments']['start_index'] ?? null) === 1 && count($batch['arguments']['paths']) === 2,
+    'Local batch file read keeps the exact owner, page and ordered paths');
+foreach (['start','results','list','cancel'] as $step) {
+    $operation = "local.fs.search.{$step}";
+    $local = PRSTUDIO_UC_Command_Compiler::compile(['domain'=>'local', 'entity'=>'filesystem', 'operation'=>$operation]);
+    check_compound(($local['action'] ?? '') === $operation && ($local['read_only'] ?? false), 'Local search route ' . $step . ' keeps the exact action');
+}
+
 $run = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'execute_compiled_command');
 $leaf = ['kind'=>'capability','executor_lane'=>'wordpress_native','read_only'=>true,'capability'=>'fixture.read'];
 $next = ['capability'=>'fixture.followup','arguments'=>['id'=>901]] + $leaf;

@@ -1016,7 +1016,8 @@ function rpsg_rpc_result($id, array $result): array {
     $protocol = (string)($GLOBALS['rpsg_protocol'] ?? '');
     if ($protocol === '2026-07-28') {
         if (!isset($result['resultType'])) { $result['resultType'] = 'complete'; }
-        $meta = is_array($result['_meta'] ?? null) ? $result['_meta'] : [];
+        $meta = $result['_meta'] ?? [];
+        $meta = is_array($meta) || $meta instanceof stdClass ? (array)$meta : [];
         if (!isset($meta['io.modelcontextprotocol/serverInfo'])) { $meta['io.modelcontextprotocol/serverInfo'] = ['name' => 'RpSuite Standalone Gateway', 'version' => RPSG_VERSION]; }
         $result['_meta'] = $meta;
     }
@@ -1038,7 +1039,8 @@ function rpsg_validate_modern_request(array $payload, string $protocol): ?array 
     $meta = is_array($params['_meta'] ?? null) ? $params['_meta'] : null;
     if ($meta === null) { return rpsg_rpc_error($id, -32602, 'MCP 2026 request params._meta is required.'); }
     $bodyProtocol = is_string($meta['io.modelcontextprotocol/protocolVersion'] ?? null) ? trim((string)$meta['io.modelcontextprotocol/protocolVersion']) : '';
-    if ($bodyProtocol === '' || !hash_equals($protocol, $bodyProtocol)) { return rpsg_rpc_error($id, -32020, 'MCP-Protocol-Version header does not match request _meta protocolVersion.'); }
+    if ($bodyProtocol === '') { return rpsg_rpc_error($id, -32602, 'MCP 2026 request _meta protocolVersion is required.'); }
+    if (!hash_equals($protocol, $bodyProtocol)) { return rpsg_rpc_error($id, -32020, 'MCP-Protocol-Version header does not match request _meta protocolVersion.'); }
     if (!array_key_exists('io.modelcontextprotocol/clientCapabilities', $meta) || !is_array($meta['io.modelcontextprotocol/clientCapabilities'])) { return rpsg_rpc_error($id, -32602, 'MCP 2026 request _meta clientCapabilities object is required.'); }
     $headerMethod = trim((string)($_SERVER['HTTP_MCP_METHOD'] ?? ''));
     if ($headerMethod === '' || !hash_equals($method, $headerMethod)) { return rpsg_rpc_error($id, -32020, 'Mcp-Method header does not match the JSON-RPC method.'); }
@@ -1073,15 +1075,20 @@ function rpsg_tool_definitions(): array {
  * and do not authorize execution or invent capabilities.
  */
 function rpsg_local_tool_list_fallback(): ?array {
-    $tools=rpsg_tool_definitions();
+    // Decode the wire catalog as objects so an empty properties or schema
+    // object stays a JSON object in the MCP response.
+    $raw = @file_get_contents(__DIR__ . '/public-tools.json');
+    $catalog = is_string($raw) ? json_decode($raw) : null;
+    if (!$catalog instanceof stdClass) return null;
+    $tools = array_values(get_object_vars($catalog));
     if(count($tools)<4) return null;
     $names=array_column($tools,'name');
     if(!in_array('prstudio_command',$names,true)
        ||!in_array('prstudio_recover',$names,true)
        ||count(array_unique($names))!==count($names))return null;
     foreach($tools as $tool) {
-        if(!is_array($tool) || !is_string($tool['name']??null)
-           || !is_array($tool['inputSchema']??null))return null;
+        if (!($tool instanceof stdClass) || !is_string($tool->name ?? null)
+            || !(($tool->inputSchema ?? null) instanceof stdClass)) return null;
     }
     return [
       'tools'=>$tools,
@@ -1831,6 +1838,11 @@ function rpsg_handle_mcp(array $state): never {
     $payload = json_decode($raw, true); if (!is_array($payload)) { rpsg_json(rpsg_rpc_error(null, -32700, 'Parse error'), 400); }
     $id = $payload['id'] ?? null; $method = (string)($payload['method'] ?? '');
     $preParams = is_array($payload['params'] ?? null) ? $payload['params'] : [];
+    if ($requestedProtocol === '' && $method === 'initialize'
+        && in_array($preParams['protocolVersion'] ?? null, array_slice($supported, 1), true)) {
+        $protocol = $preParams['protocolVersion'];
+        $GLOBALS['rpsg_protocol'] = $protocol;
+    }
     $preTool = $method === 'tools/call' ? (string)($preParams['name'] ?? '') : '';
     $preArgs=(array)($preParams['arguments']??[]);$readTool=(bool)(rpsg_tool_definition($preTool)['annotations']['readOnlyHint']??false);
     $requiresWrite=$method==='tasks/cancel'||($method==='tools/call'&&!$readTool&&!rpsg_simulation_requested($preArgs)&&!($preTool==='prstudio_recover'&&!empty($preArgs['job_id']))&&!($preTool==='prstudio_command'&&rpsg_read_only_requested($preArgs)));
@@ -1838,6 +1850,10 @@ function rpsg_handle_mcp(array $state): never {
     $clientId = rpsg_client_id_for_token($authToken);
     header('MCP-Protocol-Version: ' . $protocol);
     if ($requestedProtocol !== '' && !in_array($requestedProtocol, $supported, true)) { rpsg_json(rpsg_rpc_error($id, -32022, 'Unsupported protocol version', ['supported' => $supported, 'requested' => $requestedProtocol]), 400); }
+    if (($preParams['_meta']['io.modelcontextprotocol/protocolVersion'] ?? null) === '2026-07-28'
+        && $requestedProtocol !== '2026-07-28') {
+        rpsg_json(rpsg_rpc_error($id, -32020, 'MCP-Protocol-Version header does not match request _meta protocolVersion.'), 400);
+    }
     $modernError = rpsg_validate_modern_request($payload, $protocol);
     if (is_array($modernError)) { rpsg_json($modernError, 400); }
     $requestMeta = is_array($preParams['_meta'] ?? null) ? $preParams['_meta'] : [];
@@ -1874,18 +1890,23 @@ function rpsg_handle_mcp(array $state): never {
     if ($method === 'notifications/initialized') { http_response_code(204); exit; }
     if ($method === 'tools/list') {
         $listed=rpsg_proxy_lifecycle_to_wordpress($state,$raw,$protocol,$clientId);
+        $cacheHints = $protocol === '2026-07-28' ? ['ttlMs'=>0, 'cacheScope'=>'private'] : [];
         if(!empty($listed['handled'])) {
-            rpsg_json(rpsg_decode_wire_response((string)$listed['upstream']['body']),(int)$listed['http_status']);
+            $wire = rpsg_decode_wire_response((string)$listed['upstream']['body']);
+            if ($cacheHints && ($wire['result'] ?? null) instanceof stdClass) {
+                $wire['result'] = rpsg_rpc_result($id, array_replace((array)$wire['result'], $cacheHints))['result'];
+            }
+            rpsg_json($wire,(int)$listed['http_status']);
         }
         // Preserve MCP discovery and job recovery when WordPress is offline.
         // This is a local list only; backend capabilities remain unavailable
         // until independently confirmed by the WordPress executor.
         $fallback=rpsg_local_tool_list_fallback();
-        if(is_array($fallback)) rpsg_json(rpsg_rpc_result($id,$fallback),200);
+        if(is_array($fallback)) rpsg_json(rpsg_rpc_result($id,$fallback + $cacheHints),200);
         rpsg_json(rpsg_rpc_error($id,-32000,'Tool catalog unavailable: local tool definitions missing or invalid; no execution attempted.'),503);
     }
     if ($method === 'ping') { if ($protocol === '2026-07-28') { rpsg_json(rpsg_rpc_error($id, -32601, 'Method not found: ping'), 404); } rpsg_json(rpsg_rpc_result($id, [])); }
-    if ($method !== 'tools/call') { rpsg_json(rpsg_rpc_error($id, -32601, 'Method not found'), 200); }
+    if ($method !== 'tools/call') { rpsg_json(rpsg_rpc_error($id, -32601, 'Method not found'), $protocol === '2026-07-28' ? 404 : 200); }
     $params = is_array($payload['params'] ?? null) ? $payload['params'] : []; $name = (string)($params['name'] ?? '');
     $allowedTools = array_map(static fn($t)=>(string)$t['name'],rpsg_tool_definitions());
     if (!in_array($name, $allowedTools, true)) { rpsg_json(rpsg_rpc_error($id, -32602, 'Tool non consentito.'), 200); }

@@ -1755,6 +1755,14 @@ final class PRSTUDIO_UC_Command_Compiler {
         $local_entity = self::segment( (string) ( $envelope['entity'] ?? '' ) );
         $local_status_operation = self::normalize_intent( (string) ( $envelope['operation'] ?? '' ) );
         $local_owner = in_array( $local_domain, array( 'local', 'local_core', 'local_process_state' ), true );
+        if ( 'local.fs.read_many' === $local_status_operation
+            || ( $local_owner && 'filesystem' === $local_entity && 'read_many' === $local_status_operation ) ) {
+            return self::structured_local_core_route( 'local.fs.read_many', $args, $targets, true, 'structured_local_filesystem_read' );
+        }
+        $search_actions = array( 'local.fs.search.start', 'local.fs.search.results', 'local.fs.search.list', 'local.fs.search.cancel' );
+        if ( in_array( $local_status_operation, $search_actions, true ) ) {
+            return self::structured_local_core_route( $local_status_operation, $args, $targets, true, 'structured_local_filesystem_search' );
+        }
         if ( $local_owner && 'playwright' === $local_entity ) {
             $operation = (string) ( $envelope['operation'] ?? '' );
             if ( ! in_array( $operation, array( 'launch', 'navigate', 'observe', 'click', 'fill', 'press', 'close' ), true ) ) {

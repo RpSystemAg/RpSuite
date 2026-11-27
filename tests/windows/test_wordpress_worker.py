@@ -9,6 +9,7 @@ from rp_local_agent.db import Database
 from rp_local_agent.dispatcher import Dispatcher
 from rp_local_agent.fs_provider import FilesystemProvider
 from rp_local_agent.path_policy import RootPolicy
+from rp_local_agent.search_sessions import SearchSessions
 from rp_local_agent.supervisor import DurableObjectiveSupervisor
 from rp_local_agent.worker import OutboundWorker
 
@@ -211,6 +212,90 @@ class FederatedWorkerTest(unittest.TestCase):
         binary = self.dispatcher.execute('local.fs.read', {**args, 'max_bytes': 65537})
         self.assertEqual((binary['bytes'], binary['next_offset']), (65536, 65536))
         self.assertEqual(bytes.fromhex(binary['hex']), b'\xff' * 65536)
+
+    def test_batch_read_preserves_order_scope_and_individual_errors(self):
+        self.target.write_text('fixture', encoding='utf-8')
+        missing = self.target.with_name('missing.txt')
+        denied = self.target.parent.parent / 'outside.txt'
+        read = {**self.task, 'action': 'local.fs.read_many', 'arguments': {
+            'paths': [str(self.target), str(missing), str(denied)], 'max_bytes_per_file': 5,
+        }}
+        self.worker._handle(read)
+        _, _, result, receipt = self.wp.completions[0]
+        self.assertIsNone(receipt)
+        self.assertTrue(result['complete'])
+        self.assertEqual(result['items'][0]['file']['text'], 'fixtu')
+        self.assertEqual(result['items'][0]['file']['next_offset'], 5)
+        self.assertEqual(result['items'][1]['error'], 'file_not_found')
+        self.assertEqual(result['items'][2]['error'], 'path_denied')
+
+    def test_batch_read_continues_from_exact_next_index(self):
+        self.target.write_bytes(b'\xff' * 8192)
+        args = {'paths': [str(self.target)] * 5, 'max_bytes_per_file': 8192}
+        start = 0
+        collected = []
+        while start is not None:
+            result = self.dispatcher.execute('local.fs.read_many', {**args, 'start_index': start})
+            self.assertTrue(result['items'])
+            collected.extend(item['index'] for item in result['items'])
+            start = result['next_index']
+        self.assertEqual(collected, list(range(5)))
+
+    def test_search_resume_paging_and_owner_binding(self):
+        root = self.target.parent / 'search-fixture'
+        (root / 'nested').mkdir(parents=True)
+        (root / 'first.txt').write_text('find this', encoding='utf-8')
+        (root / 'nested' / 'second.txt').write_text('find this also', encoding='utf-8')
+        (root / 'ignore.txt').write_text('unrelated', encoding='utf-8')
+        owner = {'_prstudio_owner_hash': 'a'*64}
+        old = SearchSessions(self.db, self.dispatcher.fs.policy)
+        self.dispatcher.search = old
+        self.worker._handle({**self.task, 'action':'local.fs.search.start', 'arguments': {
+            **owner, 'path':str(root), 'glob':'*.txt', 'content':'find this',
+        }})
+        search_id = self.wp.completions[0][2]['search']['id']
+        old.shutdown()
+        resumed = SearchSessions(self.db, self.dispatcher.fs.policy)
+        resumed.start_worker()
+        self.addCleanup(resumed.shutdown)
+        for _ in range(100):
+            first = resumed.call('results', {**owner, 'search_id':search_id, 'limit':1})
+            if first['search']['state'] == 'completed':
+                break
+            time.sleep(.025)
+        self.assertEqual(first['search']['state'], 'completed')
+        self.assertFalse(first['search']['partial'])
+        second = resumed.call('results', {**owner, 'search_id':search_id, 'offset':first['next_offset'], 'limit':1})
+        self.assertIsNone(second['next_offset'])
+        self.assertEqual({Path(row['relative']).name for row in first['results']+second['results']}, {'first.txt','second.txt'})
+        with self.assertRaisesRegex(ValueError, 'search_not_found'):
+            resumed.call('results', {'_prstudio_owner_hash':'b'*64, 'search_id':search_id})
+        self.assertEqual(resumed.call('list', {'_prstudio_owner_hash':'b'*64})['searches'], [])
+
+    def test_search_cancel_stops_queued_work_without_losing_its_state(self):
+        search = SearchSessions(self.db, self.dispatcher.fs.policy)
+        owner = {'_prstudio_owner_hash':'c'*64}
+        start = search.call('start', {**owner,'path':str(self.target.parent), '_prstudio_search_task':'test-cancel'})
+        duplicate = search.call('start', {**owner,'path':str(self.target.parent), '_prstudio_search_task':'test-cancel'})
+        self.assertEqual(start['search']['id'], duplicate['search']['id'])
+        args = {**owner, 'search_id':start['search']['id']}
+        self.assertEqual(search.call('cancel', args)['search']['state'], 'cancelled')
+        self.assertEqual(search.call('results', args)['results'], [])
+
+    def test_search_worker_reaps_expired_state_without_new_requests(self):
+        search = SearchSessions(self.db, self.dispatcher.fs.policy)
+        owner = {'_prstudio_owner_hash':'c'*64}
+        start = search.call('start', {**owner,'path':str(self.target.parent)})
+        search_id = start['search']['id']
+        self.db.connect().execute('UPDATE local_search_jobs SET updated_at=0 WHERE search_id=?', (search_id,))
+        search.start_worker()
+        self.addCleanup(search.shutdown)
+        for _ in range(80):
+            found = self.db.connect().execute('SELECT 1 FROM local_search_jobs WHERE search_id=?', (search_id,)).fetchone()
+            if found is None:
+                break
+            time.sleep(.025)
+        self.assertIsNone(found)
 
     def test_outbox_recovers_lost_ack_after_worker_restart_without_redispatch(self):
         self.wp.lose_completion = True
