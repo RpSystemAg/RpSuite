@@ -9723,17 +9723,29 @@ async function crawlWorkerPage(state, url, depth) {
   const tab = await chrome.tabs.create({ windowId, url, active: false });
   const tabId = Number(tab.id || 0);
   if (!tabId) throw codedError('crawler_tab_create_failed', `Impossibile creare il worker crawler per ${url}.`);
-  await registerOwnedTab(tabId, { windowId, taskId: state?.taskId || '', expectedOrigin: new URL(url).origin, url });
   try {
-    await waitForTab(tabId, 'complete', 45000).catch(() => {});
-    const gate = await detectExternalAuthChallenge(tabId).catch(() => null);
+    const requestedOrigin = new URL(url).origin;
+    await registerOwnedTab(tabId, { windowId, taskId: state?.taskId || '', expectedOrigin: requestedOrigin, url });
+    await waitForTab(tabId, 'complete', 45000);
+    const loadedUrl = (await chrome.tabs.get(tabId)).url;
+    if (!loadedUrl || new URL(loadedUrl).origin !== requestedOrigin) {
+      return { url, depth, accessible: false, degraded: true, reason: 'cross_origin_redirect', links: [] };
+    }
+    if (loadedUrl !== url) {
+      const robots = await robotsDecisionForUrl(loadedUrl);
+      if (!robots.allowed) return { url, depth, accessible: false, degraded: true, reason: robots.reason, robots, links: [] };
+    }
+    const gate = await detectExternalAuthChallenge(tabId);
     if (gate) return { url, depth, accessible: false, degraded: true, reason: gate.reason || 'auth_challenge', links: [] };
     const [snapshot, links, metadata] = await Promise.all([
-      runDomAction(tabId, 'page_snapshot', { includeInteractive: false }).catch(() => ({ url, title: '', text: '' })),
-      extractLinks(tabId).catch(() => []),
+      runDomAction(tabId, 'page_snapshot', { includeInteractive: false }),
+      extractLinks(tabId),
       extractPublicPageFallback(tabId).catch(() => null),
     ]);
-    const finalUrl = String(snapshot.url || (await chrome.tabs.get(tabId)).url || url);
+    const finalUrl = String(snapshot?.url || '');
+    if (!finalUrl || finalUrl !== loadedUrl || (await chrome.tabs.get(tabId)).url !== loadedUrl) {
+      return { url, depth, accessible: false, degraded: true, reason: 'document_changed_during_crawl', links: [] };
+    }
     return {
       url: finalUrl,
       requested_url: url,
@@ -9746,12 +9758,11 @@ async function crawlWorkerPage(state, url, depth) {
       duration_ms: Math.round(performance.now() - startedAt),
     };
   } finally {
-    await promiseWithTimeout(
-      chrome.tabs.remove(tabId),
-      5_000,
-      () => codedError("CRAWLER_TAB_CLOSE_TIMEOUT", `Timeout nella chiusura del worker crawler ${tabId}.`),
-    );
     const cleanupFailures = [];
+    try {
+      await promiseWithTimeout(chrome.tabs.remove(tabId), 5_000,
+        () => codedError('CRAWLER_TAB_CLOSE_TIMEOUT', `Timeout nella chiusura del worker crawler ${tabId}.`));
+    } catch (error) { cleanupFailures.push({ stage: 'tab_close', error }); }
     try { await unregisterOwnedTab(tabId); }
     catch (error) { cleanupFailures.push({ stage: "ownership_unregister", error }); }
     try { await clearTabAffinityForTab(tabId); }
@@ -9763,6 +9774,75 @@ async function crawlWorkerPage(state, url, depth) {
       });
     }
   }
+}
+
+async function downloadCrawlReport(bytes) {
+  const chunkSize = 512 * 1024;
+  if (bytes.length > 16 * chunkSize) return { complete: false, error: 'crawl_export_size_limit' };
+  const directory = `RpSuite-Crawl/${crypto.randomUUID()}`;
+  const filenames = [];
+  const deadline = Date.now() + 20000;
+  try {
+    for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+      const chunk = bytes.subarray(offset, offset + chunkSize);
+      const part = String(filenames.length + 1).padStart(3, '0');
+      const filename = `${directory}/${bytes.length <= chunkSize ? 'report.json' : `report.json.part-${part}`}`;
+      let binary = '';
+      for (let index = 0; index < chunk.length; index += 8192) {
+        binary += String.fromCharCode(...chunk.subarray(index, index + 8192));
+      }
+      const id = await chrome.downloads.download({ url: `data:application/octet-stream;base64,${btoa(binary)}`, filename, saveAs: false, conflictAction: 'uniquify' });
+      while (true) {
+        const [download] = await chrome.downloads.search({ id });
+        if (download?.state === 'complete') {
+          if (download.fileSize !== chunk.length) throw new Error('crawl_export_size_mismatch');
+          const savedPath = String(download.filename || '').replace(/\\/g, '/');
+          if (!savedPath.endsWith(`/${filename}`)) throw new Error('crawl_export_path_mismatch');
+          filenames.push(download.filename);
+          break;
+        }
+        if (download?.state === 'interrupted') throw new Error('crawl_export_interrupted');
+        if (Date.now() >= deadline) throw new Error('crawl_export_timeout');
+        await sleep(100);
+      }
+    }
+    const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), byte => byte.toString(16).padStart(2, '0')).join('');
+    return { complete: true, filenames, bytes: bytes.length, sha256, format: 'json_utf8', concatenate_in_order: filenames.length > 1 };
+  } catch (error) {
+    return { complete: false, filenames, error: serializeError(error) };
+  }
+}
+
+async function deliverCrawlReport(report, exportRequested) {
+  const bytes = new TextEncoder().encode(JSON.stringify(report));
+  const exported = exportRequested ? await downloadCrawlReport(bytes) : null;
+  if (bytes.length <= 48000) return { ...report, inline_complete: true, export: exported };
+  return {
+    action: report.action,
+    provider: report.provider,
+    seed_url: report.seed_url,
+    origin: report.origin,
+    options: report.options,
+    inventory_source: report.inventory_source,
+    inventory_count: report.inventory_count,
+    inventory_complete: report.inventory_complete,
+    page_count: report.page_count,
+    visited_count: report.visited_count,
+    successful_count: report.successful_count,
+    discovered_count: report.discovered_count,
+    discovered_truncated: report.discovered_truncated,
+    edge_count: report.edge_count,
+    edges_truncated: report.edges_truncated,
+    orphan_count: report.orphan_count,
+    error_count: report.errors.length,
+    partial: report.partial,
+    pages: report.pages.slice(0, 8).map(page => ({ url: String(page.url).slice(0, 1024), depth: page.depth, error: page.error?.code, accessible: page.accessible, reason: page.reason })),
+    report_bytes: bytes.length,
+    inline_complete: false,
+    export: exported,
+    bounded: true,
+    verified: report.verified,
+  };
 }
 
 async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
@@ -9808,14 +9888,15 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
   const discovered = new Set();
   const edges = [];
   const edgeKeys = new Set();
-  const edgeLimit = Math.min(50000, Math.max(1000, options.maxPages * 100));
+  const edgeLimit = Math.min(50000, Math.max(10000, options.maxPages * 100));
   let edgesTruncated = false;
+  let discoveredTruncated = false;
   let currentConcurrency = options.concurrency;
   const concurrencyHistory = [{ at: Date.now(), concurrency: currentConcurrency, reason: 'initial' }];
 
   while (queue.length && visited.size < options.maxPages) {
     const batch = [];
-    while (queue.length && batch.length < currentConcurrency && visited.size + batch.length < options.maxPages) {
+    while (queue.length && batch.length < currentConcurrency && visited.size < options.maxPages) {
       const item = queue.shift();
       if (!item || visited.has(item.url)) continue;
       visited.add(item.url);
@@ -9851,12 +9932,13 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
           if (!options.allowCrossOrigin && parsed.origin !== seedOrigin) continue;
           target = parsed.href;
         } catch { continue; }
-        discovered.add(target);
+        if (discovered.size < edgeLimit) discovered.add(target);
+        else if (!discovered.has(target)) discoveredTruncated = true;
         const source = String(page.url || page.requested_url || seed);
         const edgeKey = `${source}\n${target}`;
         if (!edgeKeys.has(edgeKey)) {
-          edgeKeys.add(edgeKey);
           if (edges.length < edgeLimit) {
+            edgeKeys.add(edgeKey);
             edges.push({ source, target, kind: 'rendered_dom' });
           } else {
             edgesTruncated = true;
@@ -9878,8 +9960,9 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
   const homeUrl = new URL('/', seedOrigin).href;
   const nodes = [...inventory].map((url) => ({ url, inbound_links: Number(inbound.get(url) || 0) }));
   const orphanUrls = nodes.filter((node) => node.url !== homeUrl && node.inbound_links === 0).map((node) => node.url);
+  const successfulCount = pages.filter((page) => page.accessible === true && !page.error).length;
 
-  return {
+  const report = {
     action: 'playwright_link_crawl',
     module: 'autonomous_crawler_v2_rendered_graph',
     provider: 'prstudio_browser_agent_same_profile',
@@ -9889,13 +9972,16 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
     concurrency_history: concurrencyHistory,
     inventory_source: inventorySource,
     inventory_count: inventory.size,
-    inventory_complete: inventorySource === 'same_origin_sitemap' ? pages.length >= inventory.size : false,
+    inventory_complete: inventorySource === 'same_origin_sitemap' && successfulCount >= inventory.size,
     sitemap: sitemapEvidence,
     pages,
     page_count: pages.length,
     visited_count: visited.size,
-    discovered_links: [...discovered].slice(0, options.maxPages * 20),
+    successful_count: successfulCount,
+    partial: successfulCount < pages.length || queue.length > 0 || edgesTruncated || discoveredTruncated,
+    discovered_links: [...discovered],
     discovered_count: discovered.size,
+    discovered_truncated: discoveredTruncated,
     edges,
     edge_count: edgeKeys.size,
     edge_limit: edgeLimit,
@@ -9907,8 +9993,9 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
     kpi_runtime_links_included: true,
     errors,
     bounded: true,
-    verified: true,
+    verified: successfulCount > 0 && errors.length === 0,
   };
+  return deliverCrawlReport(report, crawlerArgs.export_json === true);
 }
 
 function xmlDecode(value) {

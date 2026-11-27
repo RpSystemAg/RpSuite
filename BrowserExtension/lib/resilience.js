@@ -209,12 +209,16 @@ export function dedupeMetricRows(rows = []) {
 export function boundedCrawlerOptions(args = {}) {
   const nested = args?.browser && typeof args.browser === 'object' && !Array.isArray(args.browser) ? args.browser : {};
   const input = { ...nested, ...args };
+  const limit = (value, fallback, min, max) => {
+    const number = typeof value === 'number' || (typeof value === 'string' && value.trim()) ? Number(value) : fallback;
+    return Number.isFinite(number) ? Math.max(min, Math.min(max, Math.trunc(number))) : fallback;
+  };
   return {
-    maxPages: Math.max(1, Math.min(1500, Number(input.max_pages || input.maxPages || input.limit || 25))),
-    maxDepth: Math.max(0, Math.min(5, Number(input.max_depth ?? input.maxDepth ?? 2))),
-    concurrency: Math.max(1, Math.min(4, Number(input.concurrency || 1))),
-    delayMs: Math.max(100, Math.min(10000, Number(input.delay_ms ?? input.delayMs ?? 750))),
-    allowCrossOrigin: Boolean(input.allow_cross_origin || input.allowCrossOrigin || false),
+    maxPages: limit(input.max_pages ?? input.maxPages ?? input.limit, 25, 1, 1500),
+    maxDepth: limit(input.max_depth ?? input.maxDepth, 2, 0, 5),
+    concurrency: limit(input.concurrency, 1, 1, 4),
+    delayMs: limit(input.delay_ms ?? input.delayMs, 750, 100, 10000),
+    allowCrossOrigin: (input.allow_cross_origin ?? input.allowCrossOrigin) === true,
   };
 }
 
