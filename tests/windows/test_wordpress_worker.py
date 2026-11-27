@@ -188,6 +188,30 @@ class FederatedWorkerTest(unittest.TestCase):
         self.assertEqual(result["text"], "example")
         self.assertIsNone(receipt)
 
+    def test_read_uses_connector_limits_and_explicit_encoding(self):
+        self.target.write_bytes('caffè'.encode('cp1252'))
+        read = {**self.task, 'action': 'local.fs.read', 'arguments': {
+            'path': str(self.target), 'offset': 3, 'max_bytes': 2, 'encoding': 'cp1252',
+        }}
+        self.worker._handle(read)
+        _, _, result, _ = self.wp.completions[0]
+        self.assertEqual(result['text'], 'fè')
+        self.assertEqual(result['bytes'], 2)
+        self.assertFalse(result['truncated'])
+
+    def test_read_paging_preserves_utf8_and_binary_data(self):
+        args = {'path': str(self.target), 'max_bytes': 3}
+        self.target.write_bytes('A🙂B'.encode('utf-8'))
+        first = self.dispatcher.execute('local.fs.read', args)
+        self.assertEqual((first['text'], first['next_offset']), ('A', 1))
+        second = self.dispatcher.execute('local.fs.read', {**args, 'offset': first['next_offset'], 'max_bytes': 5})
+        self.assertEqual((second['text'], second['next_offset']), ('🙂B', None))
+        self.assertEqual(first['sha256'], second['sha256'])
+        self.target.write_bytes(b'\xff' * 65537)
+        binary = self.dispatcher.execute('local.fs.read', {**args, 'max_bytes': 65537})
+        self.assertEqual((binary['bytes'], binary['next_offset']), (65536, 65536))
+        self.assertEqual(bytes.fromhex(binary['hex']), b'\xff' * 65536)
+
     def test_outbox_recovers_lost_ack_after_worker_restart_without_redispatch(self):
         self.wp.lose_completion = True
         self.worker._handle(self.task)

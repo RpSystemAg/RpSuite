@@ -14,11 +14,29 @@ class FilesystemProvider:
     def __init__(self, policy: RootPolicy, db=None): self.policy=policy; self.db=db
     def _p(self,path,write=False): return self.policy.resolve(path,for_write=write)
     def read(self,path,offset=0,limit=1024*1024,encoding='utf-8'):
-        p=self._p(path); size=p.stat().st_size
-        with open(p,'rb') as f: f.seek(max(0,int(offset))); data=f.read(max(0,min(int(limit),16*1024*1024)))
-        try: text=data.decode(encoding); binary=False
-        except UnicodeDecodeError: text=None; binary=True
-        return {'path':str(p),'size':size,'offset':offset,'bytes':len(data),'binary':binary,'text':text,'hex':data.hex() if binary and len(data)<=65536 else None,'sha256':sha256_file(p)}
+        p = self._p(path)
+        offset = max(0, int(offset))
+        limit = max(0, min(int(limit), 16 * 1024 * 1024))
+        with p.open('rb') as stream:
+            size = os.fstat(stream.fileno()).st_size
+            stream.seek(offset)
+            data = stream.read(limit)
+        try:
+            text = data.decode(encoding)
+        except UnicodeDecodeError as error:
+            # Preserve a whole character for the next page when a valid text
+            # prefix ends at an artificial byte boundary.
+            if (offset + len(data) < size and 0 < error.start < len(data)
+                    and error.end == len(data) and error.reason in ('unexpected end of data', 'truncated data')):
+                data = data[:error.start]
+                text = data.decode(encoding)
+            else:
+                text = None
+                data = data[:65536]
+        end = offset + len(data)
+        return {'path':str(p), 'size':size, 'offset':offset, 'bytes':len(data), 'binary':text is None,
+                'text':text, 'hex':data.hex() if text is None else None, 'sha256':sha256_file(p),
+                'truncated':end < size, 'next_offset':end if len(data) and end < size else None}
     def write(self,path,data,binary=False,expected_sha256=None):
         p=self._p(path,True)
         if expected_sha256 is not None:

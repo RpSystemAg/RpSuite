@@ -63,7 +63,8 @@ class Dispatcher:
             if not self.workflow_executor:raise RuntimeError('workflow_executor_unavailable')
             return self.workflow_executor.execute(a['workflow_id'],a.get('arguments'),a.get('objective_id'))
         if opcode=='subtask.list':return {'subtasks':self.registry.list_subtasks(a['objective_id'])}
-        if opcode=='local.fs.read':return self.fs.read(a['path'],a.get('offset',0),a.get('limit',1024*1024))
+        if opcode=='local.fs.read':
+            return self.fs.read(a['path'], a.get('offset', 0), a.get('max_bytes', a.get('limit', 1024*1024)), a.get('encoding', 'utf-8'))
         if opcode=='local.fs.write':return self.fs.write(a['path'],a.get('data',''),a.get('binary',False),a.get('expected_sha256'))
         if opcode=='local.fs.append':return self.fs.append(a['path'],a.get('data',''),a.get('binary',False))
         if opcode=='local.fs.patch':return self.fs.patch(a['path'],a['old'],a['new'],int(a.get('count',1)),a.get('expected_sha256'))
