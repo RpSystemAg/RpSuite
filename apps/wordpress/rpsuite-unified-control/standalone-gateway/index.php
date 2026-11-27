@@ -1459,10 +1459,18 @@ function rpsg_job_view(array $job): array {
 }
 
 function rpsg_task_result_from_job(array $job, bool $get = false): array {
-    $status=(string)($job['status']??'working');$mapped=in_array($status,['execution_result_unverified','dead_letter'],true)?'failed':(rpsg_job_terminal($status)?$status:'working');
+    $status = (string) ($job['status'] ?? 'working');
+    $operationError = in_array($status, ['failed', 'dead_letter', 'execution_result_unverified'], true);
+    $error = is_array($job['error'] ?? null) ? $job['error'] : [];
+    $rpcError = $operationError && is_int($error['code'] ?? null) && is_string($error['message'] ?? null);
+    $mapped = $operationError ? ($rpcError ? 'failed' : 'completed') : (rpsg_job_terminal($status) ? $status : 'working');
     $base=['resultType'=>$get?'complete':'task','taskId'=>(string)($job['job_id']??''),'status'=>$mapped,'createdAt'=>gmdate('c',(int)($job['created_at']??time())),'lastUpdatedAt'=>gmdate('c',(int)($job['updated_at']??time())),'ttlMs'=>21600000,'pollIntervalMs'=>max(500,(int)($job['poll_after_ms']??1500))];
-    if($get&&$mapped==='completed'){$base['result']=rpsg_job_tool_result($job,is_array($job['result']??null)?$job['result']:['ok'=>true]);}
-    if($get&&$mapped==='failed'){$base['error']=is_array($job['error']??null)?$job['error']:['code'=>-32603,'message'=>'Task failed'];}
+    if ($get && $mapped === 'completed') {
+        $base['result'] = $operationError
+            ? rpsg_tool_result(rpsg_job_view($job), true)
+            : rpsg_job_tool_result($job, is_array($job['result'] ?? null) ? $job['result'] : ['ok' => true]);
+    }
+    if ($get && $mapped === 'failed') { $base['error'] = $error; }
     return $base;
 }
 
@@ -1845,7 +1853,12 @@ function rpsg_handle_mcp(array $state): never {
         ]));
     }
     if (in_array($method, ['tasks/get','tasks/update','tasks/cancel'], true)) {
-        if ($protocol !== '2026-07-28' || !$tasksNegotiated) { rpsg_json(rpsg_rpc_error($id, -32021, 'Missing Required Client Capability: io.modelcontextprotocol/tasks'), 400); }
+        if ($protocol !== '2026-07-28') { rpsg_json(rpsg_rpc_error($id, -32601, 'Method not found'), 200); }
+        if (!$tasksNegotiated) {
+            rpsg_json(rpsg_rpc_error($id, -32021, 'Missing required client capability', [
+                'requiredCapabilities' => ['extensions' => ['io.modelcontextprotocol/tasks' => new stdClass()]],
+            ]), 400);
+        }
         $taskId=trim((string)($preParams['taskId']??'')); if($taskId===''){rpsg_json(rpsg_rpc_error($id,-32602,'taskId must be a non-empty string'),400);}
         $job=rpsg_get_job($taskId); if(!$job){rpsg_json(rpsg_rpc_error($id,-32602,'Failed to retrieve task: Task not found'),200);}
         if(!rpsg_job_owned($job,$clientId)){rpsg_json(rpsg_rpc_error($id,-32001,'Task owner mismatch'),403);}

@@ -3,9 +3,14 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
+
+[assembly: AssemblyTitle("RpSuite Native Messaging Host")]
+[assembly: AssemblyFileVersion("3.1.0.83")]
+[assembly: AssemblyVersion("3.1.0.83")]
 
 internal static class Program
 {

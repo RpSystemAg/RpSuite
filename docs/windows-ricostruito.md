@@ -1,6 +1,6 @@
 # RpSuite Local per Windows
 
-La build `3.1.0.83-rebuilt.2` usa il launcher e l’agente del repository, Python 3.15.2, Playwright 1.65.0 e un nuovo Native Host compilabile dai sorgenti.
+La build `3.1.0.83-rebuilt.3` usa il launcher e l’agente del repository, Python 3.15.2, Playwright 1.65.2 e un nuovo Native Host compilabile dai sorgenti.
 
 L’installer copia i file in `%LOCALAPPDATA%\Programs\RpSuite Local` e registra il Native Host per Chrome e Edge per l’utente corrente. Dal menu Start apri **RpSuite Local**. Il pulsante per Chrome copia negli appunti il percorso della cartella `BrowserExtension`. Da `chrome://extensions`, abilita **Modalità sviluppatore** e usa **Carica estensione non pacchettizzata** con quella cartella.
 
@@ -17,7 +17,7 @@ Se il registro punta già a una distribuzione `RpConnectorSystem` valida, il set
 Usa Windows x64 con .NET Framework 4.8, Python con pip e Inno Setup 6.7.4. Il compilatore usato per questa build è `tasks\net472\csc.exe` del pacchetto [Microsoft.Net.Compilers.Toolset 4.14.0](https://www.nuget.org/packages/Microsoft.Net.Compilers.Toolset/4.14.0). Scarica l’archivio Windows embeddable x64 di [Python 3.15.2](https://www.python.org/downloads/release/python-3152/).
 
 ```powershell
-python -m pip download --only-binary=:all: --platform win_amd64 --python-version 3.15 --abi cp315 --dest wheels playwright==1.65.0 greenlet==3.5.6
+python -m pip download --only-binary=:all: --platform win_amd64 --python-version 3.15 --abi cp315 --dest wheels playwright==1.65.2 greenlet==3.5.6
 python tools/build_windows_rebuilt.py --csc <csc.exe> --iscc <ISCC.exe> --python-zip <python-3.15.2-embed-amd64.zip> --wheels wheels --output dist --staging <cartella-nuova>
 ```
 

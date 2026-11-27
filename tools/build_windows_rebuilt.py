@@ -16,7 +16,8 @@ from release import ROOT, digest, integrity_records
 
 
 WINDOWS = ROOT / "apps/windows"
-VERSION = "3.1.0.83-rebuilt.2"
+VERSION = "3.1.0.83-rebuilt.3"
+PLAYWRIGHT_VERSION = "1.65.2"
 PYTHON_HASH = "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62"
 
 
@@ -32,7 +33,8 @@ def compile_binaries(csc, payload):
         "/r:System.Web.Extensions.dll", "/r:System.Windows.Forms.dll",
         f"/out:{payload / 'RpSuite-Local.exe'}",
         f"/win32icon:{WINDOWS / 'launcher/app.ico'}",
-        WINDOWS / "launcher/Program.cs")
+        WINDOWS / "launcher/Program.cs",
+        WINDOWS / "launcher/Properties/AssemblyInfo.cs")
     run(*common, "/target:exe", "/platform:anycpu",
         "/r:System.dll", "/r:System.Net.Http.dll", "/r:System.Web.Extensions.dll",
         f"/out:{payload / 'native-host/RpSuite-NativeHost.exe'}",
@@ -73,7 +75,7 @@ def bundle_python(archive, wheels, payload):
     run(sys.executable, "-m", "pip", "install", "--no-index", "--no-compile",
         "--only-binary=:all:", "--find-links", wheels, "--target", runtime / "Lib/site-packages",
         "--platform", "win_amd64", "--python-version", "3.15", "--abi", "cp315",
-        "--implementation", "cp", "playwright==1.65.0", "greenlet==3.5.6")
+        "--implementation", "cp", f"playwright=={PLAYWRIGHT_VERSION}", "greenlet==3.5.6")
     normalize_pip_target(runtime)
     run(runtime / "python.exe", "-B", "-c", "import playwright.sync_api, greenlet")
     run(runtime / "python.exe", "-B", "-m", "playwright", "--version")
@@ -84,7 +86,7 @@ def normalize_pip_target(runtime):
     packages = runtime / "Lib/site-packages"
     launcher = packages / "bin/playwright.exe"
     launcher.unlink(missing_ok=True)
-    for name in ("playwright-1.65.0", "greenlet-3.5.6"):
+    for name in (f"playwright-{PLAYWRIGHT_VERSION}", "greenlet-3.5.6"):
         record = packages / f"{name}.dist-info/RECORD"
         with record.open(encoding="utf-8", newline="") as stream:
             rows = [row for row in csv.reader(stream) if row[0] != "../../bin/playwright.exe"]

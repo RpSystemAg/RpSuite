@@ -11,7 +11,7 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 23293,
-      "sha256": "f71bd5fe733f8ea6da042abb8756e5bee876294ac5801d671215a78480ee1662"
+      "sha256": "d9f0ee32e36d093efbc1bf02881a977b095141b9ee11731cbb8f9cab51a20da8"
     },
     {
       "path": "CHANGELOG.md",
@@ -10461,12 +10461,12 @@
     {
       "path": "prstudio-unified-control.php",
       "bytes": 14773,
-      "sha256": "4f9812f94e8b1822c5e6f16fc7d399bbd685ada7fe2122e94b471c2f2d2c31b0"
+      "sha256": "027f999b60b8e20d338f5a2c1916d1d77e5303818e3e355694838f39a47f0b5e"
     },
     {
       "path": "readme.txt",
       "bytes": 8292,
-      "sha256": "a1571e5f3838bd2709ca65954b175ab0ae19b4cab77781ffb74081b0960629dd"
+      "sha256": "87b9812a6e786732d63f401bd75c246d9dd000c539510364226804b17d9132a4"
     },
     {
       "path": "runtime/observation_budget.py",
@@ -11015,8 +11015,8 @@
     },
     {
       "path": "standalone-gateway/index.php",
-      "bytes": 141372,
-      "sha256": "c2d309cb3871e9d808c7c0c60c693c1843a16b7e89cb44436e364b0952edf101"
+      "bytes": 141907,
+      "sha256": "d5e08099613168a92a46ecf1dcb84912b87e03f018514cd3a47e2ab2dfc21360"
     },
     {
       "path": "standalone-gateway/public-tools.json",
@@ -11038,8 +11038,8 @@
   "release": "cycle05-local-playwright-readback-and-term-meta",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "03684c59af81e0a6c04ea72e67d0d4c4b9ef78cc7e48247ade75100926738410",
+  "tree_digest": "bb6e4f975629231a5c027702703d9cfd9f51c0955991c543ed7a036377d6407a",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.23",
+  "version": "2.0.24",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }

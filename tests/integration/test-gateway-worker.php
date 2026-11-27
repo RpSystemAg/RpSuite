@@ -99,5 +99,11 @@ foreach ([false, true] as $write) {
     expect_gateway(rpsg_worker_outcome(['ok'=>true,'status'=>'cancelled'], $write) === 'cancelled', 'upstream cancellation remains cancelled');
     expect_gateway(rpsg_worker_outcome(['ok'=>true,'status'=>'dead_letter'], $write) === 'dead_letter', 'upstream dead letter is not reported completed');
 }
-expect_gateway(!rpsg_job_view(['status'=>'dead_letter'])['ok']
-    && rpsg_task_result_from_job(['status'=>'dead_letter'], true)['status'] === 'failed', 'dead letter maps to MCP task failure');
+foreach (['failed', 'dead_letter', 'execution_result_unverified'] as $status) {
+    $task = rpsg_task_result_from_job(['status'=>$status, 'error'=>['code'=>'operation_error']], true);
+    expect_gateway($task['status'] === 'completed' && $task['result']['isError'] === true
+        && $task['result']['structuredContent']['status'] === $status, 'MCP task preserves the operational error for '.$status);
+}
+$rpcError = ['code'=>-32603, 'message'=>'Internal error'];
+$task = rpsg_task_result_from_job(['status'=>'failed', 'error'=>$rpcError], true);
+expect_gateway($task['status'] === 'failed' && $task['error'] === $rpcError, 'MCP task preserves a JSON-RPC failure');
