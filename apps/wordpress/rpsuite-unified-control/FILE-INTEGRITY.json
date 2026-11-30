@@ -11,7 +11,7 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 23293,
-      "sha256": "0059d63bdfa3a07b5c35622db10393675dd1b867c43069639d7c3f164b8e3e6d"
+      "sha256": "c62c26db5ee433301c869eabb73fa31eed9328a992beab9590124361d9d3c465"
     },
     {
       "path": "CHANGELOG.md",
@@ -9880,8 +9880,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-complete-action-executor.php",
-      "bytes": 277174,
-      "sha256": "82e81528ce548f4816fea743e9f485391c90098e8fcc5980bbecb1ddd30c8894"
+      "bytes": 277424,
+      "sha256": "8cc980c103123df473c5521b9ca2b399b66c2357631e3b8221238485aafaac9e"
     },
     {
       "path": "includes/class-prstudio-uc-complete-runtime-registry.php",
@@ -10030,8 +10030,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-http-engine.php",
-      "bytes": 5341,
-      "sha256": "1e1335ea76e3c01823ed8bcbec324d026baedd35fc9552dacab64374cd8c07ea"
+      "bytes": 10912,
+      "sha256": "6a9faf8e4e6f610ca0eb832e7fbade8f9fcb34673805b6fe539893ba0349a583"
     },
     {
       "path": "includes/class-prstudio-uc-http-verifier.php",
@@ -10410,8 +10410,8 @@
     },
     {
       "path": "includes/class-wpaib-rest.php",
-      "bytes": 134764,
-      "sha256": "89c244b89d43df1b23b289eda737f597ca014701edef94e060c0c926df68f64d"
+      "bytes": 135473,
+      "sha256": "ca3b69cb43a78b640c6d471d129ccf7891763522cb556da4416705d3033c9826"
     },
     {
       "path": "includes/class-wpaib-security-hardening.php",
@@ -10486,12 +10486,12 @@
     {
       "path": "prstudio-unified-control.php",
       "bytes": 14773,
-      "sha256": "36c22f31baec9422e6b6e37f63c39d07e8f66402ed7e54390625ed85bca2b6a7"
+      "sha256": "d90c8b8fd57ddc40aef6dd22493f3facb967e7e6af49e018c2910091bc1b5a22"
     },
     {
       "path": "readme.txt",
       "bytes": 8292,
-      "sha256": "39e14b45e52bee316f959e4dcd225a3460e2aaba24683ac47c0077d76c0377bc"
+      "sha256": "6ec73b7d814b31f8e2c678af616ee28ee28a57a370c2cd5611d58821363157c9"
     },
     {
       "path": "runtime/observation_budget.py",
@@ -11088,8 +11088,8 @@
   "release": "cycle05-local-playwright-readback-and-term-meta",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "7fd1f14728527d180008ca51d29ae6a98e0c62e611777097b34fb05caabaa2d8",
+  "tree_digest": "ae11235021588b52f5023b7364e0da955f7139382801c7d22b5c90065b0c7a37",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.32",
+  "version": "2.0.33",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }

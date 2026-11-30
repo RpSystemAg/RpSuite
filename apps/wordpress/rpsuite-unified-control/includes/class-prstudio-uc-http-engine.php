@@ -2,6 +2,93 @@
 // phpcs:ignore missing_direct_file_access_protection -- direct-access guard IS present on the line below; it uses `&& ! defined('PRSTUDIO_UC_TESTING')` for testability and Plugin Check's static pattern doesn't recognize that compound form.
 if ( ! defined( 'ABSPATH' ) && ! defined( 'PRSTUDIO_UC_TESTING' ) ) { exit; }
 final class PRSTUDIO_UC_HTTP_Engine {
+    private static function unsigned_header($value): ?int {
+        if (!is_string($value) && !is_int($value)) return null;
+        $text = trim((string)$value);
+        if (!preg_match('/^\d+$/D', $text)) return null;
+        $decimal = ltrim($text, '0');
+        if ($decimal === '') return 0;
+        $number = (int)$decimal;
+        return (string)$number === $decimal ? $number : null;
+    }
+
+    private static function next_rest_page(string $link, string $route): ?int {
+        if ($link === '' || strlen($link) > 8192) return null;
+        $expected = wp_parse_url(rest_url(ltrim($route, '/')));
+        if (!is_array($expected)) return null;
+        parse_str((string)($expected['query'] ?? ''), $expected_query);
+        preg_match_all('/<([^<>]+)>\s*((?:;[^<]*)?)/', $link, $matches, PREG_SET_ORDER);
+        foreach ($matches as [, $url, $attributes]) {
+            if (!preg_match('/;\s*rel\s*=\s*(?:"([^"]*)"|([^\s;,]+))(?=\s*(?:;|,|$))/i', $attributes, $relation)) continue;
+            $relations = preg_split('/\s+/', strtolower($relation[1] !== '' ? $relation[1] : ($relation[2] ?? '')));
+            if (!in_array('next', $relations, true)) continue;
+            $candidate = wp_parse_url($url);
+            if (!is_array($candidate) || isset($candidate['user']) ||
+                isset($candidate['pass']) || isset($candidate['fragment'])) continue;
+            $effective_port = static fn(array $parts): int => (int)($parts['port'] ?? (($parts['scheme'] ?? '') === 'https' ? 443 : 80));
+            if (strcasecmp((string)($candidate['scheme'] ?? ''),(string)($expected['scheme'] ?? '')) !== 0 ||
+                strcasecmp((string)($candidate['host'] ?? ''),(string)($expected['host'] ?? '')) !== 0 ||
+                $effective_port($candidate) !== $effective_port($expected) ||
+                ($candidate['path'] ?? '') !== ($expected['path'] ?? '')) continue;
+            parse_str((string)($candidate['query'] ?? ''), $candidate_query);
+            if (($candidate_query['rest_route'] ?? null) !== ($expected_query['rest_route'] ?? null)) continue;
+            return self::unsigned_header($candidate_query['page'] ?? null);
+        }
+        return null;
+    }
+
+    /** Preserve only operational response metadata, never credential headers. */
+    public static function rest_metadata($response, string $method, string $route, array $query): array {
+        $headers = method_exists($response, 'get_headers') ? array_change_key_case($response->get_headers(), CASE_LOWER) : array();
+        $status = method_exists($response, 'get_status') ? (int)$response->get_status() : 200;
+        $safe = $metadata = array();
+        foreach (array('x-wp-total','x-wp-totalpages') as $name) {
+            $number = self::unsigned_header($headers[$name] ?? null);
+            if ($number !== null) $safe[$name] = (string)$number;
+        }
+        $tag = $headers['etag'] ?? null;
+        if (is_string($tag) && strlen($tag) <= 256 && preg_match('/^(?:W\/)?"[\x21\x23-\x7e]*"$/D', $tag)) {
+            $safe['etag'] = $tag;
+        }
+        $retry_after = $headers['retry-after'] ?? null;
+        if (in_array($status, array(429,503), true)) {
+            $retry_after = is_string($retry_after) ? trim($retry_after) : '';
+            $delay = self::unsigned_header($retry_after);
+            if ($delay === null && preg_match('/^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/D', $retry_after)) {
+                $timestamp = strtotime($retry_after);
+                if ($timestamp !== false) $delay = max(0, $timestamp - time());
+            }
+            if ($delay !== null) {
+                $safe['retry-after'] = $retry_after;
+                $metadata['retry_after_ms'] = $delay <= intdiv(PHP_INT_MAX,1000) ? $delay * 1000 : PHP_INT_MAX;
+            }
+            $metadata['retryable'] = $delay !== null && in_array($method, array('GET','HEAD'), true);
+        }
+        if ($method === 'GET' && $status >= 200 && $status < 300) {
+            $total = isset($safe['x-wp-total']) ? (int)$safe['x-wp-total'] : null;
+            $pages = isset($safe['x-wp-totalpages']) ? (int)$safe['x-wp-totalpages'] : null;
+            $page = self::unsigned_header($query['page'] ?? 1);
+            $link = is_string($headers['link'] ?? null) ? $headers['link'] : '';
+            $next = self::next_rest_page($link, $route);
+            if ($page !== null && $page > 0 && ($pages !== null || $total !== null || $next !== null)) {
+                $has_more = $pages !== null ? $page < $pages : ($next !== null && $next > $page ? true : null);
+                $metadata['pagination'] = array('page'=>$page,'total'=>$total,'total_pages'=>$pages,'has_more'=>$has_more);
+                if ($has_more && $page < PHP_INT_MAX) {
+                    // Follow the current route with the caller's exact filters.
+                    // WordPress offset overrides page, so offset requests need a caller decision.
+                    $private_keys = array('_wpnonce','nonce','access_token','refresh_token','oauth_token',
+                        'consumer_key','consumer_secret','authorization','password','api_key');
+                    if (!array_key_exists('offset', $query) && !array_intersect($private_keys, array_map('strtolower', array_keys($query)))) {
+                        $query['page'] = $pages === null ? $next : $page + 1;
+                        $metadata['pagination']['next_query'] = $query;
+                    }
+                }
+            }
+        }
+        if ($safe) $metadata['headers'] = $safe;
+        return $metadata;
+    }
+
     private static function allowed(string $url):bool{
         $host=strtolower((string)(function_exists('wp_parse_url')?wp_parse_url($url,PHP_URL_HOST):parse_url($url,PHP_URL_HOST)));
         $scheme=strtolower((string)(function_exists('wp_parse_url')?wp_parse_url($url,PHP_URL_SCHEME):parse_url($url,PHP_URL_SCHEME)));

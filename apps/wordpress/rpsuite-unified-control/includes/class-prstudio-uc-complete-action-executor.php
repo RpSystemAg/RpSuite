@@ -266,6 +266,10 @@ final class PRSTUDIO_UC_Complete_Action_Executor {
 		$route = '/' . ltrim( $route, '/' );
 		if ( ! in_array( $method, array( 'GET', 'POST', 'PUT', 'PATCH', 'DELETE' ), true ) ) { return new WP_Error( 'prstudio_rest_method_invalid', 'Metodo REST interno non valido.', array( 'status' => 400 ) ); }
 		if ( ! preg_match( '#^/(?:wp/v2|wc/v3|wc-analytics|wp-site-health/v1)/#', $route ) ) { return new WP_Error( 'prstudio_rest_route_forbidden', 'Route REST interna fuori allowlist.', array( 'status' => 403, 'route' => $route ) ); }
+		if ($method !== 'GET') {
+			$guard = PRSTUDIO_UC_Execution_Guard::assert_write();
+			if (is_wp_error($guard)) return $guard;
+		}
 		$before = get_current_user_id(); $admin = self::admin_user_id(); if ( $admin ) { wp_set_current_user( $admin ); }
 		try {
 			$request = new WP_REST_Request( $method, $route );
@@ -276,8 +280,9 @@ final class PRSTUDIO_UC_Complete_Action_Executor {
 		if ( is_wp_error( $response ) ) { return $response; }
 		$status = method_exists( $response, 'get_status' ) ? (int) $response->get_status() : 200;
 		$data = method_exists( $response, 'get_data' ) ? $response->get_data() : null;
-		if ( $status >= 400 ) { return new WP_Error( 'prstudio_internal_rest_failed', 'REST interna ha restituito errore.', array( 'status' => $status, 'route' => $route, 'response' => $data ) ); }
-		return array( 'status' => $status, 'route' => $route, 'data' => $data );
+		$metadata = PRSTUDIO_UC_HTTP_Engine::rest_metadata($response, $method, $route, $query);
+		if ( $status >= 400 ) { return new WP_Error( 'prstudio_internal_rest_failed', 'REST interna ha restituito errore.', array( 'status' => $status, 'route' => $route, 'response' => $data ) + $metadata ); }
+		return array( 'status' => $status, 'route' => $route, 'data' => $data ) + $metadata;
 	}
 
 	private static function is_absolute_path( string $path ): bool {

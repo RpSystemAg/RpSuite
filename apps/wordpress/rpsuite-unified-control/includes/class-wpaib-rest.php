@@ -75,6 +75,9 @@ final class WPAIB_REST {
 		$status = is_array( $data ) && isset( $data['status'] ) ? (int) $data['status'] : 500;
 		$response = new WP_REST_Response( array( 'success' => false, 'status' => $status, 'data' => is_array( $data ) ? self::redact( $data ) : null, 'warnings' => array(), 'error' => $error->get_error_code() . ': ' . $error->get_error_message() ), $status );
 		$response->header( 'Cache-Control', 'no-store, private' );
+		if ( isset( $data['retry_after_ms'], $data['headers']['retry-after'] ) ) {
+			$response->header( 'Retry-After', (string) $data['headers']['retry-after'] );
+		}
 		return $response;
 	}
 
@@ -130,6 +133,9 @@ final class WPAIB_REST {
 			$proxy_route = self::value( $arguments, 'route', '' );
 			$proxy_method = self::value( $arguments, 'method', '' );
 			if ( is_string( $proxy_route ) && '' !== $proxy_route && is_string( $proxy_method ) && '' !== $proxy_method ) {
+				if ( !empty($meta['read_only']) && strtoupper(trim($proxy_method)) !== 'GET' ) {
+					return new WP_Error('wpaib_proxy_read_only_contract', 'This read-only action cannot proxy a write.', array('status'=>403,'executed'=>false,'mutated'=>false));
+				}
 				$result = self::proxy_internal_rest( $proxy_method, $proxy_route, $arguments );
 				$provider = 'wordpress_internal_rest';
 			} elseif ( ! $native_first ) {
@@ -340,6 +346,10 @@ final class WPAIB_REST {
 		$route = '/' . ltrim( $route, '/' );
 		if ( ! in_array( $method, array( 'GET', 'POST', 'PUT', 'PATCH', 'DELETE' ), true ) ) { return new WP_Error( 'wpaib_proxy_method_invalid', 'Metodo proxy non valido.', array( 'status' => 400 ) ); }
 		if ( 0 === strpos( $route, '/prstudio-unified/v1/mcp' ) || 0 === strpos( $route, '/rpconnector-admin/v1' ) ) { return new WP_Error( 'wpaib_proxy_route_forbidden', 'Route proxy non consentita per il trasporto.', array( 'status' => 403 ) ); }
+		if ( $method !== 'GET' ) {
+			$guard = PRSTUDIO_UC_Execution_Guard::assert_write($args);
+			if (is_wp_error($guard)) return $guard;
+		}
 		$previous = get_current_user_id();
 		$user = self::bridge_user();
 		if ( $user ) { wp_set_current_user( $user ); }
@@ -356,8 +366,9 @@ final class WPAIB_REST {
 		if ( is_wp_error( $response ) ) { return $response; }
 		$status = method_exists( $response, 'get_status' ) ? (int) $response->get_status() : 200;
 		$data = method_exists( $response, 'get_data' ) ? $response->get_data() : null;
-		if ( $status >= 400 ) { return new WP_Error( 'wpaib_proxy_failed', 'La route REST interna ha restituito un errore.', array( 'status' => $status, 'response' => self::redact( $data ) ) ); }
-		return array( 'proxy' => true, 'method' => $method, 'route' => $route, 'status' => $status, 'data' => self::redact( $data ) );
+		$metadata = PRSTUDIO_UC_HTTP_Engine::rest_metadata($response, $method, $route, is_array($query) ? $query : array());
+		if ( $status >= 400 ) { return new WP_Error( 'wpaib_proxy_failed', 'La route REST interna ha restituito un errore.', array( 'status' => $status, 'response' => self::redact( $data ) ) + $metadata ); }
+		return array( 'proxy' => true, 'method' => $method, 'route' => $route, 'status' => $status, 'data' => self::redact( $data ) ) + $metadata;
 	}
 
 	private static function control_system( string $action, array $args ) {
