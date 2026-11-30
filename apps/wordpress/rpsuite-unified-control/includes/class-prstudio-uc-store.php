@@ -883,16 +883,19 @@ final class PRSTUDIO_UC_Store {
 		return $task;
 	}
 
-	public static function heartbeat( string $task_uuid, string $lease_token, string $device_uuid = '' ): bool {
+	public static function heartbeat( string $task_uuid, string $lease_token, string $device_uuid = '', bool $require_unexpired = false ): bool {
 		global $wpdb;
 		if ( '' === $lease_token ) { return false; }
 		// phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter -- table/column identifier only, from a fixed helper or the identifier() allowlist + SHOW TABLES check -- never external input; values are parameterized via $wpdb->prepare()
 		$owner_sql = '' !== $device_uuid ? ' AND device_uuid = %s' : '';
-		$params = array( gmdate( 'Y-m-d H:i:s', time() + self::LEASE_SECONDS ), self::now(), $task_uuid, $lease_token, PRSTUDIO_UC_State_Machine::LEASED, PRSTUDIO_UC_State_Machine::RUNNING );
+		$expiry_sql = $require_unexpired ? ' AND lease_expires_gmt > %s' : '';
+		$now = self::now();
+		$params = array( gmdate( 'Y-m-d H:i:s', time() + self::LEASE_SECONDS ), $now, $task_uuid, $lease_token, PRSTUDIO_UC_State_Machine::LEASED, PRSTUDIO_UC_State_Machine::RUNNING );
 		if ( '' !== $device_uuid ) { $params[] = $device_uuid; }
+		if ( $require_unexpired ) { $params[] = $now; }
 		$updated = $wpdb->query( $wpdb->prepare(
 			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- fixed table/owner predicate; values are parameterized.
-			'UPDATE ' . self::tasks_table() . ' SET lease_expires_gmt = %s, updated_gmt = %s WHERE task_uuid = %s AND lease_token = %s AND status IN (%s,%s)' . $owner_sql,
+			'UPDATE ' . self::tasks_table() . ' SET lease_expires_gmt = %s, updated_gmt = %s WHERE task_uuid = %s AND lease_token = %s AND status IN (%s,%s)' . $owner_sql . $expiry_sql,
 			...$params
 		) );
 		if ( false === $updated ) { return false; }
@@ -907,8 +910,9 @@ final class PRSTUDIO_UC_Store {
 		// phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQL.NotPrepared -- fixed table identifier and parameterized values.
 		$owned_params = array( $task_uuid, $lease_token, PRSTUDIO_UC_State_Machine::LEASED, PRSTUDIO_UC_State_Machine::RUNNING );
 		if ( '' !== $device_uuid ) { $owned_params[] = $device_uuid; }
+		if ( $require_unexpired ) { $owned_params[] = $now; }
 		$owned=$wpdb->get_var($wpdb->prepare(
-			'SELECT 1 FROM '.self::tasks_table().' WHERE task_uuid = %s AND lease_token = %s AND status IN (%s,%s)' . $owner_sql . ' LIMIT 1',
+			'SELECT 1 FROM '.self::tasks_table().' WHERE task_uuid = %s AND lease_token = %s AND status IN (%s,%s)' . $owner_sql . $expiry_sql . ' LIMIT 1',
 			...$owned_params
 		));
 		return '1' === (string) $owned;

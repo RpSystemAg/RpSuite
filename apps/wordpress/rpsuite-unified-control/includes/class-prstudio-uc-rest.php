@@ -487,8 +487,10 @@ final class PRSTUDIO_UC_REST {
 
 	public static function task_heartbeat( WP_REST_Request $request ) {
 		$device = (array) $request->get_param( '_prstudio_device' );
+		$require_unexpired = $request->get_param('require_unexpired') === true;
 		return array(
-			'ok' => PRSTUDIO_UC_Store::heartbeat( (string) $request['task'], self::lease( $request ), (string) ( $device['device_uuid'] ?? '' ) ),
+			'ok' => PRSTUDIO_UC_Store::heartbeat( (string) $request['task'], self::lease( $request ), (string) ( $device['device_uuid'] ?? '' ), $require_unexpired ),
+			'checked_unexpired' => $require_unexpired,
 		);
 	}
 

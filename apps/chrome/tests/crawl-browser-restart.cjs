@@ -1,0 +1,243 @@
+// Drives only the extension worker through CDP so the extension owns its page debuggers.
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+const fs = require('node:fs/promises');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
+
+async function waitFor(read, description, timeout = 25_000) {
+  const deadline = Date.now() + timeout;
+  do {
+    const result = await read();
+    if (result) return result;
+    await delay(100);
+  } while (Date.now() < deadline);
+  throw new Error('Timed out waiting for ' + description);
+}
+
+async function launch(executable, extension, profile) {
+  const portFile = path.join(profile, 'DevToolsActivePort');
+  await fs.rm(portFile, { force: true });
+  const browser = spawn(executable, ['--headless=new', '--enable-unsafe-extension-debugging',
+    '--no-first-run', '--disable-background-networking', '--disable-component-update',
+    '--remote-debugging-port=0', '--user-data-dir=' + profile,
+    '--disable-extensions-except=' + extension, '--load-extension=' + extension, 'about:blank'],
+  { stdio: 'ignore', windowsHide: true });
+  const exited = once(browser, 'exit');
+  exited.catch(() => {});
+  let socket;
+  let send;
+  let workerSession;
+  const close = async () => {
+    try {
+      if (socket?.readyState === WebSocket.OPEN) {
+        if (workerSession) {
+          await send('Target.detachFromTarget', { sessionId: workerSession }).catch(() => {});
+        }
+        await Promise.race([send('Browser.close').catch(() => {}), exited, delay(5000, null, { ref: false })]);
+      }
+      if (!await Promise.race([exited.then(() => true), delay(12_000, false, { ref: false })])) {
+        browser.kill();
+        await Promise.race([exited, delay(12_000, null, { ref: false }).then(() => {
+          throw new Error('Isolated browser did not exit: pid ' + browser.pid);
+        })]);
+      }
+    } finally {
+      socket?.close();
+    }
+  };
+  try {
+    const port = await waitFor(async () => {
+      if (browser.exitCode !== null) throw new Error('Browser exited at startup');
+      const contents = await fs.readFile(portFile, 'utf8').catch(() => '');
+      return /^\d+$/u.test(contents.split('\n')[0].trim()) && contents.split('\n')[0].trim();
+    }, 'DevTools port');
+    const url = 'http://127.0.0.1:' + port + '/json/version';
+    const version = await waitFor(() => fetch(url).then(response => response.json()).catch(() => null), 'DevTools');
+    socket = new WebSocket(version.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      socket.addEventListener('open', resolve, { once: true });
+      socket.addEventListener('error', reject, { once: true });
+    });
+    let nextId = 0;
+    const pending = new Map();
+    socket.addEventListener('message', event => {
+      const message = JSON.parse(event.data);
+      pending.get(message.id)?.(message);
+    });
+    send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+      const id = ++nextId;
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error('CDP timeout: ' + method));
+      }, 12_000);
+      timer.unref();
+      pending.set(id, message => {
+        clearTimeout(timer);
+        pending.delete(id);
+        if (message.error) reject(new Error(message.error.message));
+        else resolve(message.result);
+      });
+      socket.send(JSON.stringify({ id, method, params, sessionId }));
+    });
+    const worker = await waitFor(async () => (await send('Target.getTargets')).targetInfos
+      .find(target => target.type === 'service_worker' && target.url.endsWith('/service-worker-bootstrap.js')),
+    'extension service worker');
+    const { sessionId } = await send('Target.attachToTarget', { targetId: worker.targetId, flatten: true });
+    workerSession = sessionId;
+    const evaluate = async (source, value) => {
+      const result = await send('Runtime.evaluate', {
+        expression: '(' + source.toString() + ')(' + JSON.stringify(value) + ')',
+        awaitPromise: true, returnByValue: true,
+      }, sessionId);
+      if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description);
+      return result.result.value;
+    };
+    await waitFor(() => evaluate(() => Boolean(globalThis.rpCrawlTest)), 'worker initialization');
+    return { evaluate, close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
+function utcExpiry(seconds) {
+  return new Date(Date.now() + seconds * 1000).toISOString().slice(0, 19).replace('T', ' ');
+}
+
+async function scenario(executable, extension, profile, mode) {
+  const hits = {};
+  const events = [];
+  const terminal = [];
+  let ready = false;
+  let claimed = false;
+  let restarted = false;
+  const task = {
+    task_uuid: 'crawl-fixture', job_uuid: 'job-fixture', objective_id: 'objective-fixture',
+    idempotency_key: 'crawl-restart-fixture', lease_token: 'fixture-lease', step_index: 0,
+    action: 'playwright_link_crawl', status: 'leased', lease_expires_gmt: utcExpiry(150),
+  };
+  const issuer = http.createServer(async (request, response) => {
+    const route = new URL(request.url, 'http://127.0.0.1').pathname;
+    if (route === '/crawl-first' || route === '/crawl-next') {
+      hits[route] = (hits[route] || 0) + 1;
+      events.push(route);
+      response.setHeader('Content-Type', 'text/html');
+      response.end('<!doctype html><title>Fixture</title>' +
+        (route === '/crawl-first' ? '<a href="/crawl-next">Next</a>' : '<p>Final page</p>'));
+      return;
+    }
+    if (route === '/robots.txt') {
+      response.setHeader('Content-Type', 'text/plain');
+      response.end('User-agent: *\nAllow: /\n');
+      return;
+    }
+    let result = { ok: true };
+    if (route.endsWith('/tasks/next') && ready && !claimed) {
+      claimed = true;
+      result = { task };
+    } else if (route.endsWith('/tasks/crawl-fixture')) {
+      result = { ...task };
+      if (restarted) {
+        if (mode === 'expired') result.lease_expires_gmt = utcExpiry(-20);
+        if (mode === 'replaced') result.lease_token = 'different-lease';
+      }
+    } else if (route.endsWith('/running')) {
+      task.status = 'running';
+    } else if (request.method === 'POST') {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      const body = JSON.parse(Buffer.concat(chunks).toString() || '{}');
+      if (route.endsWith('/tasks/crawl-fixture/heartbeat') && body.require_unexpired) {
+        events.push('strict_heartbeat');
+        result = { ok: mode === 'valid' && body.lease_token === 'fixture-lease', checked_unexpired: true };
+      } else if (route.endsWith('/complete') || route.endsWith('/fail')) {
+        const kind = route.split('/').at(-1);
+        terminal.push({ kind, body });
+        task.status = kind === 'complete' ? 'completed' : 'failed';
+      }
+    }
+    response.setHeader('Content-Type', 'application/json');
+    response.end(JSON.stringify(result));
+  });
+  issuer.listen(0, '127.0.0.1');
+  await once(issuer, 'listening');
+  const origin = 'http://127.0.0.1:' + issuer.address().port;
+  task.arguments = { url: origin + '/crawl-first', max_pages: 2, max_depth: 1, delay_ms: 10_000 };
+  let browser;
+  try {
+    browser = await launch(executable, extension, profile);
+    await browser.evaluate(async siteUrl => {
+      await rpCrawlTest.startRuntime('fixture_ready');
+      await chrome.storage.local.set({ prstudioConfig: { siteUrl, apiBase: siteUrl, deviceKey: 'fixture-device' } });
+    }, origin);
+    ready = true;
+    await browser.evaluate(() => { void rpCrawlTest.startRuntime('fixture_new_task'); });
+    await waitFor(() => browser.evaluate(async () => {
+      const row = (await chrome.storage.local.get('rpsuite_crawl_boundary_v1')).rpsuite_crawl_boundary_v1;
+      return row?.pages.length === 1;
+    }), 'first persisted crawl boundary');
+    assert.deepEqual(hits, { '/crawl-first': 1 });
+    assert.equal(terminal.length, 0);
+    await browser.close();
+    browser = null;
+    restarted = true;
+    browser = await launch(executable, extension, profile);
+    await waitFor(() => browser.evaluate(async () => {
+      const stored = await chrome.storage.local.get(['prstudioActiveTask', 'rpsuite_crawl_boundary_v1']);
+      return !stored.prstudioActiveTask && !stored.rpsuite_crawl_boundary_v1;
+    }), 'startup to reconcile active crawl', 45_000);
+    if (mode === 'valid') {
+      assert.deepEqual(events, ['/crawl-first', 'strict_heartbeat', '/crawl-next']);
+      assert.equal(terminal.length, 1);
+      assert.equal(terminal[0].kind, 'complete');
+      assert.equal(terminal[0].body.lease_token, 'fixture-lease');
+      const report = terminal[0].body.result.observation.data;
+      assert.equal(report.resumed_from_page_count, 1);
+      assert.equal(report.successful_count, 2);
+    } else {
+      assert.deepEqual(events, mode === 'revoked_during_resume'
+        ? ['/crawl-first', 'strict_heartbeat'] : ['/crawl-first']);
+      assert.equal(terminal.length, 0);
+    }
+    console.log('PASS browser process restart / ' + mode + ': ' + JSON.stringify(hits));
+  } catch (error) {
+    const logs = await browser?.evaluate(async () => {
+      const stored = await chrome.storage.local.get('prstudioLogs');
+      return stored.prstudioLogs?.slice(-10).map(entry => entry.type);
+    }).catch(() => []);
+    console.error({ mode, hits, events, terminal: terminal.map(value => value.kind), logs });
+    throw error;
+  } finally {
+    try { await browser?.close(); }
+    finally { issuer.close(); }
+  }
+}
+
+async function main() {
+  const [executable, source = path.resolve(__dirname, '..'), only] = process.argv.slice(2);
+  assert.ok(executable, 'Pass a Chromium executable as the first argument');
+  const modes = ['valid', 'expired', 'replaced', 'revoked_during_resume'];
+  assert.ok(!only || modes.includes(only), 'Unknown scenario');
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rpsuite-crawl-restart-'));
+  try {
+    const extension = path.join(folder, 'extension');
+    await fs.cp(source, extension, { recursive: true });
+    const bridge = path.join(extension, 'lib/rp-playwright-extension-bridge.js');
+    await fs.writeFile(bridge, (await fs.readFile(bridge, 'utf8'))
+      .replace('com.rpsuite.browser_bridge', 'com.rpsuite.isolated_restart_fixture'));
+    await fs.appendFile(path.join(extension, 'service-worker.js'), '\nexport { startRuntime };\n');
+    await fs.appendFile(path.join(extension, 'service-worker-bootstrap.js'),
+      '\nimport { startRuntime } from "./service-worker.js"; globalThis.rpCrawlTest = { startRuntime };\n');
+    for (const mode of only ? [only] : modes) {
+      await scenario(path.resolve(executable), extension, path.join(folder, mode), mode);
+    }
+  } finally {
+    await fs.rm(folder, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
+  }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });

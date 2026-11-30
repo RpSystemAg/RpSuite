@@ -6,7 +6,7 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 2363,
-      "sha256": "95d46265d1fbba5a142dbc9656dab2f24670328669d2e604570d4c7e539afe3e"
+      "sha256": "0afd0c992ac298f7431d949fa2620b823c11d463f6a9938dcaaf09f9384960bc"
     },
     {
       "path": "CHANGELOG.md",
@@ -1996,7 +1996,7 @@
     {
       "path": "manifest.json",
       "bytes": 1726,
-      "sha256": "f0b01f046d84a4a32e7d638f071108b4baede8b4650eccf95b524cde26a41c90"
+      "sha256": "35ed15c037227a03c356911309b5e6587318a0aa1ec29c894820fb1c6073fcc5"
     },
     {
       "path": "page-runtime-main.js",
@@ -2015,8 +2015,8 @@
     },
     {
       "path": "service-worker.js",
-      "bytes": 759035,
-      "sha256": "39ba1d36436e5f2b30b2d41cc98f6de5792fef6c064873862251bace78748b71"
+      "bytes": 761585,
+      "sha256": "6c65eb4cd98db5caea63665b8d42936907b8329ae3f9198016cc11fd78e18498"
     },
     {
       "path": "sidepanel.css",
@@ -2043,8 +2043,8 @@
   "release": "cycle05-browser-observation-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "ab6029f54de1629c9d4d79f6f6e8249e71733bccf2d59d22b8fa27fd576d0da0",
+  "tree_digest": "a4cd02cfc9d28ae0c733ee1c24730c8cc7019a99aec8129782983b2923aaa41a",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.17",
+  "version": "2.0.18",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }
