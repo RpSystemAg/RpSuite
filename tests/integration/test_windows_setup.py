@@ -11,6 +11,7 @@ from urllib.error import URLError
 from urllib.request import urlopen
 from zipfile import ZipFile
 
+sys.dont_write_bytecode = True
 from test_embedded_powershell import test_agent_shell, test_embedded_powershell
 
 
@@ -124,7 +125,10 @@ def main():
     until = monotonic() + 25
     while install.exists() and monotonic() < until:
         sleep(0.5)
-    assert not install.exists() and sha256(secret_file.read_bytes()).digest() == previous_secret_hash
+    if install.exists():
+        raise AssertionError("Uninstall left installed paths: " + ", ".join(
+            p.relative_to(install).as_posix() for p in list(install.rglob("*"))[:12]))
+    assert sha256(secret_file.read_bytes()).digest() == previous_secret_hash
     assert not any(value for _, _, value in registrations())
     print("Clean install, browser registrations, launcher, native bridge, reinstall, uninstall and retained identity passed")
 

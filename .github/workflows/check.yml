@@ -40,4 +40,4 @@ jobs:
           path: delivery
           persist-credentials: false
       - name: Install, verify and uninstall in a fresh user profile
-        run: python tests/integration/test_windows_setup.py delivery
+        run: python -B tests/integration/test_windows_setup.py delivery
