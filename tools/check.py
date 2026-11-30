@@ -24,6 +24,7 @@ def php_lint(path):
 
 
 def main():
+    run(sys.executable, '-B', ROOT / 'tools/workflow_index.py')
     python_files = sorted(path for name in ('apps', 'tests', 'tools') for path in (ROOT / name).rglob('*.py'))
     for path in python_files:
         ast.parse(path.read_bytes(), filename=str(path))
@@ -39,6 +40,7 @@ def main():
         ('test-compound-routing.php', [WP]),
         ('test-capability-inventory.php', [WP]),
         ('test-workflow-catalog.php', [WP]),
+        ('test-workflow-dry-run.php', [WP]),
         ('test-workflow-continuity.php', [WP]),
         ('test_term_meta.php', [WP]),
     ):

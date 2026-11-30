@@ -1,12 +1,12 @@
 {
   "algorithm": "SHA-256",
   "component": "browser_agent",
-  "file_count": 404,
+  "file_count": 406,
   "files": [
     {
       "path": "BUILD-INFO.json",
       "bytes": 2363,
-      "sha256": "fbfdeeea8fd949a54f8267687ee7b72a0e1916735787982f50423098cd27412e"
+      "sha256": "b0d21109659aae6918162a2a215a25480a3126bcb25eeedb46e1eda4a08ae1fa"
     },
     {
       "path": "CHANGELOG.md",
@@ -24,9 +24,14 @@
       "sha256": "6d602191187b35b9b01d2cffa01c8469c2c8d9de8a96f1bf868e0f264f51c81d"
     },
     {
+      "path": "THIRD-PARTY-LICENSES/SAX-LICENSE.md",
+      "bytes": 1552,
+      "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004"
+    },
+    {
       "path": "THIRD-PARTY-NOTICES.md",
-      "bytes": 1475,
-      "sha256": "1d3a42022cff1e1f839a2e76dfd7b9ab76cf5225ac356af87f660b4a5baa5a6e"
+      "bytes": 1891,
+      "sha256": "2c03b4636c1bc4aef2d4ac55e524398210ba2217a085a6b2c454ebb5b0da782c"
     },
     {
       "path": "agent.html",
@@ -1919,6 +1924,11 @@
       "sha256": "3ebeb1da014b45cd3303924c84fde078586af245a0b1d14068215bf997ffea6d"
     },
     {
+      "path": "lib/sax.js",
+      "bytes": 50962,
+      "sha256": "1485eddb7eb2f0e5b734c57345e52b48e629e115844acab7f92ce0a908a358ec"
+    },
+    {
       "path": "lib/screenshot-candidates.js",
       "bytes": 3506,
       "sha256": "3d545ab99efa3828c200f74469a9c1b3fb224ba23e4955e900ef2d1484f70c86"
@@ -1986,7 +1996,7 @@
     {
       "path": "manifest.json",
       "bytes": 1726,
-      "sha256": "a8c0ada75d633851092f22842ab54116417f8926017677203ca752f3b52dee22"
+      "sha256": "db35d91ae63bfad490bf04bb953638e80fda00f96c2fdf4aa618ab52e382d5ea"
     },
     {
       "path": "page-runtime-main.js",
@@ -2005,8 +2015,8 @@
     },
     {
       "path": "service-worker.js",
-      "bytes": 751793,
-      "sha256": "c7c5955614ef7bbb81cd5f578ffb062ab71a90e64fd5eb4af3aeb65feffc0402"
+      "bytes": 759035,
+      "sha256": "39ba1d36436e5f2b30b2d41cc98f6de5792fef6c064873862251bace78748b71"
     },
     {
       "path": "sidepanel.css",
@@ -2033,8 +2043,8 @@
   "release": "cycle05-browser-observation-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "6602e0096f35f710bdc85666fc49819b70be7b5ede58ba9e6c45bd2eb94b6d66",
+  "tree_digest": "2b77b04d180b6b3269e33ba3d3eb6921b7f5c515eb3f6c470f2041bd70606614",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.12",
+  "version": "2.0.13",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }

@@ -14,6 +14,8 @@ final class PRSTUDIO_UC_Enterprise_Workflows {
     public const REFERENCE_DATE = '2026-08-30';
     public const RUNTIME_STORE_VERSION = '2.0.0';
     private static ?array $index_cache = null;
+    private static ?array $lookup_cache = null;
+    private static ?array $opcode_cache = null;
     private static array $shard_cache = array();
     private static $design_profile_cache = false;
 
@@ -40,19 +42,34 @@ final class PRSTUDIO_UC_Enterprise_Workflows {
 
     private static function index(): array {
         if ( is_array( self::$index_cache ) ) { return self::$index_cache; }
-        $index = self::load_json_file( self::runtime_dir() . 'index.json' );
-        if ( ! is_array( $index ) || ! is_array( $index['items'] ?? null ) ) {
+        $index = self::load_json_file( self::runtime_dir() . 'metadata.json' );
+        if ( ! is_array( $index ) ) {
             self::$index_cache = array(
                 'schema_version'=>self::RUNTIME_STORE_VERSION,
                 'runtime_store_version'=>self::RUNTIME_STORE_VERSION,
                 'reference_date'=>self::REFERENCE_DATE,
                 'workflow_count'=>0,'phase_count'=>0,'waves'=>array(),'domains'=>array(),
-                'registry_hash'=>'','items'=>array(),'store_error'=>'runtime_store_unavailable',
+                'registry_hash'=>'','store_error'=>'runtime_store_unavailable',
             );
             return self::$index_cache;
         }
         self::$index_cache = $index;
         return self::$index_cache;
+    }
+
+    private static function catalog_rows(): Generator {
+        $path = self::runtime_dir() . 'catalog.jsonl.gz';
+        $file = is_readable($path) ? gzopen($path, 'rb') : false;
+        if (!$file) { throw new RuntimeException('workflow_catalog_unavailable'); }
+        try {
+            while (false !== ($line = gzgets($file, 32768))) {
+                $row = json_decode($line, true, 32, JSON_THROW_ON_ERROR);
+                if (!is_array($row) || empty($row['id'])) { throw new RuntimeException('workflow_catalog_row_invalid'); }
+                yield $row['id'] => $row;
+            }
+        } finally {
+            gzclose($file);
+        }
     }
 
     private static function shard( string $name ): array {
@@ -68,6 +85,8 @@ final class PRSTUDIO_UC_Enterprise_Workflows {
 
     public static function reset_for_test(): void {
         self::$index_cache = null;
+        self::$lookup_cache = null;
+        self::$opcode_cache = null;
         self::$shard_cache = array();
         self::$design_profile_cache = false;
     }
@@ -156,7 +175,7 @@ final class PRSTUDIO_UC_Enterprise_Workflows {
         $offset = max( 0, min( (int) ( $d['workflow_count'] ?? 0 ), (int) ( $args['offset'] ?? 0 ) ) );
         $matched = 0;
         $rows = array();
-        foreach ( (array) $d['items'] as $w ) {
+        foreach ( self::catalog_rows() as $w ) {
             if ( ! is_array( $w ) || ! self::matches_filters( $w, $domain, $wave, $risk, $browser, $mode ) ) { continue; }
             if ( $matched >= $offset && count( $rows ) < $limit ) {
                 $rows[] = self::compact( $w );
@@ -173,10 +192,24 @@ final class PRSTUDIO_UC_Enterprise_Workflows {
 
     public static function get( string $id ): ?array {
         $id = sanitize_key( $id ); if ( '' === $id ) { return null; }
-        $d = self::index(); $locator = $d['items'][ $id ] ?? null;
-        if ( ! is_array( $locator ) || empty( $locator['shard'] ) ) { return null; }
-        $items = self::shard( (string) $locator['shard'] );
+        if (self::$lookup_cache === null) {
+            self::$lookup_cache = self::load_json_file(self::runtime_dir() . 'lookup.json') ?? array();
+        }
+        $locator = self::$lookup_cache[$id] ?? null;
+        if (!is_string($locator)) { return null; }
+        $items = self::shard($locator);
         return is_array( $items[ $id ] ?? null ) ? $items[ $id ] : null;
+    }
+
+    public static function exact_command_route(string $id): ?array {
+        if (self::$opcode_cache === null) {
+            self::$opcode_cache = self::load_json_file(self::runtime_dir() . 'opcodes.json') ?? array();
+        }
+        $route = self::$opcode_cache[$id] ?? null;
+        if (!is_string($route) || !preg_match('/^[rdw][0-9]+$/D', $route)) { return null; }
+        $read_only = $route[0] === 'r';
+        return array('kind'=>'workflow','executor_lane'=>'workflow','mutation'=>!$read_only,'read_only'=>$read_only,
+            'destructive'=>$route[0] === 'd','route_cost'=>50,'id'=>$id,'opcode'=>(int) substr($route, 1));
     }
 
     public static function describe( string $id ): array {
@@ -192,20 +225,39 @@ final class PRSTUDIO_UC_Enterprise_Workflows {
 
     public static function search( string $query, array $args = array() ): array {
         $d = self::index(); $q = self::tokens( $query );
+        $unified = class_exists('PRSTUDIO_UC_Complete_Runtime_Registry')
+            ? PRSTUDIO_UC_Complete_Runtime_Registry::search_unified($query, array('kinds'=>array('workflows'),'per_kind_limit'=>12))
+            : array();
+        // Keep the original semantic and exact-ID suggestions at the head of every search.
+        // Use the complete workflow index for filters and continuation past those suggestions.
+        $semantic = array_column($unified['grouped']['workflows'] ?? array(), null, 'id');
         $domain=sanitize_key((string)($args['domain']??'')); $wave=isset($args['wave'])?(int)$args['wave']:0;
         $risk=sanitize_key((string)($args['risk_class']??'')); $browser=sanitize_key((string)($args['browser_requirement']??''));
-        $mode=sanitize_key((string)($args['execution_mode']??'')); $limit=max(1,min(100,(int)($args['limit']??12)));
+        $mode=sanitize_key((string)($args['execution_mode']??'')); $limit=max(1,min(100,(int)($args['limit']??20)));
         $offset=max(0,min((int)($d['workflow_count']??0),(int)($args['offset']??0))); $scored=array();
-        foreach ( (array) $d['items'] as $w ) {
+        foreach ( self::catalog_rows() as $w ) {
             if ( ! is_array( $w ) || ! self::matches_filters( $w,$domain,$wave,$risk,$browser,$mode ) ) { continue; }
             $hay = array_values( array_unique( array_map( 'strval', (array) ( $w['search_tokens'] ?? array() ) ) ) );
             $score=0; foreach($q as $token){ if(in_array($token,$hay,true)){$score+=10;} foreach($hay as $h){if(strlen($token)>=4&&str_starts_with($h,$token)){$score+=2;break;}} }
-            if($score>0||empty($q)){$scored[]=array('score'=>$score,'workflow'=>$w);}
+            $id=(string)$w['id'];
+            if (isset($semantic[$id])) { $score=(int)$semantic[$id]['score']; }
+            if ($score>0) { $scored[$id]=$score; }
         }
-        usort($scored,static fn($a,$b)=>(int)$b['score']<=>(int)$a['score']?:strcmp((string)$a['workflow']['id'],(string)$b['workflow']['id']));
-        $slice=array_slice($scored,$offset,$limit);$items=array();foreach($slice as $row){$items[]=array('score'=>(int)$row['score'])+self::compact($row['workflow']);}
+        uksort($scored,static fn($a,$b)=>(isset($semantic[$b])<=>isset($semantic[$a]))?:($scored[$b]<=>$scored[$a])?:strcmp($a,$b));
+        $page=array_slice($scored,$offset,$limit,true);
+        $rows=array();
+        if ($page) {
+            foreach (self::catalog_rows() as $id=>$row) {
+                if (isset($page[$id])) { $rows[$id]=self::compact($row); }
+                if (count($rows)===count($page)) { break; }
+            }
+        }
+        $items=array();
+        foreach($page as $id=>$score){
+            $items[]=($semantic[$id]??array('kind'=>'workflows','score'=>$score))+$rows[$id];
+        }
         $next=$offset+count($items);
-        return array('query'=>$query,'count'=>count($items),'matched'=>count($scored),'offset'=>$offset,'has_more'=>$next<count($scored),'next_offset'=>$next<count($scored)?$next:null,'items'=>$items,'registry_hash'=>(string)($d['registry_hash']??''),'total_workflows'=>(int)($d['workflow_count']??0),'runtime_store_version'=>(string)($d['runtime_store_version']??''));
+        return array('query'=>$query,'count'=>count($items),'matched'=>count($scored),'offset'=>$offset,'has_more'=>$next<count($scored),'next_offset'=>$next<count($scored)?$next:null,'items'=>$items,'source'=>'unified-operation-index-v1+workflow-index','index_hash'=>(string)($unified['index_hash']??''),'registry_hash'=>(string)($d['registry_hash']??''),'total_workflows'=>(int)($d['workflow_count']??0),'runtime_store_version'=>(string)($d['runtime_store_version']??''));
     }
 
     private static function input_value( array $inputs, string $path, &$found = null ) {

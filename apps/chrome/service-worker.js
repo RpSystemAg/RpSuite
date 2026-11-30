@@ -1,4 +1,5 @@
 import { createSemanticObservationLedger, sameLiveTargetIdentity } from "./lib/semantic-observations.js";
+import { createParser as createXmlParser } from "./lib/sax.js";
 import { buildModelBrowserFeedback } from "./lib/model-browser-feedback.js";
 import { postActionObservationRequest, createAgentTurnReceipt,
   initializeMutationVerification, recordMutationVerification } from "./lib/agent-turn-contract.js";
@@ -2428,6 +2429,11 @@ async function recoverSavedTask() {
   if (!saved?.taskId) return { action: "none" };
   const disposition = recoveryDisposition(saved);
   if (disposition.action === "uncertain_side_effect") {
+    const crawl = await readCrawlBoundary(saved);
+    if (crawl) {
+      await saveActiveTask({ ...saved, crawlResumeAttempt: crawl.attempt });
+      return { action: "resume_crawl_boundary", completedPages: crawl.pages.length };
+    }
     const officialRecovery = saved?.inFlight?.officialRecovery || null;
     if (officialRecovery?.action && officialRecovery?.idempotencyKey) {
       // A supervised Playwright mutation is recoverable without replay: the
@@ -8000,6 +8006,18 @@ async function captureVisibleTabRateLimited(tabId, timeoutMs = LOCAL_CAPTURE_TIM
 }
 
 async function measureCapturedImage(base64Data, format = "png") {
+  // CDP and captureVisibleTab produce the encoded bytes. Read PNG's IHDR so
+  // measurement also works when a worker cannot allocate a second bitmap.
+  if (format === "png" && typeof base64Data === "string" && base64Data.startsWith("iVBORw0KGgo")) {
+    try {
+      const prefix = Uint8Array.from(atob(base64Data.slice(0, 32)), c => c.charCodeAt(0));
+      const header = new DataView(prefix.buffer);
+      if (header.getUint32(8) === 13 && header.getUint32(12) === 0x49484452) {
+        const width = header.getUint32(16), height = header.getUint32(20);
+        if (width && height) return { width, height, verified: true };
+      }
+    } catch { /* Fall back to the browser's decoder. */ }
+  }
   if (!base64Data || typeof createImageBitmap !== "function") return { width: null, height: null, verified: false };
   let bitmap = null;
   try {
@@ -8164,8 +8182,8 @@ async function captureScreenshot(tabId, fullPage = false, lazyLoad = false, opti
   const capturedCssWidth = Number(captured.params?.clip?.width || metrics.viewportWidth || plannedWidth);
   const capturedCssHeight = Number(captured.params?.clip?.height || metrics.viewportHeight || plannedHeight);
   const capturedScale = Number(captured.params?.clip?.scale || 1);
-  const bitmapCoversRequestedClip = !captured.actualDimensionsVerified
-    || (Number(captured.actualWidth || 0) >= Math.max(1, Math.floor(capturedCssWidth * capturedScale))
+  const bitmapCoversRequestedClip = captured.actualDimensionsVerified
+    && (Number(captured.actualWidth || 0) >= Math.max(1, Math.floor(capturedCssWidth * capturedScale))
       && Number(captured.actualHeight || 0) >= Math.max(1, Math.floor(capturedCssHeight * capturedScale)));
   const fullPageComplete = !fullPage || (captured.via === "cdp" && Boolean(captured.params?.clip)
     && capturedCssWidth >= requestedWidth && capturedCssHeight >= requestedHeight && bitmapCoversRequestedClip);
@@ -9838,6 +9856,7 @@ async function deliverCrawlReport(report, exportRequested) {
     inventory_complete: report.inventory_complete,
     page_count: report.page_count,
     visited_count: report.visited_count,
+    resumed_from_page_count: report.resumed_from_page_count,
     successful_count: report.successful_count,
     discovered_count: report.discovered_count,
     discovered_truncated: report.discovered_truncated,
@@ -9855,7 +9874,32 @@ async function deliverCrawlReport(report, exportRequested) {
   };
 }
 
+// Only a leased rendered crawl can resume. A checkpoint exists exclusively
+// between fully cleaned-up batches, never while opening a tab or exporting.
+// Session storage survives MV3 worker eviction and is cleared on browser exit.
+const CRAWL_BOUNDARY = 'rpsuite_crawl_boundary_v1';
+const CRAWL_BOUNDARY_BYTES = 2 * 1024 * 1024;
+
+async function crawlBoundaryOwner(state) {
+  if (state?.phase !== 'in_flight' || !state.taskId || !state.leaseToken
+      || state.inFlight?.type !== 'contract_action' || state.inFlight.action !== 'playwright_link_crawl'
+      || !state.inFlight.digest || !state.inFlight.attemptId) return null;
+  return sha256Text(JSON.stringify([state.taskId, state.leaseToken, state.remoteHostType,
+    state.jobUuid, state.objectiveId, state.idempotencyKey, state.stepIndex, state.inFlight.digest]));
+}
+
+async function readCrawlBoundary(state) {
+  const owner = await crawlBoundaryOwner(state);
+  if (!owner) return null;
+  const row = (await chrome.storage.session.get(CRAWL_BOUNDARY))[CRAWL_BOUNDARY];
+  if (!row || row.owner !== owner || row.expires <= Date.now()
+      || (row.attempt !== state.inFlight.attemptId && row.attempt !== state.crawlResumeAttempt)) return null;
+  return row;
+}
+
 async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
+  const generation = taskExecutionGeneration;
+  const checkCancellation = () => { if (state?.leaseToken) throwIfTaskAborted(generation); };
   const seed = validateNavigationUrl(seedUrl);
   const nested = args?.browser && typeof args.browser === 'object' && !Array.isArray(args.browser) ? args.browser : {};
   const crawlerArgs = { ...nested, ...args };
@@ -9864,19 +9908,29 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
   if (inventoryFromSitemap && crawlerArgs.max_depth === undefined && crawlerArgs.maxDepth === undefined) crawlerArgs.max_depth = 0;
   const options = boundedCrawlerOptions(crawlerArgs);
   const seedOrigin = new URL(seed).origin;
-  const inventory = new Set();
-  let sitemapEvidence = null;
-  let inventorySource = 'link_discovery';
-  if (inventoryFromSitemap) {
+  const owner = options.maxPages > 1 ? await crawlBoundaryOwner(state) : null;
+  const saved = state?.crawlResumeAttempt ? await readCrawlBoundary(state) : null;
+  if (state?.crawlResumeAttempt && (!saved || saved.seed !== seed)) {
+    throw codedError('crawl_resume_unavailable', 'La ripresa richiede lo stesso checkpoint e la stessa pagina iniziale.');
+  }
+  const inventory = new Set(saved?.inventory);
+  let sitemapEvidence = saved?.sitemapEvidence || null;
+  let inventorySource = saved?.inventorySource || 'link_discovery';
+  if (inventoryFromSitemap && !saved) {
     const candidates = [];
-    if (crawlerArgs.sitemap_url || crawlerArgs.sitemapUrl) candidates.push(validateNavigationUrl(crawlerArgs.sitemap_url || crawlerArgs.sitemapUrl));
+    if (crawlerArgs.sitemap_url || crawlerArgs.sitemapUrl) {
+      const candidate = validateNavigationUrl(crawlerArgs.sitemap_url || crawlerArgs.sitemapUrl);
+      if (new URL(candidate).origin !== seedOrigin) throw codedError('sitemap_origin_mismatch', 'La sitemap di inventario deve appartenere alla stessa origine della pagina iniziale.');
+      candidates.push(candidate);
+    }
     else {
       for (const pathname of ['/sitemap_index.xml', '/wp-sitemap.xml', '/sitemap.xml']) candidates.push(new URL(pathname, seedOrigin).href);
     }
     for (const candidate of candidates) {
       try {
         const evidence = await runAutonomousSitemapCrawler(candidate, { max_urls: options.maxPages, max_sitemaps: crawlerArgs.max_sitemaps || 100 });
-        if (Number(evidence?.count || 0) > 0) { sitemapEvidence = evidence; break; }
+        sitemapEvidence = evidence;
+        if (Number(evidence?.count || 0) > 0) break;
       } catch (error) {
         sitemapEvidence = { action: 'playwright_sitemap_crawl', seed_url: candidate, count: 0, urls: [], errors: [{ url: candidate, error: serializeError(error) }], verified: false };
       }
@@ -9890,21 +9944,30 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
     if (inventory.size) inventorySource = 'same_origin_sitemap';
   }
   if (!inventory.size) inventory.add(seed);
-  const queue = [...inventory].map((url) => ({ url, depth: 0 }));
-  const queued = new Set(inventory);
-  const visited = new Set();
-  const pages = [];
-  const errors = [];
-  const discovered = new Set();
-  const edges = [];
-  const edgeKeys = new Set();
+  const queue = saved?.queue || [...inventory].map((url) => ({ url, depth: 0 }));
+  const visited = new Set(saved?.visited);
+  const queued = new Set([...visited, ...queue.map(item => item.url)]);
+  const pages = saved?.pages || [];
+  const resumedPages = pages.length;
+  const errors = saved?.errors || [];
+  const discovered = new Set(saved?.discovered);
+  const edges = saved?.edges || [];
+  const edgeKeys = new Set(edges.map(edge => `${edge.source}\n${edge.target}`));
   const edgeLimit = Math.min(50000, Math.max(10000, options.maxPages * 100));
-  let edgesTruncated = false;
-  let discoveredTruncated = false;
-  let currentConcurrency = options.concurrency;
-  const concurrencyHistory = [{ at: Date.now(), concurrency: currentConcurrency, reason: 'initial' }];
+  let edgesTruncated = saved?.edgesTruncated || false;
+  let discoveredTruncated = saved?.discoveredTruncated || false;
+  let currentConcurrency = saved?.currentConcurrency || options.concurrency;
+  const concurrencyHistory = saved?.concurrencyHistory || [{ at: Date.now(), concurrency: currentConcurrency, reason: 'initial' }];
+  let checkpointEnabled = Boolean(owner);
 
   while (queue.length && visited.size < options.maxPages) {
+    checkCancellation();
+    if (checkpointEnabled) {
+      // Fail before dispatch if Chrome cannot invalidate the replay marker.
+      await chrome.storage.session.remove(CRAWL_BOUNDARY);
+      delete state.crawlResumeAttempt;
+    }
+    checkCancellation();
     const batch = [];
     while (queue.length && batch.length < currentConcurrency && visited.size < options.maxPages) {
       const item = queue.shift();
@@ -9920,6 +9983,8 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
       catch (error) { return { ...item, error: serializeError(error), links: [] }; }
     }));
     const hardErrors = results.filter((page) => page?.error && page?.reason !== 'robots_disallow').length;
+    if (hardErrors) checkpointEnabled = false;
+    checkCancellation();
     const durations = results.map((page) => Number(page?.duration_ms || 0)).filter((value) => value > 0);
     const avgDuration = durations.length ? durations.reduce((sum, value) => sum + value, 0) / durations.length : 0;
     const errorRate = results.length ? hardErrors / results.length : 0;
@@ -9960,7 +10025,22 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
         }
       }
     }
-    if (queue.length && options.delayMs) await sleep(options.delayMs);
+    if (queue.length && visited.size < options.maxPages) {
+      if (checkpointEnabled) {
+        const checkpoint = { owner, attempt: state.inFlight.attemptId, expires: Date.now() + 30 * 60_000,
+          seed, inventory: [...inventory], inventorySource, sitemapEvidence, queue, visited: [...visited],
+          pages, errors, discovered: [...discovered], edges, edgesTruncated, discoveredTruncated, currentConcurrency, concurrencyHistory };
+        const encoded = JSON.stringify(checkpoint);
+        if (encoded.length <= CRAWL_BOUNDARY_BYTES && new TextEncoder().encode(encoded).length <= CRAWL_BOUNDARY_BYTES) {
+          try { await chrome.storage.session.set({ [CRAWL_BOUNDARY]: checkpoint }); }
+          catch {
+            await chrome.storage.session.remove(CRAWL_BOUNDARY);
+            checkpointEnabled = false;
+          }
+        } else checkpointEnabled = false;
+      }
+      if (options.delayMs) await sleep(options.delayMs);
+    }
   }
 
   const inbound = new Map([...inventory].map((url) => [url, 0]));
@@ -9982,13 +10062,16 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
     concurrency_history: concurrencyHistory,
     inventory_source: inventorySource,
     inventory_count: inventory.size,
-    inventory_complete: inventorySource === 'same_origin_sitemap' && successfulCount >= inventory.size,
+    inventory_complete: inventorySource === 'same_origin_sitemap' && sitemapEvidence?.complete === true
+      && pages.filter(page => page.accessible === true && inventory.has(page.requested_url || page.url)).length === inventory.size,
     sitemap: sitemapEvidence,
     pages,
     page_count: pages.length,
     visited_count: visited.size,
+    resumed_from_page_count: resumedPages,
     successful_count: successfulCount,
-    partial: successfulCount < pages.length || queue.length > 0 || edgesTruncated || discoveredTruncated,
+    partial: successfulCount < pages.length || queue.length > 0 || edgesTruncated || discoveredTruncated
+      || (inventoryFromSitemap && sitemapEvidence?.complete !== true),
     discovered_links: [...discovered],
     discovered_count: discovered.size,
     discovered_truncated: discoveredTruncated,
@@ -10008,16 +10091,46 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
   return deliverCrawlReport(report, crawlerArgs.export_json === true);
 }
 
-function xmlDecode(value) {
-  // Decode &amp; LAST. Doing it first re-introduced an ampersand that the
-  // remaining passes then treated as the start of a fresh entity, so a
-  // legitimately double-escaped "&amp;lt;script&amp;gt;" came back as real
-  // "<script>" markup. Resolving every entity in one pass makes the output a
-  // faithful decode of the input rather than a decode of its own output.
-  return String(value || '').replace(
-    /&(amp|lt|gt|quot|apos|#39);/g,
-    (_, entity) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'" }[entity])
-  );
+function parseSitemapDocument(xml) {
+  const parser = createXmlParser(true, { xmlns: true, strictEntities: true });
+  const invalid = () => { throw codedError('sitemap_invalid_document', 'La struttura XML della sitemap non è valida.'); };
+  const locations = [];
+  let depth = 0, namespace, root, entry = false, location = null, capturing = false, missing = 0;
+  parser.onerror = invalid;
+  parser.ondoctype = invalid;
+  parser.onopentag = node => {
+    depth++;
+    if (depth > 128) invalid();
+    if (depth === 1) {
+      if (root || !['urlset', 'sitemapindex'].includes(node.local)
+          || !['', 'http://www.sitemaps.org/schemas/sitemap/0.9'].includes(node.uri)) invalid();
+      namespace = node.uri;
+      root = node.local;
+    } else if (depth === 2) {
+      entry = node.uri === namespace && node.local === (root === 'urlset' ? 'url' : 'sitemap');
+      if (!entry && node.uri === namespace) invalid();
+      location = null;
+    } else if (depth === 3 && entry && node.uri === namespace && node.local === 'loc') {
+      if (location !== null) invalid();
+      capturing = true;
+      location = '';
+    } else if (capturing) invalid();
+  };
+  parser.ontext = parser.oncdata = text => {
+    if (capturing) location += text;
+  };
+  parser.onclosetag = () => {
+    if (depth === 3) capturing = false;
+    if (depth === 2 && entry) {
+      if (location?.trim()) locations.push(location.trim());
+      else missing++;
+      entry = false;
+    }
+    depth--;
+  };
+  parser.write(xml).close();
+  if (!root) invalid();
+  return { isIndex: root === 'sitemapindex', locations, missing };
 }
 
 async function readBoundedPublicText(response, maxBytes = 4 * 1024 * 1024) {
@@ -10055,15 +10168,24 @@ async function readBoundedPublicText(response, maxBytes = 4 * 1024 * 1024) {
 async function runAutonomousSitemapCrawler(seedUrl, args = {}) {
   const seed = validateNavigationUrl(seedUrl);
   const seedOrigin = new URL(seed).origin;
-  const maxSitemaps = Math.max(1, Math.min(100, Number(args.max_sitemaps || 25)));
-  const maxUrls = Math.max(1, Math.min(10000, Number(args.limit || args.max_urls || 5000)));
+  const limit = (input, fallback, maximum) => {
+    const value = Number(input ?? fallback);
+    return Number.isFinite(value) ? Math.max(1, Math.min(maximum, Math.trunc(value))) : fallback;
+  };
+  const maxSitemaps = limit(args.max_sitemaps, 25, 100);
+  const maxUrls = limit(args.limit ?? args.max_urls, 5000, 10000);
   const maxDocumentBytes = 4 * 1024 * 1024;
   const fetchTimeoutMs = boundedRuntimeTimeout(args.fetch_timeout_ms ?? args.timeout_ms ?? args.timeout, 8_000, 10_000);
   const queue = [seed];
+  const queued = new Set(queue);
   const visited = new Set();
   const urls = new Set();
   const documents = [];
   const errors = [];
+  let urlsTruncated = false;
+  let sitemapsTruncated = false;
+  let invalidLocations = 0;
+  let outOfScope = 0;
   while (queue.length && visited.size < maxSitemaps && urls.size < maxUrls) {
     const sitemapUrl = queue.shift();
     if (!sitemapUrl || visited.has(sitemapUrl)) continue;
@@ -10076,6 +10198,7 @@ async function runAutonomousSitemapCrawler(seedUrl, args = {}) {
         const response = await fetch(parsedSitemap.href, { credentials: 'omit', cache: 'no-store', redirect: 'follow', signal: controller.signal });
         const responseUrl = new URL(response.url || parsedSitemap.href);
         if (responseUrl.origin !== seedOrigin) throw codedError('sitemap_redirect_origin_mismatch', 'Redirect sitemap fuori origine bloccato.', { sitemapUrl, responseUrl: responseUrl.href, seedOrigin });
+        if (!response.ok) throw codedError('sitemap_http_status', `La sitemap ha risposto con HTTP ${response.status}.`, { status: response.status });
         const xml = await readBoundedPublicText(response, maxDocumentBytes);
         return { response, responseUrl, xml };
       })();
@@ -10085,24 +10208,30 @@ async function runAutonomousSitemapCrawler(seedUrl, args = {}) {
         () => codedError('SITEMAP_FETCH_TIMEOUT', `Fetch sitemap oltre ${fetchTimeoutMs} ms.`, { sitemapUrl, timeoutMs: fetchTimeoutMs }),
         () => controller.abort('prstudio_sitemap_fetch_timeout'),
       );
-      const locs = [...xml.matchAll(/<loc[^>]*>\s*([^<]+?)\s*<\/loc>/gi)].map((match) => xmlDecode(match[1].trim()));
-      const isIndex = /<sitemapindex[\s>]/i.test(xml);
+      const { isIndex, locations: locs, missing } = parseSitemapDocument(xml);
+      invalidLocations += missing;
       documents.push({ url: responseUrl.href, status: response.status, type: isIndex ? 'index' : 'urlset', loc_count: locs.length, bytes: new TextEncoder().encode(xml).byteLength });
       for (const loc of locs) {
         let resolved;
-        try { resolved = new URL(loc, responseUrl.href); } catch { continue; }
-        if (!['http:', 'https:'].includes(resolved.protocol) || resolved.origin !== seedOrigin) continue;
+        try { resolved = new URL(loc, responseUrl.href); } catch { invalidLocations++; continue; }
+        if (!['http:', 'https:'].includes(resolved.protocol) || resolved.username || resolved.password) { invalidLocations++; continue; }
+        if (resolved.origin !== seedOrigin) { outOfScope++; continue; }
+        resolved.hash = '';
         if (isIndex) {
-          if (queue.length + visited.size < maxSitemaps * 4) queue.push(resolved.href);
+          if (!queued.has(resolved.href)) {
+            if (queued.size >= maxSitemaps) sitemapsTruncated = true;
+            else { queued.add(resolved.href); queue.push(resolved.href); }
+          }
         } else {
-          if (urls.size >= maxUrls) break;
-          urls.add(resolved.href);
+          if (urls.size < maxUrls) urls.add(resolved.href);
+          else if (!urls.has(resolved.href)) urlsTruncated = true;
         }
       }
     } catch (error) {
       errors.push({ url: sitemapUrl, error: serializeError(error) });
     }
   }
+  const partial = errors.length > 0 || urlsTruncated || sitemapsTruncated || queue.length > 0 || invalidLocations > 0 || outOfScope > 0;
   return {
     action: 'playwright_sitemap_crawl',
     module: 'autonomous_sitemap_crawler_v2',
@@ -10112,6 +10241,13 @@ async function runAutonomousSitemapCrawler(seedUrl, args = {}) {
     urls: [...urls],
     count: urls.size,
     errors,
+    urls_truncated: urlsTruncated,
+    invalid_locations: invalidLocations,
+    out_of_scope_locations: outOfScope,
+    sitemaps_truncated: sitemapsTruncated,
+    pending_sitemaps: queue.length,
+    partial,
+    complete: !partial && documents.length > 0,
     bounded: true,
     verified: documents.length > 0 && errors.length === 0,
     credentials_sent: false,
@@ -12833,6 +12969,7 @@ async function saveActiveTask(state) {
 }
 async function clearActiveTask() {
   await chrome.storage.local.remove(STORAGE_KEYS.ACTIVE);
+  if (chrome.storage.session) await chrome.storage.session.remove(CRAWL_BOUNDARY);
 }
 
 async function getLogs() {

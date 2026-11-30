@@ -17,7 +17,7 @@ register_shutdown_function(static function () use ($root): void {
     }
     rmdir($root);
 });
-foreach (['index.php', 'gateway-job-receipts.php'] as $file) {
+foreach (['index.php', 'gateway-job-receipts.php', 'mcp-http.php'] as $file) {
     if (!copy($argv[1] . '/standalone-gateway/' . $file, $ingress . '/' . $file)) {
         throw new RuntimeException('Cannot create isolated gateway fixture');
     }
@@ -29,6 +29,40 @@ function expect_gateway($condition, string $label): void {
     if (!$condition) { throw new RuntimeException($label); }
     echo "PASS $label\n";
 }
+
+$manifestUri = 'rpsuite://self/manifest';
+foreach (['resource%2Finventory', 'città', '0', ' padded ', '=?base64?literal?='] as $value) {
+    $encoded = PRSTUDIO_UC_MCP_HTTP::encode_name($value);
+    expect_gateway(PRSTUDIO_UC_MCP_HTTP::decode_name($encoded) === $value, 'MCP header round trip for ' . $value);
+}
+expect_gateway(PRSTUDIO_UC_MCP_HTTP::encode_name('resource%2Finventory') === 'resource%2Finventory'
+    && PRSTUDIO_UC_MCP_HTTP::decode_name('=?base64?%%%?=') === null, 'literal percent and malformed sentinel handling');
+$contract = dirname($ingress) . '/contract';
+mkdir($contract, 0700);
+$manifestPath = $contract . '/rpsuite-self-manifest.json';
+$manifest = file_get_contents($argv[1] . '/contract/rpsuite-self-manifest.json');
+file_put_contents($manifestPath, $manifest);
+foreach (['2026-07-28', '2025-11-25'] as $protocol) {
+    $listed = PRSTUDIO_UC_MCP_HTTP::resource_response('resources/list', [], $protocol, 2)['result'];
+    $read = PRSTUDIO_UC_MCP_HTTP::resource_response('resources/read', ['uri'=>$manifestUri], $protocol, 3)['result'];
+    $templates = PRSTUDIO_UC_MCP_HTTP::resource_response('resources/templates/list', [], $protocol, 4)['result'];
+    $missing = PRSTUDIO_UC_MCP_HTTP::resource_response('resources/read', ['uri'=>'rpsuite://self/unknown'], $protocol, 5);
+    expect_gateway(array_column($listed['resources'], 'uri') === [$manifestUri] && $read['contents'][0]['text'] === $manifest
+        && $templates['resourceTemplates'] === [], $protocol . ' resource discovery, exact bytes and templates');
+    expect_gateway($missing['id'] === 5 && $missing['error']['code'] === ($protocol === '2026-07-28' ? -32602 : -32002)
+        && (isset($read['cacheScope']) === ($protocol === '2026-07-28')), $protocol . ' resource miss and cache headers');
+}
+unlink($manifestPath);
+$listed = PRSTUDIO_UC_MCP_HTTP::resource_response('resources/list', [], '2026-07-28', 6)['result'];
+expect_gateway(!$listed['resources'], 'gateway omits the diagnostic resource in a standalone layout without it');
+foreach (['tasks/get', 'tasks/update', 'tasks/cancel'] as $method) {
+    $rpc = ['jsonrpc'=>'2.0', 'id'=>1, 'method'=>$method, 'params'=>['taskId'=>'job_opaque']];
+    expect_gateway(rpsg_routing_headers(json_encode($rpc, JSON_THROW_ON_ERROR), '2026-07-28') ===
+        ['Mcp-Method: ' . $method, 'Mcp-Name: job_opaque'], $method . ' forwards the exact task identity');
+}
+unset($rpc['id']);
+expect_gateway(PRSTUDIO_UC_MCP_HTTP::validate_request($rpc)['error']['code'] === -32600,
+    'modern requests without a JSON-RPC ID do not enter dispatch');
 
 $jobId = 'job_' . str_repeat('a', 24);
 $seed = [
@@ -51,6 +85,14 @@ $state = ['secret'=>str_repeat('e', 64), 'jobs'=>[
     $jobId=>$seed, $cancelledId=>$cancelled, $competitorId=>$competitor, $interruptedId=>$interrupted,
 ]];
 file_put_contents($private . '/gateway-state.php', RPSG_RECEIPT_PREFIX . json_encode($state, JSON_THROW_ON_ERROR));
+$readToken = rpsg_token_material($state, 'fixture-client', 'prstudio.read', 'https://fixture.invalid/mcp');
+rpsg_with_state(static function (array &$saved) use ($readToken): bool {
+    $saved['tokens'][$readToken['id']] = $readToken['record'];
+    return true;
+}, true);
+$bearer = $readToken['response']['access_token'];
+expect_gateway(rpsg_local_token_valid($bearer) && !rpsg_local_token_valid($bearer, true)
+    && !rpsg_local_token_valid('invalid'), 'fixture bearer authorizes resource reads and excludes writes');
 
 $png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aF1sAAAAASUVORK5CYII=';
 $image = ['type'=>'image', 'mimeType'=>'image/png', 'data'=>$png];

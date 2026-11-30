@@ -140,8 +140,15 @@ def main():
     parser.add_argument('--windows-base', type=Path, help='Verified Windows payload archive')
     options = parser.parse_args()
     options.output.mkdir(parents=True, exist_ok=True)
-    wp, wp_version = load_component(ROOT / 'apps/wordpress/rpsuite-unified-control', 'MANIFEST.json')
-    chrome, chrome_version = load_component(ROOT / 'apps/chrome', 'COMPONENT-MANIFEST.json', is_chrome=True)
+    plugin_root = ROOT / 'apps/wordpress/rpsuite-unified-control'
+    extension_root = ROOT / 'apps/chrome'
+    wp, wp_version = load_component(plugin_root, 'MANIFEST.json')
+    chrome, chrome_version = load_component(extension_root, 'COMPONENT-MANIFEST.json', is_chrome=True)
+    for root, name, files in ((plugin_root, 'MANIFEST.json', wp),
+                              (extension_root, 'COMPONENT-MANIFEST.json', chrome)):
+        for manifest in (name, 'FILE-INTEGRITY.json'):
+            if (root / manifest).read_bytes() != files[manifest]:
+                raise ValueError(f'Stale release manifest: {(root / manifest).relative_to(ROOT)}')
     wp_archive = options.output / f'RpSuite-WordPress-{wp_version}.zip'
     chrome_archive = options.output / f'RpSuite-Chrome-{chrome_version}.zip'
     write_archive(wp_archive, {'rpsuite-unified-control/' + name: value for name, value in wp.items()})

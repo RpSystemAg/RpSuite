@@ -2,9 +2,11 @@
 // Test exports are appended only to an isolated copy; the shipped worker has no test API.
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const {spawn}=require('node:child_process');
+const crawlFixture = require('./crawl-recovery-fixture.cjs');
 const ext=process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(__dirname,'..');
 const scratch=path.resolve(process.env.RPSUITE_TEST_WORK || 'work/e2e');fs.mkdirSync(scratch,{recursive:true});
 const fixture=path.join(scratch,'extension');fs.cpSync(ext,fixture,{recursive:true});
+fs.writeFileSync(path.join(fixture, 'worker-lifecycle-fixture.html'), '<!doctype html><title>Fixture</title>');
 const bridgeFixture=path.join(fixture,'lib/rp-playwright-extension-bridge.js');fs.writeFileSync(bridgeFixture,fs.readFileSync(bridgeFixture,'utf8').replace('com.rpsuite.browser_bridge','com.rpsuite.session06_isolated_test'));
 const manifest=JSON.parse(fs.readFileSync(path.join(fixture,'manifest.json'),'utf8'));delete manifest.content_scripts;fs.writeFileSync(path.join(fixture,'manifest.json'),JSON.stringify(manifest));
 if(process.env.RPSUITE_TEST_NO_SELECTOR_RECOVERY==='1'){const p=path.join(fixture,'service-worker.js');fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace('attempt < 2','attempt < 1'))}
@@ -18,7 +20,7 @@ if (process.env.RPSUITE_TEST_OBSERVATION_RECOVERY === '1') {
       throw codedError(globalThis.testObservationFailure, globalThis.testObservationFailure, {method});
     }`));
 }
-fs.appendFileSync(path.join(fixture,'service-worker.js'),'\nexport { runDomAction, executeStep, registerOwnedTab, findElementCandidates, resolveCdpElementRef, waitForCdpSelector, readDomElementValue, executeJavascriptSource, captureScreenshot, cdp, pageDimensions, ensureWorkerRuntimeReady, locateSelectorInCdpSession };\n');
+fs.appendFileSync(path.join(fixture,'service-worker.js'),'\nexport { runDomAction, executeStep, runAutonomousLinkCrawler, runAutonomousSitemapCrawler, readCrawlBoundary, recoverSavedTask, saveActiveTask, clearActiveTask, registerOwnedTab, findElementCandidates, resolveCdpElementRef, waitForCdpSelector, readDomElementValue, executeJavascriptSource, captureScreenshot, cdp, pageDimensions, ensureWorkerRuntimeReady, locateSelectorInCdpSession };\n');
 fs.appendFileSync(path.join(fixture,'service-worker-bootstrap.js'),'\nimport * as testEngine from "./service-worker.js"; globalThis.testEngine = testEngine;\n');
 const pageHtml=`<!doctype html><title>CDP fixture</title><style>body{font:16px sans-serif}input,button,select{margin:8px;padding:8px}#deep{margin-top:1200px}</style>
 <h1>Fixture text</h1><button id="counter">Increment</button><output id="count">0</output>
@@ -29,7 +31,7 @@ const pageHtml=`<!doctype html><title>CDP fixture</title><style>body{font:16px s
 <div id="shadow"></div><iframe src="/frame"></iframe><button id="deep">Deep</button>
 <script>window.clicks=0;document.querySelector('#counter').onclick=()=>{document.querySelector('#count').textContent=++window.clicks};
 document.querySelector('#shadow').attachShadow({mode:'open'}).innerHTML='<button id="shadow-button">Shadow control</button>';</script>`;
-const server=http.createServer((req,res)=>{if(req.url==='/slow-next'){setTimeout(()=>{res.setHeader('Content-Type','text/html');res.end(pageHtml)},600);return}if(req.url==='/redirect'){res.writeHead(302,{Location:'/redirected'});res.end();return}if(req.url==='/slow-download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=slow.txt','Content-Length':1048576,'Accept-Ranges':'bytes'});res.write(Buffer.alloc(1024));const timer=setInterval(()=>res.write(Buffer.alloc(1024)),100);res.on('close',()=>clearInterval(timer));return}if(req.url==='/download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=fixture.txt','Content-Length':13});return res.end('fixture bytes')}res.setHeader('Content-Type','text/html');res.end(req.url==='/oopif'?'<button id="oopif-button" onclick="this.textContent=\'OOPIF done\'">OOPIF control</button>':req.url==='/frame'?'<button id="frame-button">Frame control</button>':pageHtml)});
+const server=http.createServer((req,res)=>{if(crawlFixture.respond(req,res))return;if(req.url==='/slow-next'){setTimeout(()=>{res.setHeader('Content-Type','text/html');res.end(pageHtml)},600);return}if(req.url==='/redirect'){res.writeHead(302,{Location:'/redirected'});res.end();return}if(req.url==='/slow-download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=slow.txt','Content-Length':1048576,'Accept-Ranges':'bytes'});res.write(Buffer.alloc(1024));const timer=setInterval(()=>res.write(Buffer.alloc(1024)),100);res.on('close',()=>clearInterval(timer));return}if(req.url==='/download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=fixture.txt','Content-Length':13});return res.end('fixture bytes')}res.setHeader('Content-Type','text/html');res.end(req.url==='/oopif'?'<button id="oopif-button" onclick="this.textContent=\'OOPIF done\'">OOPIF control</button>':req.url==='/frame'?'<button id="frame-button">Frame control</button>':pageHtml)});
 const results=[];
 let cleanupTestBrowser=async()=>{};
 (async()=>{
@@ -107,6 +109,7 @@ console.log('Fixture created',page.id);
 let tabId=await worker.evaluate(async id=>{await testEngine.registerOwnedTab(id);return id},page.id);
 const call=(action,args={})=>worker.evaluate(async ({tabId,action,args})=>testEngine.runDomAction(tabId,action,args),{tabId,action,args});
 const check=async(name,fn)=>{try {await fn();results.push({name,status:'passed'});console.log('PASS',name)}catch(e){results.push({name,status:'failed',error:String(e.stack||e)});console.error('FAIL',name,e.message)}};
+if (process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
 await check('viewport PNG and reduced crop dimensions are verified', async () => {
   const shot = await worker.evaluate(id => testEngine.captureScreenshot(id, false, false, {format:'png'}), tabId);
   const bytes = Buffer.from(shot.dataUrl.split(',')[1], 'base64');
@@ -280,7 +283,6 @@ if(process.env.RPSUITE_TEST_GOOGLE_ONLY==='1') {
     await check('Google clear field leaves no test query submitted',async()=>{const r=await step('fill',{selector,value:''});const actual=await readGoogle(s=>({value:document.querySelector(s).value,active:document.querySelector(s)===document.activeElement}),selector);fs.writeFileSync(path.join(scratch,'google-clear.json'),JSON.stringify({r,actual},null,2));console.log('Google clear evidence',JSON.stringify({r,actual}));assert.equal(actual.value,'')});
   }
 }
-console.log(JSON.stringify({browser:ctx.browser().version(),passed:results.filter(r=>r.status==='passed').length,failed:results.filter(r=>r.status==='failed').length}));
 if(process.env.RPSUITE_TEST_MULTISITE==='1') {
  const sites=[{name:'Wikipedia',url:'https://en.wikipedia.org/wiki/Web_browser',input:'#searchInput'},{name:'MDN',url:'https://developer.mozilla.org/en-US/docs/Web/API/Document'},{name:'OpenAI documentation',url:'https://developers.openai.com/plugins/plan/tools'}];
  const observed=[];
@@ -327,6 +329,9 @@ if(process.env.RPSUITE_TEST_SERVICES==='1') {
  fs.writeFileSync(path.join(scratch,'google-service-observations.json'),JSON.stringify({isolated_profile:true,production_native_host_disabled:true,observations},null,2));
  console.log('Google service observations',JSON.stringify(observations.map(({service,actual_url,public_page_observed,error})=>({service,actual_url,public_page_observed,error}))));
 }
+}
+if (['1','only'].includes(process.env.RPSUITE_TEST_CRAWL_RESTART)) await crawlFixture.checkRecovery({check, worker, url, target, send, wait, detachWorker: () => send('Target.detachFromTarget',{sessionId}), setSession: id => { sessionId = id; }});
+console.log(JSON.stringify({browser:ctx.browser().version(),passed:results.filter(r=>r.status==='passed').length,failed:results.filter(r=>r.status==='failed').length}));
 fs.writeFileSync(path.join(scratch,'results.json'),JSON.stringify({browser:ctx.browser().version(),content_scripts_enabled:false,test_harness:process.env.RPSUITE_TEST_GOOGLE_ONLY==='1'?'real_MV3_Google_sequential':'real_MV3_with_content_scripts_disabled',production_native_host_disabled:true,runtime_sha256:Object.fromEntries(JSON.parse(fs.readFileSync(path.join(ext,'BUILD-INFO.json'),'utf8')).executor_source_scope.map(f=>[f,require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(ext,f))).digest('hex')])),results},null,2));
 if(results.some(r=>r.status==='failed'))process.exitCode=1;
 }finally{await ctx.close();server.close();}

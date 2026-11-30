@@ -12,11 +12,11 @@ import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-from release import ROOT, digest, integrity_records
+from release import ROOT, digest, integrity_records, write_archive
 
 
 WINDOWS = ROOT / "apps/windows"
-VERSION = "3.1.0.83-rebuilt.5"
+VERSION = "3.1.0.83-rebuilt.6"
 PLAYWRIGHT_VERSION = "1.65.2"
 PYTHON_HASH = "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62"
 
@@ -27,7 +27,7 @@ def run(*command):
 
 def compile_binaries(csc, payload):
     framework = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319"
-    common = (csc, "/nologo", "/noconfig", "/optimize+", f"/lib:{framework}")
+    common = (csc, "/nologo", "/noconfig", "/optimize+", "/deterministic+", f"/lib:{framework}")
     run(*common, "/target:winexe", "/platform:anycpu",
         "/r:System.dll", "/r:System.Core.dll", "/r:System.Drawing.dll",
         "/r:System.Web.Extensions.dll", "/r:System.Windows.Forms.dll",
@@ -72,11 +72,14 @@ def bundle_python(archive, wheels, payload):
     with ZipFile(archive) as python_zip:
         python_zip.extractall(runtime)
     (runtime / "python315._pth").write_text("python315.zip\n.\nLib/site-packages\n", encoding="ascii")
-    run(sys.executable, "-m", "pip", "install", "--no-index", "--no-compile",
+    run(sys.executable, "-m", "pip", "--isolated", "install", "--no-index", "--no-compile", "--require-hashes",
         "--only-binary=:all:", "--find-links", wheels, "--target", runtime / "Lib/site-packages",
         "--platform", "win_amd64", "--python-version", "3.15", "--abi", "cp315",
-        "--implementation", "cp", f"playwright=={PLAYWRIGHT_VERSION}", "greenlet==3.5.6")
+        "--implementation", "cp", "-r", WINDOWS / "install/requirements-win-x64.txt")
     normalize_pip_target(runtime)
+    driver = runtime / "Lib/site-packages/playwright/driver/package/lib/utilsBundle.js"
+    run(runtime / "Lib/site-packages/playwright/driver/node.exe", ROOT / "tools/playwright-driver/build.cjs", driver)
+    update_driver_record(runtime, driver)
     run(runtime / "python.exe", "-B", "-c", "import playwright.sync_api, greenlet")
     run(runtime / "python.exe", "-B", "-m", "playwright", "--version")
 
@@ -97,10 +100,66 @@ def normalize_pip_target(runtime):
             csv.writer(stream).writerows(rows)
 
 
+def update_driver_record(runtime, driver):
+    packages = runtime / "Lib/site-packages"
+    record = packages / f"playwright-{PLAYWRIGHT_VERSION}.dist-info/RECORD"
+    updated = {path.relative_to(packages).as_posix(): path.read_bytes()
+               for path in (driver, driver.with_suffix(".js.LICENSE"))}
+    with record.open(encoding="utf-8", newline="") as stream:
+        rows = list(csv.reader(stream))
+    for row in rows:
+        if row[0] in updated:
+            data = updated.pop(row[0])
+            digest64 = base64.urlsafe_b64encode(sha256(data).digest()).decode().rstrip("=")
+            row[1:] = [f"sha256={digest64}", str(len(data))]
+    if updated:
+        raise ValueError("The Playwright wheel does not enumerate every rebuilt file")
+    with record.open("w", encoding="utf-8", newline="") as stream:
+        csv.writer(stream).writerows(rows)
+
+
+def build_portable(destination, payload, installer, release):
+    """Assemble the five-item Desktop distribution from this exact Windows build."""
+    if destination.exists() or destination.is_relative_to(ROOT):
+        raise ValueError("Portable output must be a new directory outside the checkout")
+    git = ["git", "-C", ROOT]
+    if Path(subprocess.check_output([*git, "rev-parse", "--show-toplevel"], text=True).strip()).resolve() != ROOT:
+        raise ValueError("Portable builds require a Git checkout of the source repository")
+    if subprocess.check_output([*git, "status", "--porcelain", "--untracked-files=all"]).strip():
+        raise ValueError("Commit the source changes before packaging a portable release")
+    paths = subprocess.check_output([*git, "ls-files", "-z"]).decode("utf-8").split("\0")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=destination.parent) as temporary:
+        staged = Path(temporary) / "RpConnectorSystem"
+        dependencies = staged / "Dipendenze"
+        dependencies.mkdir(parents=True)
+        shutil.copyfile(installer, staged / "Setup.exe")
+        shutil.copyfile(payload / "RpSuite-Local.exe", staged / "RpSuite-Local.exe")
+        shutil.copyfile(payload / "Resources/RpSuite-WordPress.zip", staged / "RpSuite-WordPress.zip")
+        shutil.copytree(payload / "BrowserExtension", staged / "BrowserExtension")
+        for name in ("native-host", "rp_local_agent", "runtime"):
+            shutil.copytree(payload / name, dependencies / name)
+        for name in ("McpLink.py", "RpSuite.ico"):
+            shutil.copyfile(payload / name, dependencies / name)
+        chrome_archive, = release.glob("RpSuite-Chrome-*.zip")
+        shutil.copyfile(chrome_archive, dependencies / chrome_archive.name)
+        revision = VERSION.split("-", 1)[1]
+        write_archive(dependencies / f"RpSuite-sorgenti-{revision}.zip",
+                      {f"RpSuite/{name}": (ROOT / name).read_bytes() for name in paths if name})
+        files = {file.relative_to(staged).as_posix(): digest(file.read_bytes())
+                 for file in staged.rglob("*") if file.is_file()}
+        (dependencies / "SHA256SUMS.txt").write_text(
+            "".join(f"{value}  {name}\n" for name, value in sorted(files.items())),
+            encoding="utf-8", newline="\n")
+        staged.rename(destination)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for option in ("csc", "iscc", "python-zip", "wheels", "output", "staging"):
         parser.add_argument("--" + option, type=lambda s: Path(s).resolve(), required=True)
+    parser.add_argument("--portable", type=lambda s: Path(s).resolve(),
+                        help="Also create the five-item Desktop distribution from a clean Git checkout")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     args.staging.mkdir(parents=True, exist_ok=True)
@@ -124,6 +183,8 @@ def main():
             json.dumps({"version": VERSION, "files": records}, indent=2) + "\n", encoding="utf-8")
         run(args.iscc, "/Qp", f"/DPayloadDir={payload}", f"/O{args.output}",
             WINDOWS / "install/RpSuite-Rebuilt.iss")
+        if args.portable:
+            build_portable(args.portable, payload, args.output / f"RpSuite-Setup-{VERSION}.exe", release)
 
 
 if __name__ == "__main__":

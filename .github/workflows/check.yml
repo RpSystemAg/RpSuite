@@ -20,3 +20,22 @@ jobs:
         run: python3 tools/check.py
       - name: Verify component packages
         run: python3 tools/release.py --output dist
+
+  windows-install:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Preserve the exact distribution bytes on checkout
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check out the distributed installer
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: RpConnectorSystem
+          path: delivery
+          persist-credentials: false
+      - name: Install, verify and uninstall in a fresh user profile
+        run: python tests/integration/test_windows_setup.py delivery

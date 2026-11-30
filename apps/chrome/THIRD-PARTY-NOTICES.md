@@ -21,3 +21,7 @@ Relevant upstream source blobs at `v1.63.0`:
 - `protocol.ts`: `a54b02d257407a455fd558666b20ab7c5bbc395a`
 
 This build does not require the Microsoft Playwright Extension to be installed separately; RpSuite implements the compatible execution bridge inside its own extension and Local Agent.
+
+## Sitemap XML parser
+
+The extension bundles sax 1.6.1 in `lib/sax.js`. The npm release's original `lib/sax.js` has SHA-256 `1cdc1270d987cb0f6ee66dd8efb01c50511aa14d17b6163bbbffb21df8cf1c06`. The extension adds an ES module wrapper around those bytes. The distribution includes the Blue Oak Model License 1.0.0 in `THIRD-PARTY-LICENSES/SAX-LICENSE.md`. [Upstream package](https://www.npmjs.com/package/sax/v/1.6.1)

@@ -5,6 +5,7 @@ if ( ! defined( 'ABSPATH' ) && ! defined( 'PRSTUDIO_UC_TESTING' ) ) { exit; }
  * PR STUDIO 17.0 tool-only MCP server for ChatGPT Plugins/Apps.
  * Small explicit surface, Browser-first execution, typed common operations.
  */
+require_once dirname(__DIR__) . '/standalone-gateway/mcp-http.php';
 require_once __DIR__.'/class-prstudio-uc-public-tool-contracts.php';
 require_once __DIR__.'/class-prstudio-uc-execution-guard.php';
 require_once __DIR__.'/class-prstudio-uc-outcome.php';
@@ -22,7 +23,7 @@ final class PRSTUDIO_UC_MCP_V5 {
     private const CONTINUITY_TTL = 3600;
     private static string $response_protocol = self::LEGACY_DEFAULT_PROTOCOL;
     private static string $request_method_header = '';
-    private static string $request_name_header = '';
+    private static ?string $request_name_header = '';
     private static array $r89_internal_vars = array();
     private const MAX_BODY = 1048576;
     private const MAX_RESULT_CHARS = 180000;
@@ -63,15 +64,6 @@ final class PRSTUDIO_UC_MCP_V5 {
             $response->header( 'WWW-Authenticate', 'Bearer resource_metadata="' . esc_url_raw( PRSTUDIO_UC_MCP_Auth_V5::protected_resource_metadata_url() ) . '", scope="prstudio.read prstudio.write offline_access"' );
         }
         return $response;
-    }
-
-    private static function decode_mcp_header_value( string $value ): ?string {
-        if ( str_starts_with( $value, '=?base64?' ) && str_ends_with( $value, '?=' ) ) {
-            $decoded = base64_decode( substr( $value, 9, -2 ), true );
-            if ( false === $decoded || ! wp_check_invalid_utf8( $decoded, true ) ) { return null; }
-            return $decoded;
-        }
-        return $value;
     }
 
     private static function canonical_origin( string $origin ): ?string {
@@ -123,10 +115,9 @@ final class PRSTUDIO_UC_MCP_V5 {
         self::$response_protocol = in_array( $requested_protocol, self::ACCEPTED_MCP_PROTOCOLS, true )
             ? $requested_protocol
             : self::LEGACY_DEFAULT_PROTOCOL;
-        self::$request_method_header = sanitize_text_field( (string) $request->get_header( 'mcp-method' ) );
+        self::$request_method_header = (string) $request->get_header( 'mcp-method' );
         $raw_name_header = (string) $request->get_header( 'mcp-name' );
-        $decoded_name_header = self::decode_mcp_header_value( $raw_name_header );
-        self::$request_name_header = null === $decoded_name_header ? "__invalid_mcp_name_encoding__" : $decoded_name_header;
+        self::$request_name_header = PRSTUDIO_UC_MCP_HTTP::decode_name( $raw_name_header );
         $method = strtoupper( (string) $request->get_method() );
         if ( '2026-07-28' === $requested_protocol && in_array( $method, array( 'GET', 'DELETE' ), true ) ) {
             $response = self::headers( new WP_REST_Response( array( 'error'=>'method_not_allowed' ), 405 ) );
@@ -168,6 +159,8 @@ final class PRSTUDIO_UC_MCP_V5 {
             ) ), 400 ) );
         }
         if ( '2026-07-28' === self::$response_protocol ) {
+            $invalid = PRSTUDIO_UC_MCP_HTTP::validate_request( $payload );
+            if ( null !== $invalid ) { return self::headers( new WP_REST_Response( $invalid, 400 ) ); }
             $meta_error = self::validate_modern_request_meta( $payload, $requested_protocol );
             if ( null !== $meta_error ) { return self::headers( new WP_REST_Response( $meta_error, 400 ) ); }
         }
@@ -189,7 +182,7 @@ final class PRSTUDIO_UC_MCP_V5 {
             finally { PRSTUDIO_UC_Execution_Guard::leave(); PRSTUDIO_UC_Execution_Guard::leave_authorization(); }
             if ( null !== $result ) { $responses[] = $result; }
         }
-        if ( ! $responses ) { return self::headers( new WP_REST_Response( null, 204 ) ); }
+        if ( ! $responses ) { return self::headers( new WP_REST_Response( null, 202 ) ); }
         $body = $is_batch ? $responses : $responses[0];
         $status = 200;
         if ( ! $is_batch && '2026-07-28' === self::$response_protocol && isset( $body['error']['code'] ) ) {
@@ -207,7 +200,8 @@ final class PRSTUDIO_UC_MCP_V5 {
         if ( null === $meta ) { return self::rpc_error( $id, -32602, 'MCP 2026 request params._meta is required.' ); }
         $body_protocol = is_string( $meta['io.modelcontextprotocol/protocolVersion'] ?? null )
             ? sanitize_text_field( (string) $meta['io.modelcontextprotocol/protocolVersion'] ) : '';
-        if ( '' === $body_protocol || ! hash_equals( $header_protocol, $body_protocol ) ) {
+        if ( '' === $body_protocol ) { return self::rpc_error( $id, -32602, 'MCP 2026 request _meta protocolVersion is required.' ); }
+        if ( ! hash_equals( $header_protocol, $body_protocol ) ) {
             return self::rpc_error( $id, -32020, 'MCP-Protocol-Version header does not match request _meta protocolVersion.' );
         }
         if ( ! array_key_exists( 'io.modelcontextprotocol/clientCapabilities', $meta ) || ! is_array( $meta['io.modelcontextprotocol/clientCapabilities'] ) ) {
@@ -242,9 +236,10 @@ final class PRSTUDIO_UC_MCP_V5 {
             if ( '' === self::$request_method_header || ! hash_equals( $method, self::$request_method_header ) ) {
                 return self::rpc_error( $id, -32020, 'Mcp-Method header does not match the JSON-RPC method.' );
             }
-            if ( in_array( $method, array( 'tools/call', 'resources/read' ), true ) ) {
-                $body_name = 'resources/read' === $method ? (string) ( $params['uri'] ?? '' ) : (string) ( $params['name'] ?? '' );
-                if ( '' === self::$request_name_header || '__invalid_mcp_name_encoding__' === self::$request_name_header || ! hash_equals( $body_name, self::$request_name_header ) ) {
+            $field = PRSTUDIO_UC_MCP_HTTP::name_field( $method );
+            if ( null !== $field ) {
+                $body_name = is_string( $params[$field] ?? null ) ? $params[$field] : '';
+                if ( '' === self::$request_name_header || null === self::$request_name_header || ! hash_equals( $body_name, self::$request_name_header ) ) {
                     return self::rpc_error( $id, -32020, 'Mcp-Name header does not match the routed request name/URI.' );
                 }
             }
@@ -256,7 +251,7 @@ final class PRSTUDIO_UC_MCP_V5 {
         if ( str_starts_with( $method, 'notifications/' ) ) { return null; }
         if ( 'server/discover' === $method && '2026-07-28' === self::$response_protocol ) {
             return self::rpc_result( $id, array(
-                'supportedVersions' => array( self::MCP_PROTOCOL ),
+                'supportedVersions' => self::ACCEPTED_MCP_PROTOCOLS,
                 'capabilities' => self::capabilities(),
                 'instructions' => self::operator_instructions(),
                 'ttlMs' => 300000,
@@ -283,27 +278,9 @@ final class PRSTUDIO_UC_MCP_V5 {
             if ( '2026-07-28' === self::$response_protocol ) { return self::rpc_error( $id, -32601, 'Method not found: ping' ); }
             return self::rpc_result( $id, new stdClass() );
         }
-        if ( 'resources/list' === $method ) {
-            $result = array( 'resources'=>array( array(
-                'uri'=>'rpsuite://self/manifest', 'name'=>'RpSuite self manifest',
-                'description'=>'Versioned read-only routing and installed-capability manifest; diagnostic use only.',
-                'mimeType'=>'application/json',
-            ) ) );
-            if ( '2026-07-28' === self::$response_protocol ) { $result['ttlMs'] = 86400000; $result['cacheScope'] = 'private'; }
-            return self::rpc_result( $id, $result );
-        }
-        if ( 'resources/read' === $method ) {
-            if ( 'rpsuite://self/manifest' === (string) ( $params['uri'] ?? '' ) ) {
-                $manifest = self::self_manifest();
-                if ( ! $manifest ) { return self::rpc_error($id,-32603,'Self manifest unavailable.'); }
-                $result = array( 'contents'=>array( array(
-                    'uri'=>'rpsuite://self/manifest', 'mimeType'=>'application/json',
-                    'text'=>wp_json_encode($manifest, JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE),
-                ) ) );
-                if ( '2026-07-28' === self::$response_protocol ) { $result['ttlMs']=86400000; $result['cacheScope']='private'; }
-                return self::rpc_result($id,$result);
-            }
-            return self::rpc_error($id,-32602,'Unknown resource URI.');
+        if ( in_array( $method, array( 'resources/list', 'resources/templates/list', 'resources/read' ), true ) ) {
+            $resource = PRSTUDIO_UC_MCP_HTTP::resource_response( $method, $params, self::$response_protocol, $id );
+            return isset( $resource['error'] ) ? $resource : self::rpc_result( $id, $resource['result'] );
         }
         if ( 'tools/list' === $method ) {
             $cursor = sanitize_text_field( (string) ( $params['cursor'] ?? '' ) );
@@ -402,15 +379,6 @@ final class PRSTUDIO_UC_MCP_V5 {
         return array( 'tools'=>array('listChanged'=>false), 'resources'=>array('listChanged'=>false) );
     }
 
-    /** Generated from contract/command-routes.json; never performs capability discovery. */
-    private static function self_manifest(): array {
-        static $manifest = null;
-        if ( is_array($manifest) ) { return $manifest; }
-        $path = dirname(__DIR__) . '/contract/rpsuite-self-manifest.json';
-        $decoded = is_readable($path) ? json_decode((string)file_get_contents($path), true) : null;
-        $manifest = is_array($decoded) ? $decoded : array();
-        return $manifest;
-    }
 
 
     /**
@@ -1796,7 +1764,7 @@ final class PRSTUDIO_UC_MCP_V5 {
         $tools[]=self::tool('prstudio_backlog','What is left to do','List work that is genuinely outstanding on this site, drawn from the interventions ledger. Items already applied or previously rejected are excluded on purpose, which is what stops a session from re-proposing the same optimisations on the same pages. Use it at the start of a session instead of a cold audit.',self::obj(array('entity_key'=>self::str('Optional prefix filter, e.g. post: or url:example.com.'),'impact'=>self::str('Optional impact filter.',array('enum'=>array('critical','high','medium','low','unknown'))),'limit'=>self::integer('Maximum rows.',1,200)),array(),false),self::annotations(true));
         $tools[]=self::tool('prstudio_intervention_record','Record an intervention','Write one entry into the interventions ledger so this work is not proposed again. Record applied after a verified change, rejected when the user declines, reverted when a change is undone. This is what gives the site a memory of what has been done, as opposed to what has been seen.',self::obj(array('entity_type'=>self::str('post, url, product, option, term or site.'),'entity_id'=>self::str('ID or URL of the entity.'),'intervention_key'=>self::str('Stable slug for the change, e.g. meta_description or image_alt_text.'),'state'=>self::str('applied, rejected, reverted, superseded, failed or proposed.',array('enum'=>array('applied','rejected','reverted','superseded','failed','proposed'))),'summary'=>self::str('One line describing the change.'),'impact'=>self::str('critical, high, medium, low or unknown.',array('enum'=>array('critical','high','medium','low','unknown'))),'evidence_ref'=>self::str('Artifact, job or correlation reference proving the effect.')),array('entity_type','entity_id','intervention_key','state'),false),self::annotations(false,false,true));
         $tools[]=self::tool('prstudio_flow','PR Studio flow','Execute an ordered deterministic sequence of typed tools and/or capability IDs locally in one MCP turn. It may create, update, publish, overwrite or delete according to its steps; no app-level risk/anti-crash/human-confirmation gate is inserted.',self::obj(array('steps'=>array('type'=>'array','minItems'=>1,'maxItems'=>100,'items'=>self::any_object('Step: tool or capability, arguments, optional save_as.')),'stop_on_error'=>self::bool('Stop at first failed step. Default true.'),'lane_handle'=>self::str('Lane handle reused by every step.'),'work_id'=>self::str('Optional compatibility work/session correlation ID; not an execution prerequisite.')),array('steps'),false),self::annotations(false,true,false,true));
-        $tools[]=self::tool('prstudio_workflow','Workflow contract discovery','Inspect cataloged workflow contracts. To execute an exact selected workflow use prstudio_command with operation equal to its workflow ID and operation_kind=workflow; there is no second public execution entry. Catalog membership does not prove every phase works in the installed environment. ChatGPT chooses the sequence, preserves original handles, and verifies each effect before the next dependent write. Unknown or uncertain outcomes must stop continuation; never replay a mutation to discover its effect.',self::obj(array('action'=>self::str('search, describe, catalog or validate. Execution always uses prstudio_command.',array('enum'=>array('search','describe','catalog','validate'))),'query'=>self::str('Search text for action=search.'),'workflow_id'=>self::str('Canonical workflow id for describe/validate.'),'domain'=>self::str('Optional domain filter.'),'wave'=>self::integer('Optional workflow wave.',1,10),'risk_class'=>self::str('Optional risk filter, e.g. low, medium, high or critical.'),'browser_requirement'=>self::str('Optional browser filter, e.g. none, optional or required.'),'execution_mode'=>self::str('Optional execution-mode filter.'),'offset'=>self::integer('Pagination offset for catalog/search.',0,10000),'limit'=>self::integer('Maximum search/catalog results per page.',1,100),'inputs'=>self::any_object('Workflow inputs shared with compatible phase schemas.'),'phase_arguments'=>self::any_object('Per-phase argument overrides keyed by phase id.'),'dry_run'=>self::bool('Compile and return the plan without executing.'),'continue_after_decision'=>self::bool('Deprecated compatibility flag. RpSuite 2.0.0 treats decision metadata as advisory and does not pause an authenticated requested run for a second model turn.'),'stop_on_error'=>self::bool('Stop after the first failed phase. Default true.'),'lane_handle'=>self::str('Optional existing lane handle.'),'work_id'=>self::str('Optional compatibility correlation/session id; not a mutation prerequisite.')),array('action'),false),self::annotations(true,false,true,false));
+        $tools[]=self::tool('prstudio_workflow','Workflow contract discovery','Inspect cataloged workflow contracts. To execute an exact selected workflow use prstudio_command with operation equal to its workflow ID and operation_kind=workflow; there is no second public execution entry. Catalog membership does not prove every phase works in the installed environment. ChatGPT chooses the sequence, preserves original handles, and verifies each effect before the next dependent write. Unknown or uncertain outcomes must stop continuation; never replay a mutation to discover its effect.',self::obj(array('action'=>self::str('search, describe, catalog or validate. Execution always uses prstudio_command.',array('enum'=>array('search','describe','catalog','validate'))),'query'=>self::str('Search text for action=search.'),'workflow_id'=>self::str('Canonical workflow id for describe/validate.'),'domain'=>self::str('Optional domain filter.'),'wave'=>self::integer('Optional workflow wave.',1,10),'risk_class'=>self::str('Optional risk filter, e.g. low, medium, high or critical.'),'browser_requirement'=>self::str('Optional browser filter, e.g. none, optional or required.'),'execution_mode'=>self::str('Optional execution-mode filter.'),'offset'=>self::integer('Pagination offset for catalog/search.',0),'limit'=>self::integer('Maximum search/catalog results per page.',1,100),'inputs'=>self::any_object('Workflow inputs shared with compatible phase schemas.'),'phase_arguments'=>self::any_object('Per-phase argument overrides keyed by phase id.'),'dry_run'=>self::bool('Compile and return the plan without executing.'),'continue_after_decision'=>self::bool('Deprecated compatibility flag. RpSuite 2.0.0 treats decision metadata as advisory and does not pause an authenticated requested run for a second model turn.'),'stop_on_error'=>self::bool('Stop after the first failed phase. Default true.'),'lane_handle'=>self::str('Optional existing lane handle.'),'work_id'=>self::str('Optional compatibility correlation/session id; not a mutation prerequisite.')),array('action'),false),self::annotations(true,false,true,false));
         $tools[]=self::tool('prstudio_tool_manual','Tool manual','Return the complete operating guidance for one tool: full description, argument notes, safety annotations and input schema. Tool descriptions in the listing are deliberately one line so the whole surface fits in context; this is where the detail lives. Call with no arguments for the index.',self::obj(array('tool'=>self::str('Exact tool name. Omit for the index.')),array(),false),self::annotations(true));
 
         /* ------------------------------------------------------------------
@@ -2501,17 +2469,13 @@ final class PRSTUDIO_UC_MCP_V5 {
     private static function execute_enterprise_workflow(array $args,array $auth){
         if(!class_exists('PRSTUDIO_UC_Enterprise_Workflows'))return new WP_Error('prstudio_workflow_unavailable','Enterprise workflow registry is unavailable.',array('status'=>500));
         $action=sanitize_key((string)($args['action']??''));
-        if('search'===$action){
-            $query=(string)($args['query']??'');$limit=max(1,min(50,(int)($args['limit']??20)));
-            if(!class_exists('PRSTUDIO_UC_Complete_Runtime_Registry'))return array('query'=>$query,'items'=>array(),'count'=>0,'error'=>'unified_registry_unavailable');
-            $r=PRSTUDIO_UC_Complete_Runtime_Registry::search_unified($query,array('kinds'=>array('workflows'),'limit'=>$limit,'per_kind_limit'=>$limit,'hydrate_limit'=>max(12,$limit)));
-            $items=array_values((array)($r['grouped']['workflows']??array()));
-            return array('query'=>$query,'items'=>array_slice($items,0,$limit),'count'=>min($limit,count($items)),'source'=>'unified-operation-index-v1','index_hash'=>(string)($r['index_hash']??''));
-        }
+        if('search'===$action)return PRSTUDIO_UC_Enterprise_Workflows::search((string)($args['query']??''),$args);
         if('catalog'===$action)return PRSTUDIO_UC_Enterprise_Workflows::catalog($args);
         $workflow_id=sanitize_key((string)($args['workflow_id']??''));
         if('describe'===$action)return PRSTUDIO_UC_Enterprise_Workflows::describe($workflow_id);
         if('validate'===$action)return PRSTUDIO_UC_Enterprise_Workflows::validate($workflow_id);
+        if(!empty($args['dry_run']) && ('resume'===$action || ('run'===$action && !empty($args['inputs']['resume']))))
+            return new WP_Error('prstudio_workflow_resume_dry_run','A dry-run cannot resume a running workflow.',array('status'=>400));
         if('resume'===$action)return self::durable_flow_resume((string)($args['request_id']??''),$auth);
         if('run'!==$action)return new WP_Error('prstudio_workflow_action_invalid','Unknown workflow action.',array('status'=>400,'known_actions'=>array('search','describe','catalog','validate','run')));
         if(''===$workflow_id)return new WP_Error('prstudio_workflow_id_required','workflow_id is required for action=run.',array('status'=>400));
@@ -3758,7 +3722,10 @@ final class PRSTUDIO_UC_MCP_V5 {
                 if(is_array($routed)){$routed['_routed_via']=array('kind'=>'tool','tool'=>$routed_tool,'hot_arsenal'=>false)+(array)($route['routing']??array());}
                 return $routed;
             }
-            case 'prstudio_flow': return !empty($args['resume_request_id'])?self::durable_flow_resume((string)$args['resume_request_id'],$auth):self::durable_flow_run($args,$auth);
+            case 'prstudio_flow':
+                if(!empty($args['dry_run']) && !empty($args['resume_request_id']))
+                    return new WP_Error('prstudio_workflow_resume_dry_run','A dry-run cannot resume a running flow.',array('status'=>400));
+                return !empty($args['resume_request_id'])?self::durable_flow_resume((string)$args['resume_request_id'],$auth):self::durable_flow_run($args,$auth);
             case 'prstudio_workflow': return self::execute_enterprise_workflow($args,$auth);
             case 'prstudio_backlog': return PRSTUDIO_UC_Interventions::backlog($args);
             case 'prstudio_intervention_record': {

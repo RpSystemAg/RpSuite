@@ -1,6 +1,7 @@
 <?php
 if ( ! defined( 'ABSPATH' ) && ! defined( 'PRSTUDIO_UC_TESTING' ) ) { exit; }
 require_once __DIR__ . '/class-prstudio-uc-action-lexicon.php';
+require_once __DIR__ . '/class-prstudio-uc-indexed-records.php';
 /** Central, bounded discovery layer over native 4.0 capabilities and the mapped 2.0 catalog. */
 final class PRSTUDIO_UC_Capability_Registry {
     public const VERSION = '2.0.0';
@@ -348,6 +349,12 @@ final class PRSTUDIO_UC_Capability_Registry {
     public static function get( string $id ): ?array {
         $id = strtolower( trim( $id ) );
         if ( '' === $id ) { return null; }
+        $directory = dirname(self::path());
+        $index = $directory . '/lookup-offsets.json.gz';
+        if (self::$cache === null && is_readable($index)) {
+            $row = PRSTUDIO_UC_Indexed_Records::get($directory . '/lookup-records.jsonl', $index, $id);
+            return $row ? self::normalize_capability($row) : null;
+        }
         $rows = self::all();
         if ( null === self::$lookup_offsets ) {
             $canonical = array();

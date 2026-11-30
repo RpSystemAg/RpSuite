@@ -1,0 +1,129 @@
+"""Exercise the distributed installer using the current user on a disposable Windows runner."""
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+from time import monotonic, sleep
+from urllib.error import URLError
+from urllib.request import urlopen
+from zipfile import ZipFile
+
+
+def registrations():
+    import winreg
+    for browser in ("Google\\Chrome", "Microsoft\\Edge"):
+        name = rf"Software\{browser}\NativeMessagingHosts\com.rpsuite.browser_bridge"
+        for view in (winreg.KEY_WOW64_32KEY, winreg.KEY_WOW64_64KEY):
+            try:
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, name, 0, winreg.KEY_READ | view) as key:
+                    value, _ = winreg.QueryValueEx(key, "")
+            except FileNotFoundError:
+                value = None
+            yield browser, view, value
+
+
+def verify_delivery(delivery):
+    source = Path(__file__).resolve().parents[2]
+    archive, = (delivery / "Dipendenze").glob("RpSuite-sorgenti-*.zip")
+    tracked = subprocess.check_output(["git", "-C", source, "ls-files", "-z"]).decode().split("\0")[:-1]
+    with ZipFile(archive) as bundle:
+        assert len(bundle.namelist()) == len(tracked)
+        for name in tracked:
+            assert bundle.read(f"RpSuite/{name}") == (source / name).read_bytes(), name
+    sums = delivery / "Dipendenze/SHA256SUMS.txt"
+    listed = set()
+    for line in sums.read_text(encoding="utf-8").splitlines():
+        expected, name = line.split("  ", 1)
+        assert name not in listed
+        listed.add(name)
+        path = (delivery / name).resolve()
+        assert path.is_relative_to(delivery) and sha256(path.read_bytes()).hexdigest() == expected, name
+    actual = {p.relative_to(delivery).as_posix() for p in delivery.rglob("*")
+              if p.is_file() and ".git" not in p.relative_to(delivery).parts and p != sums}
+    assert actual == listed
+    print(f"Delivery verified: {len(tracked)} source files, {len(listed)} distribution hashes", flush=True)
+
+
+def check_payload(install, delivery):
+    records = json.loads((install / "FILE-INTEGRITY.json").read_bytes())["files"]
+    for name, expected in records.items():
+        installed = (install / name).resolve()
+        assert installed.is_relative_to(install)
+        data = installed.read_bytes()
+        assert len(data) == expected["size"] and sha256(data).hexdigest() == expected["sha256"], name
+        if name == "Resources/RpSuite-WordPress.zip":
+            portable = delivery / "RpSuite-WordPress.zip"
+        elif name == "RpSuite-Local.exe" or name.startswith("BrowserExtension/"):
+            portable = delivery / name
+        else:
+            portable = delivery / "Dipendenze" / name
+        assert portable.read_bytes() == data, name
+    print(f"Installed payload verified against the portable files: {len(records)}", flush=True)
+
+
+def main():
+    import winreg
+    if os.name != "nt" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
+        raise SystemExit("Run this installer test on a disposable GitHub-hosted Windows runner")
+    delivery = Path(sys.argv[1]).resolve()
+    verify_delivery(delivery)
+    local = Path(os.environ["LOCALAPPDATA"])
+    install = (local / "Programs/RpSuite Local").resolve()
+    suite_state = local / "RpSuite/M11-Isolated"
+    assert not install.exists() and not suite_state.exists()
+    assert not any(value for _, _, value in registrations())
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 19487))
+    flags = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
+    subprocess.run([delivery / "Setup.exe", *flags], check=True, timeout=180)
+    check_payload(install, delivery)
+    manifest = install / "native-host/com.rpsuite.browser_bridge.json"
+    assert all(Path(value) == manifest for _, view, value in registrations() if view == winreg.KEY_WOW64_32KEY)
+    env = dict(os.environ, RPSUITE_PORT="19487", RPSUITE_STATE_ROOT=str(suite_state / "state"),
+               RPSUITE_ALLOWED_ROOT=str(suite_state / "workspace"))
+    python = install / "runtime/windows-x64-3.15.2/python.exe"
+    command = "import os,sys;sys.path.insert(0,os.getcwd());from rp_local_agent.main import run;raise SystemExit(run())"
+    proc = subprocess.Popen([python, "-B", "-c", command], env=env, cwd=install)
+    try:
+        until = monotonic() + 45
+        while True:
+            try:
+                with urlopen("http://127.0.0.1:19487/health", timeout=4) as response:
+                    assert json.load(response)["component"] == "rp_local_agent"
+                break
+            except URLError:
+                if proc.poll() is not None or monotonic() >= until:
+                    raise
+                sleep(0.5)
+        subprocess.run([install / "RpSuite-Local.exe", "--probe"], check=True, timeout=15)
+        subprocess.run([sys.executable, Path(__file__).with_name("test_rebuilt_native_host.py"), install],
+                       check=True, timeout=75)
+    finally:
+        if proc.poll() is None:
+            (suite_state / "state/controller-stop.request").touch()
+            try:
+                proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=10)
+    secret_file = suite_state / "state/native-host-secret.txt"
+    previous_secret_hash = sha256(secret_file.read_bytes()).digest()
+    subprocess.run([delivery / "Setup.exe", *flags], check=True, timeout=180)
+    check_payload(install, delivery)
+    assert sha256(secret_file.read_bytes()).digest() == previous_secret_hash
+    assert all(Path(value) == manifest for _, view, value in registrations() if view == winreg.KEY_WOW64_32KEY)
+    uninstall, = install.glob("unins*.exe")
+    subprocess.run([uninstall, *flags], check=True, timeout=120)
+    until = monotonic() + 25
+    while install.exists() and monotonic() < until:
+        sleep(0.5)
+    assert not install.exists() and sha256(secret_file.read_bytes()).digest() == previous_secret_hash
+    assert not any(value for _, _, value in registrations())
+    print("Clean install, browser registrations, launcher, native bridge, reinstall, uninstall and retained identity passed")
+
+
+if __name__ == "__main__":
+    main()

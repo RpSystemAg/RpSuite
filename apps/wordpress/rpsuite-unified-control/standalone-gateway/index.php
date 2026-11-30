@@ -19,6 +19,8 @@ const RPSG_PAIR_RATE_MAX = 20;
 const RPSG_MAX_STATE_BYTES = 1048576;
 const RPSG_MAX_OPERATIONAL_SCALAR_BYTES = 65536;
 
+require_once __DIR__ . '/mcp-http.php';
+
 if (defined('RPSG_TEST_LIBRARY') && RPSG_TEST_LIBRARY) { return; }
 
 require_once __DIR__ . DIRECTORY_SEPARATOR . 'gateway-job-receipts.php';
@@ -936,10 +938,11 @@ function rpsg_routing_headers(string $body, string $protocol): array {
     $method = (string)($decoded['method'] ?? '');
     if ($method === '') { return []; }
     $headers = ['Mcp-Method: ' . $method];
-    if (in_array($method, ['tools/call', 'resources/read'], true)) {
+    $field = PRSTUDIO_UC_MCP_HTTP::name_field($method);
+    if ($field !== null) {
         $params = is_array($decoded['params'] ?? null) ? $decoded['params'] : [];
-        $name = $method === 'resources/read' ? (string)($params['uri'] ?? '') : (string)($params['name'] ?? '');
-        if ($name !== '') { $headers[] = 'Mcp-Name: ' . rawurlencode($name); }
+        $name = is_string($params[$field] ?? null) ? $params[$field] : '';
+        if ($name !== '') { $headers[] = 'Mcp-Name: ' . PRSTUDIO_UC_MCP_HTTP::encode_name($name); }
     }
     return $headers;
 }
@@ -1024,15 +1027,10 @@ function rpsg_rpc_result($id, array $result): array {
     return ['jsonrpc' => '2.0', 'id' => $id, 'result' => $result];
 }
 
-function rpsg_decode_header_value(string $value): ?string {
-    if ($value === '') { return ''; }
-    if (preg_match('/[\x00-\x1F\x7F]/', $value)) { return null; }
-    $decoded = rawurldecode($value);
-    return preg_match('/[\x00-\x1F\x7F]/', $decoded) ? null : $decoded;
-}
-
 function rpsg_validate_modern_request(array $payload, string $protocol): ?array {
     if ($protocol !== '2026-07-28') { return null; }
+    $invalid = PRSTUDIO_UC_MCP_HTTP::validate_request($payload);
+    if ($invalid !== null) { return $invalid; }
     $id = $payload['id'] ?? null;
     $method = (string)($payload['method'] ?? '');
     $params = is_array($payload['params'] ?? null) ? $payload['params'] : [];
@@ -1044,10 +1042,11 @@ function rpsg_validate_modern_request(array $payload, string $protocol): ?array 
     if (!array_key_exists('io.modelcontextprotocol/clientCapabilities', $meta) || !is_array($meta['io.modelcontextprotocol/clientCapabilities'])) { return rpsg_rpc_error($id, -32602, 'MCP 2026 request _meta clientCapabilities object is required.'); }
     $headerMethod = trim((string)($_SERVER['HTTP_MCP_METHOD'] ?? ''));
     if ($headerMethod === '' || !hash_equals($method, $headerMethod)) { return rpsg_rpc_error($id, -32020, 'Mcp-Method header does not match the JSON-RPC method.'); }
-    if (in_array($method, ['tools/call', 'resources/read'], true)) {
+    $field = PRSTUDIO_UC_MCP_HTTP::name_field($method);
+    if ($field !== null) {
         $rawName = (string)($_SERVER['HTTP_MCP_NAME'] ?? '');
-        $headerName = rpsg_decode_header_value($rawName);
-        $bodyName = $method === 'resources/read' ? (string)($params['uri'] ?? '') : (string)($params['name'] ?? '');
+        $headerName = PRSTUDIO_UC_MCP_HTTP::decode_name($rawName);
+        $bodyName = is_string($params[$field] ?? null) ? $params[$field] : '';
         if ($headerName === null || $headerName === '' || !hash_equals($bodyName, $headerName)) { return rpsg_rpc_error($id, -32020, 'Mcp-Name header does not match the routed request name/URI.'); }
     }
     return null;
@@ -1844,8 +1843,10 @@ function rpsg_handle_mcp(array $state): never {
         $GLOBALS['rpsg_protocol'] = $protocol;
     }
     $preTool = $method === 'tools/call' ? (string)($preParams['name'] ?? '') : '';
-    $preArgs=(array)($preParams['arguments']??[]);$readTool=(bool)(rpsg_tool_definition($preTool)['annotations']['readOnlyHint']??false);
-    $requiresWrite=$method==='tasks/cancel'||($method==='tools/call'&&!$readTool&&!rpsg_simulation_requested($preArgs)&&!($preTool==='prstudio_recover'&&!empty($preArgs['job_id']))&&!($preTool==='prstudio_command'&&rpsg_read_only_requested($preArgs)));
+    $preArgs=(array)($preParams['arguments']??[]);
+    $definition=$preTool !== '' ? rpsg_tool_definition($preTool) : [];
+    $readTool=(bool)($definition['annotations']['readOnlyHint']??false);
+    $requiresWrite=$method==='tasks/cancel'||($method==='tools/call'&&$definition&&!$readTool&&!rpsg_simulation_requested($preArgs)&&!($preTool==='prstudio_recover'&&!empty($preArgs['job_id']))&&!($preTool==='prstudio_command'&&rpsg_read_only_requested($preArgs)));
     $authToken = rpsg_authenticate($state, $requiresWrite);
     $clientId = rpsg_client_id_for_token($authToken);
     header('MCP-Protocol-Version: ' . $protocol);
@@ -1862,8 +1863,8 @@ function rpsg_handle_mcp(array $state): never {
     $tasksNegotiated = $protocol === '2026-07-28' && array_key_exists('io.modelcontextprotocol/tasks', $extensions);
     if ($method === 'server/discover' && $protocol === '2026-07-28') {
         rpsg_json(rpsg_rpc_result($id, [
-            'supportedVersions' => ['2026-07-28'],
-            'capabilities' => ['tools' => ['listChanged' => false], 'stateless' => true, 'extensions' => ['io.modelcontextprotocol/tasks' => new stdClass()]],
+            'supportedVersions' => $supported,
+            'capabilities' => ['tools' => ['listChanged' => false], 'resources'=>['listChanged'=>false], 'extensions' => ['io.modelcontextprotocol/tasks' => new stdClass()]],
             'instructions' => 'ChatGPT selects exact structured operations and owns sequencing and independent readback. RpSuite exposes a single operational entry prstudio_command, lifecycle tools and optional exact contract discovery. Structured fields are binding; objective is context only. Unknown routes fail without semantic substitution. prstudio_command is the sole operational router; the other three are active-lifecycle helpers. Introspection and submit are internal diagnostics/compatibility helpers and are not model-facing. WordPress, Local Core and Browser are independent execution peers: failure of one peer never means another is unavailable. Preserve every workstream of multi-domain requests and route each workstream to its owning peer. Long work uses resumable execution jobs; Retain execution identity and verification receipts across polling and recovery; an uncertain effect requires independent readback before retry. Polling resumes existing work and never recreates it.',
             'ttlMs' => 300000, 'cacheScope' => 'private',
         ]));
@@ -1885,9 +1886,13 @@ function rpsg_handle_mcp(array $state): never {
     }
     if ($method === 'initialize') {
         if ($protocol === '2026-07-28') { rpsg_json(rpsg_rpc_error($id, -32601, 'initialize is not part of MCP 2026-07-28; use server/discover or call tools directly.'), 404); }
-        rpsg_json(rpsg_rpc_result($id, ['protocolVersion' => $protocol, 'capabilities' => ['tools' => ['listChanged' => false]], 'serverInfo' => ['name' => 'RpSuite Standalone Gateway', 'version' => RPSG_VERSION], 'instructions' => 'ChatGPT selects exact structured operations and owns sequencing and independent readback. RpSuite exposes a single operational entry prstudio_command, lifecycle tools and optional exact contract discovery. Structured fields are binding; objective is context only. Unknown routes fail without semantic substitution. prstudio_command is the sole operational router; the other three are active-lifecycle helpers. Introspection and submit are internal diagnostics/compatibility helpers and are not model-facing. WordPress, Local Core and Browser are independent execution peers: failure of one peer never means another is unavailable. Preserve every workstream of multi-domain requests and route each workstream to its owning peer. Use prstudio_command for new operational work; use job/cancel/recover only for active lifecycle control.']));
+        rpsg_json(rpsg_rpc_result($id, ['protocolVersion' => $protocol, 'capabilities' => ['tools' => ['listChanged' => false], 'resources'=>['listChanged'=>false]], 'serverInfo' => ['name' => 'RpSuite Standalone Gateway', 'version' => RPSG_VERSION], 'instructions' => 'ChatGPT selects exact structured operations and owns sequencing and independent readback. RpSuite exposes a single operational entry prstudio_command, lifecycle tools and optional exact contract discovery. Structured fields are binding; objective is context only. Unknown routes fail without semantic substitution. prstudio_command is the sole operational router; the other three are active-lifecycle helpers. Introspection and submit are internal diagnostics/compatibility helpers and are not model-facing. WordPress, Local Core and Browser are independent execution peers: failure of one peer never means another is unavailable. Preserve every workstream of multi-domain requests and route each workstream to its owning peer. Use prstudio_command for new operational work; use job/cancel/recover only for active lifecycle control.']));
     }
-    if ($method === 'notifications/initialized') { http_response_code(204); exit; }
+    if ($method === 'notifications/initialized') { http_response_code(202); exit; }
+    if (in_array($method, ['resources/list', 'resources/templates/list', 'resources/read'], true)) {
+        $resource = PRSTUDIO_UC_MCP_HTTP::resource_response($method, $preParams, $protocol, $id);
+        rpsg_json(isset($resource['error']) ? $resource : rpsg_rpc_result($id, $resource['result']));
+    }
     if ($method === 'tools/list') {
         $listed=rpsg_proxy_lifecycle_to_wordpress($state,$raw,$protocol,$clientId);
         $cacheHints = $protocol === '2026-07-28' ? ['ttlMs'=>0, 'cacheScope'=>'private'] : [];
@@ -1908,8 +1913,7 @@ function rpsg_handle_mcp(array $state): never {
     if ($method === 'ping') { if ($protocol === '2026-07-28') { rpsg_json(rpsg_rpc_error($id, -32601, 'Method not found: ping'), 404); } rpsg_json(rpsg_rpc_result($id, [])); }
     if ($method !== 'tools/call') { rpsg_json(rpsg_rpc_error($id, -32601, 'Method not found'), $protocol === '2026-07-28' ? 404 : 200); }
     $params = is_array($payload['params'] ?? null) ? $payload['params'] : []; $name = (string)($params['name'] ?? '');
-    $allowedTools = array_map(static fn($t)=>(string)$t['name'],rpsg_tool_definitions());
-    if (!in_array($name, $allowedTools, true)) { rpsg_json(rpsg_rpc_error($id, -32602, 'Tool non consentito.'), 200); }
+    if (!$definition || ($definition['name'] ?? null) !== $name) { rpsg_json(rpsg_rpc_error($id, -32602, 'Tool non consentito.'), 200); }
     $args = is_array($params['arguments'] ?? null) ? $params['arguments'] : [];
     if(in_array($name,['prstudio_capability_search','prstudio_capability_describe','prstudio_tool_manual','prstudio_workflow','prstudio_health'],true)){$up=rpsg_proxy_lifecycle_to_wordpress($state,$raw,$protocol,$clientId);if(!empty($up['handled']))rpsg_json(rpsg_decode_wire_response((string)$up['upstream']['body']),(int)$up['http_status']);rpsg_json(rpsg_rpc_result($id,rpsg_tool_result(['ok'=>false,'status'=>'technical_error','error'=>['code'=>'exact_tool_backend_unavailable'],'executed'=>false,'mutated'=>false],true)),503);}
     if ($name === 'prstudio_introspect') {

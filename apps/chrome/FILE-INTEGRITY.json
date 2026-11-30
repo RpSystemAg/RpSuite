@@ -4,15 +4,15 @@
   "files": {
     "BUILD-INFO.json": {
       "size": 2363,
-      "sha256": "fbfdeeea8fd949a54f8267687ee7b72a0e1916735787982f50423098cd27412e"
+      "sha256": "b0d21109659aae6918162a2a215a25480a3126bcb25eeedb46e1eda4a08ae1fa"
     },
     "CHANGELOG.md": {
       "size": 27486,
       "sha256": "bfebe81e5aa5447acab9c1a7459b7fab293f11458d5c304b7179ac870167013b"
     },
     "COMPONENT-MANIFEST.json": {
-      "size": 76421,
-      "sha256": "6974530f2b0ad4a878fcb5397f8918dcf0953f488f63ee6348ccafb9883dd886"
+      "size": 76737,
+      "sha256": "f4996ba8626bc12b621ef760cc149fcf58489a1f45473ae4abb662662eea16e1"
     },
     "THIRD-PARTY-LICENSES/PLAYWRIGHT-APACHE-2.0.txt": {
       "size": 11601,
@@ -22,9 +22,13 @@
       "size": 254,
       "sha256": "6d602191187b35b9b01d2cffa01c8469c2c8d9de8a96f1bf868e0f264f51c81d"
     },
+    "THIRD-PARTY-LICENSES/SAX-LICENSE.md": {
+      "size": 1552,
+      "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004"
+    },
     "THIRD-PARTY-NOTICES.md": {
-      "size": 1475,
-      "sha256": "1d3a42022cff1e1f839a2e76dfd7b9ab76cf5225ac356af87f660b4a5baa5a6e"
+      "size": 1891,
+      "sha256": "2c03b4636c1bc4aef2d4ac55e524398210ba2217a085a6b2c454ebb5b0da782c"
     },
     "agent.html": {
       "size": 1198,
@@ -1538,6 +1542,10 @@
       "size": 1384,
       "sha256": "3ebeb1da014b45cd3303924c84fde078586af245a0b1d14068215bf997ffea6d"
     },
+    "lib/sax.js": {
+      "size": 50962,
+      "sha256": "1485eddb7eb2f0e5b734c57345e52b48e629e115844acab7f92ce0a908a358ec"
+    },
     "lib/screenshot-candidates.js": {
       "size": 3506,
       "sha256": "3d545ab99efa3828c200f74469a9c1b3fb224ba23e4955e900ef2d1484f70c86"
@@ -1592,7 +1600,7 @@
     },
     "manifest.json": {
       "size": 1726,
-      "sha256": "a8c0ada75d633851092f22842ab54116417f8926017677203ca752f3b52dee22"
+      "sha256": "db35d91ae63bfad490bf04bb953638e80fda00f96c2fdf4aa618ab52e382d5ea"
     },
     "page-runtime-main.js": {
       "size": 640,
@@ -1607,8 +1615,8 @@
       "sha256": "99a1c6187008aed8117d622d8fdc7938ae795e521085098627d439c985e8c4ba"
     },
     "service-worker.js": {
-      "size": 751793,
-      "sha256": "c7c5955614ef7bbb81cd5f578ffb062ab71a90e64fd5eb4af3aeb65feffc0402"
+      "size": 759035,
+      "sha256": "39ba1d36436e5f2b30b2d41cc98f6de5792fef6c064873862251bace78748b71"
     },
     "sidepanel.css": {
       "size": 3467,

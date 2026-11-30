@@ -159,11 +159,26 @@ final class PRSTUDIO_Agency {
 	}
 
 	public static function control_action_by_tool( string $name ): ?array {
+		$base = defined('WPAIB_DIR') ? WPAIB_DIR : trailingslashit(dirname(__DIR__));
+		$index = $base . 'connector/action-offsets.json.gz';
+		if (is_readable($index)) {
+			require_once __DIR__ . '/class-prstudio-uc-indexed-records.php';
+			$row = PRSTUDIO_UC_Indexed_Records::get($base . 'connector/action-records.jsonl', $index, $name);
+			return $row ? self::normalize_control_action_metadata($row) : null;
+		}
 		$actions = self::control_actions();
 		return isset( $actions[ $name ] ) ? $actions[ $name ] : null;
 	}
 
 	public static function control_action_by_route( string $route, string $action ): ?array {
+		$route = '/' . trim($route, '/');
+		$base = defined('WPAIB_DIR') ? WPAIB_DIR : trailingslashit(dirname(__DIR__));
+		$offsets = $base . 'connector/action-offsets.json.gz';
+		if (is_readable($offsets)) {
+			require_once __DIR__ . '/class-prstudio-uc-indexed-records.php';
+			$row = PRSTUDIO_UC_Indexed_Records::get($base . 'connector/action-records.jsonl', $offsets, $route . '|' . $action);
+			return $row ? self::normalize_control_action_metadata($row) : null;
+		}
 		static $index = null;
 		if ( null === $index ) {
 			$index = array();

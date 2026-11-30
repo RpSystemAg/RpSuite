@@ -200,6 +200,17 @@ class FederatedWorkerTest(unittest.TestCase):
         self.assertEqual(result['bytes'], 2)
         self.assertFalse(result['truncated'])
 
+    def test_patch_preserves_bytes_outside_the_changed_block(self):
+        original = b'\xef\xbb\xbfheader\r\nfirst\r\nsecond\r\nend\n'
+        self.target.write_bytes(original)
+        args = {'path': str(self.target), 'old': 'first\nsecond', 'new': 'uno\ndue',
+                'expected_sha256': hashlib.sha256(original).hexdigest()}
+        result = self.dispatcher.execute('local.fs.patch', args)
+        self.assertEqual(result['matches_before'], 1)
+        self.assertEqual(self.target.read_bytes(), b'\xef\xbb\xbfheader\r\nuno\r\ndue\r\nend\n')
+        with self.assertRaisesRegex(RuntimeError, 'precondition_sha_mismatch'):
+            self.dispatcher.execute('local.fs.patch', args)
+
     def test_read_paging_preserves_utf8_and_binary_data(self):
         args = {'path': str(self.target), 'max_bytes': 3}
         self.target.write_bytes('A🙂B'.encode('utf-8'))

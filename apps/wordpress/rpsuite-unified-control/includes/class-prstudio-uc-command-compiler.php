@@ -508,6 +508,10 @@ final class PRSTUDIO_UC_Command_Compiler {
     private static function lookup_explicit_operation( array $envelope ): ?array {
         $raw = trim( (string) ( $envelope['operation'] ?? '' ) );
         if ( '' === $raw ) { return null; }
+        $workflow = self::workflow_route($raw, (string)($envelope['operation_kind'] ?? ''));
+        if ($workflow) {
+            return array('intent'=>$raw,'route'=>$workflow,'match'=>'explicit_operation_kind_workflow');
+        }
         $data = self::warm();
         $normalized = self::normalize_intent( $raw );
         $declared=(string)($envelope['operation_kind']??'');if($declared&&isset($data['exact'][$declared][$raw]))return array('intent'=>$raw,'route'=>(array)$data['exact'][$declared][$raw],'match'=>'explicit_operation_kind_'.$declared);
@@ -1512,6 +1516,11 @@ final class PRSTUDIO_UC_Command_Compiler {
     private static function invalid_ir(string $code,array $request,array $resolved=array()): array {
         return array('compiled'=>false,'kind'=>'invalid','compiler_version'=>self::VERSION,'error'=>$code,'intent'=>(string)($resolved['intent']??$request['operation']??''),'arguments'=>(array)($request['args']??array()),'targets'=>(array)($request['targets']??array()),'resolved_plan'=>$resolved,'executed'=>false,'mutated'=>false,'verification'=>'none','corrective_action'=>'correct_structured_contract_without_changing_operation');
     }
+    private static function workflow_route(string $id, string $kind): ?array {
+        if ($kind !== 'workflow' || !class_exists('PRSTUDIO_UC_Enterprise_Workflows')) { return null; }
+        return PRSTUDIO_UC_Enterprise_Workflows::exact_command_route($id);
+    }
+
     public static function compile(array $envelope): array {
         if(isset($envelope['command'])&&is_array($envelope['command']))$envelope=(array)$envelope['command'];
         $entity=self::segment((string)($envelope['entity']??''));$domain=self::segment((string)($envelope['domain']??''));
@@ -1542,9 +1551,12 @@ final class PRSTUDIO_UC_Command_Compiler {
             elseif(count($targets)===1){$args[$id_key]=$targets[0];}
         }
         $envelope['args']=$args;unset($envelope['params']);
-        $raw=trim((string)($envelope['operation']??''));$registry=self::warm();$kinds=array();
-        if($raw&&!isset($registry['routes'][$raw]))foreach(array('capability','workflow','tool') as $kind){if(isset($registry['exact'][$kind][$raw]))$kinds[$kind]=$registry['exact'][$kind][$raw];}
+        $raw=trim((string)($envelope['operation']??''));
         $declared=(string)($envelope['operation_kind']??'');
+        $workflow=self::workflow_route($raw,$declared);
+        $registry=$workflow ? array('exact'=>array('workflow'=>array($raw=>$workflow))) : self::warm();
+        $kinds=array();
+        if($raw&&!isset($registry['routes'][$raw]))foreach(array('capability','workflow','tool') as $kind){if(isset($registry['exact'][$kind][$raw]))$kinds[$kind]=$registry['exact'][$kind][$raw];}
         if($declared&&isset($registry['routes'][$raw])&&$registry['routes'][$raw]['kind']!==$declared){
             // One exact historical ID, browser.navigate, exists in both
             // registries. Route TOOL has the stronger browser-session mutation
