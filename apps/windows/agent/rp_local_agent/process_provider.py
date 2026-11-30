@@ -1,4 +1,5 @@
 from __future__ import annotations
+import codecs
 import ctypes, ctypes.wintypes, json, os, signal, subprocess, threading, time, uuid
 from pathlib import Path
 from .db import Database
@@ -130,10 +131,38 @@ class ProcessProvider:
     def read(self,id,stream='stdout',offset=0,limit=1024*1024):
         r=self.db.connect().execute("SELECT * FROM processes WHERE process_id=?",(id,)).fetchone()
         if not r:raise KeyError(id)
-        path=Path(r['stdout_path'] if stream=='stdout' else r['stderr_path']);limit=max(1,min(int(limit),8*1024*1024))
-        with open(path,'rb') as f:f.seek(max(0,int(offset)));b=f.read(limit)
-        size=path.stat().st_size
-        return {'stream':stream,'offset':offset,'bytes':len(b),'text':b.decode(errors='replace'),'next_offset':offset+len(b),'total_bytes':size,'truncated':offset+len(b)<size}
+        if stream not in ('stdout', 'stderr'):
+            raise ValueError('invalid_process_stream')
+        path = Path(r[f'{stream}_path'])
+        offset = max(0, int(offset))
+        limit = max(1, min(int(limit), 8 * 1024 * 1024))
+        with path.open('rb') as log:
+            log.seek(offset)
+            data = log.read(limit)
+            size = os.fstat(log.fileno()).st_size
+            unread = offset + len(data) < size
+            live = (r['status'] in ('running', 'adopted', 'waiting_input')
+                    and self.status(id)['status'] in ('running', 'adopted', 'waiting_input'))
+            decoder = codecs.getincrementaldecoder('utf-8')(errors='replace')
+            text = decoder.decode(data, final=not (unread or live))
+            pending = decoder.getstate()[0]
+            consumed = len(data) - len(pending)
+            if pending and not consumed and unread:
+                # A byte limit smaller than one character must still advance
+                # the cursor. Inspect at most three continuation bytes.
+                while consumed == 0 and len(data) < 4:
+                    following = log.read(1)
+                    if not following:
+                        break
+                    data += following
+                    text += decoder.decode(following, final=False)
+                    consumed = len(data) - len(decoder.getstate()[0])
+                if not live and consumed == 0 and offset + len(data) >= size:
+                    text += decoder.decode(b'', final=True)
+                    consumed = len(data)
+        next_offset = offset + consumed
+        return {'stream':stream,'offset':offset,'bytes':consumed,'text':text,'next_offset':next_offset,
+                'total_bytes':size,'truncated':next_offset<size}
     def status(self,id):
         r=self.db.connect().execute("SELECT * FROM processes WHERE process_id=?",(id,)).fetchone()
         if not r:raise KeyError(id)
