@@ -86,12 +86,30 @@ class FilesystemProvider:
         return self.stat(p)
     def patch(self,path,old,new,count=1,expected_sha256=None):
         p=self._p(path,True)
-        if expected_sha256 is not None and sha256_file(p)!=expected_sha256: raise RuntimeError('precondition_sha_mismatch')
-        text=p.read_text(encoding='utf-8')
-        occurrences=text.count(old)
+        original = p.read_bytes()
+        if expected_sha256 is not None and hashlib.sha256(original).hexdigest() != expected_sha256:
+            raise RuntimeError('precondition_sha_mismatch')
+        text = original.decode('utf-8')
+        # LF-only search blocks also match the line endings returned by older text readers.
+        newline = r'(?:\r\n|\r|\n)'
+        pattern = re.escape(old) if '\r' in old else newline.join(re.escape(part) for part in old.split('\n'))
+        matcher = re.compile(pattern)
+        occurrences = sum(1 for _ in matcher.finditer(text))
         if occurrences < count: raise ValueError(f'patch_match_missing:{occurrences}<{count}')
-        out=text.replace(old,new,count)
-        atomic_write(p,out.encode('utf-8')); return {'matches_before':occurrences,**self.stat(p)}
+        default_ending = re.search(newline, text)
+        def replace(match):
+            if old == new:
+                return match.group()
+            if '\r' in new or '\n' not in new:
+                return new
+            ending = re.search(newline, match.group()) or default_ending
+            return new.replace('\n', ending.group() if ending else '\n')
+        out = matcher.sub(replace, text, count=max(0, count)) if count else text
+        if out != text:
+            if expected_sha256 is not None and sha256_file(p) != expected_sha256:
+                raise RuntimeError('precondition_sha_mismatch')
+            atomic_write(p, out.encode('utf-8'))
+        return {'matches_before': occurrences, **self.stat(p)}
     def _safe_walk(self,root):
         root=self._p(root)
         for cur,dirs,files in os.walk(root,topdown=True,followlinks=False):
