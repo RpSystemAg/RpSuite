@@ -175,6 +175,7 @@ final class PRSTUDIO_UC_Work_Session {
                     'status'=>409,'work_id'=>(string)($active_other['work_id']??''),'active_objective'=>(string)($active_other['objective']??''),
                     'requested_objective'=>sanitize_text_field($objective),'automatic_rollback'=>false,
                     'recovery_required'=>!empty($active_other['recovery_required']),'finalization_gate'=>(array)($active_other['finalization_gate']??array()),
+                    'executed'=>false,'mutated'=>false,'committed'=>false,'retryable'=>false,
                 )
             );
         }

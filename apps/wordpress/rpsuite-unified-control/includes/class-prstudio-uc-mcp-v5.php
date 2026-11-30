@@ -1226,6 +1226,14 @@ final class PRSTUDIO_UC_MCP_V5 {
             ),
         );
         if($code==='invalid_arguments'){$structured['executed']=false;$structured['mutated']=false;$structured['committed']=false;}
+        if ($code === 'prstudio_active_work_requires_verification' && !empty($data['work_id'])) {
+            $structured['work_id'] = (string) $data['work_id'];
+            $structured['next_action'] = array('tool'=>'prstudio_recover','arguments'=>array(
+                'operation'=>'work_status','work_id'=>$structured['work_id'],'read_only'=>true,
+            ));
+            $structured['terminal'] = true;
+            $structured['executed'] = $structured['mutated'] = $structured['committed'] = false;
+        }
         $structured = self::clean_result( $structured );
         $structured=PRSTUDIO_UC_Outcome::normalize($structured);
         return array( 'content'=>array( array( 'type'=>'text', 'text'=>wp_json_encode( $structured, JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE ) ) ), 'structuredContent'=>$structured, 'isError'=>true );
@@ -2854,10 +2862,10 @@ final class PRSTUDIO_UC_MCP_V5 {
     }
 
     /** Persist a command checkpoint without coupling resume state to a chat turn. */
-    private static function checkpoint_command(array $compiled,$result,array $args): void {
-        if(!class_exists('PRSTUDIO_UC_Work_Session')||!method_exists('PRSTUDIO_UC_Work_Session','checkpoint')) return;
+    private static function checkpoint_command(array $compiled,$result,array $args,string $owner_hash): void {
+        if(!class_exists('PRSTUDIO_UC_Work_Session')||!method_exists('PRSTUDIO_UC_Work_Session','checkpoint_for')) return;
         $work_id = (string)($args['work_id'] ?? '');
-        if ('' === $work_id && self::exact_browser_tool($compiled)) return;
+        if ('' === $work_id || self::compiled_route_read_only($compiled)) return;
         $active=PRSTUDIO_UC_Work_Session::resolve($work_id); if(!$active)return;
         $requested_step=sanitize_key((string)($args['facet']??''));
         $plan_ids=array(); foreach((array)($active['plan']??array()) as $stream){if(is_array($stream)&&!empty($stream['id']))$plan_ids[]=(string)$stream['id'];}
@@ -2894,7 +2902,7 @@ final class PRSTUDIO_UC_MCP_V5 {
             $details['readback_required_before_retry']=!empty($result['readback_required_before_retry']);
         }
         $key=trim((string)($args['idempotency_key']??''));
-        try{if(method_exists('PRSTUDIO_UC_Work_Session','checkpoint_for'))PRSTUDIO_UC_Work_Session::checkpoint_for((string)($active['work_id']??''),$step,$state,$details,$key);else PRSTUDIO_UC_Work_Session::checkpoint($step,$state,$details,$key);}catch(Throwable $ignored){}
+        try{PRSTUDIO_UC_Work_Session::checkpoint_for($work_id,$step,$state,$details,$key,$owner_hash);}catch(Throwable $ignored){}
     }
 
     /** Return the next persisted workstream as an executable prstudio_command continuation. */
@@ -3466,6 +3474,8 @@ final class PRSTUDIO_UC_MCP_V5 {
     }
 
     private static function public_control_cancel(array $args,array $auth) {
+        $permission=PRSTUDIO_UC_Execution_Guard::assert_write($args);
+        if(is_wp_error($permission))return $permission;
         if(!empty($args['task_id']))return self::control_browser_task(array('task_id'=>$args['task_id'],'action'=>'cancel','reason'=>'public_control_cancel'),$auth);
         $job_id=trim((string)($args['job_id']??''));
         if(''===$job_id)return new WP_Error('job_id_required','job_id is required.',array('status'=>400));
@@ -3483,16 +3493,24 @@ final class PRSTUDIO_UC_MCP_V5 {
         // same active-work deadlock that recovery is meant to clear.
         $work_id=trim((string)($args['work_id']??''));
         $operation=sanitize_key((string)($args['operation']??''));
-        $objective=strtolower(trim((string)($args['objective']??'')));
+        $job_id=trim((string)($args['job_id']??''));
+        if ('' === $work_id && str_starts_with($job_id,'work_')) $work_id=$job_id;
+        if ('' !== $work_id && '' !== $job_id && $work_id !== $job_id) {
+            return new WP_Error('work_handle_mismatch','Pass matching work_id and job_id, or use work_id alone.',array('status'=>400));
+        }
         if(''!==$work_id&&str_starts_with($work_id,'work_')&&class_exists('PRSTUDIO_UC_Work_Session')){
-            if(in_array($operation,array('status','inspect','work_status','read_work'),true)){
-                $work=PRSTUDIO_UC_Work_Session::get($work_id);
-                return $work ?: PRSTUDIO_UC_Work_Session::completion_receipt($work_id,self::owner_hash($auth));
+            if(in_array($operation,array('','status','inspect','work_status','read_work'),true)){
+                return self::public_control_job(array('job_id'=>$work_id),$auth);
+            }
+            $abort_requested=in_array($operation,array('abort','cancel','work_abort','cleanup_stale_work','force_abort'),true);
+            $finalize_requested=in_array($operation,array('finalize','work_finalize'),true);
+            if($abort_requested||$finalize_requested||'verify_public_completion'===$operation){
+                $permission=PRSTUDIO_UC_Execution_Guard::assert_write($args);
+                if(is_wp_error($permission))return $permission;
             }
             if('verify_public_completion'===$operation)return PRSTUDIO_UC_Work_Session::verify_public_completion($work_id,self::owner_hash($auth),(array)($args['args']??array()));
-            $abort_requested=in_array($operation,array('abort','cancel','work_abort','cleanup_stale_work','force_abort'),true);
             if($abort_requested)return PRSTUDIO_UC_Work_Session::abort(array('work_id'=>$work_id,'reason'=>'recovery_control_tool','restore_changes'=>false));
-            if(in_array($operation,array('finalize','work_finalize'),true))return PRSTUDIO_UC_Work_Session::finalize(array_replace((array)($args['args']??array()),$args,array('_owner_hash'=>self::owner_hash($auth))));
+            if($finalize_requested)return PRSTUDIO_UC_Work_Session::finalize(array_replace((array)($args['args']??array()),$args,array('_owner_hash'=>self::owner_hash($auth))));
         }
         if(!empty($args['job_id']))return self::public_control_job($args,$auth);
         if(!empty($args['task_id'])){
@@ -3662,7 +3680,7 @@ final class PRSTUDIO_UC_MCP_V5 {
                 }
                 $result=self::execute_compiled_command($compiled,$auth,$args);
                 if(is_wp_error($result)){
-                    self::checkpoint_command($compiled,$result,$args);
+                    self::checkpoint_command($compiled,$result,$args,self::owner_hash($auth));
                     self::continuity_save($auth,$args,$compiled,$result);
                     return $result;
                 }
@@ -3677,7 +3695,7 @@ final class PRSTUDIO_UC_MCP_V5 {
                     }
                 }
                 $result=self::apply_visual_completion_gate($compiled,$result,$args,self::owner_hash($auth));
-                self::checkpoint_command($compiled,$result,$args);
+                self::checkpoint_command($compiled,$result,$args,self::owner_hash($auth));
                 $result=self::attach_workstream_continuation($result,$args);
                 self::continuity_save($auth,$args,$compiled,$result);
                 return $result;

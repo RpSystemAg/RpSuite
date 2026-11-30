@@ -91,8 +91,43 @@ rpsg_with_state(static function (array &$saved) use ($readToken): bool {
     return true;
 }, true);
 $bearer = $readToken['response']['access_token'];
-expect_gateway(rpsg_local_token_valid($bearer) && !rpsg_local_token_valid($bearer, true)
-    && !rpsg_local_token_valid('invalid'), 'fixture bearer authorizes resource reads and excludes writes');
+expect_gateway(rpsg_token_access($bearer) === ['status'=>'authorized','client_id'=>'fixture-client']
+    && rpsg_token_access($bearer, true)['status'] === 'insufficient_scope'
+    && rpsg_token_access('invalid')['status'] === 'invalid_token', 'fixture bearer authorizes resource reads and excludes writes');
+expect_gateway(!rpsg_public_call_requires_write('prstudio_recover', ['operation'=>'work_status','work_id'=>'work_fixture'], [])
+    && rpsg_public_call_requires_write('prstudio_recover', ['operation'=>'finalize','job_id'=>'work_fixture','read_only'=>true], [])
+    && rpsg_public_call_requires_write('prstudio_cancel', ['job_id'=>'work_fixture'], []),
+    'work inspection is read-only and a handle or read-only flag cannot authorize cancellation or finalization');
+$stateFile = $private . '/gateway-state.php';
+$savedState = file_get_contents($stateFile);
+$oversized = json_decode(substr($savedState, strlen(RPSG_RECEIPT_PREFIX)), true, 512, JSON_THROW_ON_ERROR);
+$oversized['uncompacted_fixture'] = str_repeat('q', RPSG_MAX_STATE_BYTES);
+$fullState = RPSG_RECEIPT_PREFIX . json_encode($oversized, JSON_THROW_ON_ERROR);
+file_put_contents($stateFile, $fullState);
+try {
+    expect_gateway(rpsg_with_state(static fn(array &$state): bool => true, true) === null
+        && rpsg_token_access($bearer) === ['status'=>'authorized','client_id'=>'fixture-client']
+        && file_get_contents($stateFile) === $fullState,
+        'valid bearer remains usable when the state cannot be committed and auth does not write');
+    $oversized['tokens'][$readToken['id']]['access_exp'] = time()-1;
+    file_put_contents($stateFile, RPSG_RECEIPT_PREFIX . json_encode($oversized, JSON_THROW_ON_ERROR));
+    expect_gateway(rpsg_token_access($bearer)['status'] === 'expired_token',
+        'expired OAuth is distinguishable from a saturated state store');
+    file_put_contents($stateFile, RPSG_RECEIPT_PREFIX . '{}');
+    expect_gateway(rpsg_token_access($bearer)['status'] === 'auth_store_unavailable',
+        'unreadable OAuth state is distinguishable from rejected credentials');
+} finally {
+    file_put_contents($stateFile, $savedState);
+}
+$activeConflict = rpsg_job_view(array_replace($seed, [
+    'status'=>'failed', 'site_calls'=>1, 'result'=>['ok'=>false,
+        'error'=>['code'=>'prstudio_active_work_requires_verification','details'=>['work_id'=>'work_fixture']]],
+]));
+expect_gateway($activeConflict['terminal'] && !empty($activeConflict['job_id']) && $activeConflict['work_id'] === 'work_fixture'
+    && $activeConflict['next_action'] === ['tool'=>'prstudio_recover','arguments'=>[
+        'operation'=>'work_status','work_id'=>'work_fixture','read_only'=>true]]
+    && $activeConflict['effect']['executed'] === false && $activeConflict['effect']['mutated'] === false,
+    'gateway preserves a distinct work recovery handle even when the rejected job is terminal');
 
 $png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aF1sAAAAASUVORK5CYII=';
 $image = ['type'=>'image', 'mimeType'=>'image/png', 'data'=>$png];

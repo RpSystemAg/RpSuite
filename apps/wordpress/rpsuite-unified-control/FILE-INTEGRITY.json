@@ -11,7 +11,7 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 23293,
-      "sha256": "9777b6e9a945752f5361d52663b510911d4a9043b68238c37099ea33933688d4"
+      "sha256": "0059d63bdfa3a07b5c35622db10393675dd1b867c43069639d7c3f164b8e3e6d"
     },
     {
       "path": "CHANGELOG.md",
@@ -9880,8 +9880,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-complete-action-executor.php",
-      "bytes": 271211,
-      "sha256": "0eb2fac33c8f6644c8838dba5be725e66b02d6a9e7496a47c8b0f312eab824bc"
+      "bytes": 277174,
+      "sha256": "82e81528ce548f4816fea743e9f485391c90098e8fcc5980bbecb1ddd30c8894"
     },
     {
       "path": "includes/class-prstudio-uc-complete-runtime-registry.php",
@@ -10095,8 +10095,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-mcp-v5.php",
-      "bytes": 398755,
-      "sha256": "96d8185e2c94de5d388b4fb37e6e1db0b507f486552e94ba5980890991738a40"
+      "bytes": 399850,
+      "sha256": "0ba4d99155faeebe96574a733ae92d97d4ac7bdd2db49c168594cdd6cc980762"
     },
     {
       "path": "includes/class-prstudio-uc-memory.php",
@@ -10350,8 +10350,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-work-session.php",
-      "bytes": 42525,
-      "sha256": "76772d3528338f70fda2b376829df966baa8283776386cf1a2a27d75102b959b"
+      "bytes": 42619,
+      "sha256": "bf96bdc127c691cbbd13d4038cbba1d31ce32633c95700dd8cd11e7fd764eab7"
     },
     {
       "path": "includes/class-prstudio-uc-workspace-snapshots.php",
@@ -10486,12 +10486,12 @@
     {
       "path": "prstudio-unified-control.php",
       "bytes": 14773,
-      "sha256": "47fa1939daff684da50c933e7ca55636cfb256d01a99b104974237903cabc28f"
+      "sha256": "36c22f31baec9422e6b6e37f63c39d07e8f66402ed7e54390625ed85bca2b6a7"
     },
     {
       "path": "readme.txt",
       "bytes": 8292,
-      "sha256": "6f4e1339a1391c8473810decc7b977dcbf90b698a555c85ca3fd362adfcd9ba0"
+      "sha256": "39e14b45e52bee316f959e4dcd225a3460e2aaba24683ac47c0077d76c0377bc"
     },
     {
       "path": "runtime/observation_budget.py",
@@ -11060,8 +11060,8 @@
     },
     {
       "path": "standalone-gateway/index.php",
-      "bytes": 143575,
-      "sha256": "9c1de70be9dc3032b280e893b1276bc581f70a281189816545fde5398bc54ea4"
+      "bytes": 145185,
+      "sha256": "29bfe252536dafe2bccd5d50642bbc64def232d812951e455b864622d0fdd0f4"
     },
     {
       "path": "standalone-gateway/mcp-http.php",
@@ -11088,8 +11088,8 @@
   "release": "cycle05-local-playwright-readback-and-term-meta",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "cef7b366a70ba79b9c4f4f5717ab517cb80d4b0fd039ea859a862f2dbea36b6d",
+  "tree_digest": "7fd1f14728527d180008ca51d29ae6a98e0c62e611777097b34fb05caabaa2d8",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.31",
+  "version": "2.0.32",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }

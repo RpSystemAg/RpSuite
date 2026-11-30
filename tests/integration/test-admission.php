@@ -62,12 +62,8 @@ final class PRSTUDIO_UC_Work_Session {
         return ['work_id' => $workId !== '' ? $workId : 'unrelated-active-work'];
     }
 
-    public static function checkpoint(string $step, string $state, array $details, string $key): void {
-        self::checkpoint_for('unrelated-active-work', $step, $state, $details, $key);
-    }
-
-    public static function checkpoint_for(string $workId, string $step, string $state, array $details, string $key): void {
-        self::$journal[] = [$workId, $step, $state];
+    public static function checkpoint_for(string $workId, string $step, string $state, array $details, string $key, string $owner): void {
+        self::$journal[] = [$workId, $step, $state, $owner];
     }
 }
 
@@ -79,14 +75,14 @@ check($scope->invoke(null, ['operation'=>'product_update'], ['compiled'=>true, '
 
 $checkpoint = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'checkpoint_command');
 $status = ['compiled'=>true, 'kind'=>'tool', 'tool'=>'browser_status', 'executor_lane'=>'browser'];
-$checkpoint->invoke(null, $status, ['status'=>'completed', 'verified'=>true], []);
+$checkpoint->invoke(null, $status, ['status'=>'completed', 'verified'=>true], [], 'fixture-owner');
 check(PRSTUDIO_UC_Work_Session::$journal === [], 'browser status without work ID cannot write another work checkpoint');
 
 $owned = ['work_id'=>'work-fixture'];
-$checkpoint->invoke(null, $fill, ['ok'=>true, 'status'=>'waiting', 'terminal'=>false], $owned);
-$checkpoint->invoke(null, $fill, ['ok'=>true, 'status'=>'completed', 'terminal'=>true, 'verified'=>true], $owned);
+$checkpoint->invoke(null, $fill, ['ok'=>true, 'status'=>'waiting', 'terminal'=>false], $owned, 'fixture-owner');
+$checkpoint->invoke(null, $fill, ['ok'=>true, 'status'=>'completed', 'terminal'=>true, 'verified'=>true], $owned, 'fixture-owner');
 check(PRSTUDIO_UC_Work_Session::$journal === [
-    ['work-fixture', 'browser_fill', 'pending'],
-    ['work-fixture', 'browser_fill', 'verified'],
-], 'an explicit work records pending dispatch and advances only after verification');
+    ['work-fixture', 'browser_fill', 'pending', 'fixture-owner'],
+    ['work-fixture', 'browser_fill', 'verified', 'fixture-owner'],
+], 'an explicit work records pending dispatch and preserves owner at verification');
 exit($failed ? 1 : 0);

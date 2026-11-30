@@ -3,7 +3,7 @@ Contributors: prstudio
 Requires at least: 6.5
 Requires PHP: 8.3
 Tested up to: 7.1
-Stable tag: 2.0.31
+Stable tag: 2.0.32
 License: GPLv2 or later
 
 PR STUDIO Unified Control 2.0.0 is the WordPress/WooCommerce control plane for RpSuite. Browser tasks are leased only to the `browser_executor` pool; RP Local Agent is the durable local supervisor/execution plane and the Browser Extension is the executor for the user's real Chrome/Edge profile.

@@ -596,17 +596,6 @@ function rpsg_bearer(): string {
     return preg_match('/^Bearer\s+(.+)$/i', trim($h), $m) ? trim($m[1]) : '';
 }
 
-function rpsg_client_id_for_token(string $token): string {
-    if (!preg_match('/^prstudio_at_([^_]+)_(.+)$/', $token, $m)) { return ''; }
-    $id = preg_replace('/[^a-zA-Z0-9-]/', '', $m[1]);
-    $record = rpsg_with_state(static function(array &$s) use ($id, $token) {
-        $r = $s['tokens'][$id] ?? null;
-        if (!is_array($r) || !hash_equals((string)($r['access_hash'] ?? ''), rpsg_hash($s, $token)) || (int)($r['access_exp'] ?? 0) <= time() || (int)($r['generation'] ?? 0) !== (int)($s['generation'] ?? 1)) { return null; }
-        return $r;
-    }, false);
-    return is_array($record) ? (string)($record['client_id'] ?? '') : '';
-}
-
 function rpsg_continuity_key(string $clientId): string {
     return $clientId === '' ? '' : hash_hmac('sha256', $clientId, 'rpsuite-standalone-continuity-v1');
 }
@@ -669,16 +658,23 @@ function rpsg_rpc_structured_result(array $rpc): array {
     return $result;
 }
 
-function rpsg_local_token_valid(string $token, bool $write = false): bool {
-    if (!preg_match('/^prstudio_at_([^_]+)_(.+)$/', $token, $m)) { return false; }
-    $id = preg_replace('/[^a-zA-Z0-9-]/', '', $m[1]);
-    $result = rpsg_with_state(static function(array &$s) use ($id, $token, $write) {
-        $r = $s['tokens'][$id] ?? null;
-        if (!is_array($r) || !hash_equals((string)($r['access_hash'] ?? ''), rpsg_hash($s, $token)) || (int)($r['access_exp'] ?? 0) <= time() || (int)($r['generation'] ?? 0) !== (int)($s['generation'] ?? 1)) { return false; }
-        if ($write && !in_array('prstudio.write', preg_split('/\s+/', (string)($r['scope'] ?? '')) ?: [], true)) { return false; }
-        $r['last_used'] = time(); $s['tokens'][$id] = $r; return true;
-    }, true);
-    return $result === true;
+function rpsg_token_access(string $token, bool $write = false): array {
+    if (!preg_match('/^prstudio_at_([a-zA-Z0-9-]+)_.+$/D', $token, $match)) return ['status'=>'invalid_token'];
+    $id = $match[1];
+    // Authentication is a read. Updating last_used used to make a full disk
+    // or a failed queue commit appear to revoke a valid OAuth session.
+    $decision = rpsg_with_state(static function(array &$state) use ($id, $token, $write): array {
+        if (!array_key_exists($id, $state['tokens'])) return ['status'=>'unknown_token'];
+        $record = $state['tokens'][$id];
+        if (!is_array($record) || !hash_equals((string)($record['access_hash'] ?? ''), rpsg_hash($state, $token))
+            || (int)($record['generation'] ?? 0) !== (int)($state['generation'] ?? 1)
+            || '' === trim((string)($record['client_id'] ?? ''))) return ['status'=>'invalid_token'];
+        if ((int)($record['access_exp'] ?? 0) <= time()) return ['status'=>'expired_token'];
+        $scopes = preg_split('/\s+/', (string)($record['scope'] ?? '')) ?: [];
+        if ($write && !in_array('prstudio.write', $scopes, true)) return ['status'=>'insufficient_scope'];
+        return ['status'=>'authorized','client_id'=>(string)$record['client_id']];
+    }, false);
+    return is_array($decision) ? $decision : ['status'=>'auth_store_unavailable'];
 }
 
 function rpsg_pairing_valid(array $state, string $pairing): bool {
@@ -979,36 +975,49 @@ function rpsg_proxy(array $state, string $body, string $protocol, ?string $beare
     return rpsg_http_post((string)($state['legacy_mcp_url'] ?? ''), $body, $headers, 12);
 }
 
-function rpsg_learn_legacy_token(array $state, string $token): bool {
+function rpsg_learn_legacy_token(array $state, string $token): string {
+    if (empty($state['legacy_mcp_url']) || !preg_match('/^prstudio_at_([a-zA-Z0-9-]+)_.+$/D', $token, $match)) return 'invalid_token';
     $probe = json_encode(['jsonrpc' => '2.0', 'id' => 'gateway-auth-probe', 'method' => 'initialize', 'params' => ['protocolVersion' => '2025-06-18', 'capabilities' => [], 'clientInfo' => ['name' => 'RpSuiteGateway', 'version' => RPSG_VERSION]]], JSON_UNESCAPED_SLASHES);
     $resp = rpsg_proxy($state, (string)$probe, '2025-06-18', $token);
-    if (!$resp['ok'] || $resp['status'] < 200 || $resp['status'] >= 300) { return false; }
+    if (in_array($resp['status'], [401, 403], true)) return 'invalid_token';
+    if (!$resp['ok'] || $resp['status'] < 200 || $resp['status'] >= 300) return 'auth_provider_unavailable';
     $decoded = json_decode((string)$resp['body'], true);
-    if (!is_array($decoded) || isset($decoded['error'])) { return false; }
+    if (!is_array($decoded) || !is_array($decoded['result'] ?? null) || isset($decoded['error'])) return 'auth_provider_unavailable';
     $scope = rpsg_scope((string)($decoded['result']['_meta']['rpsuite/oauthScope'] ?? 'prstudio.read'));
-    if (!preg_match('/^prstudio_at_([^_]+)_(.+)$/', $token, $m)) { return false; }
-    $id = preg_replace('/[^a-zA-Z0-9-]/', '', $m[1]);
-    return rpsg_with_state(static function(array &$s) use ($id, $token, $scope) {
+    $id = $match[1];
+    $saved = rpsg_with_state(static function(array &$s) use ($id, $token, $scope) {
+        if (array_key_exists($id, $s['tokens'])) return false;
         $now = time(); $s['tokens'][$id] = [
             'id' => $id, 'access_hash' => rpsg_hash($s, $token), 'access_exp' => $now + RPSG_ACCESS_TTL,
             'refresh_hash' => '', 'refresh_exp' => 0, 'client_id' => 'legacy-migrated',
             'scope' => $scope, 'resource' => (string)($s['mcp_url'] ?? ''),
             'generation' => (int)($s['generation'] ?? 1), 'last_used' => $now, 'legacy_migrated' => true,
         ]; return true;
-    }, true) === true;
+    }, true);
+    return $saved === null ? 'auth_store_unavailable' : 'check_local';
 }
 
 function rpsg_authenticate(array $state, bool $write = false): string {
     $token = rpsg_bearer();
+    $meta = rpsg_protected_metadata_url($state);
     if ($token === '') {
-        $meta = rpsg_protected_metadata_url($state);
         rpsg_json(['error' => 'invalid_token', 'error_description' => 'Bearer token richiesto.'], 401, ['WWW-Authenticate' => 'Bearer resource_metadata="' . $meta . '"']);
     }
-    if (rpsg_local_token_valid($token, $write)) { return $token; }
-    if ($write && rpsg_local_token_valid($token, false)) { rpsg_json(['error'=>'insufficient_scope','error_description'=>'prstudio.write scope required.'],403,['WWW-Authenticate'=>'Bearer error="insufficient_scope", scope="prstudio.write"']); }
-    if (rpsg_learn_legacy_token($state, $token) && rpsg_local_token_valid($token, $write)) { return $token; }
-    $meta = rpsg_protected_metadata_url($state);
-    rpsg_json(['error' => 'invalid_token', 'error_description' => 'Bearer token non valido o WordPress non disponibile per migrare una sessione legacy.'], 401, ['WWW-Authenticate' => 'Bearer resource_metadata="' . $meta . '"']);
+    $decision = rpsg_token_access($token, $write);
+    if ($decision['status'] === 'unknown_token') {
+        $migration = rpsg_learn_legacy_token($state, $token);
+        $decision = $migration === 'check_local' ? rpsg_token_access($token, $write) : ['status'=>$migration];
+    }
+    $status = $decision['status'];
+    if ($status === 'authorized') return $decision['client_id'];
+    if ($status === 'insufficient_scope') {
+        rpsg_json(['error'=>'insufficient_scope','error_description'=>'prstudio.write scope required.'],403,['WWW-Authenticate'=>'Bearer error="insufficient_scope", scope="prstudio.write"']);
+    }
+    if (in_array($status, ['auth_store_unavailable','auth_provider_unavailable'], true)) {
+        rpsg_json(['error'=>'temporarily_unavailable','error_description'=>'Verifica OAuth temporaneamente indisponibile.','reason'=>$status],503,['Retry-After'=>'5']);
+    }
+    $message = $status === 'expired_token' ? 'Sessione OAuth scaduta. Rinnova il token.' : 'Bearer token non valido o revocato.';
+    rpsg_json(['error'=>'invalid_token','error_description'=>$message],401,['WWW-Authenticate'=>'Bearer error="invalid_token", resource_metadata="' . $meta . '"']);
 }
 
 function rpsg_rpc_error($id, int $code, string $message, array $data = []): array {
@@ -1156,6 +1165,16 @@ function rpsg_job_tool_result(array $job, array $payload): array {
 
 function rpsg_is_work_handle(string $id): bool {
     return preg_match('/^work_[A-Za-z0-9._-]+$/', trim($id)) === 1;
+}
+
+function rpsg_public_call_requires_write(string $tool, array $args, array $definition): bool {
+    if ($tool === 'prstudio_cancel') return true;
+    if ($tool === 'prstudio_recover') {
+        $operation = strtolower(trim((string)($args['operation'] ?? '')));
+        return !in_array($operation, ['', 'status', 'inspect', 'work_status', 'read_work', 'gateway.capacity.inspect'], true);
+    }
+    if ($tool === 'prstudio_command' && rpsg_read_only_requested($args)) return false;
+    return $definition && empty($definition['annotations']['readOnlyHint']) && !rpsg_simulation_requested($args);
 }
 
 /**
@@ -1459,6 +1478,16 @@ function rpsg_job_view(array $job): array {
     if($executed===false){$view['effect']['mutated']=false;$view['effect']['committed']=false;}
     if(empty($view['target']['ids'])&&!empty($context['targets']))$view['target']['ids']=$context['targets'];
     if(!empty($result['error']))$view['error']=$result['error'];
+    if (($result['error']['code'] ?? '') === 'prstudio_active_work_requires_verification') {
+        $workId = (string)($result['work_id'] ?? $result['error']['details']['work_id'] ?? '');
+        if (rpsg_is_work_handle($workId)) {
+            $view['work_id'] = $workId;
+            $view['next_action'] = ['tool'=>'prstudio_recover','arguments'=>[
+                'operation'=>'work_status','work_id'=>$workId,'read_only'=>true,
+            ]];
+            $view['effect']['executed'] = $view['effect']['mutated'] = $view['effect']['committed'] = false;
+        }
+    }
     $view['trace']=['correlation_id'=>$correlation,'operation'=>$view['resolved_operation'],'executor'=>$view['executor'],'job_id'=>$view['job_id'],'task_id'=>$view['task_id'],'phase'=>$phase];
     if($status==='execution_result_unverified'||($status==='cancelled'&&($job['site_calls']??0)>0)){$view['do_not_repeat_mutation']=true;$view['readback_required_before_retry']=true;}
     return $view;
@@ -1845,10 +1874,8 @@ function rpsg_handle_mcp(array $state): never {
     $preTool = $method === 'tools/call' ? (string)($preParams['name'] ?? '') : '';
     $preArgs=(array)($preParams['arguments']??[]);
     $definition=$preTool !== '' ? rpsg_tool_definition($preTool) : [];
-    $readTool=(bool)($definition['annotations']['readOnlyHint']??false);
-    $requiresWrite=$method==='tasks/cancel'||($method==='tools/call'&&$definition&&!$readTool&&!rpsg_simulation_requested($preArgs)&&!($preTool==='prstudio_recover'&&!empty($preArgs['job_id']))&&!($preTool==='prstudio_command'&&rpsg_read_only_requested($preArgs)));
-    $authToken = rpsg_authenticate($state, $requiresWrite);
-    $clientId = rpsg_client_id_for_token($authToken);
+    $requiresWrite=$method==='tasks/cancel'||($method==='tools/call'&&rpsg_public_call_requires_write($preTool,$preArgs,$definition));
+    $clientId = rpsg_authenticate($state, $requiresWrite);
     header('MCP-Protocol-Version: ' . $protocol);
     if ($requestedProtocol !== '' && !in_array($requestedProtocol, $supported, true)) { rpsg_json(rpsg_rpc_error($id, -32022, 'Unsupported protocol version', ['supported' => $supported, 'requested' => $requestedProtocol]), 400); }
     if (($preParams['_meta']['io.modelcontextprotocol/protocolVersion'] ?? null) === '2026-07-28'

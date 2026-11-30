@@ -20,6 +20,14 @@ final class PRSTUDIO_UC_Complete_Action_Executor {
 	private const EPHEMERAL_RUNTIME_SECTIONS = array( 'replace_journals','file_audits','style_versions' );
 	public const VERSION = '2.0.0';
 	private const MAX_BATCH = 100;
+	private const PRODUCT_SETTERS = array(
+		'name'=>'set_name', 'status'=>'set_status', 'sku'=>'set_sku', 'regular_price'=>'set_regular_price',
+		'sale_price'=>'set_sale_price', 'description'=>'set_description', 'short_description'=>'set_short_description',
+		'stock_quantity'=>'set_stock_quantity', 'stock_status'=>'set_stock_status', 'manage_stock'=>'set_manage_stock',
+		'featured'=>'set_featured', 'catalog_visibility'=>'set_catalog_visibility', 'weight'=>'set_weight',
+		'length'=>'set_length', 'width'=>'set_width', 'height'=>'set_height',
+		'tax_status'=>'set_tax_status', 'tax_class'=>'set_tax_class',
+	);
 	private const MAX_SCAN_FILES = 2000;
 	private const MAX_TEXT_BYTES = 8388608;
 	private const ROUTE_ACTIONS = array(
@@ -875,13 +883,149 @@ final class PRSTUDIO_UC_Complete_Action_Executor {
 	}
 
 	private static function apply_product_changes( $p, array $changes ): array {
-		$map=array('name'=>'set_name','status'=>'set_status','sku'=>'set_sku','regular_price'=>'set_regular_price','sale_price'=>'set_sale_price','description'=>'set_description','short_description'=>'set_short_description','stock_quantity'=>'set_stock_quantity','stock_status'=>'set_stock_status','manage_stock'=>'set_manage_stock','featured'=>'set_featured','catalog_visibility'=>'set_catalog_visibility','weight'=>'set_weight','length'=>'set_length','width'=>'set_width','height'=>'set_height','tax_status'=>'set_tax_status','tax_class'=>'set_tax_class');$applied=[];foreach($map as $key=>$method){if(array_key_exists($key,$changes)&&method_exists($p,$method)){$p->{$method}($changes[$key]);$applied[]=$key;}}if(isset($changes['category_ids'])&&method_exists($p,'set_category_ids')){$p->set_category_ids(array_map('absint',(array)$changes['category_ids']));$applied[]='category_ids';}if(isset($changes['tag_ids'])&&method_exists($p,'set_tag_ids')){$p->set_tag_ids(array_map('absint',(array)$changes['tag_ids']));$applied[]='tag_ids';}foreach((array)($changes['meta']??array()) as $k=>$v){$p->update_meta_data(sanitize_key((string)$k),$v);$applied[]='meta:'.sanitize_key((string)$k);}return $applied;
+		$applied=[];foreach(self::PRODUCT_SETTERS as $key=>$method){if(array_key_exists($key,$changes)&&method_exists($p,$method)){$p->{$method}($changes[$key]);$applied[]=$key;}}if(isset($changes['category_ids'])&&method_exists($p,'set_category_ids')){$p->set_category_ids(array_map('absint',(array)$changes['category_ids']));$applied[]='category_ids';}if(isset($changes['tag_ids'])&&method_exists($p,'set_tag_ids')){$p->set_tag_ids(array_map('absint',(array)$changes['tag_ids']));$applied[]='tag_ids';}foreach((array)($changes['meta']??array()) as $k=>$v){$p->update_meta_data(sanitize_key((string)$k),$v);$applied[]='meta:'.sanitize_key((string)$k);}return $applied;
+	}
+
+	private static function product_batch_snapshot( WC_Product $product, array $fields ): array {
+		$values = array();
+		foreach ( $fields as $field ) {
+			if ( str_starts_with( $field, 'meta:' ) ) {
+				$key = substr( $field, 5 );
+				$values[$field] = $product->meta_exists($key) ? $product->get_meta($key, true, 'edit') : null;
+			} else {
+				$method = 'get_' . $field;
+				$values[$field] = $product->{$method}('edit');
+				if ( in_array($field, array('tag_ids','category_ids'), true) ) sort($values[$field], SORT_NUMERIC);
+			}
+		}
+		return $values;
+	}
+
+	private static function bulk_update_products( array $args ) {
+		$fields = array_keys(self::PRODUCT_SETTERS + array('category_ids'=>true,'tag_ids'=>true,'meta'=>true));
+		$explicit = self::v($args, 'product_ids', self::v($args, 'ids'));
+		$one = self::v($args, 'product_id', self::v($args, 'id'));
+		$rows = self::v($args, 'items');
+		$changes = self::v($args, 'changes', self::v($args, 'fields'));
+		if ( $changes === null ) {
+			$changes = array();
+			foreach ( $fields as $field ) {
+				$value = self::v($args, $field);
+				if ( $value !== null ) $changes[$field] = $value;
+			}
+		}
+		$reject = static fn(string $code, string $message, array $details = array()) =>
+			new WP_Error($code, $message, array('status'=>400,'executed'=>false,'mutated'=>false) + $details);
+		if ( $rows === null ) {
+			$ids = $explicit ?? ($one === null ? array() : array($one));
+			if ( ! is_array($ids) || ! array_is_list($ids) || !$ids || ($explicit !== null && $one !== null) ) {
+				return $reject('prstudio_product_ids_required', 'Provide exact product_ids or one product_id.');
+			}
+			$rows = array_map(static fn($id) => array('id'=>$id,'changes'=>$changes), $ids);
+		} elseif ( $explicit !== null || $one !== null || $changes !== array() ) {
+			return $reject('prstudio_product_batch_ambiguous', 'Use either per-product items or explicit IDs and shared changes.');
+		}
+		if ( ! is_array($rows) || ! array_is_list($rows) || !$rows || count($rows) > self::MAX_BATCH ) {
+			return $reject('prstudio_product_batch_size_invalid', 'Provide 1 to ' . self::MAX_BATCH . ' explicit product updates.');
+		}
+
+		$tax_classes = array_merge(array('', 'standard'), WC_Tax::get_tax_class_slugs());
+		$plan = array();
+		$skus = array();
+		foreach ( $rows as $row ) {
+			$raw_id = is_array($row) ? ($row['id'] ?? $row['product_id'] ?? null) : null;
+			if ( !(is_int($raw_id) || is_string($raw_id)) || !preg_match('/^[1-9][0-9]*$/D', (string)$raw_id)
+				|| (string)(int)$raw_id !== (string)$raw_id || isset($plan[(int)$raw_id]) ) {
+				return $reject('prstudio_product_batch_id_invalid', 'Every product ID must be a unique positive integer.');
+			}
+			$id = (int)$raw_id;
+			$patch = array_key_exists('changes',$row) ? $row['changes'] : array_diff_key($row, array('id'=>true,'product_id'=>true));
+			if ( !is_array($patch) || !$patch || array_diff(array_keys($patch), $fields) ) {
+				return $reject('prstudio_product_batch_fields_invalid', 'Provide supported, non-empty product fields.', array('id'=>$id));
+			}
+			if ( array_key_exists('tax_class',$patch) && (!is_string($patch['tax_class'])
+				|| !in_array($patch['tax_class'], $tax_classes, true)) ) {
+				return $reject('prstudio_product_tax_class_invalid', 'Provide an existing WooCommerce tax class slug or standard.', array('id'=>$id));
+			}
+			if ( array_key_exists('tax_status',$patch) && !in_array($patch['tax_status'],array('taxable','shipping','none'),true) ) {
+				return $reject('prstudio_product_tax_status_invalid', 'Provide an explicit WooCommerce tax status.', array('id'=>$id));
+			}
+			$product = wc_get_product($id);
+			if (!$product) return $reject('prstudio_product_not_found', 'A selected product does not exist.', array('id'=>$id));
+			$product = wc_get_product_object($product->get_type(), $id);
+			$requested = array_values(array_diff(array_keys($patch), array('meta')));
+			foreach ( $requested as $field ) {
+				if (!method_exists($product,'get_' . $field) || !method_exists($product,'set_' . $field)
+					|| (in_array($field,array('category_ids','tag_ids'),true) ? !is_array($patch[$field]) : is_array($patch[$field]) || is_object($patch[$field]))) {
+					return $reject('prstudio_product_batch_field_invalid', 'Unsupported field or value for this product.', array('id'=>$id,'field'=>$field));
+				}
+			}
+			if ( array_key_exists('meta',$patch) ) {
+				if (!is_array($patch['meta'])) return $reject('prstudio_product_batch_meta_invalid', 'Metadata must be an object.', array('id'=>$id));
+				foreach (array_keys($patch['meta']) as $key) {
+					if (!is_string($key) || $key === '' || $key !== sanitize_key($key)) {
+						return $reject('prstudio_product_batch_meta_invalid', 'Metadata keys must be explicit and canonical.', array('id'=>$id));
+					}
+					$requested[] = 'meta:' . $key;
+				}
+			}
+			if (!$requested) return $reject('prstudio_product_batch_fields_invalid', 'No product fields to update.', array('id'=>$id));
+			$before = self::product_batch_snapshot($product, $requested);
+			try {
+				self::apply_product_changes($product, $patch);
+				$expected = self::product_batch_snapshot($product, $requested);
+			} catch (Throwable $error) {
+				return $reject('prstudio_product_batch_value_rejected', 'WooCommerce rejected a value before any product was saved.', array('id'=>$id));
+			}
+			if ( isset($patch['tax_class']) && $expected['tax_class'] !== ($patch['tax_class'] === 'standard' ? '' : $patch['tax_class']) ) {
+				return $reject('prstudio_product_tax_class_rejected', 'WooCommerce did not accept the requested tax class for this product.', array('id'=>$id));
+			}
+			$sku = strtolower((string)($expected['sku'] ?? ''));
+			if ($sku !== '') {
+				if (isset($skus[$sku])) return $reject('prstudio_product_batch_sku_conflict', 'Batch updates cannot assign the same SKU to multiple products.', array('id'=>$id));
+				$skus[$sku] = true;
+			}
+			$plan[$id] = array($product,$before,$expected);
+		}
+
+		$items = array();
+		$updated = $matching = $succeeded = 0;
+		foreach ($plan as $id => [$product,$before,$expected]) {
+			$changed = array_keys(array_filter($expected, static fn($value,$field) => $value !== $before[$field], ARRAY_FILTER_USE_BOTH));
+			try {
+				if ($changed) $product->save();
+				clean_post_cache($id);
+				$fresh = wc_get_product_object($product->get_type(), $id);
+				$after = $fresh->get_id() === $id ? self::product_batch_snapshot($fresh, array_keys($expected)) : array();
+			} catch (Throwable $error) {
+				$items[] = array('id'=>$id,'applied'=>array(),'verified'=>false,'error'=>'product_save_or_readback_failed');
+				continue;
+			}
+			$verified_fields = array_keys(array_filter($expected, static fn($value,$field) =>
+				array_key_exists($field,$after) && $after[$field] === $value, ARRAY_FILTER_USE_BOTH));
+			$verified = count($verified_fields) === count($expected);
+			$applied = array_values(array_intersect($changed,$verified_fields));
+			if ($applied) ++$updated;
+			if ($verified) { ++$succeeded; if (!$changed) ++$matching; }
+			$items[] = array('id'=>$id,'applied'=>$applied,'verified_fields'=>$verified_fields,'verified'=>$verified,
+				'status'=>$verified ? ($changed ? 'updated' : 'already_matching') : 'readback_mismatch',
+				'mismatched_fields'=>array_values(array_diff(array_keys($expected),$verified_fields)));
+		}
+		$data = array('processed'=>count($items),'succeeded'=>$succeeded,'updated'=>$updated,'already_matching'=>$matching,'items'=>$items);
+		if ($succeeded === count($plan) && !$updated) return self::verified_no_change($data, 'product_batch_already_matching');
+		$out = self::mutation($data, $succeeded === count($plan), 'product_batch_readback');
+		if ($succeeded !== count($plan)) {
+			$out['_control_outcome']['mutated'] = $updated > 0 ? true : null;
+			$out['readback_required_before_retry'] = true;
+		}
+		return $out;
 	}
 
 	private static function route_inventory_manage( string $action, array $args ) {
-		$wc=self::require_woocommerce();if(is_wp_error($wc))return $wc;$ids=self::product_ids_wc($args);$product_map=self::product_map($ids);
+		$wc=self::require_woocommerce();if(is_wp_error($wc))return $wc;
+		if ('bulk_update' === $action) return self::bulk_update_products($args);
+		$ids=self::product_ids_wc($args);$product_map=self::product_map($ids);
 		if('bulk_get'===$action){$items=[];foreach($ids as $id){$p=$product_map[$id]??null;if($p)$items[]=self::product_snapshot($p);}return self::verified_no_change(array('items'=>$items,'count'=>count($items)),'inventory_bulk_get');}
-		if('bulk_update'===$action){$changes=(array)self::v($args,'changes',array());$rows=(array)self::v($args,'items',array());if(!$ids&&!$rows)return new WP_Error('prstudio_inventory_targets_required','product_ids o items obbligatori.',array('status'=>400));$items=[];$ok=0;if($rows){foreach(array_slice($rows,0,self::MAX_BATCH) as $row){if(!is_array($row))continue;$id=absint($row['id']??$row['product_id']??0);$p=wc_get_product($id);if(!$p){$items[]=array('id'=>$id,'verified'=>false,'error'=>'not_found');continue;}$chg=(array)($row['changes']??$row);$applied=self::apply_product_changes($p,$chg);$p->save();$after=wc_get_product($id);$verified=(bool)$after;if(array_key_exists('stock_quantity',$chg))$verified=$verified&&((string)$after->get_stock_quantity()===(string)$chg['stock_quantity']);if(array_key_exists('stock_status',$chg))$verified=$verified&&$after->get_stock_status()===$chg['stock_status'];if($verified)$ok++;$items[]=array('id'=>$id,'applied'=>$applied,'verified'=>$verified);}}else{foreach($ids as $id){$p=$product_map[$id]??null;if(!$p)continue;$applied=self::apply_product_changes($p,$changes);$p->save();$after=wc_get_product($id);$verified=(bool)$after;if(array_key_exists('stock_quantity',$changes))$verified=$verified&&((string)$after->get_stock_quantity()===(string)$changes['stock_quantity']);if(array_key_exists('stock_status',$changes))$verified=$verified&&$after->get_stock_status()===$changes['stock_status'];if($verified)$ok++;$items[]=array('id'=>$id,'applied'=>$applied,'verified'=>$verified);}}return self::mutation(array('processed'=>count($items),'succeeded'=>$ok,'items'=>$items),$ok===count($items));}
 		if('export'===$action){$items=[];foreach($ids as $id){$p=$product_map[$id]??null;if($p)$items[]=self::product_snapshot($p);}return self::verified_no_change(array('inventory'=>$items,'count'=>count($items),'exported_at'=>gmdate(DATE_ATOM)),'inventory_export');}
 		if('import'===$action){$rows=(array)self::v($args,'inventory',self::v($args,'items',array()));if(!$rows)return new WP_Error('prstudio_inventory_import_required','inventory/items obbligatorio.',array('status'=>400));$items=[];$ok=0;foreach(array_slice($rows,0,self::MAX_BATCH) as $row){if(!is_array($row))continue;$id=absint($row['id']??$row['product_id']??0);$p=wc_get_product($id);if(!$p){$items[]=array('id'=>$id,'verified'=>false,'error'=>'not_found');continue;}$chg=array_intersect_key($row,array_flip(array('stock_quantity','stock_status','manage_stock','regular_price','sale_price')));self::apply_product_changes($p,$chg);$p->save();$after=wc_get_product($id);$verified=(bool)$after;if(isset($row['stock_quantity']))$verified=$verified&&((string)$after->get_stock_quantity()===(string)$row['stock_quantity']);if($verified)$ok++;$items[]=array('id'=>$id,'verified'=>$verified);}return self::mutation(array('processed'=>count($items),'succeeded'=>$ok,'items'=>$items),$ok===count($items));}
 		if('reconcile'===$action){$issues=[];$fixed=[];$fix=(bool)self::v($args,'fix',false);foreach($ids as $id){$p=$product_map[$id]??null;if(!$p)continue;$qty=$p->get_stock_quantity();$status=$p->get_stock_status();$expected=$p->get_manage_stock()&&null!==$qty&&$qty<=0?'outofstock':$status;if($expected!==$status){$issues[]=array('id'=>$id,'quantity'=>$qty,'status'=>$status,'expected'=>$expected);if($fix){$p->set_stock_status($expected);$p->save();$fixed[]=$id;}}}return $fix?self::mutation(array('issues'=>$issues,'fixed_ids'=>$fixed,'remaining'=>count($issues)-count($fixed)),count($issues)===count($fixed)):self::verified_no_change(array('issues'=>$issues,'count'=>count($issues)),'inventory_reconcile_audit');}
@@ -889,9 +1033,10 @@ final class PRSTUDIO_UC_Complete_Action_Executor {
 	}
 
 	private static function route_products_manage( string $action, array $args ) {
-		$wc=self::require_woocommerce();if(is_wp_error($wc))return $wc;$ids=self::product_ids_wc($args);$product_map=self::product_map($ids);
+		$wc=self::require_woocommerce();if(is_wp_error($wc))return $wc;
+		if ('bulk_update' === $action) return self::bulk_update_products($args);
+		$ids=self::product_ids_wc($args);$product_map=self::product_map($ids);
 		if('bulk_create'===$action){$rows=(array)self::v($args,'products',self::v($args,'items',array()));if(!$rows)return new WP_Error('prstudio_products_create_required','products/items obbligatorio.',array('status'=>400));foreach($rows as $row){if(!is_array($row)||!is_string($row['name']??null)||''===trim($row['name']))return new WP_Error('prstudio_product_name_required','Every bulk product requires an explicit non-empty name.',array('status'=>400,'executed'=>false));}$created=[];foreach(array_slice($rows,0,self::MAX_BATCH) as $row){if(!is_array($row))continue;$type=sanitize_key((string)($row['type']??'simple'));$class='WC_Product_Simple';if('variable'===$type)$class='WC_Product_Variable';if(!class_exists($class))return new WP_Error('prstudio_product_type_unavailable','Tipo prodotto non disponibile.',array('status'=>400,'type'=>$type));$p=new $class();$this_changes=$row;self::apply_product_changes($p,$this_changes);$id=$p->save();if(!$id)return new WP_Error('prstudio_product_create_failed','Creazione prodotto fallita.',array('status'=>500));$created[]=$id;}return self::mutation(array('created_ids'=>$created,'count'=>count($created)),count($created)===count(array_slice($rows,0,self::MAX_BATCH)));}
-		if('bulk_update'===$action){$changes=(array)self::v($args,'changes',array());if(!$ids)return new WP_Error('prstudio_product_ids_required','product_ids obbligatori.',array('status'=>400));$items=[];$ok=0;foreach($ids as $id){$p=$product_map[$id]??null;if(!$p)continue;$applied=self::apply_product_changes($p,$changes);$p->save();$after=wc_get_product($id);$verified=(bool)$after;if($verified)$ok++;$items[]=array('id'=>$id,'applied'=>$applied,'verified'=>$verified);}return self::mutation(array('processed'=>count($items),'succeeded'=>$ok,'items'=>$items),$ok===count($items));}
 		if('duplicate'===$action){$id=absint(self::v($args,'product_id',self::v($args,'id',0)));$p=wc_get_product($id);if(!$p)return new WP_Error('prstudio_product_not_found','Prodotto non trovato.',array('status'=>404));self::ensure_admin_include('post.php');if(class_exists('WC_Admin_Duplicate_Product')){$dup=(new WC_Admin_Duplicate_Product())->product_duplicate($p);if(!$dup)return new WP_Error('prstudio_product_duplicate_failed','Duplicazione fallita.',array('status'=>500));return self::mutation(array('source_id'=>$id,'product_id'=>$dup->get_id()),(bool)wc_get_product($dup->get_id()));} $new=clone $p;$new->set_id(0);$new->set_name($p->get_name().' Copy');$new_id=$new->save();return self::mutation(array('source_id'=>$id,'product_id'=>$new_id),(bool)wc_get_product($new_id));}
 		if(in_array($action,array('create_variation','update_variation','delete_variation','list_variations'),true)){ $product_id=absint(self::v($args,'product_id',0));$parent=wc_get_product($product_id);if(!$parent||!$parent->is_type('variable'))return new WP_Error('prstudio_variable_product_required','product_id deve essere un prodotto variabile.',array('status'=>400));if('list_variations'===$action){$out=[];foreach($parent->get_children() as $vid){$v=wc_get_product($vid);if($v)$out[]=self::product_snapshot($v)+array('attributes'=>$v->get_attributes());}return self::verified_no_change(array('product_id'=>$product_id,'variations'=>$out,'count'=>count($out)),'variation_list');}$variation_id=absint(self::v($args,'variation_id',self::v($args,'id',0)));if('delete_variation'===$action){$v=wc_get_product($variation_id);if(!$v||$v->get_parent_id()!==$product_id)return new WP_Error('prstudio_variation_not_found','Variazione non trovata.',array('status'=>404));$v->delete((bool)self::v($args,'force',false));return self::mutation(array('variation_id'=>$variation_id,'exists'=>(bool)wc_get_product($variation_id)),!wc_get_product($variation_id));}$v='create_variation'===$action?new WC_Product_Variation():wc_get_product($variation_id);if(!$v)return new WP_Error('prstudio_variation_not_found','Variazione non trovata.',array('status'=>404));if('create_variation'===$action)$v->set_parent_id($product_id);$changes=(array)self::v($args,'changes',$args);self::apply_product_changes($v,$changes);if(isset($changes['attributes']))$v->set_attributes((array)$changes['attributes']);$vid=$v->save();return self::mutation(array('variation_id'=>$vid,'product_id'=>$product_id,'snapshot'=>self::product_snapshot(wc_get_product($vid))),(bool)wc_get_product($vid));}
 		if(in_array($action,array('manage_categories','manage_tags'),true)){ $taxonomy='manage_categories'===$action?'product_cat':'product_tag';$product_id=absint(self::v($args,'product_id',0));if(!$product_id||!wc_get_product($product_id))return new WP_Error('prstudio_product_required','product_id valido obbligatorio.',array('status'=>400));$terms=(array)self::v($args,'term_ids',self::v($args,'ids',array()));$append=(bool)self::v($args,'append',false);$r=wp_set_object_terms($product_id,array_map('absint',$terms),$taxonomy,$append);if(is_wp_error($r))return $r;$after=wp_get_object_terms($product_id,$taxonomy,array('fields'=>'ids'));return self::mutation(array('product_id'=>$product_id,'taxonomy'=>$taxonomy,'term_ids'=>$after),!is_wp_error($after));}
