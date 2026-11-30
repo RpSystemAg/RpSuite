@@ -4,7 +4,7 @@
   "files": {
     "BUILD-INFO.json": {
       "size": 2363,
-      "sha256": "b7604716266e0707606349ecdcac85df796b4ab0bcc91b064ec063a6b06201c5"
+      "sha256": "95d46265d1fbba5a142dbc9656dab2f24670328669d2e604570d4c7e539afe3e"
     },
     "CHANGELOG.md": {
       "size": 27486,
@@ -12,7 +12,7 @@
     },
     "COMPONENT-MANIFEST.json": {
       "size": 76737,
-      "sha256": "375eecd85cff74202697a240d330a78c5f848e32b940d70dfb02fef8d6dc058d"
+      "sha256": "877457e70e66741b786fbcc8a538386dfdefcc25f0ee51e3626834a60b3eee13"
     },
     "THIRD-PARTY-LICENSES/PLAYWRIGHT-APACHE-2.0.txt": {
       "size": 11601,
@@ -1600,7 +1600,7 @@
     },
     "manifest.json": {
       "size": 1726,
-      "sha256": "3e941a6395ed6c01dbfb985455145622e8631b7aa585ef09accf47683b1a28c0"
+      "sha256": "f0b01f046d84a4a32e7d638f071108b4baede8b4650eccf95b524cde26a41c90"
     },
     "page-runtime-main.js": {
       "size": 640,
