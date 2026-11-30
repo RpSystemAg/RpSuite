@@ -1299,7 +1299,7 @@
   "prstudio_recover": {
     "name": "prstudio_recover",
     "title": "Inspect interrupted RpSuite work",
-    "description": "Read the original job/task or inspect a new exact plan. Recovery never silently repeats a prior mutation.",
+    "description": "Read the original job/task or work via work_status. For a pending Rank Math redirect, use finalize_redirect with the same work_id to verify the provider and public HTTP response and finalize the work.",
     "inputSchema": {
       "type": "object",
       "properties": {

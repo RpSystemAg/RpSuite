@@ -5768,7 +5768,10 @@ async function capturePerceptionFrame(tabId, state = {}, options = {}) {
   }) : [];
   const value = {
     tabId: id, url: String(tab?.url || ""), title: String(tab?.title || ""), artifact,
-    image: artifactVerified ? null : {
+    image: artifactVerified ? {
+      mimeType: image.mimeType, width: image.width, height: image.height,
+      artifact_id: artifact.artifact_id, delivery: "mcp_image_block_pending",
+    } : {
       mimeType: image.mimeType, width: image.width, height: image.height, omitted: true,
       degraded: true, blocking: false, reason: state?.taskId ? "artifact_persistence_unavailable" : "task_context_required_for_artifact",
     },

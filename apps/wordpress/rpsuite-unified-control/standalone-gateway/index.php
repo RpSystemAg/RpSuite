@@ -1143,23 +1143,38 @@ function rpsg_store_job_image(string $jobId, array $decoded): void {
     }
 }
 
-function rpsg_job_tool_result(array $job, array $payload): array {
-    $result = rpsg_tool_result($payload, false);
+function rpsg_read_job_image(array $job): ?array {
     $path = rpsg_job_image_path((string)($job['job_id'] ?? ''));
-    if ($path === null || ($job['status'] ?? '') !== 'completed') return $result;
+    if ($path === null || ($job['status'] ?? '') !== 'completed') return null;
     $written = @filemtime($path);
     $size = @filesize($path);
-    if ($written === false || $written < time() - 300 || $size === false || $size > 8388864) return $result;
+    if ($written === false || $written < time() - 300 || $size === false || $size > 8388864) return null;
     $contents = @file_get_contents($path, false, null, 0, 8388864);
-    if (!is_string($contents)) return $result;
+    if (!is_string($contents)) return null;
     $fields = explode("\n", $contents, 4);
-    if (count($fields) !== 4) return $result;
+    if (count($fields) !== 4) return null;
     [, $mime, $hash, $data] = $fields;
-    if (!in_array($mime, ['image/png','image/jpeg','image/webp'], true)) return $result;
+    if (!in_array($mime, ['image/png','image/jpeg','image/webp'], true)) return null;
     $raw = base64_decode($data, true);
     if (is_string($raw) && hash_equals($hash, hash('sha256', $raw))) {
-        $result['content'][] = ['type'=>'image','mimeType'=>$mime,'data'=>$data];
+        return ['block'=>['type'=>'image','mimeType'=>$mime,'data'=>$data], 'sha256'=>$hash, 'bytes'=>strlen($raw)];
     }
+    return null;
+}
+
+function rpsg_job_tool_result(array $job, array $payload): array {
+    $image = rpsg_read_job_image($job);
+    $delivery = $payload['result']['image_delivery'] ?? $payload['image_delivery'] ?? null;
+    if (is_array($delivery)) {
+        if ($image && (($delivery['sha256'] ?? null)!==$image['sha256'] || ($delivery['bytes'] ?? null)!==$image['bytes'])) $image=null;
+        $delivery['available']=$image!==null;
+        $delivery['status']=$image?'mcp_image_block':'unavailable';
+        if (!$image && empty($delivery['reason'])) $delivery['reason']='gateway_image_missing_expired_or_invalid';
+        $payload['image_delivery']=$delivery;
+        if (isset($payload['result']['image_delivery'])) $payload['result']['image_delivery']=$delivery;
+    }
+    $result = rpsg_tool_result($payload, false);
+    if ($image) $result['content'][]=$image['block'];
     return $result;
 }
 
@@ -2004,6 +2019,14 @@ function rpsg_handle_mcp(array $state): never {
         rpsg_json(rpsg_rpc_result($id, rpsg_tool_result($result, empty($result['ok']))), 200);
     }
     if ($name === 'prstudio_submit' || $name === 'prstudio_command') {
+        $operation = $args['operation'] ?? $args['intent'] ?? '';
+        if ($name === 'prstudio_command' && empty($args['commands']) && !rpsg_simulation_requested($args)
+            && in_array($operation, ['legacy.direct.prstudio-work-finalize','prstudio_work_finalize','work.finalize'], true)) {
+            $up = rpsg_proxy_lifecycle_to_wordpress($state,$raw,$protocol,$clientId);
+            if (!empty($up['handled'])) rpsg_json(rpsg_decode_wire_response((string)$up['upstream']['body']), (int)$up['http_status']);
+            rpsg_json(rpsg_rpc_result($id, rpsg_tool_result(['ok'=>false,'status'=>'technical_error','executed'=>false,
+                'error'=>['code'=>'wordpress_work_finalize_unavailable','retryable'=>true]],true)),503);
+        }
         // An exact, separately authorized gateway recovery bypasses the full
         // durable-job queue without bypassing authentication or user consent.
         if($name==='prstudio_command' && ($args['operation']??'')==='gateway.capacity.repair') {

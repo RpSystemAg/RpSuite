@@ -1754,6 +1754,15 @@ final class PRSTUDIO_UC_Command_Compiler {
         $structured_browser_entity = self::segment( (string) ( $envelope['entity'] ?? '' ) );
         $structured_browser_operation = self::segment( (string) ( $envelope['operation'] ?? '' ) );
         $studio_id = strtolower(trim((string)($envelope['operation'] ?? '')));
+        if ($studio_id==='media.image.read') {
+            $id=filter_var($args['attachment_id']??null,FILTER_VALIDATE_INT,array('options'=>array('min_range'=>1)));
+            if (!$id) return array('compiled'=>false,'error'=>'prstudio_media_attachment_id_required','missing_fields'=>array('attachment_id'));
+            $variant=$args['variant']??'original';
+            if (!in_array($variant,array('original','preview'),true)) return array('compiled'=>false,'error'=>'prstudio_media_variant_invalid');
+            return array('compiled'=>true,'compiler_version'=>self::VERSION,'kind'=>'builtin','handler'=>'media_image_read',
+                'intent'=>'media.image.read','arguments'=>array('attachment_id'=>$id,'variant'=>$variant),'targets'=>array($id),'executor_lane'=>'wordpress_native',
+                'read_only'=>true,'destructive'=>false,'verification'=>'original_image_hash','route_match'=>'structured_media_image');
+        }
         $studio_action = str_starts_with($studio_id, 'browser.studio.') ? substr($studio_id, 15) : '';
         if (self::is_browser_studio_page_operation($studio_action)) {
             $payload = array_intersect_key($args, array_flip(array('url','query','role','limit','reload')));
@@ -2567,6 +2576,12 @@ final class PRSTUDIO_UC_Command_Compiler {
 
     /** RpSuite 2.0.0 fused primitives: one PHP call, no intermediate MCP/model yield. */
     public static function execute_builtin( string $handler, array $arguments ) {
+        if ('media_image_read'===$handler) {
+            $image=PRSTUDIO_UC_Artifacts::read_attachment_image((int)$arguments['attachment_id'],(string)$arguments['variant']);
+            if (is_wp_error($image)) return $image;
+            unset($image['raw']);
+            return array('status'=>'completed','terminal'=>true,'executed'=>true,'mutated'=>false,'verified'=>true,'media_image'=>$image);
+        }
         if ( 'ensure_taxonomy_term' === $handler ) {
             return self::ensure_taxonomy_term((string)($arguments['taxonomy']??''),(string)($arguments['name']??''),(string)($arguments['slug']??''));
         }

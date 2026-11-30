@@ -110,6 +110,25 @@ final class PRSTUDIO_Browser_Runtime {
 		exit;
 	}
 
+	public function read_image_artifact( array $receipt ) {
+		$filename = (string) ( $receipt['filename'] ?? '' );
+		if ( ! preg_match( '/^[a-f0-9]{32}\.(?:png|jpe?g|webp)$/D', $filename ) ) return new WP_Error( 'prstudio_runtime_image_invalid', 'The runtime did not return an image artifact.', array('status'=>400) );
+		parse_str( (string)wp_parse_url( (string)($receipt['url']??''), PHP_URL_QUERY ), $query );
+		$expires = (int)($query['expires']??0);
+		if ( $expires < time() || $expires > time()+self::ARTIFACT_TTL+60 || !is_string($query['sig']??null) || !hash_equals(hash_hmac('sha256',$filename.'|'.$expires,$this->secret()),$query['sig']) ) {
+			return new WP_Error('prstudio_runtime_image_signature','The runtime image receipt is invalid or expired.',array('status'=>403));
+		}
+		$root=realpath($this->data_dir().'/artifacts');
+		$path=$root?realpath($root.DIRECTORY_SEPARATOR.$filename):false;
+		$limit=6291456;
+		$bytes=$path&&str_starts_with($path,$root.DIRECTORY_SEPARATOR)&&is_file($path)?@filesize($path):false;
+		if (!$bytes || $bytes>$limit) return new WP_Error('prstudio_runtime_image_bytes','The runtime image is missing or exceeds the budget.',array('status'=>404));
+		$raw=@file_get_contents($path,false,null,0,$limit+1);
+		$info=is_string($raw)&&strlen($raw)===$bytes?@getimagesizefromstring($raw):false;
+		if (!$info || !in_array($info['mime'],array('image/png','image/jpeg','image/webp'),true)) return new WP_Error('prstudio_runtime_image_format','The file is not a supported image.',array('status'=>415));
+		return array('raw'=>$raw,'sha256'=>hash('sha256',$raw),'bytes'=>$bytes,'mime_type'=>$info['mime'],'width'=>$info[0],'height'=>$info[1]);
+	}
+
 	private function register_bridge_adapters(): void {
 		$catalog_path = trailingslashit( WPAIB_DIR ) . 'connector/action-catalog.json';
 		$catalog = is_readable( $catalog_path ) ? json_decode( (string) file_get_contents( $catalog_path ), true ) : null;

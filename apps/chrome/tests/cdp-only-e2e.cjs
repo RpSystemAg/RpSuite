@@ -179,6 +179,17 @@ if (process.env.RPSUITE_TEST_OBSERVATION_RECOVERY === '1') {
   });
 }
 const step=(type,args={})=>worker.evaluate(async({tabId,type,args})=>testEngine.executeStep({tabId,arguments:{}},{type,tabId,...args}),{tabId,type,args});
+if (process.env.RPSUITE_TEST_VISUAL_JPEG === '1') {
+  await check('captures actual JPEG pixels for the MCP transport fixture', async () => {
+    const image = await worker.evaluate(id => testEngine.captureScreenshot(id, false, false, {
+      format: 'jpeg', quality: 85, deadlineAt: Date.now() + 18000,
+    }), tabId);
+    const bytes = Buffer.from(image.dataUrl.split(',')[1], 'base64');
+    assert.ok(image.width > 0 && image.height > 0);
+    assert.equal(bytes.subarray(0, 3).toString('hex'), 'ffd8ff');
+    fs.writeFileSync(path.join(scratch, 'mcp-visual-fixture.jpg'), bytes);
+  });
+}
 await check('Local Studio runs all page controls remotely on one owned tab with no panel interaction', async () => {
   const studio = (operation, payload = {}, selectedTab = null, laneId = 'studio-fixture') =>
     worker.evaluate(({ operation, payload, selectedTab, laneId }) => testEngine.executeStep(

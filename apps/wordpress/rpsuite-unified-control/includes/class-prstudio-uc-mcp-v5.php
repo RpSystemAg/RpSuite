@@ -355,7 +355,7 @@ final class PRSTUDIO_UC_MCP_V5 {
                 //    must become a typed MCP error, never an HTTP/transport
                 //    crash after the real tool already returned.
                 $turn = !empty($value['simulation']) ? $value : PRSTUDIO_UC_Turn::normalize( $value, $correlation_id, $name, $attempt );
-                return self::rpc_result( $id, self::tool_success( $turn, $name, $correlation_id, $auth ) );
+                return self::rpc_result( $id, self::tool_success( $turn, $name, $correlation_id, $auth, $args ) );
             } catch ( Throwable $e ) {
                 return self::rpc_result( $id, self::tool_exception( $e, $correlation_id ) );
             }
@@ -1047,17 +1047,23 @@ final class PRSTUDIO_UC_MCP_V5 {
         }
         unset( $child );
     }
-    private static function find_artifact_id( $value ): string {
-        if ( ! is_array( $value ) ) { return ''; }
-        if ( isset( $value['artifact_id'] ) && is_scalar( $value['artifact_id'] ) ) {
-            $id = strtolower( trim( (string) $value['artifact_id'] ) );
-            if ( preg_match( '/^[a-f0-9]{32}$/', $id ) ) { return $id; }
+    private static function find_visual_receipt( $value, int $depth = 0 ): array {
+        if (!is_array($value) || $depth>12) return array();
+        foreach (array('artifact','screenshot','media_image') as $key) {
+            $entry=$value[$key]??null;
+            if (is_array($entry) && (!empty($entry['artifact_id']) || isset($entry['attachment_id'])
+                || (isset($entry['filename'],$entry['sha256']) && preg_match('/\.(?:png|jpe?g|webp)$/i',(string)$entry['filename']))
+                || (isset($entry['width'],$entry['height']) && (isset($entry['persisted']) || isset($entry['delivery']))))) return $entry;
         }
-        foreach ( $value as $child ) {
-            $found = self::find_artifact_id( $child );
-            if ( '' !== $found ) { return $found; }
+        foreach (array('result','partial','payload','observation','data','results','steps','last_result','checkpoint') as $key) {
+            $child=$value[$key]??null;
+            if (!is_array($child)) continue;
+            foreach (array_is_list($child)?array_slice($child,0,20):array($child) as $row) {
+                $match=self::find_visual_receipt($row,$depth+1);
+                if ($match) return $match;
+            }
         }
-        return '';
+        return array();
     }
     private static function result_object( $value ) {
         if ( is_array( $value ) ) {
@@ -1105,30 +1111,46 @@ final class PRSTUDIO_UC_MCP_V5 {
         }
         return PRSTUDIO_UC_Outcome::normalize($envelope);
     }
-    private static function tool_success( $value, string $tool_name = '', string $correlation_id = '', array $auth = array() ): array {
-        $artifact_before_budget=self::find_artifact_id($value);
+    private static function tool_success( $value, string $tool_name = '', string $correlation_id = '', array $auth = array(), array $request_args = array() ): array {
+        $receipt=array();
+        if (in_array($tool_name,array('browser_screenshot','browser_screenshot_element','browser_snapshot','browser_observation_bundle','prstudio_command','prstudio_job','prstudio_job_get','prstudio_recover'),true)) {
+            $receipt=self::find_visual_receipt($value);
+        }
         if ( 'browser_snapshot' === $tool_name ) {
             self::strip_snapshot_inline_images( $value );
         }
         $value = self::clean_result( $value, $auth );
         $structured = self::envelope_from_value( $value, $correlation_id );
         $structured=PRSTUDIO_UC_Outcome::normalize($structured);
-        $text = wp_json_encode( $structured, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
-        $content = array( array( 'type'=>'text', 'text'=>false === $text ? '{"ok":true,"status":"completed","result":{}}' : $text ) );
-        // Screenshot evidence must remain visible even when it was produced inside
-        // the single natural-language command plane. A resident prstudio_command
-        // flow can contain screenshot + snapshot steps; returning only nested
-        // artifact metadata would force a second tool call just to inspect pixels.
-        if ( in_array( $tool_name, array( 'browser_screenshot', 'browser_screenshot_element', 'prstudio_command', 'prstudio_job', 'prstudio_job_get' ), true ) && class_exists( 'PRSTUDIO_UC_Artifacts' ) ) {
-            $artifact_id = $artifact_before_budget ?: self::find_artifact_id( $value );
-            if ( '' !== $artifact_id ) {
-                $image = PRSTUDIO_UC_Artifacts::read_for_mcp( $artifact_id, 8388608 );
-                $mime = is_array( $image ) ? (string) ( $image['mime_type'] ?? '' ) : '';
-                if ( is_array( $image ) && isset( $image['raw'] ) && str_starts_with( $mime, 'image/' ) ) {
-                    $content[] = array( 'type'=>'image', 'data'=>base64_encode( $image['raw'] ), 'mimeType'=>$mime );
-                }
+        $image=null;
+        if ($receipt && ($structured['error']['code']??'')!=='context_leak_blocked' && empty($structured['effect']['simulation']) && class_exists('PRSTUDIO_UC_Artifacts')) {
+            if ('prstudio_command'===$tool_name && 'media.image.read'===($request_args['operation']??'') && empty($request_args['commands']) && isset($receipt['attachment_id'])) {
+                $image=PRSTUDIO_UC_Artifacts::read_attachment_image((int)$receipt['attachment_id'],(string)$receipt['variant']);
+            } elseif (!empty($receipt['artifact_id'])) {
+                $expected_task=(string)($request_args['task_id']??$request_args['args']['task_id']??'');
+                if ($expected_task==='') $expected_task=(string)($structured['task_id']??'');
+                $image=PRSTUDIO_UC_Artifacts::read_for_mcp((string)$receipt['artifact_id'],8388608,static function(array $meta)use($auth,$expected_task):bool {
+                    $task_id=(string)($meta['task_id']??'');
+                    if ($expected_task!=='' && $task_id!==$expected_task) return false;
+                    $task=$task_id!==''?self::browser_task_for_auth($task_id,$auth):null;
+                    return $task && !empty($task['device_uuid']) && hash_equals((string)$task['device_uuid'],(string)($meta['device_uuid']??''));
+                });
+            } elseif (!empty($receipt['filename']) && self::owner_hash($auth)!=='' && class_exists('PRSTUDIO_Browser_Runtime')) {
+                $image=PRSTUDIO_Browser_Runtime::instance()->read_image_artifact($receipt);
+            }
+            $available=is_array($image) && isset($image['raw']) && (int)($receipt['bytes']??0)===$image['bytes']
+                && hash_equals((string)($receipt['sha256']??''),$image['sha256']);
+            $structured['image_delivery']=array('available'=>$available,'status'=>$available?'mcp_image_block':'unavailable',
+                'mime_type'=>$available?$image['mime_type']:($receipt['mime_type']??null),'width'=>$available?$image['width']:($receipt['width']??null),'height'=>$available?$image['height']:($receipt['height']??null),
+                'bytes'=>$receipt['bytes']??null,'sha256'=>$receipt['sha256']??null);
+            if (!$available) {
+                $structured['image_delivery']['reason']=is_wp_error($image)?$image->get_error_code():(string)($receipt['persistence']['code']??'image_receipt_mismatch');
+                $image=null;
             }
         }
+        $text = wp_json_encode( $structured, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+        $content = array( array( 'type'=>'text', 'text'=>false === $text ? '{"ok":true,"status":"completed","result":{}}' : $text ) );
+        if ($image) $content[]=array('type'=>'image','data'=>base64_encode($image['raw']),'mimeType'=>$image['mime_type']);
         return array( 'content'=>$content, 'structuredContent'=>$structured, 'isError'=>empty($structured['ok']) );
     }
     /**
@@ -1231,6 +1253,10 @@ final class PRSTUDIO_UC_MCP_V5 {
             ),
         );
         if($code==='invalid_arguments'){$structured['executed']=false;$structured['mutated']=false;$structured['committed']=false;}
+        if ($code==='prstudio_media_image_size' && ($data['variant']??null)==='original' && !empty($data['attachment_id'])) {
+            $structured['next_action']=array('tool'=>'prstudio_command','arguments'=>array('operation'=>'media.image.read','read_only'=>true,
+                'args'=>array('attachment_id'=>$data['attachment_id'],'variant'=>'preview')));
+        }
         if ($code === 'prstudio_active_work_requires_verification' && !empty($data['work_id'])) {
             $structured['work_id'] = (string) $data['work_id'];
             $structured['next_action'] = array('tool'=>'prstudio_recover','arguments'=>array(
@@ -1772,7 +1798,7 @@ final class PRSTUDIO_UC_MCP_V5 {
         $tools[]=self::tool('prstudio_submit','Submit durable RpSuite work','Persist a complete objective and its resident multi-domain plan without model-side executor discovery. Returns a durable work handle and the next prstudio_command action.',self::obj(array('objective'=>self::str('Complete objective; preserve every workstream and deferred phase.'),'domain'=>self::str('Optional domain hint.'),'entity'=>self::str('Optional entity hint.'),'operation'=>self::str('Optional operation hint.'),'targets'=>array('type'=>'array','items'=>array('type'=>array('string','integer','number')),'maxItems'=>5000),'args'=>self::any_object('Operation arguments.'),'mode'=>self::str('auto, read_only, inspect, probe or execute.',array('enum'=>array('auto','read_only','inspect','probe','execute'))),'read_only'=>self::bool('Hard no-site-write lock.'),'request_id'=>self::str('Optional request identity.'),'idempotency_key'=>self::str('Optional retry identity.')),array('objective'),false),self::annotations(false,true,false,true));
         $tools[]=self::tool('prstudio_job','Read active RpSuite work','Read the current state of the original job, work or resident task without creating new work.',self::obj(array('job_id'=>self::str('Original job UUID, work_* handle or resident task_id returned by an asynchronous call.')),array('job_id')),self::annotations(true));
         $tools[]=self::tool('prstudio_cancel','Cancel RpSuite job/task','Request cancellation of the original identifier. Does not undo effects already dispatched.',self::obj(array('job_id'=>self::str('Job or work identifier.'),'task_id'=>self::str('Browser task identifier.')),array(),false),self::annotations(false,false,true));
-        $tools[]=self::tool('prstudio_recover','Inspect interrupted RpSuite work','Read the original job/task or inspect a new exact plan. Recovery never silently repeats a prior mutation.',self::obj(array('job_id'=>self::str('Original job identifier.'),'task_id'=>self::str('Original browser task identifier.'),'work_id'=>self::str('Original work handle.'),'objective'=>self::str('Audit context only.'),'operation'=>self::str('Exact lifecycle/inspection operation.'),'domain'=>self::str(),'entity'=>self::str(),'args'=>self::any_object(),'read_only'=>self::bool('No write lock.')),array(),false),self::annotations(true,false,true));
+        $tools[]=self::tool('prstudio_recover','Inspect interrupted RpSuite work','Read the original job/task or work via work_status. For a pending Rank Math redirect, use finalize_redirect with the same work_id to verify the provider and public HTTP response and finalize the work.',self::obj(array('job_id'=>self::str('Original job identifier.'),'task_id'=>self::str('Original browser task identifier.'),'work_id'=>self::str('Original work handle.'),'objective'=>self::str('Audit context only.'),'operation'=>self::str('Exact lifecycle/inspection operation.'),'domain'=>self::str(),'entity'=>self::str(),'args'=>self::any_object(),'read_only'=>self::bool('No write lock.')),array(),false),self::annotations(true,false,true));
         $tools[]=self::tool('prstudio_do','Do / Hot Arsenal','RpSuite 2.0.0 compatibility dispatcher behind prstudio_command. Give it the user intent and arguments: it resolves the precompiled action/capability/workflow/skill arsenal server-side and executes the selected target in this same MCP turn. No capability/workflow/skill search or describe round-trip is required. It may create, update, publish, overwrite or delete according to the resolved authorized operation.',self::obj(array('intent'=>self::str('What to do, e.g. screenshot, navigate, replace_text, backlog.'),'target'=>self::str('Main object: a URL, a selector or an ID.'),'params'=>self::any_object('Extra arguments passed to the resolved tool.'),'lane_handle'=>self::str('Lane handle from prstudio_context_open.'),'write_token'=>self::str('Optional compatibility precondition token; never required by prstudio_do routing.'),'dry_run'=>self::bool('Preview without applying.')),array(),false),self::annotations(false,true,false,true));
         $tools[]=self::tool('prstudio_backlog','What is left to do','List work that is genuinely outstanding on this site, drawn from the interventions ledger. Items already applied or previously rejected are excluded on purpose, which is what stops a session from re-proposing the same optimisations on the same pages. Use it at the start of a session instead of a cold audit.',self::obj(array('entity_key'=>self::str('Optional prefix filter, e.g. post: or url:example.com.'),'impact'=>self::str('Optional impact filter.',array('enum'=>array('critical','high','medium','low','unknown'))),'limit'=>self::integer('Maximum rows.',1,200)),array(),false),self::annotations(true));
         $tools[]=self::tool('prstudio_intervention_record','Record an intervention','Write one entry into the interventions ledger so this work is not proposed again. Record applied after a verified change, rejected when the user declines, reverted when a change is undone. This is what gives the site a memory of what has been done, as opposed to what has been seen.',self::obj(array('entity_type'=>self::str('post, url, product, option, term or site.'),'entity_id'=>self::str('ID or URL of the entity.'),'intervention_key'=>self::str('Stable slug for the change, e.g. meta_description or image_alt_text.'),'state'=>self::str('applied, rejected, reverted, superseded, failed or proposed.',array('enum'=>array('applied','rejected','reverted','superseded','failed','proposed'))),'summary'=>self::str('One line describing the change.'),'impact'=>self::str('critical, high, medium, low or unknown.',array('enum'=>array('critical','high','medium','low','unknown'))),'evidence_ref'=>self::str('Artifact, job or correlation reference proving the effect.')),array('entity_type','entity_id','intervention_key','state'),false),self::annotations(false,false,true));
@@ -2908,6 +2934,13 @@ final class PRSTUDIO_UC_MCP_V5 {
             $details['status']=(string)($result['status']??'');
             $details['write_outcome']=(string)($result['write_outcome']??'');
             $details['readback_required_before_retry']=!empty($result['readback_required_before_retry']);
+            if (is_array($result['result']['after']??null) && is_int($result['result']['id']??null)
+                && PRSTUDIO_UC_Work_Session::is_redirect_operation((string)($compiled['capability']??''))
+                && !in_array($state,array('failed','skipped'),true)) {
+                $details['redirect'] = PRSTUDIO_UC_Work_Session::redirect_target($result['result']['after']);
+                $details['execution_observed'] = true;
+                $state = 'awaiting_verification';
+            }
         }
         $key=trim((string)($args['idempotency_key']??''));
         try{PRSTUDIO_UC_Work_Session::checkpoint_for($work_id,$step,$state,$details,$key,$owner_hash);}catch(Throwable $ignored){}
@@ -3473,7 +3506,12 @@ final class PRSTUDIO_UC_MCP_V5 {
                 $receipt=PRSTUDIO_UC_Work_Session::completion_receipt($job_id,self::owner_hash($auth));
                 if($receipt)return array('ok'=>true,'job_id'=>$job_id,'work_id'=>$job_id,'status'=>$receipt['status'],'terminal'=>true,'verified'=>$receipt['verified'],'work_released'=>true,'result'=>$receipt,'site_calls'=>0);
             }
-            if(!$work)return new WP_Error('job_not_found','Work session not found.',array('status'=>404));
+            if(!$work||!PRSTUDIO_UC_Work_Session::matches_owner($work,self::owner_hash($auth)))return new WP_Error('job_not_found','Work session not found.',array('status'=>404));
+            unset($work['_owner_hash']);
+            if (!empty($work['checkpoint']['last_details']['redirect'])) {
+                return array('ok'=>true,'job_id'=>$job_id,'work_id'=>$job_id,'status'=>'awaiting_redirect_verification','terminal'=>false,'work'=>$work,
+                    'next_action'=>array('tool'=>'prstudio_recover','arguments'=>array('operation'=>'finalize_redirect','work_id'=>$job_id)));
+            }
             $plan=(array)($work['plan']??array());
             $unfinished=array_values(array_filter($plan,static fn($row):bool=>!in_array((string)($row['status']??''),array('completed','verified','skipped'),true)));
             return array('ok'=>true,'job_id'=>$job_id,'work_id'=>$job_id,'status'=>(string)($work['status']??'active'),'terminal'=>empty($unfinished)&&'active'!==(string)($work['status']??'active'),'work'=>$work,'site_calls'=>0);
@@ -3500,7 +3538,7 @@ final class PRSTUDIO_UC_MCP_V5 {
         if(''===$job_id)return new WP_Error('job_id_required','job_id is required.',array('status'=>400));
         if(str_starts_with($job_id,'work_')&&class_exists('PRSTUDIO_UC_Work_Session')){
             $work=PRSTUDIO_UC_Work_Session::get($job_id);
-            if(!$work||'active'!==(string)($work['status']??''))return new WP_Error('job_not_active','Work session is not active.',array('status'=>409,'work_id'=>$job_id));
+            if(!$work||'active'!==(string)($work['status']??'')||!PRSTUDIO_UC_Work_Session::matches_owner($work,self::owner_hash($auth)))return new WP_Error('job_not_active','Work session is not active.',array('status'=>409,'work_id'=>$job_id));
             return PRSTUDIO_UC_Work_Session::abort(array('work_id'=>$job_id,'reason'=>'cancelled_by_control_tool','restore_changes'=>false));
         }
         return self::control_job(array('job_id'=>$job_id,'action'=>'cancel','reason'=>'cancelled_by_control_tool'),$auth);
@@ -3522,14 +3560,14 @@ final class PRSTUDIO_UC_MCP_V5 {
                 return self::public_control_job(array('job_id'=>$work_id),$auth);
             }
             $abort_requested=in_array($operation,array('abort','cancel','work_abort','cleanup_stale_work','force_abort'),true);
-            $finalize_requested=in_array($operation,array('finalize','work_finalize'),true);
+            $finalize_requested=in_array($operation,array('finalize','work_finalize','finalize_redirect'),true);
             if($abort_requested||$finalize_requested||'verify_public_completion'===$operation){
                 $permission=PRSTUDIO_UC_Execution_Guard::assert_write($args);
                 if(is_wp_error($permission))return $permission;
             }
             if('verify_public_completion'===$operation)return PRSTUDIO_UC_Work_Session::verify_public_completion($work_id,self::owner_hash($auth),(array)($args['args']??array()));
-            if($abort_requested)return PRSTUDIO_UC_Work_Session::abort(array('work_id'=>$work_id,'reason'=>'recovery_control_tool','restore_changes'=>false));
-            if($finalize_requested)return PRSTUDIO_UC_Work_Session::finalize(array_replace((array)($args['args']??array()),$args,array('_owner_hash'=>self::owner_hash($auth))));
+            if($abort_requested)return self::public_control_cancel(array('job_id'=>$work_id),$auth);
+            if($finalize_requested)return self::finalize_original_work($work_id,(array)($args['args']??array()),$auth,'finalize_redirect'===$operation);
         }
         if(!empty($args['job_id']))return self::public_control_job($args,$auth);
         if(!empty($args['task_id'])){
@@ -3542,6 +3580,34 @@ final class PRSTUDIO_UC_MCP_V5 {
         $command=$args;
         $command['mode']='inspect';
         return self::call_tool('prstudio_command',$command,$auth);
+    }
+
+    private static function finalize_original_work(string $work_id,array $inputs,array $auth,bool $redirect_only=false) {
+        $owner=self::owner_hash($auth);
+        if ($owner==='' || !in_array('prstudio.write',preg_split('/\s+/',(string)($auth['scope']??'')),true)) {
+            return new WP_Error('prstudio_work_finalize_scope_required','Finalizing a work record requires the original write authorization.',array('status'=>403,'executed'=>false));
+        }
+        if (isset($inputs['work_id']) && $inputs['work_id']!==$work_id) {
+            return new WP_Error('work_handle_mismatch','Pass matching work identifiers.',array('status'=>400,'executed'=>false));
+        }
+        $work=PRSTUDIO_UC_Work_Session::get($work_id);
+        if (!$work) {
+            $receipt=PRSTUDIO_UC_Work_Session::completion_receipt($work_id,$owner);
+            if ($receipt) return array('ok'=>true,'terminal'=>true,'executed'=>false,'mutated'=>false,'idempotent_replay'=>true)+$receipt;
+            return new WP_Error('prstudio_work_missing','The original work handle was not found.',array('status'=>404,'work_id'=>$work_id));
+        }
+        if (!PRSTUDIO_UC_Work_Session::matches_owner($work,$owner)) {
+            return new WP_Error('prstudio_work_missing','The original work handle was not found.',array('status'=>404));
+        }
+        if ($redirect_only || PRSTUDIO_UC_Work_Session::is_redirect_operation((string)($work['checkpoint']['last_details']['capability']??''))) {
+            $result=PRSTUDIO_UC_Work_Session::finalize_redirect($work,$inputs,$owner);
+            if (is_wp_error($result)) return $result;
+            return array('ok'=>true,'terminal'=>true,'executed'=>true,'mutated'=>false)+$result;
+        }
+        foreach (array('postcondition_verified','connectivity_verified','verified','visual_evidence_verified') as $key) {
+            if (isset($inputs[$key]) && !is_bool($inputs[$key])) return new WP_Error('prstudio_work_verification_flag_invalid','Verification flags must be JSON booleans.',array('status'=>400,'field'=>$key));
+        }
+        return PRSTUDIO_UC_Work_Session::finalize(array_replace($inputs,array('work_id'=>$work_id,'_owner_hash'=>$owner)));
     }
 
     private static function preflight_plan(array $compiled,array $source=array()): array {
@@ -3644,6 +3710,11 @@ final class PRSTUDIO_UC_MCP_V5 {
             case 'prstudio_site_implementation_context':
                 return self::site_implementation_context($args);
             case 'prstudio_command': {
+                $work_operation=$args['operation']??$args['intent']??'';
+                if (empty($args['commands']) && in_array($work_operation,array('legacy.direct.prstudio-work-finalize','prstudio_work_finalize','work.finalize'),true)) {
+                    $inputs=(array)($args['args']??array());
+                    return self::public_control_recover(array('operation'=>'finalize','work_id'=>$args['work_id']??$inputs['work_id']??'','args'=>$inputs,'read_only'=>self::command_read_only_requested($args)),$auth);
+                }
                 if(self::continuation_only_request($args)){
                     return self::continuity_resume($auth,$args);
                 }
@@ -3693,7 +3764,7 @@ final class PRSTUDIO_UC_MCP_V5 {
                 }
                 if(self::needs_wordpress_work($compiled,$args)&&empty($args['dry_run'])&&class_exists('PRSTUDIO_UC_Work_Session')&&method_exists('PRSTUDIO_UC_Work_Session','ensure_for_objective')){
                     $objective=trim((string)($args['objective']??$args['task_objective']??''));
-                    $work=PRSTUDIO_UC_Work_Session::ensure_for_objective($objective,(string)($args['work_id']??''),self::work_scope_for_args($args,$compiled));
+                    $work=PRSTUDIO_UC_Work_Session::ensure_for_objective($objective,(string)($args['work_id']??''),self::work_scope_for_args($args,$compiled),self::owner_hash($auth));
                     if(is_wp_error($work))return $work;
                     if($work&&!empty($work['work_id']))$args['work_id']=(string)$work['work_id'];
                 }
@@ -3715,6 +3786,16 @@ final class PRSTUDIO_UC_MCP_V5 {
                 }
                 $result=self::apply_visual_completion_gate($compiled,$result,$args,self::owner_hash($auth));
                 self::checkpoint_command($compiled,$result,$args,self::owner_hash($auth));
+                if (is_array($result) && class_exists('PRSTUDIO_UC_Work_Session') && PRSTUDIO_UC_Work_Session::is_redirect_operation((string)($compiled['capability']??'')) && !empty($args['work_id'])) {
+                    $pending=PRSTUDIO_UC_Work_Session::get($args['work_id']);
+                    if (!empty($pending['checkpoint']['last_details']['redirect'])) {
+                        $result['work_id']=$args['work_id'];
+                        $result['status']='pending';
+                        $result['terminal']=false;
+                        $result['continuation_required']=true;
+                        $result['next_action']=array('tool'=>'prstudio_recover','arguments'=>array('operation'=>'finalize_redirect','work_id'=>$args['work_id']));
+                    }
+                }
                 $result=self::attach_workstream_continuation($result,$args);
                 self::continuity_save($auth,$args,$compiled,$result);
                 return $result;

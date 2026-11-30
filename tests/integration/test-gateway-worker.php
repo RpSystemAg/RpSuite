@@ -137,6 +137,13 @@ expect_gateway((rpsg_job_tool_result($successful, ['ok'=>true])['content'][1] ??
 expect_gateway((rpsg_task_result_from_job($successful, true)['result']['content'][1] ?? []) === $image, 'MCP tasks/get retains the image block');
 expect_gateway(count(rpsg_job_tool_result(array_replace($successful, ['job_id'=>$competitorId]), ['ok'=>true])['content']) === 1, 'another job cannot return these image bytes');
 expect_gateway(!str_contains((string)file_get_contents($private . '/gateway-state.php'), $png), 'image never expands the durable gateway state');
+$imageRaw=base64_decode($png,true);
+$delivery=['available'=>true,'status'=>'mcp_image_block','sha256'=>hash('sha256',$imageRaw),'bytes'=>strlen($imageRaw)];
+$imageView=rpsg_job_tool_result($successful,['result'=>['image_delivery'=>$delivery]]);
+expect_gateway($imageView['structuredContent']['image_delivery']['available'] && $imageView['content'][1]===$image,'gateway returns matching image bytes and delivery status together');
+$badDelivery=array_replace($delivery,['sha256'=>str_repeat('0',64)]);
+$imageView=rpsg_job_tool_result($successful,['result'=>['image_delivery'=>$badDelivery]]);
+expect_gateway(!$imageView['structuredContent']['image_delivery']['available'] && count($imageView['content'])===1,'wrong image hash cannot claim pixel delivery');
 
 expect_gateway((bool)rpsg_acquire_job_lease($jobId), 'first competing worker obtains the lease');
 expect_gateway(!rpsg_acquire_job_lease($jobId), 'duplicate worker cannot reacquire the same job lease');
@@ -150,6 +157,10 @@ $job = rpsg_update_job($jobId, ['status'=>'waiting','not_before'=>0,'site_calls'
 expect_gateway(rpsg_job_backend_step($job) === null, 'a dispatched mutation without continuation cannot select its original command');
 $continuation = ['tool'=>'prstudio_command','arguments'=>['entity'=>'local','operation'=>'task_status','read_only'=>true,'args'=>['task_id'=>'original-task']]];
 expect_gateway(rpsg_job_backend_step(array_replace($job, ['next_action'=>$continuation])) === $continuation, 'valid continuation keeps the exact original task reader');
+$redirectContinuation = ['tool'=>'prstudio_recover','arguments'=>['operation'=>'finalize_redirect','work_id'=>'work_fixture']];
+expect_gateway(rpsg_job_backend_step(array_replace($job, ['next_action'=>$redirectContinuation])) === $redirectContinuation
+    && rpsg_public_call_requires_write('prstudio_recover', $redirectContinuation['arguments'], []),
+    'redirect continuation keeps the existing work handle and write authorization');
 $self = ['tool'=>'prstudio_job','arguments'=>['job_id'=>$jobId]];
 expect_gateway(rpsg_job_backend_step($seed + ['next_action'=>$self])['arguments'] === $seed['args'], 'legacy self-poll permits only the first dispatch');
 expect_gateway(rpsg_job_backend_step($job + ['next_action'=>$self]) === null, 'previously dispatched self-poll cannot reselect the write');

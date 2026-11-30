@@ -253,11 +253,12 @@ final class PRSTUDIO_UC_Artifacts {
 			&& hash_equals( (string) ( $meta['sha256'] ?? '' ), (string) $image['sha256'] );
 	}
 
-	public static function read_for_mcp( string $artifact_id, int $max_bytes = 8388608 ) {
+	public static function read_for_mcp( string $artifact_id, int $max_bytes = 8388608, ?callable $authorize = null ) {
 		$id = strtolower( trim( $artifact_id ) );
 		if ( ! preg_match( '/^[a-f0-9]{32}$/', $id ) ) { return new WP_Error( 'prstudio_artifact_id', 'Screenshot artifact id non valido.', array( 'status'=>400 ) ); }
 		$max_bytes = max( 1, min( self::MAX_BYTES, $max_bytes ) );
 		$meta = self::read_meta( $id );
+		if ( $authorize && ( !$meta || !$authorize( $meta ) ) ) return new WP_Error( 'prstudio_artifact_mcp_owner', 'The artifact is not bound to a task owned by this request.', array('status'=>403) );
 		$path = self::image_path_from_meta( $id, $meta );
 		$meta_path = self::meta_path_id( $id );
 		if ( ! is_file( $path ) || ! is_file( $meta_path ) || ! is_array( $meta ) ) { return new WP_Error( 'prstudio_artifact_missing', 'Screenshot non trovato.', array( 'status'=>404 ) ); }
@@ -266,10 +267,43 @@ final class PRSTUDIO_UC_Artifacts {
 		$size = @filesize( $path );
 		if ( false === $size || $size < 1 || $size > $max_bytes ) { return new WP_Error( 'prstudio_artifact_mcp_size', 'Screenshot oltre il budget MCP.', array( 'status'=>413, 'bytes'=>(int) $size, 'max_bytes'=>$max_bytes ) ); }
 		$raw = @file_get_contents( $path );
-		if ( false === $raw || strlen( $raw ) !== (int) $size || false === @getimagesizefromstring( $raw ) ) { return new WP_Error( 'prstudio_artifact_mcp_read', 'Screenshot non leggibile o non valido.', array( 'status'=>500 ) ); }
+		$info = is_string( $raw ) ? @getimagesizefromstring( $raw ) : false;
+		if ( false === $info || strlen( $raw ) !== (int) $size || $info['mime'] !== ( $meta['mime_type'] ?? null ) ) { return new WP_Error( 'prstudio_artifact_mcp_read', 'Screenshot non leggibile o non valido.', array( 'status'=>500 ) ); }
 		if ( ! hash_equals( (string) ( $meta['sha256'] ?? '' ), hash( 'sha256', $raw ) ) ) { return new WP_Error( 'prstudio_artifact_integrity', 'Integrità screenshot non verificata.', array( 'status'=>409 ) ); }
 		$mime = (string) ( $meta['mime_type'] ?? self::mime_for_extension( pathinfo( $path, PATHINFO_EXTENSION ) ) );
-		return array( 'artifact_id'=>$id, 'mime_type'=>$mime, 'bytes'=>(int) $size, 'raw'=>$raw );
+		return array( 'artifact_id'=>$id, 'mime_type'=>$mime, 'bytes'=>(int) $size, 'sha256'=>$meta['sha256'],
+			'width'=>$info[0], 'height'=>$info[1], 'task_id'=>(string)($meta['task_id']??''), 'device_uuid'=>(string)($meta['device_uuid']??''), 'raw'=>$raw );
+	}
+
+	public static function read_attachment_image( int $id, string $variant = 'original' ) {
+		$post = get_post( $id );
+		if ( !$post || $post->post_type !== 'attachment' || ! wp_attachment_is_image( $post ) ) {
+			return new WP_Error( 'prstudio_media_image_missing', 'The attachment is not an available image.', array( 'status'=>404 ) );
+		}
+		$parent = $post->post_parent ? get_post( $post->post_parent ) : null;
+		if ( $post->post_status === 'trash' || ( get_post_status( $post ) !== 'publish' && !current_user_can( 'read_post', $id ) ) || ( $parent && post_password_required( $parent ) ) ) {
+			return new WP_Error( 'prstudio_media_image_forbidden', 'The attachment is not accessible in this authorization context.', array( 'status'=>403 ) );
+		}
+		$uploads = wp_get_upload_dir();
+		$root = realpath( $uploads['basedir'] ?? '' );
+		$file = wp_get_original_image_path( $id, true );
+		if ( $variant==='preview' ) {
+			$attached=get_attached_file($id,true);
+			$size=image_get_intermediate_size($id,'large');
+			$file=$attached && !empty($size['file'])?dirname($attached).DIRECTORY_SEPARATOR.basename($size['file']):$attached;
+		}
+		$path = $file ? realpath( $file ) : false;
+		if ( !$root || !$path || !str_starts_with( wp_normalize_path( $path ), trailingslashit( wp_normalize_path( $root ) ) ) || !is_readable( $path ) || !is_file( $path ) ) {
+			return new WP_Error( 'prstudio_media_image_storage_unavailable', 'The original image is not readable from the site uploads store.', array( 'status'=>404 ) );
+		}
+		$bytes = @filesize( $path );
+		if ( !$bytes || $bytes > self::MAX_BYTES ) return new WP_Error( 'prstudio_media_image_size', 'The image exceeds the inline image budget.', array( 'status'=>413, 'attachment_id'=>$id,'variant'=>$variant,'bytes'=>$bytes, 'max_bytes'=>self::MAX_BYTES ) );
+		$raw = @file_get_contents( $path, false, null, 0, self::MAX_BYTES + 1 );
+		$info = is_string( $raw ) && strlen( $raw ) === $bytes ? @getimagesizefromstring( $raw ) : false;
+		if ( !$info || !in_array( $info['mime'], array('image/jpeg','image/png','image/webp'),true ) || $info[0] * $info[1] > 60000000 ) {
+			return new WP_Error( 'prstudio_media_image_format', 'The inline renderer supports bounded JPEG, PNG and WebP images.', array( 'status'=>415 ) );
+		}
+		return array( 'attachment_id'=>$id, 'variant'=>$variant,'sha256'=>hash( 'sha256', $raw ), 'bytes'=>$bytes, 'mime_type'=>$info['mime'], 'width'=>$info[0], 'height'=>$info[1], 'raw'=>$raw );
 	}
 
 	public static function serve( WP_REST_Request $request ) {

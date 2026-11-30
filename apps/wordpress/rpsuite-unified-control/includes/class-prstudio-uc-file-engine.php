@@ -13,6 +13,7 @@ final class PRSTUDIO_UC_File_Engine {
         if(!$allowed)return new WP_Error('prstudio_file_path_traversal','Path is outside allowed boundaries.',array('status'=>403));
         $max=max(1,min(1048576,(int)($args['max_bytes']??262144)));$fh=fopen($real,'rb');$data=is_resource($fh)?fread($fh,$max+1):false;if(is_resource($fh))fclose($fh);
         if(false===$data)return new WP_Error('prstudio_file_read_failed','File read failed.',array('status'=>500));$truncated=strlen($data)>$max;if($truncated)$data=substr($data,0,$max);
-        return array('path'=>$norm,'bytes'=>strlen($data),'truncated'=>$truncated,'sha256'=>hash('sha256',$data),'sha256_scope'=>$truncated?'returned_content':'full_file','content'=>$data,'verified'=>true);
+        $binary=1!==preg_match('//u',$data)||str_contains($data,"\0");
+        return array('path'=>$norm,'bytes'=>strlen($data),'truncated'=>$truncated,'complete'=>!$truncated,'sha256'=>hash('sha256',$data),'sha256_scope'=>$truncated?'returned_content':'full_file','encoding'=>$binary?'base64':'utf-8','content'=>$binary?base64_encode($data):$data,'verified'=>true);
     }
 }

@@ -1,6 +1,24 @@
 <?php
 if(!defined('ABSPATH')&&!defined('PRSTUDIO_UC_TESTING')){exit;}
 final class PRSTUDIO_UC_HTTP_Verifier {
+ public static function redirect_header(string $url,int $status,string $destination){
+  $expected=WP_Http::make_absolute_url($destination,$url);
+  $current=$url;$canonical_hop=null;
+  for($hop=0;$hop<2;$hop++){
+   $response=wp_safe_remote_get($current,array('timeout'=>6,'redirection'=>0,'limit_response_size'=>2048,'cookies'=>array(),'headers'=>array('Cache-Control'=>'no-cache')));
+   if(is_wp_error($response))return new WP_Error('prstudio_redirect_public_probe_failed','The public redirect could not be reached.',array('status'=>502,'retryable'=>true,'transport_code'=>$response->get_error_code()));
+   $observed_status=(int)wp_remote_retrieve_response_code($response);
+   $location=(string)wp_remote_retrieve_header($response,'location');
+   $target=$location!==''?WP_Http::make_absolute_url($location,$current):'';
+   $matched=$observed_status===$status&&$target===$expected;
+   $slash_variant=str_ends_with($url,'/')?substr($url,0,-1):$url.'/';
+   if(!$matched&&$hop===0&&in_array($observed_status,array(301,308),true)&&$target===$slash_variant){
+    $canonical_hop=array('status_code'=>$observed_status,'location'=>$target);$current=$target;continue;
+   }
+   return array('ok'=>$matched,'source_url'=>$url,'probe_url'=>$current,'status_code'=>$observed_status,'location'=>$target,
+    'source_canonical_hop'=>$canonical_hop,'method'=>'anonymous_redirect_header');
+  }
+ }
  public static function check(array $args){
   $url=(string)($args['url']??$args['source_url']??'');
   if(!filter_var($url,FILTER_VALIDATE_URL)||!in_array(strtolower((string)parse_url($url,PHP_URL_SCHEME)),array('http','https'),true))return new WP_Error('prstudio_http_url_invalid','An HTTP(S) URL is required.',array('status'=>400,'executed'=>false,'mutated'=>false));
