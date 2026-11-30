@@ -5,6 +5,41 @@ if ( ! defined( 'ABSPATH' ) && ! defined( 'PRSTUDIO_UC_TESTING' ) ) { exit; }
 /** Evidence observer only. It classifies what happened after execution and never authorizes, vetoes or rolls back a mutation. */
 final class PRSTUDIO_UC_Verifier {
 	private const STANDALONE_LIFECYCLE = array( 'local.playwright.launch'=>'launch', 'local.playwright.navigate'=>'navigate', 'local.playwright.close'=>'close' );
+	private const REUSABLE_PROCEDURE = array( 'skill.register', 'workflow.register', 'workflow.execute', 'workflow.resume' );
+
+	public static function is_reusable_procedure( string $action, array $args ): bool {
+		return true === ( $args['verified_procedure'] ?? false ) && in_array( $action, self::REUSABLE_PROCEDURE, true );
+	}
+
+	public static function reusable_procedure_receipt( array $task, array $result, array $receipt ): array {
+		$action = self::text_value( $task['action'] ?? '' );
+		$args = (array) ( $task['arguments'] ?? array() );
+		$task_id = self::text_value( $task['task_uuid'] ?? '' );
+		$readback = (array) ( $receipt['readback'] ?? array() );
+		$kind = 'skill.register' === $action ? 'skill' : 'workflow';
+		$id = self::text_value( $result[$kind . '_id'] ?? '' );
+		$valid = self::is_reusable_procedure( $action, $args ) && '' !== $id && '' !== $task_id
+			&& true === ( $result['ok'] ?? false ) && $task_id === ( $receipt['task_id'] ?? null )
+			&& 'rpsuite.task-effect.v1' === ( $receipt['schema'] ?? null ) && 'confirmed' === ( $receipt['effect'] ?? null )
+			&& '' !== self::text_value( $receipt['operation_id'] ?? '' ) && is_int( $receipt['attempt'] ?? null ) && $receipt['attempt'] > 0
+			&& true === ( $receipt['verified'] ?? null ) && true === ( $receipt['do_not_replay'] ?? null )
+			&& false === ( $receipt['readback_required'] ?? null ) && 'mutation' === ( $receipt['mutation_class'] ?? null )
+			&& 'local_registry_readback' === ( $readback['method'] ?? null ) && $action === ( $readback['action'] ?? null ) && $id === ( $readback['id'] ?? null );
+		if ( str_ends_with( $action, '.register' ) ) {
+			$manifest = (array) ( $args['manifest'] ?? array() );
+			$version = trim( self::text_value( $manifest['version'] ?? '' ) );
+			$valid = $valid && $id === trim( self::text_value( $manifest[$kind . '_id'] ?? $manifest['id'] ?? '' ) )
+				&& '' !== $version && $version === ( $readback['version'] ?? null ) && $version === ( $result['version'] ?? null );
+		} else {
+			$objective_id = self::text_value( $result['objective_id'] ?? '' );
+			$steps = $result['results'] ?? null;
+			$valid = $valid && $id === ( $args['workflow_id'] ?? null ) && '' !== $objective_id
+				&& $objective_id === ( $args['objective_id'] ?? $objective_id ) && $objective_id === ( $readback['objective_id'] ?? null )
+				&& is_array( $steps ) && count( $steps ) > 0 && count( $steps ) === ( $readback['completed_steps'] ?? null );
+		}
+		return array( 'ok'=>$valid, 'effect_verified'=>$valid, 'verifier'=>'rpsuite_local_registry_readback',
+			'task_id'=>$task_id, 'reason'=>$valid ? '' : 'local_registry_readback_mismatch', 'receipt'=>$receipt );
+	}
 
 	public static function is_standalone_lifecycle( string $action ): bool {
 		return isset( self::STANDALONE_LIFECYCLE[$action] );
@@ -172,7 +207,7 @@ final class PRSTUDIO_UC_Verifier {
 		}
         // S25: Local read-only inventories require typed data, not Browser screenshots.
         // All Browser actions and Local mutations retain the existing strict verifier.
-        $local_inventory = array( 'skilllist'=>'skills', 'workflowlist'=>'workflows', 'subtasklist'=>'subtasks' );
+        $local_inventory = array( 'skilllist'=>'skills', 'skillmatch'=>'skills', 'workflowlist'=>'workflows', 'subtasklist'=>'subtasks', 'skillget'=>'manifest', 'workflowget'=>'manifest' );
         $action = strtolower( trim( (string) ( $task['action'] ?? '' ) ) );
         $canonical_action = str_replace( array( '.', '-', '_' ), '', $action );
         if ( isset( $local_inventory[$canonical_action] ) ) {
@@ -181,6 +216,10 @@ final class PRSTUDIO_UC_Verifier {
                 && empty( $result['error'] ) && empty( $result['degraded'] )
                 && empty( $result['blocking'] )
                 && ( ! array_key_exists( 'ok', $result ) || true === self::boolean_flag( $result['ok'] ) );
+            if ( str_ends_with( $action, '.get' ) ) {
+                $key_id = str_starts_with( $action, 'skill.' ) ? 'skill_id' : 'workflow_id';
+                $valid = $valid && !empty( $result[$key_id] ) && $result[$key_id] === ( $task['arguments'][$key_id] ?? null );
+            }
             return array(
                 'ok'=>$valid, 'blocking'=>false, 'verifier'=>'prstudio_uc_verifier',
                 'version'=>defined( 'PRSTUDIO_UC_VERSION' ) ? PRSTUDIO_UC_VERSION : '2.0.0',
@@ -229,6 +268,25 @@ final class PRSTUDIO_UC_Verifier {
 		$action = sanitize_key( self::text_value( $task['action'] ?? '' ) );
 		$strength = sanitize_key( self::text_value( $result['verificationStrength'] ?? $result['verification_strength'] ?? '' ) );
 		$effect_verified = self::first_boolean( $result, array( 'effectVerified','effect_verified','applicationEffectVerified','application_effect_verified','postconditionVerified','postcondition_verified' ) );
+		$studio_operation = self::text_value( $args['operation'] ?? '' );
+		if ( 'local_studio_run' === $action && PRSTUDIO_UC_Command_Compiler::is_browser_studio_page_operation( $studio_operation ) ) {
+			$tab_id = (int) ( $result['tabId'] ?? 0 );
+			$expected_tab = (int) ( $args['tab_id'] ?? 0 );
+			$body = is_array( $result['result'] ?? null ) ? $result['result'] : array();
+			$has_evidence = match ( $studio_operation ) {
+				'page_health' => is_numeric( $body['score'] ?? null ),
+				'debug_capture' => is_array( $body['network'] ?? null ) && is_array( $body['console'] ?? null )
+					&& ( ( $args['payload']['reload'] ?? false ) === ( $body['reloaded'] ?? null ) ),
+				'inspect_element' => is_array( $result['elements'] ?? null ),
+				'responsive_matrix' => count( (array) ( $result['results'] ?? array() ) ) === 3
+					&& count( array_filter( $result['results'], static fn( $row ) => is_array( $row['snapshot'] ?? null ) ) ) === 3,
+				'site_scan' => ! empty( $result['origin'] ) && ! empty( $result['results'][0]['health'] ),
+			};
+			$verified = $verified && true === ( $result['ok'] ?? false ) && 'local_studio' === $step_type
+				&& $tab_id > 0 && ( ! $expected_tab || $expected_tab === $tab_id ) && $has_evidence;
+			$reason = $verified ? '' : 'browser_studio_observation_mismatch';
+			$strength = $verified ? 'studio_owned_tab_observation' : '';
+		}
 
         // R83: responsive_matrix produces verified viewport receipts, not a
         // top-level effectVerified. Fail closed unless every requested viewport

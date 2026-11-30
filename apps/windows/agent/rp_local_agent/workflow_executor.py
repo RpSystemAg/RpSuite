@@ -269,7 +269,7 @@ class WorkflowExecutor:
         result['canonical_run_id']=oid
         return result
 
-    def execute(self, workflow_id, arguments=None, objective_id=None):
+    def execute(self, workflow_id, arguments=None, objective_id=None, *, allowed_opcodes=None):
         wf=self.registry.get('workflow',workflow_id)
         if not wf: raise KeyError('workflow_not_found')
         oid=objective_id or str(uuid.uuid4())
@@ -282,6 +282,10 @@ class WorkflowExecutor:
             saved_args = (sub.get('arguments') or {}).get('workflow_arguments', {})
             if arguments is not None and arguments != saved_args:
                 raise WorkflowExecutionError('workflow_reentry_arguments_conflict')
+            if allowed_opcodes is not None:
+                saved_step = (sub.get('arguments') or {}).get('step') or {}
+                if sub.get('skill_id') or saved_step.get('opcode') not in allowed_opcodes:
+                    raise WorkflowExecutionError('reusable_procedure_disallowed_step')
         results=[]
         for sub in subtasks:
             if sub['status']=='completed': results.append(sub.get('result')); continue

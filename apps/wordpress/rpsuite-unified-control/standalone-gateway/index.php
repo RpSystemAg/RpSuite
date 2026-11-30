@@ -1891,8 +1891,8 @@ function rpsg_handle_mcp(array $state): never {
     if ($method === 'server/discover' && $protocol === '2026-07-28') {
         rpsg_json(rpsg_rpc_result($id, [
             'supportedVersions' => $supported,
-            'capabilities' => ['tools' => ['listChanged' => false], 'resources'=>['listChanged'=>false], 'extensions' => ['io.modelcontextprotocol/tasks' => new stdClass()]],
-            'instructions' => 'ChatGPT selects exact structured operations and owns sequencing and independent readback. RpSuite exposes a single operational entry prstudio_command, lifecycle tools and optional exact contract discovery. Structured fields are binding; objective is context only. Unknown routes fail without semantic substitution. prstudio_command is the sole operational router; the other three are active-lifecycle helpers. Introspection and submit are internal diagnostics/compatibility helpers and are not model-facing. WordPress, Local Core and Browser are independent execution peers: failure of one peer never means another is unavailable. Preserve every workstream of multi-domain requests and route each workstream to its owning peer. Long work uses resumable execution jobs; Retain execution identity and verification receipts across polling and recovery; an uncertain effect requires independent readback before retry. Polling resumes existing work and never recreates it.',
+            'capabilities' => ['tools' => ['listChanged' => false], 'resources'=>['listChanged'=>false], 'prompts'=>['listChanged'=>false], 'extensions' => ['io.modelcontextprotocol/tasks' => new stdClass()]],
+            'instructions' => PRSTUDIO_UC_MCP_HTTP::ORCHESTRATION . 'ChatGPT selects structured operations and owns sequencing and independent readback. Run through prstudio_command. Preserve every requested workstream and route it to the WordPress, Local Core or Browser peer. Retain original execution identities across polling and recover effects before retrying.',
             'ttlMs' => 300000, 'cacheScope' => 'private',
         ]));
     }
@@ -1913,9 +1913,14 @@ function rpsg_handle_mcp(array $state): never {
     }
     if ($method === 'initialize') {
         if ($protocol === '2026-07-28') { rpsg_json(rpsg_rpc_error($id, -32601, 'initialize is not part of MCP 2026-07-28; use server/discover or call tools directly.'), 404); }
-        rpsg_json(rpsg_rpc_result($id, ['protocolVersion' => $protocol, 'capabilities' => ['tools' => ['listChanged' => false], 'resources'=>['listChanged'=>false]], 'serverInfo' => ['name' => 'RpSuite Standalone Gateway', 'version' => RPSG_VERSION], 'instructions' => 'ChatGPT selects exact structured operations and owns sequencing and independent readback. RpSuite exposes a single operational entry prstudio_command, lifecycle tools and optional exact contract discovery. Structured fields are binding; objective is context only. Unknown routes fail without semantic substitution. prstudio_command is the sole operational router; the other three are active-lifecycle helpers. Introspection and submit are internal diagnostics/compatibility helpers and are not model-facing. WordPress, Local Core and Browser are independent execution peers: failure of one peer never means another is unavailable. Preserve every workstream of multi-domain requests and route each workstream to its owning peer. Use prstudio_command for new operational work; use job/cancel/recover only for active lifecycle control.']));
+        rpsg_json(rpsg_rpc_result($id, ['protocolVersion' => $protocol, 'capabilities' => ['tools' => ['listChanged' => false], 'resources'=>['listChanged'=>false], 'prompts'=>['listChanged'=>false]], 'serverInfo' => ['name' => 'RpSuite Standalone Gateway', 'version' => RPSG_VERSION], 'instructions' => PRSTUDIO_UC_MCP_HTTP::ORCHESTRATION . 'Route each workstream to its WordPress, Local Core or Browser peer. Retain original execution identities across polling and recover effects before retrying.']));
     }
     if ($method === 'notifications/initialized') { http_response_code(202); exit; }
+    if ($method === 'prompts/list') {
+        $prompts = PRSTUDIO_UC_MCP_HTTP::prompts_list($preParams, $protocol, $id);
+        rpsg_json(isset($prompts['error']) ? $prompts : rpsg_rpc_result($id, $prompts['result']));
+    }
+    if ($method === 'prompts/get') { rpsg_json(rpsg_rpc_error($id, -32602, 'Unknown prompt.')); }
     if (in_array($method, ['resources/list', 'resources/templates/list', 'resources/read'], true)) {
         $resource = PRSTUDIO_UC_MCP_HTTP::resource_response($method, $preParams, $protocol, $id);
         rpsg_json(isset($resource['error']) ? $resource : rpsg_rpc_result($id, $resource['result']));

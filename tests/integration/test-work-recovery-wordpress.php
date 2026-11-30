@@ -53,3 +53,32 @@ try {
 } finally {
     if (PRSTUDIO_UC_Work_Session::get($workId)) PRSTUDIO_UC_Work_Session::abort(['work_id'=>$workId]);
 }
+
+$caps = ['browserFamily'=>'chrome','deviceRole'=>'browser_executor','browserTaskExecutor'=>true];
+$device = PRSTUDIO_UC_Store::create_device('Fixture browser', $caps)['device_id'];
+add_filter('pre_http_request', static fn() => new WP_Error('fixture_network', 'Fixture network disabled.'));
+try {
+    $call = $reflect('call_tool');
+    $start = $call->invoke(null, 'prstudio_command', ['operation'=>'browser.studio.page_health','read_only'=>true,
+        'args'=>['url'=>'http://127.0.0.1/fixture','device_id'=>$device]], $client);
+    demand_recovery(is_array($start) && !empty($start['task_id']), 'public diagnostic queues the paired resident browser');
+    $taskId = $start['task_id'];
+    $pending = $call->invoke(null, 'prstudio_job', ['job_id'=>$taskId], $client);
+    demand_recovery(is_array($pending) && !$pending['terminal'] && ($pending['next_action']['arguments']['job_id'] ?? '') === $taskId,
+        'public polling resolves the original resident task before completion');
+    $claimed = PRSTUDIO_UC_Store::claim_next($device);
+    demand_recovery($claimed['task_uuid'] === $taskId && !empty($claimed['arguments']['_prstudio_lane_id']),
+        'resident task retains the OAuth lane on claim');
+    PRSTUDIO_UC_Store::mark_running($taskId, $claimed['lease_token'], $device);
+    PRSTUDIO_UC_Job_Engine::complete_browser_task($taskId, $claimed['lease_token'], [
+        'ok'=>true,'verified'=>true,'stepType'=>'local_studio','tabId'=>81,'result'=>['score'=>95],
+    ], $device);
+    $done = $call->invoke(null, 'prstudio_job', ['job_id'=>$taskId], $client);
+    demand_recovery(is_array($done) && $done['terminal'] && $done['effect_verified'] && $done['tab_id'] === 81,
+        'same task handle returns terminal evidence and the tab for the next operation');
+    $denied = $call->invoke(null, 'prstudio_job', ['job_id'=>$taskId], $other);
+    demand_recovery(is_wp_error($denied) && $denied->get_error_code() === 'job_not_found',
+        'other OAuth clients cannot read a resident task by guessing its handle');
+} finally {
+    PRSTUDIO_UC_Store::revoke_device($device);
+}

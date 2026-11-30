@@ -514,7 +514,7 @@
     "live_deployed": false,
     "live_gate": "Browser disabled; command client schema drops structured arguments; no authorized deployment channel currently available"
   },
-  "plugin_package_version": "2.0.33",
+  "plugin_package_version": "2.0.34",
   "package_release": "FEDERATED-VERIFICATION-CANDIDATE",
   "enterprise_cycle02_candidate": {
     "status": "isolated_unreleased",

@@ -38,6 +38,28 @@ check_playwright(empty($bad['compiled']) && $bad['error'] === 'local_powershell_
 require $root . '/includes/class-prstudio-uc-verifier.php';
 require $root . '/includes/class-prstudio-uc-bridge.php';
 require $root . '/includes/class-prstudio-uc-memory.php';
+require_once $root . '/includes/class-prstudio-uc-idempotency.php';
+$studio_tests = array(
+    'page_health'=>array('result'=>array('score'=>0)),
+    'debug_capture'=>array('result'=>array('network'=>array(),'console'=>array(),'reloaded'=>true)),
+    'inspect_element'=>array('elements'=>array()),
+    'responsive_matrix'=>array('results'=>array_fill(0, 3, array('snapshot'=>array()))),
+    'site_scan'=>array('origin'=>'https://example.test','results'=>array(array('health'=>array('score'=>90)))),
+);
+foreach ($studio_tests as $operation => $evidence) {
+    $route = PRSTUDIO_UC_Command_Compiler::compile(array('operation'=>'browser.studio.'.$operation, 'args'=>array('tab_id'=>81,'query'=>'Increment','reload'=>true)));
+    check_playwright(($route['tool'] ?? '') === 'local_studio' && $route['executor_lane'] === 'browser' && $route['read_only'] === true, "exact public Studio route for $operation");
+    check_playwright(!$work->invoke(null, $route, array()), "Studio $operation does not acquire WordPress active work");
+    $observation = array('action'=>'local_studio_run', 'arguments'=>$route['arguments']);
+    $result = $evidence + array('ok'=>true, 'verified'=>true, 'stepType'=>'local_studio', 'tabId'=>81);
+    check_playwright(PRSTUDIO_UC_Verifier::browser_result($observation, $result)['ok'], "Studio $operation verifies its actual response");
+    $result['tabId'] = 82;
+    check_playwright(!PRSTUDIO_UC_Verifier::browser_result($observation, $result)['ok'], "Studio $operation cannot verify a different tab");
+}
+$bad = PRSTUDIO_UC_Command_Compiler::compile(array('operation'=>'browser.studio.page_health'));
+check_playwright(($bad['error'] ?? '') === 'browser_studio_target_required', 'Studio requires a bound tab or explicit URL');
+$bad = PRSTUDIO_UC_Command_Compiler::compile(array('operation'=>'browser.studio.inspect_element','args'=>array('tab_id'=>12)));
+check_playwright(($bad['error'] ?? '') === 'browser_studio_query_required', 'Studio element inspection requires a query');
 $handle = 'd8abfccc-2f72-4c8a-9477-bf528a04959f';
 $task = [
     'action'=>'local.playwright.launch',

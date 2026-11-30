@@ -1521,6 +1521,10 @@ final class PRSTUDIO_UC_Command_Compiler {
         return PRSTUDIO_UC_Enterprise_Workflows::exact_command_route($id);
     }
 
+    public static function is_browser_studio_page_operation(string $operation): bool {
+        return in_array($operation, array('page_health','debug_capture','inspect_element','responsive_matrix','site_scan'), true);
+    }
+
     public static function compile(array $envelope): array {
         if(isset($envelope['command'])&&is_array($envelope['command']))$envelope=(array)$envelope['command'];
         $entity=self::segment((string)($envelope['entity']??''));$domain=self::segment((string)($envelope['domain']??''));
@@ -1749,6 +1753,33 @@ final class PRSTUDIO_UC_Command_Compiler {
         $structured_browser_domain = self::segment( (string) ( $envelope['domain'] ?? '' ) );
         $structured_browser_entity = self::segment( (string) ( $envelope['entity'] ?? '' ) );
         $structured_browser_operation = self::segment( (string) ( $envelope['operation'] ?? '' ) );
+        $studio_id = strtolower(trim((string)($envelope['operation'] ?? '')));
+        $studio_action = str_starts_with($studio_id, 'browser.studio.') ? substr($studio_id, 15) : '';
+        if (self::is_browser_studio_page_operation($studio_action)) {
+            $payload = array_intersect_key($args, array_flip(array('url','query','role','limit','reload')));
+            $tab = filter_var($args['tab_id'] ?? null, FILTER_VALIDATE_INT, array('options'=>array('min_range'=>1))) ?: null;
+            if (isset($payload['url']) && (!is_string($payload['url']) || !preg_match('#^https?://#i',$payload['url']))) {
+                return array('compiled'=>false, 'error'=>'browser_studio_url_invalid');
+            }
+            if ($tab === null && empty($payload['url'])) {
+                return array('compiled'=>false, 'error'=>'browser_studio_target_required', 'missing_fields'=>array('tab_id|url'));
+            }
+            if ($studio_action === 'inspect_element' && (!is_string($payload['query'] ?? null) || trim($payload['query']) === '')) {
+                return array('compiled'=>false, 'error'=>'browser_studio_query_required', 'missing_fields'=>array('query'));
+            }
+            if (isset($payload['reload']) && !is_bool($payload['reload'])) {
+                return array('compiled'=>false, 'error'=>'browser_studio_reload_must_be_boolean');
+            }
+            $arguments = array('operation'=>$studio_action, 'payload'=>$payload);
+            if ($tab !== null) $arguments['tab_id'] = $tab;
+            if (!empty($args['device_id'])) $arguments['device_id'] = $args['device_id'];
+            return array(
+                'compiled'=>true, 'compiler_version'=>self::VERSION, 'kind'=>'tool', 'tool'=>'local_studio', 'intent'=>$studio_id,
+                'arguments'=>$arguments, 'targets'=>$targets, 'executor_lane'=>'browser', 'verification'=>'executor_readback',
+                'read_only'=>true, 'destructive'=>false, 'route_match'=>'structured_browser_studio',
+                'normal_discovery_round_trips'=>0, 'discovery_count'=>0, 'fallback_count'=>0, 'single_execution_plane'=>true,
+            );
+        }
         if ( ( 'browser' === $structured_browser_domain || 'browser' === $structured_browser_entity ) && in_array( $structured_browser_operation, array( 'tabs', 'list_tabs', 'tabs_list' ), true ) ) {
             return array(
                 'compiled'=>true, 'compiler_version'=>self::VERSION, 'kind'=>'tool', 'tool'=>'browser_tabs', 'intent'=>'browser_tabs',

@@ -179,6 +179,38 @@ if (process.env.RPSUITE_TEST_OBSERVATION_RECOVERY === '1') {
   });
 }
 const step=(type,args={})=>worker.evaluate(async({tabId,type,args})=>testEngine.executeStep({tabId,arguments:{}},{type,tabId,...args}),{tabId,type,args});
+await check('Local Studio runs all page controls remotely on one owned tab with no panel interaction', async () => {
+  const studio = (operation, payload = {}, selectedTab = null, laneId = 'studio-fixture') =>
+    worker.evaluate(({ operation, payload, selectedTab, laneId }) => testEngine.executeStep(
+      { arguments: { _prstudio_lane_id: laneId, read_only: true } },
+      { type: 'local_studio', laneId, tabId: selectedTab, operation, payload },
+    ), { operation, payload, selectedTab, laneId });
+  const personalTab = await worker.evaluate(async url => (await chrome.tabs.create({ url, active: false })).id, url);
+  let studioTab;
+  try {
+    const health = await studio('page_health', { url });
+    studioTab = health.tabId;
+    assert.ok(studioTab && studioTab !== personalTab && studioTab !== tabId);
+    assert.ok(Number.isFinite(health.result.score));
+    const debug = await studio('debug_capture', {}, studioTab);
+    assert.equal(debug.result.reloaded, false);
+    const reload = await studio('debug_capture', { reload: true }, studioTab);
+    assert.equal(reload.result.reloaded, true);
+    assert.ok(reload.result.network.responseCount > 0);
+    const inspected = await studio('inspect_element', { query: 'Increment' }, studioTab);
+    assert.ok(inspected.elements.some(element => element.target_ref.startsWith('cdp_')));
+    const responsive = await studio('responsive_matrix', {}, studioTab);
+    assert.deepEqual(responsive.results.map(viewport => viewport.requested.width), [375, 768, 1440]);
+    const scan = await studio('site_scan', { limit: 1 }, studioTab);
+    assert.equal(scan.results[0].url, url);
+    for (const result of [debug, reload, inspected, responsive, scan]) assert.equal(result.tabId, studioTab);
+    await assert.rejects(studio('page_health', {}, personalTab), /non è registrata/);
+    await assert.rejects(studio('page_health', {}, studioTab, 'unrelated-lane'), /altra lane/);
+    await assert.rejects(studio('workflow_import', {}, studioTab), /read-only/);
+  } finally {
+    await worker.evaluate(ids => chrome.tabs.remove(ids.filter(Boolean)), [studioTab, personalTab]);
+  }
+});
 await check('transient frontend DOM node invalidation recovers exact selector on same session',async()=>{await call('locate',{selector:'#field'});await step('cdp',{method:'DOM.getDocument',params:{depth:0}});await worker.evaluate(()=>{const original=chrome.debugger.sendCommand;let once=true;globalThis.rp06OriginalSend=original;chrome.debugger.sendCommand=async(...a)=>{if(once&&a[1]==='DOM.getBoxModel'){once=false;throw Error('Could not find node with given id')}return original.apply(chrome.debugger,a)}});try{const r=await worker.evaluate(async id=>testEngine.locateSelectorInCdpSession(id,'#field'),tabId);assert.ok(r?.backendDOMNodeId,'an invalidated frontend node must be resolved again through the same CSS selector: '+JSON.stringify(r));assert.equal(await page.locator('#field').inputValue(),'before')}finally{await worker.evaluate(()=>{chrome.debugger.sendCommand=globalThis.rp06OriginalSend;delete globalThis.rp06OriginalSend})}});
 await check('hover and decoration cannot invalidate the target before native button press',async()=>{await page.goto(url);await step('emulation',{command:'viewport',value:{width:900,height:700,deviceScaleFactor:1,mobile:false}});await page.evaluate(()=>{document.querySelector('#deep').onclick=()=>window.deepClicks=(window.deepClicks||0)+1;document.addEventListener('mousemove',()=>window.scrollTo(0,0),{once:true});window.overlayObserver=new MutationObserver(rows=>{if(rows.some(r=>Array.from(r.addedNodes).some(n=>n.id==='prstudio-agent-cursor-9f3a')))window.scrollTo(0,0)});window.overlayObserver.observe(document.documentElement,{childList:true})});try{const click=await step('click',{selector:'#deep',effectTimeoutMs:500});const state=await page.evaluate(()=>({clicks:window.deepClicks||0,scrollY,rect:document.querySelector('#deep').getBoundingClientRect().toJSON(),focus:document.activeElement?.id}));fs.writeFileSync(path.join(scratch,'pointer-hover-layout.json'),JSON.stringify({click,state},null,2));assert.equal(state.clicks,1,JSON.stringify({click,state}))}finally{await page.evaluate(()=>window.overlayObserver.disconnect());await page.goto(url)}});
 await check('unreachable fixed target outside viewport never receives native input',async()=>{await page.evaluate(()=>{const b=document.createElement('button');b.id='outside-viewport';b.style='position:fixed;top:100000px;left:10px';b.textContent='Unreachable';b.onclick=()=>window.outsideClicks=(window.outsideClicks||0)+1;document.body.append(b)});try{const r=await step('click',{selector:'#outside-viewport',effectTimeoutMs:250});assert.equal(r.executed,false,JSON.stringify(r));assert.equal(r.requiresRegrounding,true);assert.equal(await page.evaluate(()=>window.outsideClicks||0),0)}finally{await page.evaluate(()=>document.querySelector('#outside-viewport').remove())}});

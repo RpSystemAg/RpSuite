@@ -5,6 +5,8 @@ declare(strict_types=1);
 final class PRSTUDIO_UC_MCP_HTTP {
     private const MANIFEST_URI = 'rpsuite://self/manifest';
 
+    public const ORCHESTRATION = 'For a requested page diagnosis, call prstudio_command with the exact operation browser.studio.page_health, browser.studio.debug_capture, browser.studio.inspect_element, browser.studio.responsive_matrix or browser.studio.site_scan and read_only=true. Supply args.url for a new suite-owned tab or args.tab_id for a tab owned by the same lane. For debug with reload use args.reload=true; for inspection supply args.query and reuse the returned element reference. Choose these routes directly and follow the same job until terminal. For repeated multistep work, search prstudio_workflow, describe an applicable ID and use prstudio_command with operation_kind=workflow to run it. Check Local workflow.list and skill.match for previously saved procedures. Use Native Local filesystem and desktop operations for PC work. After independently verifying a repeatable series of workspace filesystem reads, persist a parameterized Local workflow in an authorized workspace with workflow.register and args.verified_procedure=true. Confirm with workflow.get and reuse with workflow.execute and args.verified_procedure=true. Store no credentials or customer data in a reusable manifest. ';
+
     public static function name_field(string $method): ?string {
         return match ($method) {
             'tools/call', 'prompts/get' => 'name',
@@ -77,6 +79,14 @@ final class PRSTUDIO_UC_MCP_HTTP {
             return self::error($id, -32603, 'Self manifest unavailable.');
         }
         return ['result'=>['contents'=>[['uri'=>self::MANIFEST_URI,'mimeType'=>'application/json','text'=>$raw]]] + $hints];
+    }
+
+    public static function prompts_list(array $params, string $protocol, $id): array {
+        if (array_key_exists('cursor', $params) && $params['cursor'] !== '') {
+            return self::error($id, -32602, 'Invalid prompt cursor.');
+        }
+        $hints = $protocol === '2026-07-28' ? ['ttlMs'=>0, 'cacheScope'=>'private'] : [];
+        return ['result'=>['prompts'=>[]] + $hints];
     }
 
     private static function error($id, int $code, string $message): array {

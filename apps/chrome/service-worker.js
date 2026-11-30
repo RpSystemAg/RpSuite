@@ -998,6 +998,9 @@ async function getEligibleLocalTab(executionContext = null) {
     if (!tabId) throw codedError("remote_local_tab_required", "La funzione Local Studio remota richiede una scheda esplicitamente adottata/posseduta.");
     const record = await assertOwnedTab(tabId);
     const tab = await chrome.tabs.get(tabId);
+    if (executionContext.origin && new URL(tab.url).origin !== executionContext.origin) {
+      throw codedError("remote_local_origin_mismatch", "La scheda è uscita dall'origine della diagnosi.", { tabId });
+    }
     if (record.laneId && executionContext.laneId && record.laneId !== executionContext.laneId) {
       throw codedError("remote_local_lane_mismatch", "La scheda Local Studio appartiene a un'altra lane ChatGPT.", { tabId, ownerLane: record.laneId, requestedLane: executionContext.laneId });
     }
@@ -1507,6 +1510,7 @@ async function localDebugCapture(reload = false, executionContext = null) {
     for (const method of ["Page.enable", "Runtime.enable", "Network.enable", "Log.enable", "Performance.enable"]) await localDebuggerCommand(tab.id, method, {}).catch(() => {});
     if (reload) { await chrome.tabs.reload(tab.id, { bypassCache: false }); await waitForLocalTab(tab.id, 45000); }
     await sleep(reload ? 1200 : 500);
+    if (executionContext?.origin) await getEligibleLocalTab(executionContext);
     const metrics = await localDebuggerCommand(tab.id, "Performance.getMetrics", {}).catch(() => ({ metrics: [] }));
     const network = networkBuffers.get(tab.id) || [];
     const consoleEvents = consoleBuffers.get(tab.id) || [];
@@ -1618,7 +1622,7 @@ async function localResponsiveMatrix(executionContext = null) {
 
 async function localSiteScan(limitInput = 8, executionContext = null) {
   const { tab } = await localLaneContext({ executionContext });
-  const limit = Math.max(1, Math.min(15, Number(limitInput || 8)));
+  const limit = Math.max(1, Math.min(15, Number(limitInput) || 8));
   const semantic = await localSemanticSnapshotForTab(tab.id);
   const origin = new URL(tab.url).origin;
   const urls = [tab.url];
@@ -1644,6 +1648,9 @@ async function localSiteScan(limitInput = 8, executionContext = null) {
       const workerTab = await chrome.tabs.create({ windowId: tab.windowId, url, active: false });
       try {
         await waitForLocalTab(workerTab.id, 45000);
+        if (new URL((await chrome.tabs.get(workerTab.id)).url).origin !== origin) {
+          throw codedError("local_site_scan_cross_origin", "La pagina visitata ha cambiato origine.");
+        }
         const health = await localPageHealthForTab(workerTab.id);
         results.push({ url, score: health.score, health });
       } catch (error) {
@@ -2647,7 +2654,9 @@ async function executeTask(serverTask) {
       }
 
       const stepHash = await digestStep(step);
-      const durableMutation = isMutatingStep(step) && String(step.type || "") !== "scroll";
+      const studioNavigation = step.type === "local_studio" && STUDIO_PAGE_OPERATIONS.has(step.operation)
+        && ((!step.tabId && Boolean(step.payload?.url)) || (step.operation === "debug_capture" && step.payload?.reload === true));
+      const durableMutation = studioNavigation || (isMutatingStep(step) && String(step.type || "") !== "scroll");
       state = beginInFlightState(state, step, index, stepHash, durableMutation);
       if (durableMutation && explicitOfficialCompatibility) {
         const officialIdempotencyKey = `${String(state?.idempotencyKey || state?.idempotency_key || state?.taskId || "")}:${Number(index || 0)}:${plannedOfficialAction}`;
@@ -4180,7 +4189,8 @@ async function executeStep(state, step) {
   const safeReads = new Set(["agent_status", "list_tabs", "wait_load", "wait_url", "wait_selector", "extract_text", "dom_snapshot", "page_snapshot", "computed_styles", "accessibility_snapshot", "screenshot", "screenshot_element", "network_report", "console_report", "page_errors", "headers", "accessibility_scan", "verify_url", "observation_bundle", "find_elements"]);
   const localStatusRead = step.type === "local_studio" && step.operation === "status"
     && (step.payload == null || (typeof step.payload === "object" && !Array.isArray(step.payload) && Object.keys(step.payload).length === 0));
-  if ((guardArgs.read_only === true || guardArgs.readOnly === true) && !safeReads.has(step.type) && !localStatusRead) throw codedError("read_only_intent_cannot_escalate_to_mutation", "La richiesta read-only non può eseguire questo passo browser.", { tabId: Number(step.tabId || state?.tabId || 0), executed: false, mutated: false, stepType: step.type });
+  const localPageRead = step.type === "local_studio" && STUDIO_PAGE_OPERATIONS.has(step.operation);
+  if ((guardArgs.read_only === true || guardArgs.readOnly === true) && !safeReads.has(step.type) && !localStatusRead && !localPageRead) throw codedError("read_only_intent_cannot_escalate_to_mutation", "La richiesta read-only non può eseguire questo passo browser.", { tabId: Number(step.tabId || state?.tabId || 0), executed: false, mutated: false, stepType: step.type });
   const executionMode = stateExecutionMode(state);
   if (executionMode === VISUAL_STRICT_MODE) assertVisualStrictOperation(step?.type);
   switch (step.type) {
@@ -7014,6 +7024,9 @@ async function createOwnedAgentTab(state, urlInput, meta = {}) {
         tabId, committedUrl, pendingUrl: String(loaded?.pendingUrl || ""), targetUrl: url, readiness,
       });
     }
+    if (meta.requireMatchingUrl && (!committedHttp || !compareUrlEvidence(committedUrl, url).matched)) {
+      throw codedError("remote_local_navigation_mismatch", "La scheda non ha raggiunto l'URL della diagnosi.");
+    }
     const visualStrict = stateExecutionMode(state) === VISUAL_STRICT_MODE;
     const domRows = (!visualStrict && committedHttp) ? await chrome.scripting.executeScript({
       target: { tabId, allFrames: false },
@@ -7211,31 +7224,57 @@ async function releaseLaneTabs(laneIdValue) {
   };
 }
 
+const STUDIO_PAGE_OPERATIONS = new Set(["page_health", "debug_capture", "inspect_element", "responsive_matrix", "site_scan"]);
+
 async function executeRemoteLocalStudio(state, step = {}) {
   const operation = String(step.operation || "status");
   const laneId = String(step.laneId || state?.arguments?._prstudio_lane_id || "");
-  const tabId = Number(step.tabId || state?.tabId || 0) || null;
+  let tabId = Number(step.tabId || state?.tabId || 0) || null;
+  const pageOperation = STUDIO_PAGE_OPERATIONS.has(operation);
+  const payload = step.payload && typeof step.payload === "object" ? step.payload : {};
   if (!laneId) throw codedError("remote_local_lane_required", "Local Studio remoto richiede una lane ChatGPT.");
+  if (operation === "inspect_element" && (typeof payload.query !== "string" || !payload.query.trim())) {
+    throw codedError("remote_local_query_required", "Indica l'elemento da cercare.");
+  }
+  const requestedUrl = pageOperation && payload.url ? validateNavigationUrl(payload.url) : null;
+  if (requestedUrl && !step.tabId) {
+    const opened = await createOwnedAgentTab(state, requestedUrl, {
+      laneId, waitUntil: "complete", reason: "local_studio_url", requireMatchingUrl: true,
+    });
+    tabId = opened.tabId;
+  }
+  let origin = null;
   if (tabId) {
     const record = await assertOwnedTab(tabId);
-    if (record.laneId && record.laneId !== laneId) throw codedError("remote_local_lane_mismatch", "La scheda appartiene a un'altra lane ChatGPT.", { tabId, ownerLane: record.laneId, requestedLane: laneId });
+    if ((pageOperation || record.laneId) && record.laneId !== laneId) throw codedError("remote_local_lane_mismatch", "La scheda appartiene a un'altra lane ChatGPT.", { tabId, ownerLane: record.laneId, requestedLane: laneId });
+    if (pageOperation) {
+      const tab = await chrome.tabs.get(tabId);
+      origin = new URL(tab.url).origin;
+      if (origin !== record.expectedOrigin || (requestedUrl && !compareUrlEvidence(tab.url, requestedUrl).matched)) {
+        throw codedError("remote_local_origin_mismatch", "La scheda non corrisponde al bersaglio della diagnosi.", { tabId });
+      }
+    }
   }
-  const payload = step.payload && typeof step.payload === "object" ? step.payload : {};
   const allowed = new Set([
-    "status","page_health","debug_capture","bug_report","responsive_matrix","site_scan",
+    "status","page_health","debug_capture","inspect_element","bug_report","responsive_matrix","site_scan",
     "workflow_list","workflow_run","workflow_import","workflow_delete","recorder_start","recorder_stop",
     "workspace_save","workspace_list","workspace_restore","workspace_delete","baseline_capture","baseline_compare",
     "schedule_upsert","schedule_list","schedule_delete","set_origin_profile","export_state","cancel"
   ]);
   if (!allowed.has(operation)) throw codedError("remote_local_operation_forbidden", `Operazione Local Studio remota non consentita: ${operation}`);
-  const executionContext = Object.freeze({ remote: true, laneId, tabId });
+  const executionContext = Object.freeze({ remote: true, laneId, tabId, origin });
   switch (operation) {
     case "status": return localStatusPayload(executionContext);
-    case "page_health": return localPageHealth(executionContext);
-    case "debug_capture": return localDebugCapture(Boolean(payload.reload), executionContext);
+    case "page_health": return { ...(await localPageHealth(executionContext)), tabId };
+    case "debug_capture": return { ...(await localDebugCapture(payload.reload === true, executionContext)), tabId };
+    case "inspect_element": {
+      const tab = await getEligibleLocalTab(executionContext);
+      await attachDebugger(tab.id);
+      return { ok: true, tabId, ...(await findElementCandidates(tab.id, payload)) };
+    }
     case "bug_report": return buildLocalBugReport(Boolean(payload.includeScreenshot), executionContext);
-    case "responsive_matrix": return localResponsiveMatrix(executionContext);
-    case "site_scan": return localSiteScan(Number(payload.limit || 8), executionContext);
+    case "responsive_matrix": return { ...(await localResponsiveMatrix(executionContext)), tabId };
+    case "site_scan": return { ...(await localSiteScan(Number(payload.limit || 8), executionContext)), tabId };
     case "workflow_list": return { ok: true, workflows: await getLocalWorkflows() };
     case "workflow_run": return runLocalWorkflow(payload.id, executionContext);
     case "workflow_import": return importLocalWorkflow(payload.workflow);

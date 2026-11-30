@@ -9,9 +9,11 @@ from rp_local_agent.db import Database
 from rp_local_agent.dispatcher import Dispatcher
 from rp_local_agent.fs_provider import FilesystemProvider
 from rp_local_agent.path_policy import RootPolicy
+from rp_local_agent.registry_provider import SkillWorkflowRegistry
 from rp_local_agent.search_sessions import SearchSessions
 from rp_local_agent.supervisor import DurableObjectiveSupervisor
 from rp_local_agent.worker import OutboundWorker
+from rp_local_agent.workflow_executor import WorkflowExecutor
 
 
 class WordPressPeer:
@@ -75,6 +77,42 @@ class FederatedWorkerTest(unittest.TestCase):
             "SELECT operation_id FROM operations WHERE idempotency_key='wp:fixture'"
         ).fetchone()
         return self.supervisor.get_operation(row[0])
+
+    def test_verified_procedure_persists_and_reuses_across_worker_restart(self):
+        def bind_worker():
+            self.dispatcher.registry = SkillWorkflowRegistry(self.db)
+            self.dispatcher.workflow_executor = WorkflowExecutor(self.dispatcher.registry, self.supervisor, self.dispatcher)
+            self.worker = OutboundWorker(self.wp, None, self.dispatcher, self.supervisor)
+
+        def dispatch(task_id, action, args):
+            self.worker._handle({**self.task, 'task_uuid': task_id, 'action': action,
+                                 'arguments': {**args, 'verified_procedure': True}})
+
+        bind_worker()
+        self.target.write_text('test workflow', encoding='utf-8')
+        manifest = {'id': 'workspace-hash', 'version': '1', 'steps': [
+            {'opcode': 'local.fs.hash', 'arguments': {'path': '${path}'}},
+        ]}
+        dispatch('register-workflow', 'workflow.register', {'manifest': manifest})
+        self.assertEqual(self.wp.completions[-1][3]['readback']['id'], 'workspace-hash')
+        skill = {**manifest, 'id': 'workspace-hash-skill', 'capability_requirements': ['local.fs.hash'],
+                 'validation': {}, 'success_criteria': ['digest'], 'failure_criteria': ['missing file']}
+        dispatch('register-skill', 'skill.register', {'manifest': skill})
+        self.assertEqual(self.wp.completions[-1][3]['readback']['id'], 'workspace-hash-skill')
+        self.db.close_thread()
+        bind_worker()
+        self.assertEqual(self.dispatcher.execute('skill.match', {'capability': 'local.fs.hash'})['skills'][0]['skill_id'], 'workspace-hash-skill')
+        request = {'workflow_id': manifest['id'], 'arguments': {'path': str(self.target)}}
+        dispatch('run-registered-workflow', 'workflow.execute', request)
+        _, _, result, receipt = self.wp.completions[-1]
+        self.assertEqual(receipt['readback']['completed_steps'], 1)
+        self.assertEqual(result['results'][0]['steps'][0]['digest'], hashlib.sha256(self.target.read_bytes()).hexdigest())
+        dispatch('resume-registered-workflow', 'workflow.resume', {'workflow_id': manifest['id'], 'objective_id': result['objective_id']})
+        self.assertEqual(self.wp.completions[-1][2]['results'], result['results'])
+        bad = {**manifest, 'id': 'unapproved', 'steps': [{'opcode': 'local.fs.write'}]}
+        dispatch('reject-unsafe-workflow', 'workflow.register', {'manifest': bad})
+        self.assertFalse(self.dispatcher.registry.get('workflow', bad['id']))
+        self.assertEqual(self.wp.failures[-1][0], 'reject-unsafe-workflow')
 
     def test_write_is_marked_before_effect_and_verified_from_requested_bytes(self):
         execute = self.dispatcher.execute

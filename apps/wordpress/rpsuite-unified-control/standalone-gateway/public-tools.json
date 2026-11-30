@@ -2,7 +2,7 @@
   "prstudio_command": {
     "name": "prstudio_command",
     "title": "RpSuite exact structured execution",
-    "description": "Execute exact structured operations: domain/entity/operation/targets bind the route; objective is audit only. Preflight never executes. Continue with the original job handle.",
+    "description": "Execute exact structured operations. For page diagnostics choose browser.studio.page_health, debug_capture, inspect_element, responsive_matrix or site_scan with the browser.studio. prefix. For repeated multi-step work first search prstudio_workflow and the Local workflow registry. Continue with the original job handle.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -794,13 +794,13 @@
   "prstudio_job": {
     "name": "prstudio_job",
     "title": "Read active RpSuite work",
-    "description": "Read active RpSuite execution state. Terminal WordPress state is consumed/garbage-collected; this does not create new work.",
+    "description": "Read the current state of the original job, work or resident task without creating new work.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "job_id": {
           "type": "string",
-          "description": "Active job UUID or work_* handle."
+          "description": "Original job UUID, work_* handle or resident task_id returned by an asynchronous call."
         }
       },
       "additionalProperties": false,

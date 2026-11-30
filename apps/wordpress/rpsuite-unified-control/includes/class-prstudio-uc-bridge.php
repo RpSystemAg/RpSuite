@@ -48,6 +48,7 @@ final class PRSTUDIO_UC_Bridge {
 		$action = self::canonical_browser_action( $action );
 		if ( str_starts_with( $action, 'search_console_' ) ) { return true; }
 		if ('playwright_select_text'===$action)return true;
+		if ('local_studio_run'===$action)return true;
 		if ( 'browserking_agent_prompt' === $action || 'prstudio_command' === $action || 'playwright_baseline_audit' === $action || 'playwright_responsive_matrix' === $action ) { return true; }
 		if ( ! class_exists( 'PRSTUDIO_UC_Contract' ) ) { return str_starts_with( $action, 'playwright_' ); }
 		$meta = PRSTUDIO_UC_Contract::by_action( '/frontend-manage', $action );
@@ -169,7 +170,7 @@ final class PRSTUDIO_UC_Bridge {
 		$browser_family = sanitize_key( (string) ( $arguments['browser_family'] ?? $arguments['browser'] ?? '' ) );
 		if ( in_array( $target, array( 'personal_chrome','chrome','real_chrome','chrome_extension' ), true ) ) { $browser_family = 'chrome'; }
 		if ( in_array( $target, array( 'personal_edge','edge','real_edge' ), true ) ) { $browser_family = 'edge'; }
-		$requires_real_browser = in_array( $browser_family, array( 'chrome','edge' ), true ) || in_array( $target, array( 'existing_tab','my_browser','personal_chrome','personal_edge','real_chrome','real_edge','chrome','edge' ), true );
+		$requires_real_browser = 'local_studio_run' === $action || in_array( $browser_family, array( 'chrome','edge' ), true ) || in_array( $target, array( 'existing_tab','my_browser','personal_chrome','personal_edge','real_chrome','real_edge','chrome','edge' ), true );
 		$requested_device_hint = ! empty( $arguments['device_id'] ) ? sanitize_text_field( (string) $arguments['device_id'] ) : '';
 		unset( $arguments['browser_target'], $arguments['target'], $arguments['_prstudio_job_uuid'], $arguments['job_id'] );
 		$dispatchable_devices = method_exists( 'PRSTUDIO_UC_Store', 'dispatchable_browser_devices' ) ? PRSTUDIO_UC_Store::dispatchable_browser_devices() : PRSTUDIO_UC_Store::dispatchable_devices();
@@ -405,7 +406,7 @@ final class PRSTUDIO_UC_Bridge {
 		return 0;
 	}
 
-	private static function task_response( array $task ): array {
+	public static function task_response( array $task ): array {
 		$status = (string) ( $task['status'] ?? 'unknown' );
 		$terminal = PRSTUDIO_UC_State_Machine::is_terminal( $status );
 		$verification = is_array( $task['verification'] ?? null ) ? $task['verification'] : array();
@@ -487,13 +488,8 @@ final class PRSTUDIO_UC_Bridge {
 			'effect_verified'=>$completed_verified,
 			'message'=>$executed && ! $completed_verified ? 'Task eseguito; verifica consigliata sulla stessa scheda.' : ( $terminal ? 'Task terminato.' : 'Task accodato o in esecuzione.' ),
 			'next_action'=>$terminal ? $next_action : array(
-				'tool'=>'prstudio_command',
-				'arguments'=>array(
-					'objective'=>'Read the status of the same Browser Agent task only after its poll_after_ms/not_before interval; do not replay the request and do not create another Browser task.',
-					'entity'=>'browser',
-					'operation'=>'status',
-					'args'=>array( 'task_id'=>(string) ( $task['task_uuid'] ?? '' ) ),
-				),
+				'tool'=>'prstudio_job',
+				'arguments'=>array( 'job_id'=>(string) ( $task['task_uuid'] ?? '' ) ),
 			),
 			'_control_outcome'=>array(
 				'status'=>$outcome_status,

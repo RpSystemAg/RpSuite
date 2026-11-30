@@ -20,6 +20,8 @@ EFFECT_SCHEMA = 'rpsuite.task-effect.v1'
 EFFECT_RECEIPT_KIND = 'wordpress_effect'
 OUTBOX_MAX_ATTEMPTS = 8
 BROWSER_LIFECYCLE_ACTIONS = frozenset(('local.playwright.launch', 'local.playwright.navigate', 'local.playwright.close'))
+PROCEDURE_ACTIONS = frozenset(('skill.register', 'workflow.register', 'workflow.execute', 'workflow.resume'))
+PROCEDURE_READS = frozenset(('local.fs.read', 'local.fs.read_many', 'local.fs.stat', 'local.fs.hash', 'local.fs.list', 'local.fs.find'))
 
 
 class _WordPressLeaseHeartbeat:
@@ -231,6 +233,45 @@ class OutboundWorker:
             observed = None
         return {'method': 'sha256', 'expected_sha256': expected, 'observed_sha256': observed}
 
+    def _procedure_readback(self, action, args, result):
+        if result.get('ok') is not True:
+            return None
+        kind, operation = action.split('.')
+        identifier = result.get(f'{kind}_id')
+        registry = self.dispatcher.registry
+        if operation == 'register':
+            saved = registry.get(kind, identifier)
+            if not saved or saved['manifest'] != args['manifest'] or saved['version'] != result.get('version'):
+                return None
+            return {'method': 'local_registry_readback', 'action': action, 'id': identifier, 'version': saved['version']}
+        objective = result.get('objective_id')
+        rows = registry.list_subtasks(objective)
+        if (not objective or identifier != args['workflow_id'] or not rows or
+            any(row['workflow_id'] != identifier or row['status'] != 'completed' for row in rows) or
+            [row['result'] for row in rows] != result.get('results')):
+            return None
+        return {'method': 'local_registry_readback', 'action': action, 'id': identifier,
+                'objective_id': objective, 'completed_steps': len(rows)}
+
+    def _validate_reusable_procedure(self, action, args):
+        kind, operation = action.split('.')
+        registry = self.dispatcher.registry
+        if operation == 'register':
+            manifest = args['manifest']
+        else:
+            saved = registry.get('workflow', args['workflow_id'])
+            manifest = saved['manifest'] if saved else {}
+        steps = manifest.get('steps')
+        if not isinstance(steps, list) or not steps or len(steps) > 32:
+            raise ValueError('reusable_procedure_steps_invalid')
+        if any(not isinstance(step, dict) or step.get('opcode') not in PROCEDURE_READS or step.get('skill_id') for step in steps):
+            raise PermissionError('reusable_procedure_requires_bounded_filesystem_reads')
+        if operation != 'register' and args.get('objective_id'):
+            rows = registry.list_subtasks(args['objective_id'])
+            recorded_steps = [row['arguments']['step'] for row in rows]
+            if not rows or recorded_steps != steps or any(row['skill_id'] for row in rows):
+                raise PermissionError('reusable_procedure_objective_steps_mismatch')
+
     def _deliver_observation_image(self, result, task_id, lease, pairing):
         image = result['screenshot']
         try:
@@ -388,26 +429,36 @@ class OutboundWorker:
                 heartbeat.check()
                 if pairing_identity(self.wp.creds() or {}) != pairing:
                     raise RuntimeError('wordpress_pairing_changed')
+                procedure = action in PROCEDURE_ACTIONS and args.get('verified_procedure') is True
+                if procedure:
+                    self._validate_reusable_procedure(action, args)
                 if not read_only:
                     self.supervisor.begin_mutation(operation_id, token, fence, {'source': 'wordpress-outbound', 'task_uuid': tid})
                     mutation_started = True
-                result = self.dispatcher.execute(action, args)
+                if procedure and action in ('workflow.execute', 'workflow.resume'):
+                    result = self.dispatcher.workflow_executor.execute(
+                        args['workflow_id'], args.get('arguments'), args.get('objective_id'), allowed_opcodes=PROCEDURE_READS,
+                    )
+                else:
+                    result = self.dispatcher.execute(action, args)
                 if browser_execution_rejected(result) or browser_execution_incomplete(result):
                     raise RuntimeError('local_dispatcher_result_not_successful')
                 if action == 'local.playwright.observe':
                     result = self._deliver_observation_image(result, tid, lease, pairing)
                 if action in BROWSER_LIFECYCLE_ACTIONS:
                     readback = self.dispatcher.browser.standalone_lifecycle_readback(action.rsplit('.', 1)[1], args, result)
+                elif procedure:
+                    readback = self._procedure_readback(action, args, result)
                 else:
                     readback = self._write_readback(action, args)
             finally:
                 renewal.stop()
             verified = read_only or bool(readback and (
-                action in BROWSER_LIFECYCLE_ACTIONS or readback['expected_sha256'] == readback['observed_sha256']
+                procedure or action in BROWSER_LIFECYCLE_ACTIONS or readback['expected_sha256'] == readback['observed_sha256']
             ))
             effect = None if read_only else self._effect_receipt(
                 {**op, 'fence_version': fence}, 'confirmed' if verified else 'reported', readback,
-                task_id=tid if action in BROWSER_LIFECYCLE_ACTIONS else None,
+                task_id=tid if procedure or action in BROWSER_LIFECYCLE_ACTIONS else None,
             )
             self.supervisor.complete(
                 operation_id, token, fence, result, verified=verified,
