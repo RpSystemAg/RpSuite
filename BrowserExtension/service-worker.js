@@ -369,6 +369,7 @@ function ensureWorkerRuntimeReady() {
     await reconcilePendingBrowserNeutrality().catch(logError);
     await recoverLocalExecution().catch(logError);
     await reconcileAgentOwnership().catch(logError);
+    await pruneCrawlBoundary().catch(logError);
     await cleanupExtensionStorageHistory().catch(logError);
     await ensureNativeBridge("worker_ready").catch(() => null);
     return { ok: true };
@@ -2172,6 +2173,7 @@ async function heartbeatControlPlaneDevice() {
 
 async function resumeSavedTaskAfterWake() {
   const saved = await getActiveTask();
+  if (taskAbortController) return { ok: true, resumed: false, blocked: true, reason: "task_already_executing" };
   if (!saved?.taskId) return { ok: true, resumed: false, reason: "no_saved_task" };
   const disposition = await recoverSavedTask();
   if (["preserve_cancel", "anti_crash_stopped", "lease_lost", "lookup_retry_deferred"].includes(String(disposition?.action || ""))) {
@@ -2182,11 +2184,22 @@ async function resumeSavedTaskAfterWake() {
   }
   const latest = await getActiveTask();
   if (!latest?.taskId || !latest?.leaseToken) return { ok: true, resumed: false, reason: "saved_task_no_lease" };
-  const serverTask = await api(`/tasks/${latest.taskId}`, { method: "GET", timeoutMs: 10_000 });
+  const serverTask = await api(`/tasks/${latest.taskId}`, { method: "GET", timeoutMs: 10_000 }).catch((error) => {
+    if (latest.crawlResumeAttempt && [403, 404, 409].includes(Number(error?.status))) return null;
+    throw error;
+  });
+  if (serverTask === null && latest.crawlResumeAttempt) {
+    await clearActiveTask();
+    return { ok: true, resumed: false, reason: "crawl_task_no_longer_owned" };
+  }
   const status = String(serverTask?.status || "");
   if (status === "queued") {
     await clearActiveTask();
     return { ok: true, resumed: false, reason: "server_requeued_task" };
+  }
+  if (latest.crawlResumeAttempt && ["completed", "technical_error", "failed", "cancelled", "expired"].includes(status)) {
+    await clearActiveTask();
+    return { ok: true, resumed: false, reason: "crawl_already_terminal" };
   }
   if (!["leased", "running"].includes(status)) {
     return { ok: true, resumed: false, blocked: true, reason: `server_state_${status || "unknown"}` };
@@ -2196,6 +2209,16 @@ async function resumeSavedTaskAfterWake() {
     lease_token: latest.leaseToken,
     remote_host_type: latest.remoteHostType || null,
   };
+  if (latest.crawlResumeAttempt) {
+    const sameTask = serverTask?.task_uuid === latest.taskId &&
+      serverTask.lease_token === latest.leaseToken &&
+      Number(serverTask.step_index) === Number(latest.stepIndex) &&
+      String(serverTask.job_uuid || "") === String(latest.jobUuid || "");
+    if (!sameTask || !await confirmCrawlResumeLease(latest, serverTask)) {
+      await clearActiveTask();
+      return { ok: true, resumed: false, reason: "crawl_lease_no_longer_owned" };
+    }
+  }
   await executeTask(resumableTask);
   return { ok: true, resumed: true, taskId: latest.taskId, status };
 }
@@ -9876,9 +9899,35 @@ async function deliverCrawlReport(report, exportRequested) {
 
 // Only a leased rendered crawl can resume. A checkpoint exists exclusively
 // between fully cleaned-up batches, never while opening a tab or exporting.
-// Session storage survives MV3 worker eviction and is cleared on browser exit.
+// Keep same-origin checkpoints in trusted local storage so a full browser
+// restart can recover one cleaned boundary after validating the server lease.
 const CRAWL_BOUNDARY = 'rpsuite_crawl_boundary_v1';
 const CRAWL_BOUNDARY_BYTES = 2 * 1024 * 1024;
+
+async function confirmCrawlResumeLease(state, task) {
+  const expiry = String(task.lease_expires_gmt || "");
+  const validDate = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(expiry);
+  const deadline = validDate ? Date.parse(expiry.replace(' ', 'T') + 'Z') : NaN;
+  if (!(deadline > Date.now())) return false;
+  const lease = await api(`/tasks/${state.taskId}/heartbeat`, {
+    method: 'POST', body: { lease_token: state.leaseToken, require_unexpired: true }, timeoutMs: 10_000,
+  }).catch((error) => {
+    if ([403, 404, 409].includes(Number(error?.status))) return null;
+    throw error;
+  });
+  return lease?.ok === true && lease.checked_unexpired === true;
+}
+
+async function removeCrawlBoundary() {
+  await chrome.storage.local.remove(CRAWL_BOUNDARY);
+  if (chrome.storage.session) await chrome.storage.session.remove(CRAWL_BOUNDARY);
+}
+
+async function pruneCrawlBoundary() {
+  const [stored, active] = await Promise.all([chrome.storage.local.get(CRAWL_BOUNDARY), getActiveTask()]);
+  const row = stored[CRAWL_BOUNDARY];
+  if (row && (!(row.expires > Date.now()) || !active?.taskId)) await chrome.storage.local.remove(CRAWL_BOUNDARY);
+}
 
 async function crawlBoundaryOwner(state) {
   if (state?.phase !== 'in_flight' || !state.taskId || !state.leaseToken
@@ -9891,7 +9940,8 @@ async function crawlBoundaryOwner(state) {
 async function readCrawlBoundary(state) {
   const owner = await crawlBoundaryOwner(state);
   if (!owner) return null;
-  const row = (await chrome.storage.session.get(CRAWL_BOUNDARY))[CRAWL_BOUNDARY];
+  const row = (await chrome.storage.local.get(CRAWL_BOUNDARY))[CRAWL_BOUNDARY] ||
+    (await chrome.storage.session.get(CRAWL_BOUNDARY))[CRAWL_BOUNDARY];
   if (!row || row.owner !== owner || row.expires <= Date.now()
       || (row.attempt !== state.inFlight.attemptId && row.attempt !== state.crawlResumeAttempt)) return null;
   return row;
@@ -9964,7 +10014,7 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
     checkCancellation();
     if (checkpointEnabled) {
       // Fail before dispatch if Chrome cannot invalidate the replay marker.
-      await chrome.storage.session.remove(CRAWL_BOUNDARY);
+      await removeCrawlBoundary();
       delete state.crawlResumeAttempt;
     }
     checkCancellation();
@@ -10032,9 +10082,10 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
           pages, errors, discovered: [...discovered], edges, edgesTruncated, discoveredTruncated, currentConcurrency, concurrencyHistory };
         const encoded = JSON.stringify(checkpoint);
         if (encoded.length <= CRAWL_BOUNDARY_BYTES && new TextEncoder().encode(encoded).length <= CRAWL_BOUNDARY_BYTES) {
-          try { await chrome.storage.session.set({ [CRAWL_BOUNDARY]: checkpoint }); }
+          const storage = options.allowCrossOrigin ? chrome.storage.session : chrome.storage.local;
+          try { await storage.set({ [CRAWL_BOUNDARY]: checkpoint }); }
           catch {
-            await chrome.storage.session.remove(CRAWL_BOUNDARY);
+            await removeCrawlBoundary();
             checkpointEnabled = false;
           }
         } else checkpointEnabled = false;
@@ -12726,6 +12777,7 @@ async function manualCleanupRuntime() {
     STORAGE_KEYS.LOCAL_INSPECTOR, STORAGE_KEYS.LOCAL_FLIGHT,
     STORAGE_KEYS.RUNTIME_SESSIONS, STORAGE_KEYS.SENSITIVE_STATES
   ].filter(Boolean);
+  await removeCrawlBoundary();
   await chrome.storage.local.remove(transientKeys);
   networkBuffers.clear(); consoleBuffers.clear(); cdpEventBuffers.clear();
   traceBuffers.clear(); screencastBuffers.clear(); downloadBuffers.clear();
@@ -12968,8 +13020,8 @@ async function saveActiveTask(state) {
   await chrome.storage.local.set({ [STORAGE_KEYS.ACTIVE]: state });
 }
 async function clearActiveTask() {
+  await removeCrawlBoundary();
   await chrome.storage.local.remove(STORAGE_KEYS.ACTIVE);
-  if (chrome.storage.session) await chrome.storage.session.remove(CRAWL_BOUNDARY);
 }
 
 async function getLogs() {
