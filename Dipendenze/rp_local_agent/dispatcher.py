@@ -1,5 +1,6 @@
 from __future__ import annotations
 import os,shutil,time,hashlib,json,hmac,re
+from .embedded_powershell import executable as embedded_powershell
 
 SEARCH_ACTIONS = frozenset('local.fs.search.' + action for action in ('start', 'results', 'list', 'cancel'))
 
@@ -12,11 +13,17 @@ class Dispatcher:
         idem={'local.fs.mkdir','local.fs.write','playwright.viewport','playwright.storage_set','workflow.execute','workflow.resume'}
         return 'read_only' if opcode in readonly else ('idempotent' if opcode in idem else 'mutation')
     def _shell_command(self,a):
+        shell=str(a.get('shell_name') or a.get('shell') or '').lower()
+        if os.name == 'nt' and shell in ('powershell', 'pwsh'):
+            if a.get('argv') or (a.get('command') is not None and not isinstance(a['command'], str)):
+                raise ValueError('local_powershell_requires_script_text')
+            host = embedded_powershell()
+            if a.get('command') is not None:
+                return [host, '--embedded-powershell-command', a['command']], False
+            return [host, '--embedded-powershell-session'], False
         if a.get('argv'):return [str(x) for x in a['argv']],False
         if a.get('command') is not None:return a['command'],bool(a.get('shell',False))
-        shell=str(a.get('shell_name') or a.get('shell') or '').lower()
         if os.name=='nt':
-            if shell in ('powershell','pwsh'):return [shutil.which('pwsh') or shutil.which('powershell') or 'powershell.exe','-NoLogo','-NoProfile'],False
             if shell in ('cmd','cmd.exe',''):return ['cmd.exe'],False
             if shell in ('bash','git-bash'):return [shutil.which('bash') or 'bash'],False
         return [shutil.which(shell or 'bash') or (shell or 'bash')],False

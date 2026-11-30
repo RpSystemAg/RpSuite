@@ -1,6 +1,7 @@
 from __future__ import annotations
 import base64,ctypes,ctypes.wintypes,json,math,os,shutil,subprocess,time,uuid
 from pathlib import Path
+from .embedded_powershell import executable as embedded_powershell
 from .util import sha256_file
 
 class DesktopProvider:
@@ -8,9 +9,10 @@ class DesktopProvider:
     def _windows(self):
         if os.name!='nt':raise RuntimeError('windows_desktop_provider_unavailable_on_this_os')
     def _ps(self,script,timeout=30):
-        self._windows();encoded=base64.b64encode(script.encode('utf-16le')).decode('ascii')
-        exe=shutil.which('pwsh') or shutil.which('powershell') or 'powershell.exe'
-        r=subprocess.run([exe,'-NoProfile','-NonInteractive','-EncodedCommand',encoded],capture_output=True,text=True,timeout=timeout)
+        self._windows()
+        r = subprocess.run([embedded_powershell(), '--embedded-powershell'], input=script,
+                           capture_output=True, text=True, encoding='utf-8',
+                           timeout=timeout, creationflags=subprocess.CREATE_NO_WINDOW)
         if r.returncode:raise RuntimeError((r.stderr or r.stdout or 'powershell_failed')[-4000:])
         return r.stdout.strip()
     def _ps_json(self,script,timeout=30):
