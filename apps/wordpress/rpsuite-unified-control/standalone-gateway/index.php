@@ -260,7 +260,7 @@ function rpsg_state(): array {
 
 function rpsg_key(array $state): string {
     $secret = (string)($state['secret'] ?? '');
-    $raw = ctype_xdigit($secret) && strlen($secret) === 64 ? hex2bin($secret) : false;
+    $raw = preg_match('/^[0-9a-fA-F]{64}$/D', $secret) === 1 ? hex2bin($secret) : false;
     return is_string($raw) ? $raw : $secret;
 }
 function rpsg_hash(array $state, string $value): string { return hash_hmac('sha256', $value, rpsg_key($state)); }
