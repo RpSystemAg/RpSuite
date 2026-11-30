@@ -265,6 +265,11 @@ internal static class Program
 	[STAThread]
 	private static int Main(string[] args)
 	{
+		if (args.Length > 0 && (args[0] == "--embedded-powershell" ||
+			args[0] == "--embedded-powershell-command" || args[0] == "--embedded-powershell-session"))
+		{
+			return EmbeddedPowerShell.Run(args);
+		}
 		if (args.Length > 0 && args[0] == "--mcp-link")
 		{
 			try

@@ -4,7 +4,7 @@
   "files": {
     "BUILD-INFO.json": {
       "size": 2363,
-      "sha256": "887a89f1cbaa3b8421055d06e50a81e48a9ff60368a669afd2618ff93afb3648"
+      "sha256": "2e94545c9c2ce63cd5c3e4ba6d79d95e5a3295fe1fb7753fe9ffd47ed5de69d7"
     },
     "CHANGELOG.md": {
       "size": 27486,
@@ -12,7 +12,7 @@
     },
     "COMPONENT-MANIFEST.json": {
       "size": 76737,
-      "sha256": "3d23714e34c09f49f6bd7cbf09650f311490befcfa156c2a7f1851c37373face"
+      "sha256": "8fb984b029a0c67cbf8b59c2a1f576ebd039e6259eb509b42c5485179c199192"
     },
     "THIRD-PARTY-LICENSES/PLAYWRIGHT-APACHE-2.0.txt": {
       "size": 11601,
@@ -1600,7 +1600,7 @@
     },
     "manifest.json": {
       "size": 1726,
-      "sha256": "f8386c25a8b417951b84733a611b1c8e58fde1d118dd879e3cdbdd94c3174ebc"
+      "sha256": "81dc68d4307d9999073fd35d7e03f6d404ad2e51b81023f66739fde0d2dfb80c"
     },
     "page-runtime-main.js": {
       "size": 640,
@@ -1623,12 +1623,12 @@
       "sha256": "bb856cd27b31ae4186b01d3506b07f95465a1a0c4403fb6f37f9b10eff14fe4c"
     },
     "sidepanel.html": {
-      "size": 8312,
-      "sha256": "199d0044b59cd82f375b68d478bdc46e04a9ccf360cecbae6354a8cc4a84c4bf"
+      "size": 8230,
+      "sha256": "83e5e53b4b66a398ed4140c64192aff6a5887fbd9104dcfb0dc2dc6a0f73b062"
     },
     "sidepanel.js": {
-      "size": 24603,
-      "sha256": "b5d9cccdcc9b677bbb00e9607089af671a5d2dece1d12bec8fe1735da0439c06"
+      "size": 24661,
+      "sha256": "0b913b9c06ce483ce2ee1a8f12009d09442742f7dc33bd1a47e6aa08c22550d1"
     }
   },
   "verification": "byte_sha256_manifest"

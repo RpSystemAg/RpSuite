@@ -16,7 +16,7 @@ from release import ROOT, digest, integrity_records, write_archive
 
 
 WINDOWS = ROOT / "apps/windows"
-VERSION = "3.1.0.83-rebuilt.7"
+VERSION = "3.1.0.83-rebuilt.8"
 PLAYWRIGHT_VERSION = "1.65.2"
 PYTHON_HASH = "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62"
 
@@ -27,13 +27,19 @@ def run(*command):
 
 def compile_binaries(csc, payload):
     framework = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319"
+    powershell = framework.parent.parent / (
+        "assembly/GAC_MSIL/System.Management.Automation/"
+        "v4.0_3.0.0.0__31bf3856ad364e35/System.Management.Automation.dll")
+    if not powershell.is_file():
+        raise ValueError("Windows PowerShell engine reference is missing from the Windows build host")
     common = (csc, "/nologo", "/noconfig", "/optimize+", "/deterministic+", f"/lib:{framework}")
     run(*common, "/target:winexe", "/platform:anycpu",
         "/r:System.dll", "/r:System.Core.dll", "/r:System.Drawing.dll",
         "/r:System.Web.Extensions.dll", "/r:System.Windows.Forms.dll",
+        f"/r:{powershell}",
         f"/out:{payload / 'RpSuite-Local.exe'}",
         f"/win32icon:{WINDOWS / 'launcher/app.ico'}",
-        WINDOWS / "launcher/Program.cs",
+        WINDOWS / "launcher/Program.cs", WINDOWS / "launcher/EmbeddedPowerShell.cs",
         WINDOWS / "launcher/Properties/AssemblyInfo.cs")
     run(*common, "/target:exe", "/platform:anycpu",
         "/r:System.dll", "/r:System.Net.Http.dll", "/r:System.Web.Extensions.dll",

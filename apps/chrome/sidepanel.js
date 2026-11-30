@@ -349,4 +349,5 @@ function updatePanelRefreshVisibility() {
 }
 document.addEventListener?.('visibilitychange', updatePanelRefreshVisibility);
 globalThis.addEventListener?.('pagehide', () => { for (const loop of panelRefreshLoops) loop.stop(); }, { once: true });
+document.documentElement.dataset.controlsReady = 'true';
 updatePanelRefreshVisibility();

@@ -35,6 +35,7 @@ def main():
     for name, args in (
         ('test-admission.php', [WP]),
         ('test-playwright-route.php', [WP, WP]),
+        ('test-browser-status-page.php', [WP]),
         ('test-gateway-continuity.php', [WP]),
         ('test-gateway-worker.php', [WP]),
         ('test-compound-routing.php', [WP]),

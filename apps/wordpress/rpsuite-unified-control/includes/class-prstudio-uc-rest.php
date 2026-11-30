@@ -716,11 +716,11 @@ final class PRSTUDIO_UC_REST {
 		);
 	}
 
-	public static function browser_extension_summary( bool $include_history = false ): array {
+	public static function browser_extension_summary( bool $include_history = false, ?array $page = null ): array {
 		$items = array();
 		$all_devices = PRSTUDIO_UC_Store::list_devices();
 		$devices = $include_history ? $all_devices : array_values( array_filter( $all_devices, static fn( $device ) => 'active' === (string) ( $device['status'] ?? '' ) ) );
-		foreach ( $devices as $device ) {
+		foreach ( $page ?? $devices as $device ) {
 			$cap = (array) ( $device['capabilities'] ?? array() );
 			$local = (array) ( $cap['localStudio'] ?? array() );
 			$features = array_values( array_filter( array_map( 'sanitize_key', (array) ( $local['features'] ?? $cap['localFeatures'] ?? array() ) ) ) );
@@ -754,9 +754,10 @@ final class PRSTUDIO_UC_REST {
 		}
 		return array(
 			'aware' => true,
-			'local_features_remote_invocation' => (bool) array_filter( $items, static fn( $row ) => ! empty( $row['local_remote_invocation'] ) ),
+			'local_features_remote_invocation' => (bool) array_filter( $devices, static fn( $row ) => ! empty( $row['capabilities']['localRemoteInvocation'] ) ),
 			'local_features_discovery_via_heartbeat' => true,
 			'devices' => $items,
+			'devices_are_page' => $page !== null,
 			'device_history' => array(
 				'total' => count( $all_devices ),
 				'active' => count( array_filter( $all_devices, static fn( $row ) => 'active' === (string) ( $row['status'] ?? '' ) ) ),

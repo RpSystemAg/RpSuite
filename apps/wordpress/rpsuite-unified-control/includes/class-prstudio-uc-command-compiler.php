@@ -1925,7 +1925,12 @@ final class PRSTUDIO_UC_Command_Compiler {
 
             // RP Local Agent 2.0 accepts an executable argument vector in `command`.
             // Older compiler builds emitted `argv`, which the installed agent ignored.
-            if ( ! isset( $local_args['command'] ) && isset( $local_args['argv'] ) && is_array( $local_args['argv'] ) ) {
+            $embedded_shell = strtolower((string)($local_args['shell_name'] ?? ''));
+            if (in_array($embedded_shell, array('powershell','pwsh'), true)) {
+                if (isset($local_args['argv']) || (isset($local_args['command']) && !is_string($local_args['command']))) {
+                    return self::invalid_ir('local_powershell_requires_script_text', $envelope);
+                }
+            } elseif ( ! isset( $local_args['command'] ) && isset( $local_args['argv'] ) && is_array( $local_args['argv'] ) ) {
                 $local_args['command'] = array_values( array_map( 'strval', $local_args['argv'] ) );
                 unset( $local_args['argv'] );
             } elseif ( isset( $local_args['command'] ) && is_string( $local_args['command'] ) ) {

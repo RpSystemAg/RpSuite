@@ -108,10 +108,25 @@ final class PRSTUDIO_UC_Bridge {
 				$visible_devices = array_values( array_filter( $visible_devices, static fn( $device ) => $device_id_filter === (string) ( $device['device_uuid'] ?? '' ) ) );
 			}
 			$matched = count( $visible_devices );
-			$limit = max( 1, min( 100, (int) ( $arguments['limit'] ?? ( $include_history ? 25 : 100 ) ) ) );
+			$limit = max( 1, min( 100, (int) ( $arguments['limit'] ?? 10 ) ) );
 			$offset = max( 0, (int) ( $arguments['offset'] ?? 0 ) );
-			$page = array_slice( $visible_devices, $offset, $limit );
-			$devices = PRSTUDIO_UC_Store::public_devices( $page );
+			$page = array();
+			$devices = array();
+			$bytes_left = 48 * 1024;
+			foreach ( array_slice( $visible_devices, $offset, $limit ) as $device ) {
+				$public = PRSTUDIO_UC_Store::public_device( $device );
+				$encoded = wp_json_encode( $public );
+				$size = is_string($encoded) ? strlen( $encoded ) + 1 : PHP_INT_MAX;
+				if ( $size > $bytes_left && $devices ) { break; }
+				if ( $size > $bytes_left ) {
+					$public = array_intersect_key($public, array_flip(array('device_uuid','status','online','connection_status','last_seen_age_seconds')));
+					$public['details_omitted'] = true;
+					$size = strlen((string)wp_json_encode($public)) + 1;
+				}
+				$bytes_left -= $size;
+				$page[] = $public;
+				$devices[] = $public;
+			}
 			$dispatchable = ! empty( array_filter( $all_devices, static fn( $device ) => 'active' === (string) ( $device['status'] ?? '' ) ) );
 			$transport_online = ! empty( array_filter( $all_devices, static fn( $device ) => ! empty( $device['online'] ) ) );
 			return array(
@@ -126,9 +141,9 @@ final class PRSTUDIO_UC_Bridge {
 				'page'=>array(
 					'returned'=>count( $devices ), 'matched'=>$matched, 'limit'=>$limit, 'offset'=>$offset,
 					'has_more'=>( $offset + count( $devices ) ) < $matched,
-					'next_offset'=>( $offset + count( $devices ) ) < $matched ? $offset + $limit : null,
+					'next_offset'=>( $offset + count( $devices ) ) < $matched ? $offset + count( $devices ) : null,
 					'filters'=>array( 'device_status'=>$device_filter, 'device_id'=>$device_id_filter ),
-					'note'=>'Bounded so the response is never truncated in transport. Use offset or filters to reach the rest.',
+					'note'=>'Use next_offset or filters to read the other devices.',
 				),
 				'device_history'=>array(
 					'total'=>count( $all_devices ),
@@ -139,7 +154,7 @@ final class PRSTUDIO_UC_Bridge {
 					'revoked'=>count( array_filter( $all_devices, static fn( $row ) => 'revoked' === (string) ( $row['status'] ?? '' ) ) ),
 				),
 				'ocr'=>PRSTUDIO_UC_OCR::status(),
-				'extension_local_studio'=>class_exists( 'PRSTUDIO_UC_REST' ) ? PRSTUDIO_UC_REST::browser_extension_summary( $include_history ) : array( 'aware'=>false ),
+				'extension_local_studio'=>class_exists( 'PRSTUDIO_UC_REST' ) ? PRSTUDIO_UC_REST::browser_extension_summary( $include_history, $page ) : array( 'aware'=>false ),
 				'integration_chain'=>class_exists( 'PRSTUDIO_UC_REST' ) ? PRSTUDIO_UC_REST::integration_capabilities() : array(),
 				'screenshot_storage'=>class_exists( 'PRSTUDIO_UC_Artifacts' ) ? PRSTUDIO_UC_Artifacts::status() : array( 'ok'=>false ),
 				'_control_outcome'=>array( 'status'=>$dispatchable ? 'verified' : 'technical_error', 'executed'=>true, 'mutated'=>false, 'verified'=>$dispatchable, 'degraded'=>false, 'blocking'=>false ),

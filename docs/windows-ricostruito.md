@@ -1,6 +1,6 @@
 # RpSuite Local per Windows
 
-La build `3.1.0.83-rebuilt.7` usa il launcher e l’agente del repository, Python 3.15.2, Playwright 1.65.2 e un nuovo Native Host compilabile dai sorgenti.
+La build `3.1.0.83-rebuilt.8` usa il launcher e l’agente del repository, Python 3.15.2, Playwright 1.65.2 e un nuovo Native Host compilabile dai sorgenti.
 
 L’installer copia i file in `%LOCALAPPDATA%\Programs\RpSuite Local` e registra il Native Host per Chrome e Edge per l’utente corrente. Dal menu Start apri **RpSuite Local**. Il pulsante per Chrome copia negli appunti il percorso della cartella `BrowserExtension`. Da `chrome://extensions`, abilita **Modalità sviluppatore** e usa **Carica estensione non pacchettizzata** con quella cartella.
 
@@ -11,6 +11,8 @@ Il pacchetto WordPress si trova anche in `Resources\RpSuite-WordPress.zip` nella
 La distribuzione sul desktop e nel ramo GitHub `RpConnectorSystem` espone `Setup.exe`, `RpSuite-Local.exe`, `RpSuite-WordPress.zip`, `BrowserExtension` e `Dipendenze`. Su un nuovo PC, esegui `Setup.exe` per installare Local e registrare il collegamento con Chrome ed Edge. Il launcher usa `Dipendenze` per runtime, agente, Native Host e risorse interne. Il manifest Native Messaging della distribuzione sul desktop è `Dipendenze\native-host\com.rpsuite.browser_bridge.json`. Dopo uno spostamento della cartella, aggiorna i riferimenti a quel manifest nel registro di Windows se erano configurati per puntare alla distribuzione sul desktop.
 
 Se il registro punta già a una distribuzione `RpConnectorSystem` valida, il setup conserva quel collegamento. Per la paginazione dello snapshot DOM autonomo riusa `next_arguments`, incluso `expected_fingerprint`. Se ricevi `snapshot_changed`, riparti dalla prima pagina. L’osservazione Playwright prova a consegnare il PNG tramite l’archivio privato di WordPress. Il risultato indica `local_file` quando il trasferimento fallisce o l’immagine supera il limite di 6 MiB.
+
+Le operazioni desktop UI Automation e le richieste con `shell_name: powershell` usano il motore Windows PowerShell 5.1 caricato da `RpSuite-Local.exe` nella propria sessione. L’installazione usa la libreria già presente in Windows. Per una sessione in più passaggi, apri un processo gestito con `shell_name: powershell`, invia i comandi attraverso lo stesso identificativo di processo e leggi i flussi di uscita con il relativo offset.
 
 ## Rapporti di crawl
 

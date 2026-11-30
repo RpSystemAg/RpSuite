@@ -28,6 +28,13 @@ foreach (array('launch','navigate','observe','click','fill','press','close') as 
 $bad = PRSTUDIO_UC_Command_Compiler::compile($request + array('operation'=>'evaluate'));
 check_playwright(empty($bad['compiled']) && ($bad['error'] ?? null) === 'local_playwright_operation_unknown', 'unknown operation does not fall through to browser or shell');
 
+$script = '$PSVersionTable.PSVersion.ToString()';
+$shell = ['domain'=>'local','entity'=>'shell','operation'=>'run'];
+$compiled = PRSTUDIO_UC_Command_Compiler::compile($shell + ['args'=>['shell_name'=>'powershell','command'=>$script]]);
+check_playwright(($compiled['action'] ?? '') === 'local.shell.exec' && $compiled['arguments']['command'] === $script, 'Local shell keeps PowerShell script text intact');
+$bad = PRSTUDIO_UC_Command_Compiler::compile($shell + ['args'=>['shell_name'=>'powershell','argv'=>['dir']]]);
+check_playwright(empty($bad['compiled']) && $bad['error'] === 'local_powershell_requires_script_text', 'Local shell rejects an ambiguous PowerShell command shape');
+
 require $root . '/includes/class-prstudio-uc-verifier.php';
 require $root . '/includes/class-prstudio-uc-bridge.php';
 require $root . '/includes/class-prstudio-uc-memory.php';

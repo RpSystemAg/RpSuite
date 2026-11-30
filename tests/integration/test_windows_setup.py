@@ -11,6 +11,8 @@ from urllib.error import URLError
 from urllib.request import urlopen
 from zipfile import ZipFile
 
+from test_embedded_powershell import test_agent_shell, test_embedded_powershell
+
 
 def registrations():
     import winreg
@@ -80,6 +82,8 @@ def main():
     flags = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
     subprocess.run([delivery / "Setup.exe", *flags], check=True, timeout=180)
     check_payload(install, delivery)
+    test_embedded_powershell(install)
+    test_agent_shell(install)
     manifest = install / "native-host/com.rpsuite.browser_bridge.json"
     assert all(Path(value) == manifest for _, view, value in registrations() if view == winreg.KEY_WOW64_32KEY)
     env = dict(os.environ, RPSUITE_PORT="19487", RPSUITE_STATE_ROOT=str(suite_state / "state"),
