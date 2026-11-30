@@ -6,7 +6,7 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 2363,
-      "sha256": "2e94545c9c2ce63cd5c3e4ba6d79d95e5a3295fe1fb7753fe9ffd47ed5de69d7"
+      "sha256": "b7604716266e0707606349ecdcac85df796b4ab0bcc91b064ec063a6b06201c5"
     },
     {
       "path": "CHANGELOG.md",
@@ -1996,7 +1996,7 @@
     {
       "path": "manifest.json",
       "bytes": 1726,
-      "sha256": "81dc68d4307d9999073fd35d7e03f6d404ad2e51b81023f66739fde0d2dfb80c"
+      "sha256": "3e941a6395ed6c01dbfb985455145622e8631b7aa585ef09accf47683b1a28c0"
     },
     {
       "path": "page-runtime-main.js",
@@ -2043,8 +2043,8 @@
   "release": "cycle05-browser-observation-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "fb70c708eeebaaf1613836567b4416617afe119c9566a8dcdb158d9b35891938",
+  "tree_digest": "aae5b633324e5dacb03f22e552755efaa325868fd17256315e028a9066b3588f",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.15",
+  "version": "2.0.16",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }
