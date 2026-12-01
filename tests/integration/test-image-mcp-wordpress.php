@@ -55,9 +55,38 @@ verify_image_wire(!str_contains($media['content'][0]['text'],base64_encode($raw)
 $binary=PRSTUDIO_UC_File_Engine::read(['path'=>$upload['file'],'max_bytes'=>1048576]);
 verify_image_wire($binary['encoding']==='base64'&&$binary['sha256']===$digest&&base64_decode($binary['content'],true)===$raw,
     'generic binary file read has lossless encoding and matching hash');
-$binaryWire=$invoke('prstudio_command',['operation'=>'files.read','operation_kind'=>'capability','read_only'=>true,'args'=>['path'=>$upload['file']]],$auth);
+$binaryWire=$invoke('prstudio_command',['operation'=>'files.read','operation_kind'=>'capability','read_only'=>true,'args'=>['path'=>$upload['file'],'max_bytes'=>16384]],$auth);
 $fileResult=$binaryWire['structuredContent']['data']??[];
-verify_image_wire(($fileResult['encoding']??'')==='base64'&&base64_decode($fileResult['content'],true)===$raw,
+verify_image_wire(($fileResult['encoding']??'')==='base64'&&base64_decode($fileResult['content'],true)===substr($raw,0,16384),
     'file route preserves the binary encoding through MCP');
+$binary_packet=static fn(string $bytes):array=>['path'=>'fixture.bin','encoding'=>'base64','bytes'=>strlen($bytes),
+    'page_sha256'=>hash('sha256',$bytes),'content'=>base64_encode($bytes)];
+$looks_like_token='ghp'.str_repeat('A',29);
+$encoded='////'.$looks_like_token;
+$page=$binary_packet(base64_decode($encoded,true));
+verify_image_wire($page['content']===$encoded&&!PRSTUDIO_UC_Context_Leak_Gauge::blocking_verdict(['result'=>$page])['blocked'],
+    'a token-shaped substring in transport Base64 is not treated as a credential');
+$page['page_sha256']=str_repeat('0',64);
+verify_image_wire(PRSTUDIO_UC_Context_Leak_Gauge::blocking_verdict(['result'=>$page])['blocked'],'wrong page hash does not select binary validation');
+$secret='SecretFixtureValue789';
+verify_image_wire(PRSTUDIO_UC_Context_Leak_Gauge::blocking_verdict(['result'=>$binary_packet("\xff\0$secret\0")],['known_secrets'=>[$secret]])['blocked'],
+    'real known credentials inside valid binary transport remain blocked');
+verify_image_wire(PRSTUDIO_UC_Context_Leak_Gauge::blocking_verdict(['result'=>$binary_packet("\xff\0Bearer $looks_like_token\0")])['blocked'],
+    'credential patterns are checked in decoded bytes');
+$offset=0;
+$assembled='';
+do {
+    $read=$invoke('prstudio_command',['operation'=>'legacy.data-storage.files-manage.read','operation_kind'=>'capability','read_only'=>true,
+        'args'=>['path'=>$upload['file'],'offset'=>$offset,'length'=>65536]],$auth);
+    $part=$read['structuredContent']['data']??[];
+    while (isset($part['result'])&&is_array($part['result'])) $part=$part['result'];
+    $page=base64_decode($part['content']??'',true);
+    verify_image_wire(!$read['isError']&&($part['encoding']??'')==='base64'&&$page!==false&&strlen($page)>0
+        && ($part['offset']??null)===$offset&&($part['page_sha256']??'')===hash('sha256',$page),
+        'native MCP file page has the exact bytes at offset '.$offset);
+    $assembled.=$page;
+    $offset=$part['next_offset'];
+} while (empty($part['complete']) && $offset<strlen($raw));
+verify_image_wire($assembled===$raw&&!empty($part['complete']),'MCP file pagination reconstructs the exact original bytes');
 wp_delete_attachment($id,true);
 PRSTUDIO_UC_Store::revoke_device($device);

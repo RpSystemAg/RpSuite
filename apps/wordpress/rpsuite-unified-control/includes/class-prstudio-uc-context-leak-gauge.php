@@ -37,6 +37,17 @@ final class PRSTUDIO_UC_Context_Leak_Gauge {
         return is_string( $value ) && self::REDACTED_SENTINEL === trim( $value );
     }
 
+    private static function verified_binary_page( array $value ): ?string {
+        $content=$value['content']??null;
+        $bytes=$value['bytes']??null;
+        $hash=$value['page_sha256']??$value['sha256']??null;
+        if (($value['encoding']??null)!=='base64' || !is_string($value['path']??null)
+            || !is_string($content) || !is_int($bytes) || $bytes<1 || $bytes>1048576
+            || strlen($content)!==4*(int)ceil($bytes/3) || !is_string($hash) || !preg_match('/^[a-f0-9]{64}$/D',$hash)) return null;
+        $decoded=base64_decode($content,true);
+        return is_string($decoded) && strlen($decoded)===$bytes && hash_equals($hash,hash('sha256',$decoded)) ? $decoded : null;
+    }
+
     /**
      * Scansione completa di un payload.
      *
@@ -60,6 +71,7 @@ final class PRSTUDIO_UC_Context_Leak_Gauge {
 
         $walk = static function ( $value, string $path ) use ( &$walk, &$findings, &$gauges, $known, $forbidden ): void {
             if ( is_array( $value ) ) {
+                $binary=self::verified_binary_page($value);
                 foreach ( $value as $key => $child ) {
                     $child_path = '' === $path ? (string) $key : $path . '.' . (string) $key;
                     if (
@@ -72,7 +84,18 @@ final class PRSTUDIO_UC_Context_Leak_Gauge {
                         $findings[] = array( 'code' => 'forbidden_key_present', 'path' => $child_path );
                         $gauges['gauge_forbidden_key'] = true;
                     }
-                    $walk( $child, $child_path );
+                    if ($key==='content' && $binary!==null) {
+                        foreach ($known as $secret=>$present) {
+                            if (str_contains($binary,(string)$secret)) {
+                                $findings[]=array('code'=>'known_secret_in_binary_page','path'=>$child_path);
+                                $gauges['gauge_known_secret']=true;
+                                break;
+                            }
+                        }
+                        $walk($binary,$child_path);
+                    } else {
+                        $walk($child,$child_path);
+                    }
                 }
                 return;
             }

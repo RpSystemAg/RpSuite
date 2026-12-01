@@ -1,6 +1,6 @@
 {
   "name": "rpsuite-personal",
-  "version": "2.0.9",
+  "version": "2.0.10",
   "description": "Personal RpSuite/RpConnector operating layer: exact native routing, fail-closed browser ownership, end-to-end task continuity and independent verification.",
   "author": {
     "name": "RpSuite"
