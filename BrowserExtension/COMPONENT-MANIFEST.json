@@ -1,17 +1,17 @@
 {
   "algorithm": "SHA-256",
   "component": "browser_agent",
-  "file_count": 406,
+  "file_count": 409,
   "files": [
     {
       "path": "BUILD-INFO.json",
-      "bytes": 2363,
-      "sha256": "765308791510a15fa7d190c20b97a02390a5c142f38b915c661101f49922cebb"
+      "bytes": 2664,
+      "sha256": "3e66ab568a2b09c40bdcf2e136b5bb217d68a82fc1dbfe93089b9c1da6a9df2d"
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 27486,
-      "sha256": "bfebe81e5aa5447acab9c1a7459b7fab293f11458d5c304b7179ac870167013b"
+      "bytes": 27755,
+      "sha256": "368b0e59f7fbcf619501b90460375a251d6aff47430aa0c9373851e306f425ba"
     },
     {
       "path": "THIRD-PARTY-LICENSES/PLAYWRIGHT-APACHE-2.0.txt",
@@ -37,6 +37,11 @@
       "path": "agent.html",
       "bytes": 1198,
       "sha256": "d3394ec5e36708d3cca64d11131d291bff4b2089dd81ec984efd1d65d14de21c"
+    },
+    {
+      "path": "chat-continuation-watch.js",
+      "bytes": 1472,
+      "sha256": "48a1d3c726ff9a3624f1a21d1dd03783e7e36466911342f03de070e0dd0f73c9"
     },
     {
       "path": "generated/LOCAL-AUTHORITY-REPLICA.json",
@@ -1739,6 +1744,16 @@
       "sha256": "c2ca3e852c0e8425cc75ab4675a0621de3cff3e7b7526939593314f64edf3a29"
     },
     {
+      "path": "lib/chat-continuation-page.js",
+      "bytes": 12694,
+      "sha256": "56771b9402474e2c696eb4f454d07d6ceb408179331d553076bb785988aadb0f"
+    },
+    {
+      "path": "lib/chat-continuation.js",
+      "bytes": 19992,
+      "sha256": "8e4a6a6a077affb52f2f50b89ddd930fe025c9ab1f030bdc8389298e77e9220a"
+    },
+    {
       "path": "lib/complete-runtime-registry.js",
       "bytes": 6996,
       "sha256": "2b9c9268e93449ee2581178398f07a63c0f09f729c759df6a62b79d53b72e5d0"
@@ -1995,8 +2010,8 @@
     },
     {
       "path": "manifest.json",
-      "bytes": 1726,
-      "sha256": "5c4d62e45917ef6ef71790c2798cfd6825c7c41a7a54aac6abf2f2773a5cf2fd"
+      "bytes": 1864,
+      "sha256": "456c8021cd1ecb5f6dad03b966bae8c058b03d9bc7b8a69f7dda9376d8559bf3"
     },
     {
       "path": "page-runtime-main.js",
@@ -2010,8 +2025,8 @@
     },
     {
       "path": "service-worker-bootstrap.js",
-      "bytes": 1540,
-      "sha256": "99a1c6187008aed8117d622d8fdc7938ae795e521085098627d439c985e8c4ba"
+      "bytes": 1654,
+      "sha256": "5cf0fac76e0d5e7dbafddd826af0c7d44ae60232aedc32e766f660b208be2f0a"
     },
     {
       "path": "service-worker.js",
@@ -2020,18 +2035,18 @@
     },
     {
       "path": "sidepanel.css",
-      "bytes": 3467,
-      "sha256": "bb856cd27b31ae4186b01d3506b07f95465a1a0c4403fb6f37f9b10eff14fe4c"
+      "bytes": 3583,
+      "sha256": "c5f6670f53b3384a454ca3e5f1f97c8e8e10cee017a99db5e222800f102adcc4"
     },
     {
       "path": "sidepanel.html",
-      "bytes": 6797,
-      "sha256": "5aa8b76bbd57d78e31314289f4195b8f0fdccdb847f3b1c505de756fe707522f"
+      "bytes": 7220,
+      "sha256": "d2ec839b75121a07df6228f11676d6583fc732535d78fc9b881580672b2ac45c"
     },
     {
       "path": "sidepanel.js",
-      "bytes": 19007,
-      "sha256": "27af9e576129e6bdf23b5bd1b1ffc1d5c735c5da7c452e824fe2a6186dd70990"
+      "bytes": 21578,
+      "sha256": "1ced8334bdf87c62af4133d5474c0a27b12189fac5c3b04a33a978cc2bb5fdec"
     }
   ],
   "generated_at_utc": "2026-11-25T15:16:18.831811+00:00",
@@ -2040,11 +2055,11 @@
     "FILE-INTEGRITY.json"
   ],
   "name": "RpSuite Browser",
-  "release": "cycle05-browser-observation-recovery",
+  "release": "chat-continuation",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "0a803288018316480b2a861981a5c476ead614191396ca2813754079e0a060b4",
+  "tree_digest": "20500258813c7c707d9423f4fe1a402f6aad2fabb405e6722aa3ccdacf8d65b3",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.24",
+  "version": "2.0.25",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }

@@ -1,4 +1,5 @@
 import { createRefreshLoop } from './lib/panel-refresh.js';
+import { CHAT_ORIGIN, CONTINUATION_ENABLED_KEY, CONTINUATION_KEY, parseChatPath } from './lib/chat-continuation.js';
 
 const $ = (id) => document.getElementById(id);
 const send = (type, extra = {}) => chrome.runtime.sendMessage({ type, ...extra });
@@ -243,6 +244,49 @@ async function refreshRemote() {
     $("connectionText").textContent = "In riconnessione";
   }
 }
+
+const continuationLabels = {
+  armed: "Conversazione lunga. Attendo la fine della risposta.",
+  checkpoint_draft: "Preparo la richiesta di checkpoint.",
+  checkpoint_sent: "Attendo il checkpoint dalla chat corrente.",
+  opening: "Apro una nuova chat.",
+  destination_draft: "Preparo la nuova chat con RpConnector.",
+  destination_sent: "Verifico la consegna alla nuova chat.",
+  continued: "Messaggio di ripresa consegnato alla nuova chat.",
+  complete: "La chat precedente ha indicato che il lavoro è concluso.",
+  blocked: "Il lavoro attende un intervento nella chat precedente.",
+  authorization_required: "ChatGPT richiede di autorizzare l’app.",
+  scope_unavailable: "Il mandato non è disponibile per il passaggio.",
+  source_unavailable: "La chat precedente non è più disponibile.",
+  checkpoint_unavailable: "Checkpoint non confermato nella chat precedente.",
+  destination_unavailable: "Consegna non confermata nella nuova chat.",
+  account_changed: "La sessione rilevata è cambiata durante il passaggio.",
+  draft_changed: "La bozza è cambiata durante il passaggio.",
+  superseded: "Una nuova richiesta ha sostituito il passaggio precedente.",
+};
+async function refreshChatContinuation() {
+  const { [CONTINUATION_KEY]: records, [CONTINUATION_ENABLED_KEY]: enabled } = await chrome.storage.local.get([
+    CONTINUATION_KEY, CONTINUATION_ENABLED_KEY,
+  ]);
+  $("chatContinuationEnabled").checked = enabled !== false;
+  const recent = Object.values(records || {}).sort((a, b) => b.updated - a.updated)[0];
+  $("chatContinuationStatus").textContent = enabled === false ? "Ripresa automatica in pausa."
+    : continuationLabels[recent?.phase] || "Attiva nelle chat in cui hai selezionato RpConnector.";
+  const link = $("chatContinuationLink");
+  const address = CHAT_ORIGIN + "/c/" + (recent?.destChatId ?? "");
+  link.hidden = enabled === false || !parseChatPath(address);
+  if (!link.hidden) link.href = address;
+}
+$("chatContinuationEnabled").addEventListener("change", async event => {
+  try { await chrome.storage.local.set({ [CONTINUATION_ENABLED_KEY]: event.target.checked }); }
+  catch { await refreshChatContinuation(); }
+});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && (changes[CONTINUATION_KEY] || changes[CONTINUATION_ENABLED_KEY])) {
+    void refreshChatContinuation().catch(() => {});
+  }
+});
+void refreshChatContinuation().catch(() => {});
 
 function escapeHtml(value) { return String(value ?? "").replace(/[&<>"]/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c])); }
 function escapeAttr(value) { return escapeHtml(value).replace(/'/g, "&#39;"); }

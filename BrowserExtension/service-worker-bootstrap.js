@@ -1,6 +1,7 @@
 import { CompleteRuntimeRegistry } from './lib/complete-runtime-registry.js';
 import { installBrowserParityRuntime } from './lib/browser-parity-runtime.js';
 import { installWordPressRestTransport } from './lib/wordpress-rest-transport.js';
+import { installChatContinuation } from './lib/chat-continuation.js';
 import './service-worker.js';
 
 // Full self-knowledge is resident as a tiny boot manifest plus lazy shards.
@@ -22,3 +23,4 @@ globalThis.__PRSTUDIO_WORDPRESS_REST_TRANSPORT__ = restTransport;
 // resolve globalThis.chrome at call time and therefore use the hardened APIs.
 const parity = installBrowserParityRuntime(globalThis.chrome);
 globalThis.__PRSTUDIO_BROWSER_PARITY__ = parity;
+installChatContinuation(globalThis.chrome);
