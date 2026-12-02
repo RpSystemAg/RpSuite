@@ -363,6 +363,7 @@ final class WPAIB_Files {
 			'sha256'           => is_string( $full_hash ) ? $full_hash : '',
 			'page_sha256'      => hash( 'sha256', $raw ),
 			'delivered_sha256' => hash( 'sha256', $content ),
+			'delivered_sha256_scope' => 'encoded_content',
 			'modified'         => gmdate( DATE_ATOM, is_array( $before_stat ) ? (int) $before_stat['mtime'] : time() ),
 			'encoding'         => $is_utf8 ? 'utf-8' : 'base64',
 			'redacted'         => $is_utf8 && $content !== $raw,

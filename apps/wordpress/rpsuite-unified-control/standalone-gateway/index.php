@@ -1184,10 +1184,12 @@ function rpsg_job_tool_result(array $job, array $payload): array {
     $image = rpsg_read_job_image($job);
     $delivery = $payload['result']['image_delivery'] ?? $payload['image_delivery'] ?? null;
     if (is_array($delivery)) {
-        if ($image && (($delivery['sha256'] ?? null)!==$image['sha256'] || ($delivery['bytes'] ?? null)!==$image['bytes'])) $image=null;
+        if ($image && (($delivery['sha256'] ?? null)!==$image['sha256'] || ($delivery['bytes'] ?? null)!==$image['bytes']
+            || (isset($delivery['mime_type']) && $delivery['mime_type'] !== $image['block']['mimeType']))) $image=null;
         $delivery['available']=$image!==null;
         $delivery['status']=$image?'mcp_image_block':'unavailable';
-        if (!$image && empty($delivery['reason'])) $delivery['reason']='gateway_image_missing_expired_or_invalid';
+        if ($image) unset($delivery['reason']);
+        elseif (empty($delivery['reason'])) $delivery['reason']='gateway_image_missing_expired_or_invalid';
         $payload['image_delivery']=$delivery;
         if (isset($payload['result']['image_delivery'])) $payload['result']['image_delivery']=$delivery;
     }
@@ -2029,7 +2031,12 @@ function rpsg_handle_mcp(array $state): never {
                 'effect'=>['requested'=>'read','executed'=>true,'mutated'=>false,'committed'=>false]])),200);
         }
         $existing=rpsg_get_job((string)($args['job_id']??''));
-        if($existing){if(!rpsg_job_owned($existing,$clientId)){rpsg_json(rpsg_rpc_result($id,rpsg_tool_result(['ok'=>false,'error'=>['code'=>'job_owner_mismatch'],'terminal'=>true],true)),403);}rpsg_json(rpsg_rpc_result($id,rpsg_tool_result(rpsg_job_view($existing))),200);}
+        if ($existing) {
+            if (!rpsg_job_owned($existing,$clientId)) {
+                rpsg_json(rpsg_rpc_result($id,rpsg_tool_result(['ok'=>false,'error'=>['code'=>'job_owner_mismatch'],'terminal'=>true],true)),403);
+            }
+            rpsg_json(rpsg_rpc_result($id,rpsg_job_tool_result($existing,rpsg_job_view($existing))),200);
+        }
         $lifecycle = rpsg_proxy_lifecycle_to_wordpress($state, $raw, $protocol, $clientId);
         if (!empty($lifecycle['handled'])) { rpsg_json(rpsg_decode_wire_response((string)$lifecycle['upstream']['body']), (int)$lifecycle['http_status']); }
         $upstream=(array)($lifecycle['upstream']??[]);

@@ -34,6 +34,15 @@ final class PRSTUDIO_UC_Memory {
             foreach ($value as $name => $item) {
                 $clean[$name] = self::redact_transport($item, (string)$name, $depth + 1);
             }
+            if (($value['encoding'] ?? null) === 'utf-8' && is_string($value['path'] ?? null)
+                && is_string($value['content'] ?? null) && is_string($clean['content'] ?? null)
+                && $value['content'] !== $clean['content'] && is_string($value['delivered_sha256'] ?? null)
+                && hash_equals($value['delivered_sha256'], hash('sha256', $value['content']))) {
+                // Preserve the original page checksum, but describe the text
+                // that the post-redaction response actually delivers.
+                $clean['redacted'] = true;
+                $clean['delivered_sha256'] = hash('sha256', $clean['content']);
+            }
             return $clean;
         }
         if (is_string($value)) {

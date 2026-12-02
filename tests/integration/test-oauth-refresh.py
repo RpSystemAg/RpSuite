@@ -1,6 +1,9 @@
 """Exercise the shipped OAuth ingress and legacy refresh recovery over loopback HTTP."""
 
 from concurrent.futures import ThreadPoolExecutor
+from base64 import b64decode
+from hashlib import sha256
+import hmac
 import json
 import os
 from pathlib import Path
@@ -20,6 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROOT = Path(__file__).resolve().parents[2]
 GATEWAY = ROOT / 'apps/wordpress/rpsuite-unified-control/standalone-gateway'
 PHP = os.environ.get('RPSUITE_PHP', 'php')
+PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aF1sAAAAASUVORK5CYII='
 
 
 class LegacyEndpoint(BaseHTTPRequestHandler):
@@ -61,6 +65,23 @@ def main():
         state = {'secret': secrets.token_hex(32), 'generation': 1, 'issuer': resource,
                  'mcp_url': resource, 'tokens': {},
                  'wordpress_token_url': f'http://127.0.0.1:{backend.server_port}/oauth/token'}
+        job_id = 'job_' + secrets.token_hex(12)
+        other_client = 'separate-fixture-client'
+        other_token = 'prstudio_at_other_' + secrets.token_urlsafe(34)
+        binary = b64decode(PNG, validate=True)
+        delivery = {'available': True, 'status': 'mcp_image_block', 'bytes': len(binary), 'sha256': sha256(binary).hexdigest()}
+        state['jobs'] = {job_id: {
+            'job_id': job_id, 'principal_hash': sha256(client.encode()).hexdigest(),
+            'fingerprint': secrets.token_hex(32), 'plan_hash': secrets.token_hex(32),
+            'status': 'completed', 'result': {'ok': True, 'status': 'completed', 'image_delivery': delivery},
+            'created_at': int(time.time()), 'updated_at': int(time.time()),
+        }}
+        state['tokens']['other'] = {
+            'access_hash': hmac.digest(bytes.fromhex(state['secret']), other_token.encode(), 'sha256').hex(),
+            'access_exp': int(time.time()) + 600, 'scope': 'prstudio.read', 'client_id': other_client, 'generation': 1,
+        }
+        (state_dir / f'image-{job_id}.php').write_text(
+            prefix + 'image/png\n' + delivery['sha256'] + '\n' + PNG, encoding='ascii', newline='\n')
         state_file.write_text(prefix + json.dumps(state), encoding='utf-8', newline='\n')
         Thread(target=backend.serve_forever, daemon=True).start()
         server = subprocess.Popen([*php_args, '-S', f'127.0.0.1:{port}', '-t', standalone],
@@ -87,6 +108,17 @@ def main():
             except HTTPError as result:
                 return result.code
 
+        def image_job(access, tool, job=job_id):
+            body = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
+                               'params': {'name': tool, 'arguments': {'job_id': job}}}).encode()
+            request = Request(resource, body, {'Content-Type': 'application/json',
+                              'Authorization': f'Bearer {access}', 'MCP-Protocol-Version': '2025-11-25'})
+            try:
+                with urlopen(request, timeout=12) as result:
+                    return result.status, json.load(result)
+            except HTTPError as result:
+                return result.code, json.load(result)
+
         try:
             for _ in range(60):
                 try:
@@ -107,7 +139,7 @@ def main():
             for error in ('invalid_grant','invalid_target'):
                 backend.response = 400, {'code':error, 'data':{'status':400}}
                 status, result, _ = renew(unknown_refresh)
-                assert status == 400 and result['error'] == error
+                assert status == 400 and result['error'] == error, (status, result, error)
             print('PASS explicit legacy rejection remains an OAuth error')
             access = 'prstudio_at_fixture_' + secrets.token_urlsafe(32)
             refresh = 'prstudio_rt_fixture_' + secrets.token_urlsafe(36)
@@ -133,6 +165,17 @@ def main():
             assert renew(refresh, 'foreign-client')[0] == 400
             assert renew(refresh, target=resource + '/foreign')[0] == 400
             print('PASS expiry, silent refresh, concurrent retries and unchanged connection scope')
+            for operation in ('prstudio_job', 'prstudio_recover'):
+                status, response = image_job(renewed['access_token'], operation)
+                assert status == 200 and 'result' in response, (operation, status, response)
+                returned = response['result']
+                assert returned['structuredContent'].get('image_delivery') == delivery, operation
+                pixels = [part for part in returned['content'] if part['type'] == 'image']
+                assert len(pixels) == 1 and pixels[0]['mimeType'] == 'image/png', operation
+                assert b64decode(pixels[0]['data'], validate=True) == binary, operation
+                denied, response = image_job(other_token, operation)
+                assert denied == 403 and all(part['type'] != 'image' for part in response['result']['content']), operation
+            print('PASS authenticated job and recovery deliver the same pixels after refresh, with owner isolation')
             state = json.loads(state_file.read_text(encoding='utf-8').split('\n',1)[1])
             state['generation'] += 1
             state_file.write_text(prefix + json.dumps(state), encoding='utf-8', newline='\n')

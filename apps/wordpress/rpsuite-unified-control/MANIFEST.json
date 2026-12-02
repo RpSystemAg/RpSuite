@@ -11,7 +11,7 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 23293,
-      "sha256": "7f82471dd898ff6d5064c214eefa52bb8e20c9ed1e036b337e54e25dfa1d6510"
+      "sha256": "918cf48748a1749c825137a2eb76ecc2efb2134571c9fa7ee24ed29d9593f1bd"
     },
     {
       "path": "CHANGELOG.md",
@@ -10100,8 +10100,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-memory.php",
-      "bytes": 12462,
-      "sha256": "0eead538b5177ae214becacbeaf86c4b86f8eea60fd284ca5acc2c1906eed6a9"
+      "bytes": 13143,
+      "sha256": "15710a184287c474cfb171ab142f0ad16aaa0a99376332ef46a19c9d612468f8"
     },
     {
       "path": "includes/class-prstudio-uc-migration-v3.php",
@@ -10395,8 +10395,8 @@
     },
     {
       "path": "includes/class-wpaib-files.php",
-      "bytes": 44569,
-      "sha256": "85b124f61cb63a937c821d2e054c0db743a2b66ef8d40aaabdc1632ae7023f3d"
+      "bytes": 44619,
+      "sha256": "59bec865a2827e3214759e7a6725291b254c73ed3237347393d497f13457a3c4"
     },
     {
       "path": "includes/class-wpaib-mcp.php",
@@ -10486,7 +10486,7 @@
     {
       "path": "prstudio-unified-control.php",
       "bytes": 14773,
-      "sha256": "d4d69f38156f1a1ca0674e2cfc9002c3df842c879d200b37df2ff5e165a92135"
+      "sha256": "ea45b3bb9efbc3baa74a939ff577461e0c18398921ddfa616830c18c17c7d96b"
     },
     {
       "path": "readme.txt",
@@ -11050,8 +11050,8 @@
     },
     {
       "path": "standalone-gateway/gateway-compactor.php",
-      "bytes": 8593,
-      "sha256": "586be7e4e1bfbaf436a15955d557207013a91af42e6900a0716216db7c820c88"
+      "bytes": 8749,
+      "sha256": "033844f57c9a450709f2a7f1fe6ac281004db19892bb1d817233259965730f8f"
     },
     {
       "path": "standalone-gateway/gateway-job-receipts.php",
@@ -11060,8 +11060,8 @@
     },
     {
       "path": "standalone-gateway/index.php",
-      "bytes": 146956,
-      "sha256": "2bcc73edd74928dbf85397c0bce756bad5d4f9f875da9b3b642eb11a6b77cc2c"
+      "bytes": 147192,
+      "sha256": "f787b7f861f47131d3c7cc1fa72b2d11f850ec1514af711ef20d57a392d221bc"
     },
     {
       "path": "standalone-gateway/mcp-http.php",
@@ -11085,11 +11085,11 @@
     "MANIFEST.json"
   ],
   "name": "RpSuite WordPress Control",
-  "release": "cycle05-local-playwright-readback-and-term-meta",
+  "release": "media-recovery-and-wire-integrity",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "1d0267ce602e4de4cf0fdedbb8d3bd51f22f228c1e082146a74cdb90ffbf5e46",
+  "tree_digest": "f1be2378830e152880453ee256e1d5208246f75639b55d18267209b016ce246b",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.38",
+  "version": "2.0.39",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }

@@ -73,6 +73,15 @@ verify_image_wire(PRSTUDIO_UC_Context_Leak_Gauge::blocking_verdict(['result'=>$b
     'real known credentials inside valid binary transport remain blocked');
 verify_image_wire(PRSTUDIO_UC_Context_Leak_Gauge::blocking_verdict(['result'=>$binary_packet("\xff\0Bearer $looks_like_token\0")])['blocked'],
     'credential patterns are checked in decoded bytes');
+$text = 'Fixture Bearer fixture-only-credential and rest of text';
+$encoded_hash = hash('sha256', $text);
+$filtered = $formatter->invoke(null, ['path'=>'fixture.txt', 'encoding'=>'utf-8', 'bytes'=>strlen($text),
+    'page_sha256'=>$encoded_hash, 'delivered_sha256'=>$encoded_hash, 'content'=>$text, 'redacted'=>false,
+    'complete'=>true], 'prstudio_command', '', $auth)['structuredContent'];
+$filtered = $filtered['data'] ?? $filtered['result'];
+verify_image_wire($filtered['redacted'] && $filtered['page_sha256'] === $encoded_hash
+    && $filtered['delivered_sha256'] === hash('sha256', $filtered['content']) && !str_contains($filtered['content'], 'fixture-only-credential'),
+    'sanitized file pages flag redaction and report the checksum of the delivered text');
 $offset=0;
 $assembled='';
 do {

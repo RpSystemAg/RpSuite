@@ -32,7 +32,13 @@ function rpsg_compactor_scalar_text($value): string {
 }
 function rpsg_compactor_bound($value, int $depth = 0) {
     if ($depth > 8) { return '[DEPTH_LIMIT]'; }
-    if (is_string($value)) { return strlen($value) > RPSG_COMPACTOR_MAX_OPERATIONAL_SCALAR_BYTES ? substr($value, 0, RPSG_COMPACTOR_MAX_OPERATIONAL_SCALAR_BYTES) . '[TRUNCATED]' : $value; }
+    if (is_string($value)) {
+        if (strlen($value) <= RPSG_COMPACTOR_MAX_OPERATIONAL_SCALAR_BYTES) return $value;
+        $marker = '[TRUNCATED]';
+        $end = RPSG_COMPACTOR_MAX_OPERATIONAL_SCALAR_BYTES - strlen($marker);
+        while ((ord($value[$end]) & 0xC0) === 0x80) --$end;
+        return substr($value, 0, $end) . $marker;
+    }
     if (!is_array($value)) { return $value; }
     $out=[]; $n=0;
     foreach ($value as $key=>$item) {

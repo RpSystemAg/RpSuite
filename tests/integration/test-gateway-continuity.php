@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 define('RPSG_TEST_LIBRARY', true);
 require $argv[1] . '/standalone-gateway/index.php';
+require $argv[1] . '/standalone-gateway/gateway-compactor.php';
 
 $marker = '[TRUNCATED]';
 $cut = RPSG_MAX_OPERATIONAL_SCALAR_BYTES - strlen($marker);
@@ -25,6 +26,12 @@ foreach (["\u{20AC}", "\u{1F642}"] as $character) {
         }
         if ($compacted !== rpsg_compact_state($compacted)) {
             throw new RuntimeException('Repeated checkpoint compaction changed the state');
+        }
+        $beforeIngress = rpsg_compactor_compact($state);
+        json_encode($beforeIngress, JSON_THROW_ON_ERROR);
+        if ($beforeIngress['continuity'] !== $compacted['continuity']
+            || $beforeIngress !== rpsg_compactor_compact($beforeIngress)) {
+            throw new RuntimeException('The standalone pre-compactor changed the UTF-8 checkpoint');
         }
     }
 }

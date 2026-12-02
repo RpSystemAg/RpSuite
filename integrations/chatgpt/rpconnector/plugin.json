@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "dev-6ab38de1c10081919a7bd5e4bc68d984",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "Audit, amministrazione e manutenzione autorizzata di idealmarket1987.com, inclusi WordPress, WooCommerce, tema, plugin, filesystem public_html, crawl, log e test del checkout.",
   "author": {
     "name": "App developer"
