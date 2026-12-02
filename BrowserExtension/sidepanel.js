@@ -9,16 +9,8 @@ const busyDisabledState = new Map();
 
 
 const COMMANDS = [
-  ["audit", "Analizza pagina", () => runHealth()],
-  ["salute", "Analizza pagina", () => runHealth()],
   ["registra", "Avvia registrazione", () => startRecorder()],
   ["recorder", "Avvia registrazione", () => startRecorder()],
-  ["inspector", "Seleziona elemento", () => startInspector()],
-  ["debug", "Debug live", () => runDebug(false)],
-  ["debug reload", "Debug + ricarica", () => runDebug(true)],
-  ["responsive", "Test responsive", () => runResponsive()],
-  ["scan", "Scansiona sito", () => runSiteScan()],
-  ["report", "Esporta report diagnostico", () => exportDiagnosticReport()],
   ["workspace", "Salva workspace", () => saveWorkspace()],
   ["baseline", "Salva baseline", () => captureBaseline()],
   ["stop", "STOP locale", () => cancelLocal()],
@@ -79,94 +71,17 @@ function runCommand() {
   command[2]();
 }
 
-$("healthButton").addEventListener("click", runHealth);
-$("debugButton").addEventListener("click", () => runDebug(false));
-$("debugReloadButton").addEventListener("click", () => runDebug(true));
-$("inspectorButton").addEventListener("click", startInspector);
-$("responsiveButton").addEventListener("click", runResponsive);
-$("siteScanButton").addEventListener("click", runSiteScan);
-$("reportButton").addEventListener("click", exportDiagnosticReport);
 $("recordStartButton").addEventListener("click", startRecorder);
 $("recordStopButton").addEventListener("click", stopRecorder);
 $("localCancelButton").addEventListener("click", cancelLocal);
-$("originProfile").addEventListener("change", async () => {
-  if (!localState?.origin) return;
-  const result = await send("local_set_origin_profile", { origin: localState.origin, mode: $("originProfile").value });
-  show(result?.ok ? "Profilo origine aggiornato." : `Errore: ${errText(result)}`, !result?.ok); await refreshLocal();
-});
 $("baselineCaptureButton").addEventListener("click", captureBaseline);
 $("baselineCompareButton").addEventListener("click", compareBaseline);
-
-async function runHealth() {
-  await guarded("Audit locale in corso…", async () => {
-    const result = await send("local_page_health");
-    if (!result?.ok) return show(`Errore: ${errText(result)}`, true);
-    renderHealth(result.result); show(`Audit completato: ${result.result.score}/100.`); await refreshLocal();
-  });
-}
-function renderHealth(r) {
-  if (!r) return;
-  const cls = r.score >= 85 ? "scoreGood" : r.score >= 70 ? "scoreWarn" : "scoreBad";
-  $("healthResult").className = "resultBox";
-  $("healthResult").innerHTML = `<strong class="${cls}">${r.score}/100</strong><div class="healthGrid">
-    <div class="metric">H1: ${r.h1Count}</div><div class="metric">Immagini senza ALT: ${r.imagesMissingAlt}</div>
-    <div class="metric">Controlli senza nome: ${r.unlabeledControls}</div><div class="metric">ID duplicati: ${r.duplicateIdCount}</div>
-    <div class="metric">Link problematici: ${r.badLinkCount}</div><div class="metric">Schema JSON errori: ${r.schemaParseErrors}</div>
-    <div class="metric">Risorse: ${r.resourceCount}</div><div class="metric">Mixed content: ${r.mixedContentCount}</div></div>
-    <p class="miniMeta">${escapeHtml(r.url)} · load ${r.navigation?.loadMs ?? "—"} ms</p>`;
-}
-async function runDebug(reload) {
-  await guarded(reload ? "Diagnostica con ricarica…" : "Diagnostica live…", async () => {
-    const result = await send("local_debug_capture", { reload });
-    if (!result?.ok) return show(`Errore: ${errText(result)}`, true);
-    $("debugResult").textContent = JSON.stringify(result.result, null, 2);
-    if (result.result.page) renderHealth(result.result.page);
-    show(`Debug completato: ${result.result.network?.errorResponses?.length || 0} risposte HTTP problematiche.`);
-  });
-}
-async function runResponsive() {
-  await guarded("Test responsive locale…", async () => {
-    const result = await send("local_responsive_matrix");
-    if (!result?.ok) return show(`Errore: ${errText(result)}`, true);
-    const rows = result.results || [];
-    $("responsiveResult").className = "resultBox";
-    $("responsiveResult").innerHTML = rows.map((row) => `<div class="metric"><b>${escapeHtml(row.name)}</b> ${row.requested.width}×${row.requested.height} · overflow: ${row.snapshot?.horizontal ? 'sì' : 'no'}</div>`).join("");
-    show(`Responsive completato su ${rows.length} viewport.`);
-  });
-}
-
-async function runSiteScan() {
-  await guarded("Scansione del sito…", async () => {
-    const result = await send("local_site_scan", { limit: 8 });
-    if (!result?.ok) return show(`Errore: ${errText(result)}`, true);
-    const rows = result.results || [];
-    $("siteScanResult").className = "resultBox";
-    $("siteScanResult").innerHTML = rows.map((row) => `<div class="metric"><b>${row.error ? "ERRORE" : `${row.score}/100`}</b> ${escapeHtml(row.url)}${row.error ? ` · ${escapeHtml(row.error.message || "")}` : ""}</div>`).join("");
-    show(`Scansione completata: ${rows.length} pagine dello stesso sito.`);
-  });
-}
-
-async function exportDiagnosticReport() {
-  await guarded("Creazione report diagnostico locale…", async () => {
-    const result = await send("local_bug_report", { includeScreenshot: $("reportScreenshot").checked });
-    if (!result?.ok) return show(`Errore: ${errText(result)}`, true);
-    downloadJson(`PR-STUDIO-DIAGNOSTIC-${new Date().toISOString().replace(/[:.]/g, "-")}.json`, result.report);
-    show("Report diagnostico creato localmente. Nessun upload esterno eseguito.");
-  });
-}
 
 function downloadJson(filename, value) {
   const blob = new Blob([JSON.stringify(value, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-async function startInspector() {
-  await guarded("Selezione elemento…", async () => {
-    const result = await send("local_inspector_start");
-    show(result?.ok ? "Selezione attiva: clicca l'elemento nella pagina (Esc per annullare)." : `Errore: ${errText(result)}`, !result?.ok);
-    if (result?.ok) setTimeout(refreshLocal, 400);
-  });
-}
 async function startRecorder() {
   await guarded("Avvio registrazione…", async () => {
     const result = await send("local_recorder_start", { name: $("workflowName").value.trim() });
@@ -250,13 +165,10 @@ $("scheduleSaveButton").addEventListener("click", async () => {
 
 function renderLocal(state) {
   localState = state;
-  $("localVersion").textContent = state?.version ? `Local Studio ${state.version}` : "";
-  const tab = state?.tab; $("currentPage").textContent = tab?.url ? `Pagina corrente: ${tab.title || ""} — ${tab.url}` : `Pagina corrente non disponibile`;
-  $("originProfile").value = state?.originProfile || "automation";
+  const tab = state?.tab;
   if (!$("scheduleUrl").value && tab?.url) $("scheduleUrl").value = tab.url;
   const rec = state?.recorder || { active: false }; $("recorderState").textContent = rec.active ? "REC" : "fermo"; $("recorderState").className = rec.active ? "pill" : "pill neutral";
   $("recordStartButton").hidden = rec.active; $("recordStopButton").hidden = !rec.active; $("recorderInfo").textContent = rec.active ? `${rec.stepCount} step registrati · tab ${rec.tabId}` : "Fermo";
-  const inspection = state?.inspector?.result; if (inspection) $("inspectionResult").innerHTML = `<b>${escapeHtml(inspection.tag || "elemento")}</b> · ${escapeHtml(inspection.locator?.name || "innominato")}`;
   renderWorkflowList(state?.workflows || []); renderWorkspaceList(state?.workspaces || []); renderSchedules(state?.schedules || [], state?.scheduledResults || []); renderBaselines(state?.baselines || []);
   $("localLogs").textContent = JSON.stringify(state?.flight || [], null, 2);
 }
