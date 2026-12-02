@@ -84,7 +84,22 @@ final class PRSTUDIO_UC_Capability_Registry {
         $source = is_array( $cap['source'] ?? null ) ? $cap['source'] : array();
         if ( 'legacy_direct_tool' === (string) ( $source['kind'] ?? '' ) ) {
             $tool_name = (string) ( $source['tool_name'] ?? '' );
-            $contract = self::legacy_direct_contracts()[ $tool_name ] ?? null;
+            $contract = null;
+            if ( is_callable( array('WPAIB_MCP','base_tool_definition') ) ) {
+                $base = WPAIB_MCP::base_tool_definition( $tool_name );
+                if ( is_array( $base ) ) {
+                    $annotations = (array) ( $base['annotations'] ?? array() );
+                    $contract = array(
+                        'read_only'=>(bool)($annotations['readOnlyHint']??false),
+                        'destructive'=>(bool)($annotations['destructiveHint']??false),
+                        'idempotent'=>(bool)($annotations['idempotentHint']??false),
+                        'open_world'=>(bool)($annotations['openWorldHint']??false),
+                        'input_schema'=>is_array($base['inputSchema']??null)?$base['inputSchema']:array('type'=>'object','additionalProperties'=>true),
+                        'output_schema'=>is_array($base['outputSchema']??null)?$base['outputSchema']:array('type'=>'object','additionalProperties'=>true),
+                    );
+                }
+            }
+            if ( null === $contract ) { $contract = self::legacy_direct_contracts()[ $tool_name ] ?? null; }
             if ( is_array( $contract ) ) {
                 $cap['read_only'] = $contract['read_only'];
                 $cap['destructive'] = $contract['destructive'];

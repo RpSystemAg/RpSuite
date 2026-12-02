@@ -115,8 +115,29 @@ final class PRSTUDIO_Agency {
 		return $catalog = $decoded;
 	}
 
+	/** Load compact metadata without materializing the full action schema catalog. */
+	private static function control_metadata_data(): array {
+		static $metadata = null;
+		if ( null !== $metadata ) { return $metadata; }
+		$base = defined( 'WPAIB_DIR' ) ? WPAIB_DIR : trailingslashit( dirname( __DIR__ ) );
+		$path = $base . 'connector/action-metadata.json';
+		if ( ! is_file( $path ) ) {
+			// Compatibility with an older complete package only.
+			$legacy = self::control_catalog_data();
+			unset( $legacy['actions'] );
+			return $metadata = $legacy;
+		}
+		$raw = file_get_contents( $path, false, null, 0, 65537 );
+		$decoded = is_string( $raw ) && strlen( $raw ) <= 65536 ? json_decode( $raw, true ) : null;
+		if ( ! is_array( $decoded ) || ! isset( $decoded['routes'], $decoded['count'], $decoded['registry_hash'] )
+			|| ! is_array( $decoded['routes'] ) || isset( $decoded['actions'] ) ) {
+			return $metadata = array( 'version'=>'invalid', 'count'=>0, 'registry_hash'=>'', 'routes'=>array() );
+		}
+		return $metadata = $decoded;
+	}
+
 	public static function control_registry_info(): array {
-		$catalog = self::control_catalog_data();
+		$catalog = self::control_metadata_data();
 		return array(
 			'version' => (string) ( $catalog['version'] ?? '' ),
 			'count' => (int) ( $catalog['count'] ?? count( $catalog['actions'] ?? array() ) ),
@@ -127,7 +148,7 @@ final class PRSTUDIO_Agency {
 	}
 
 	public static function control_routes(): array {
-		$catalog = self::control_catalog_data();
+		$catalog = self::control_metadata_data();
 		return is_array( $catalog['routes'] ?? null ) ? $catalog['routes'] : array();
 	}
 

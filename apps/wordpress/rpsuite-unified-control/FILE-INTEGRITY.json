@@ -1,7 +1,7 @@
 {
   "algorithm": "SHA-256",
   "component": "control",
-  "file_count": 2215,
+  "file_count": 2216,
   "files": [
     {
       "path": ".htaccess",
@@ -11,7 +11,7 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 23293,
-      "sha256": "1dda965e49ad7a5464dd494cf4feb94965f74700981eafebac6e8e0a04bf697c"
+      "sha256": "42755571b46e05358f75f4abf5b3662a61a668194a66768fa992918de90af7b2"
     },
     {
       "path": "CHANGELOG.md",
@@ -1387,6 +1387,11 @@
       "path": "connector/action-catalog.json",
       "bytes": 3264124,
       "sha256": "189d8b4e9cd248d94441f45881f91e7a5e13c5518520c364d7823552f13ae40b"
+    },
+    {
+      "path": "connector/action-metadata.json",
+      "bytes": 14559,
+      "sha256": "3eece413c8031e405c2f6c35c7b0c7fb5058c7d3da7c8698ebf9ff0dbe0a64ae"
     },
     {
       "path": "connector/action-offsets.json.gz",
@@ -9730,8 +9735,8 @@
     },
     {
       "path": "includes/class-prstudio-agency.php",
-      "bytes": 112533,
-      "sha256": "423692f3487d92e58f1a07f20e64e59217a074433064dfc5b3e155591726a3f3"
+      "bytes": 113571,
+      "sha256": "770979fea61669272e05eeb66a3f8a9d7f881c5686bb17af4dbcf91925770511"
     },
     {
       "path": "includes/class-prstudio-browser-runtime.php",
@@ -9855,8 +9860,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-capability-registry.php",
-      "bytes": 37508,
-      "sha256": "45ed11610b0b6313cbfdcf0af16209f44a0dbe41abf87d1486535f2193fc38cd"
+      "bytes": 38594,
+      "sha256": "994d1027640ecf9f76f0786e4a43d1c6db94bbea90132489b727eb0a37788315"
     },
     {
       "path": "includes/class-prstudio-uc-catalog-profile.php",
@@ -9870,8 +9875,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-command-compiler.php",
-      "bytes": 204026,
-      "sha256": "ee182c0971165aad82965f0901f4265e7443201785ee6b162789584b6e892462"
+      "bytes": 205099,
+      "sha256": "9f4f5fcc9f7d60f288c5e1e0db46a7f5568e05a38b80b63d43fb2e8aa2ddd482"
     },
     {
       "path": "includes/class-prstudio-uc-commerce-engine.php",
@@ -10095,8 +10100,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-mcp-v5.php",
-      "bytes": 409212,
-      "sha256": "6a97d087994f709983ad820da3a3e4f5f6c5945e1a0115756c2bb3517100909b"
+      "bytes": 409350,
+      "sha256": "5a8fe2fb973cc9e45f07ae224e4c93729876577c0d8354092fe800439c0caf3c"
     },
     {
       "path": "includes/class-prstudio-uc-memory.php",
@@ -10400,8 +10405,8 @@
     },
     {
       "path": "includes/class-wpaib-mcp.php",
-      "bytes": 108728,
-      "sha256": "52986711c385abac356722e61d0c78afecc8be2eccb9441f3b6fcc1530d39f93"
+      "bytes": 109537,
+      "sha256": "82d2cac0235bc1607832970b53a7b5dcca38f88f8643b2d632e633ac2a2bfd29"
     },
     {
       "path": "includes/class-wpaib-media-upload-extension.php",
@@ -10486,7 +10491,7 @@
     {
       "path": "prstudio-unified-control.php",
       "bytes": 14773,
-      "sha256": "7294185958fd50c59d78786959a259526a4a1b5ea4b6ae58c3da51f9b8de4c2b"
+      "sha256": "8a4afac81d6892804ebab3be036f5f4f247c7d2ec9fcac4d986b2b89d937c3b4"
     },
     {
       "path": "readme.txt",
@@ -11070,8 +11075,8 @@
     },
     {
       "path": "standalone-gateway/public-tools.json",
-      "bytes": 89507,
-      "sha256": "8be326265852c87acda4ad12149d112bcf83573f03e02ad0e4aecca99ea8d001"
+      "bytes": 89645,
+      "sha256": "56cd404a34a51a1f27694e650deb0679d3546773f52eb4efad7ef948a49a07a1"
     },
     {
       "path": "uninstall.php",
@@ -11085,11 +11090,11 @@
     "MANIFEST.json"
   ],
   "name": "RpSuite WordPress Control",
-  "release": "durable-oauth-renewal",
+  "release": "preinstall-routing-and-bounded-catalog",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "b3102ce6c81fb7d4cf5667147cf891a19dbe6c4ddcacf5220619ef88d16f5374",
+  "tree_digest": "0463c5d9a48c813aed3980995b8a483f1296d38535f58ea962be2a6b0ba78092",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.41",
+  "version": "2.0.42",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }

@@ -35,6 +35,23 @@ check_playwright(($compiled['action'] ?? '') === 'local.shell.exec' && $compiled
 $bad = PRSTUDIO_UC_Command_Compiler::compile($shell + ['args'=>['shell_name'=>'powershell','argv'=>['dir']]]);
 check_playwright(empty($bad['compiled']) && $bad['error'] === 'local_powershell_requires_script_text', 'Local shell rejects an ambiguous PowerShell command shape');
 
+
+$process = ['domain'=>'local','entity'=>'process'];
+foreach (['local.process.read','local.process.status','local.process.list'] as $name) {
+    $exact = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$name,'operation_kind'=>'tool','domain'=>'local','read_only'=>true,'args'=>['process_id'=>'fixture']]);
+    check_playwright(($exact['action']??'')===$name && ($exact['executor_lane']??'')==='local_core' && $exact['read_only']===true, "exact local process route $name");
+}
+foreach (['read'=>'local.process.read','status'=>'local.process.status','list'=>'local.process.list'] as $operation=>$name) {
+    $route = PRSTUDIO_UC_Command_Compiler::compile($process+['operation'=>$operation,'args'=>['process_id'=>'fixture']]);
+    check_playwright(($route['action']??'')===$name && $route['read_only']===true, "structured process route $operation");
+}
+$parse = new ReflectionMethod(PRSTUDIO_UC_Command_Compiler::class, 'local_command_argv');
+$windows = '"C:\Program Files\Example\tool.exe" "C:\Users\PC-TEC\new folder\test.txt" ""';
+check_playwright($parse->invoke(null,$windows)===['C:\Program Files\Example\tool.exe','C:\Users\PC-TEC\new folder\test.txt',''], 'quoted Windows paths and empty args stay exact');
+check_playwright($parse->invoke(null,'tool --option="two words"')===['tool','--option=two words'], 'adjacent quoted and unquoted text stays one argument');
+check_playwright($parse->invoke(null,'tool "unterminated')===[], 'malformed quotation rejected');
+check_playwright($parse->invoke(null,'tool a | tool b')===[], 'shell operators never lowered to argv');
+
 require $root . '/includes/class-prstudio-uc-verifier.php';
 require $root . '/includes/class-prstudio-uc-bridge.php';
 require $root . '/includes/class-prstudio-uc-memory.php';

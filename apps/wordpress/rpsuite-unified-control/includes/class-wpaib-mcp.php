@@ -1019,7 +1019,27 @@ final class WPAIB_MCP {
 		return $structured;
 	}
 
+	/**
+	 * Direct base definitions are already the executable source of truth.
+	 * Do not build every route and enterprise schema for one exact base tool.
+	 * Preserve the original discovery/route-family precedence.
+	 */
+	public static function base_tool_definition( string $name ): ?array {
+		if ( in_array( $name, self::DISCOVERY_TOOLS, true ) || str_starts_with( $name, 'rpconnector_' ) ) { return null; }
+		static $base = null;
+		if ( null === $base ) {
+			$base = array();
+			foreach ( self::tools() as $raw_tool ) {
+				$tool = self::normalize_tool_definition( $raw_tool );
+				if ( is_array( $tool ) && ! isset( $base[$tool['name']] ) ) { $base[$tool['name']] = $tool; }
+			}
+		}
+		return $base[$name] ?? null;
+	}
+
 	private static function tool_definition( string $name ) {
+		$base = self::base_tool_definition( $name );
+		if ( null !== $base ) { return $base; }
 		$map = self::tool_map();
 		if ( isset( $map[ $name ] ) ) { return $map[ $name ]; }
 		// Private bridge-only compatibility for ten exact capabilities whose

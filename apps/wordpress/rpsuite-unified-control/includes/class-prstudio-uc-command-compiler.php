@@ -90,24 +90,40 @@ final class PRSTUDIO_UC_Command_Compiler {
         return trim( $value, '._' );
     }
 
-    /** Convert a simple human command string to argv without invoking a shell. */
+    /**
+     * Convert a bounded simple command to argv without invoking a shell.
+     * Quotes group literal text; backslashes are not C escapes. For literal
+     * quotation marks, complex shell syntax or mixed quoting, use exact argv
+     * or the explicitly selected shell script contract.
+     */
     private static function local_command_argv( string $command ): array {
         $command = trim( $command );
-        if ( '' === $command || preg_match( '/[\r\n|;&><`]/', $command ) ) { return array(); }
-        if ( ! preg_match_all( '/"((?:\\.|[^"])*)"|\'([^\']*)\'|([^\s]+)/', $command, $matches, PREG_SET_ORDER ) ) { return array(); }
-        $argv = array();
-        foreach ( $matches as $match ) {
-            if ( isset( $match[1] ) && '' !== $match[1] ) { $token = stripcslashes( $match[1] ); }
-            elseif ( isset( $match[2] ) && '' !== $match[2] ) { $token = $match[2]; }
-            else { $token = (string) ( $match[3] ?? '' ); }
-            if ( '' !== $token ) { $argv[] = $token; }
+        if ( '' === $command || preg_match( '/[\x00\r\n|;&><`]/', $command ) ) { return array(); }
+        $argv = array(); $token = ''; $quote = ''; $started = false;
+        for ( $i = 0, $n = strlen( $command ); $i < $n; $i++ ) {
+            $ch = $command[$i];
+            if ( '' !== $quote ) {
+                if ( $ch === $quote ) { $quote = ''; }
+                else { $token .= $ch; }
+                continue;
+            }
+            if ( '"' === $ch || "'" === $ch ) {
+                $quote = $ch; $started = true;
+            } elseif ( ' ' === $ch || "\t" === $ch ) {
+                if ( $started ) { $argv[] = $token; $token = ''; $started = false; }
+            } else {
+                $token .= $ch; $started = true;
+            }
         }
-        return $argv;
+        if ( '' !== $quote ) { return array(); }
+        if ( $started ) { $argv[] = $token; }
+        return $argv && '' !== $argv[0] ? $argv : array();
     }
 
     /** Build a deterministic Local Core handoff before semantic routing. */
     private const EXACT_LOCAL_READS = array(
         'local.status', 'local.analysis.file', 'local.archive.inspect',
+        'local.process.read', 'local.process.status', 'local.process.list',
         'local.fs.read', 'local.fs.read_many', 'local.fs.stat', 'local.fs.hash', 'local.fs.list', 'local.fs.find',
         'local.fs.watch.list', 'local.fs.watch.poll',
         'local.fs.search.start', 'local.fs.search.results', 'local.fs.search.list', 'local.fs.search.cancel',
@@ -1986,7 +2002,13 @@ final class PRSTUDIO_UC_Command_Compiler {
             if ( in_array( $local_entity, array( 'local_core', 'local' ), true ) && in_array( $op, array( 'status', 'health', 'inspect' ), true ) ) {
                 return self::structured_local_core_route( 'local.status', $local_args, $targets, true, 'structured_local_core_status_owner' );
             }
-            if ( in_array( $op, array( 'read', 'status', 'poll', 'continue' ), true ) && ! empty( $local_args['process_id'] ) ) {
+            if ( 'list' === $op && 'process' === $local_entity ) {
+                return self::structured_local_core_route( 'local.process.list', $local_args, $targets, true, 'structured_local_process_list_owner' );
+            }
+            if ( 'status' === $op && ! empty( $local_args['process_id'] ) ) {
+                return self::structured_local_core_route( 'local.process.status', $local_args, $targets, true, 'structured_local_process_status_owner' );
+            }
+            if ( in_array( $op, array( 'read', 'poll', 'continue' ), true ) && ! empty( $local_args['process_id'] ) ) {
                 return self::structured_local_core_route( 'local.process.read', $local_args, $targets, true, 'structured_local_process_read_owner' );
             }
             if ( in_array( $op, array( 'write', 'stdin', 'input' ), true ) && ! empty( $local_args['process_id'] ) ) {

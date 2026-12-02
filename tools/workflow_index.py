@@ -72,6 +72,7 @@ def main():
     generated |= {
         plugin / "capabilities/lookup-records.jsonl": capability_rows,
         plugin / "capabilities/lookup-offsets.json.gz": capability_index,
+        plugin / "connector/action-metadata.json": encode({key: value for key, value in action_catalog.items() if key != "actions"}),
         plugin / "connector/action-records.jsonl": action_rows,
         plugin / "connector/action-offsets.json.gz": action_index,
     }
