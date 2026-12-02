@@ -1,6 +1,6 @@
 # RpSuite Local per Windows
 
-La build `3.1.0.83-rebuilt.23` usa il launcher e l’agente del repository, Python 3.15.2, Playwright 1.65.2 e il Native Host compilabile dai sorgenti. Il campo `release_version` di `/health` e `local.status` identifica la build in esecuzione.
+La build `3.1.0.83-rebuilt.24` usa il launcher e l’agente del repository, Python 3.15.2, Playwright 1.65.2 e il Native Host compilabile dai sorgenti. Il campo `release_version` di `/health` e `local.status` identifica la build in esecuzione.
 
 L’installer copia i file in `%LOCALAPPDATA%\Programs\RpSuite Local` e registra il Native Host per Chrome e Edge per l’utente corrente. Dal menu Start apri **RpSuite Local**. Il pulsante per Chrome copia negli appunti il percorso della cartella `BrowserExtension`. Da `chrome://extensions`, abilita **Modalità sviluppatore** e usa **Carica estensione non pacchettizzata** con quella cartella.
 
@@ -41,3 +41,7 @@ La ricetta di build controlla l’hash del runtime e la corrispondenza dell’ID
 Per produrre anche la cartella a cinque elementi, aggiungi `--portable <nuova-cartella-esterna>` al comando di build. Eseguilo da un checkout Git pulito con le directory di staging e output fuori dal checkout. La build verifica gli hash pubblicati delle dipendenze Windows prima dell’installazione e include i sorgenti del checkout nella distribuzione.
 
 Il driver Playwright mantiene l’API Python 1.65.2 e usa una ricompilazione della sola libreria di utilità Playwright Core 1.65.1. Il lockfile npm corregge le versioni di Hono, del suo adattatore Node, di ip-address e di minimatch. Il build verifica le esportazioni del modulo e rigenera le notifiche di licenza e gli hash dei due file modificati nel RECORD di Playwright.
+
+## Connessione OAuth e ripresa (rebuilt.24)
+
+Dopo un consenso amministratore esplicito, un client che dichiara il grant refresh_token riceve una connessione rinnovabile con gli stessi scope, anche quando non richiede offline_access. I grant ancora validi non vengono eliminati per far spazio a nuove connessioni. La revoca rimane efficace. Un access token storico privo di refresh token non puo essere trasformato dal browser in una nuova autorizzazione. L’estensione conserva il passaggio per 24 ore durante una richiesta di autorizzazione della piattaforma; dopo la riconnessione verifica identita, scheda e messaggio gia inviato. Non simula il consenso e non reinvia messaggi gia consegnati.

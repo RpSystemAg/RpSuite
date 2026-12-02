@@ -213,3 +213,42 @@ test("when the site reports a hard context limit, the fresh chat opens with read
   assert.equal(h.actions.includes("send_checkpoint"), false);
   assert.equal(h.actions.filter(action => action === "send_destination").length, 1);
 });
+
+test("provider reconnect resumes only the same unsubmitted destination", async () => {
+  const h = harness();
+  await submitCheckpoint(h);
+  h.fresh.blocked = "authorization_required";
+  h.fresh.mode = "chat";
+  await h.tick(7);
+  assert.equal(h.record.phase, "authorization_required");
+  assert.equal(h.record.authResumePhase, "destination_draft");
+  assert.equal(h.actions.includes("send_destination"), false);
+  h.restart();
+  h.fresh.blocked = "";
+  await h.tick(10);
+  assert.equal(h.record.phase, "continued");
+  assert.equal(h.actions.filter(action => action === "send_destination").length, 1);
+});
+
+test("reconnect after dispatch never submits a duplicate and retains the exact account", async () => {
+  const h = harness();
+  await submitCheckpoint(h);
+  await h.tick(9);
+  assert.equal(h.record.phase, "continued");
+  h.fresh.blocked = "authorization_required";
+  await h.tick();
+  assert.equal(h.record.phase, "authorization_required");
+  assert.equal(h.record.authResumePhase, "destination_sent");
+  h.restart();
+  h.fresh.blocked = "";
+  await h.tick(5);
+  assert.equal(h.record.phase, "continued");
+  assert.equal(h.actions.filter(action => action === "send_destination").length, 1);
+  h.fresh.blocked = "authorization_required";
+  await h.tick();
+  h.fresh.account = "different-account";
+  h.fresh.blocked = "";
+  await h.tick();
+  assert.equal(h.record.phase, "account_changed");
+  assert.equal(h.actions.filter(action => action === "send_destination").length, 1);
+});

@@ -94,8 +94,8 @@ function rpsg_compact_state(array $state): array {
     foreach ($state['codes'] as $k => $row) { if (!is_array($row) || (int)($row['expires_at'] ?? 0) <= $now) { unset($state['codes'][$k]); } }
     foreach ($state['tokens'] as $k => $row) {
         if (!is_array($row)) { unset($state['tokens'][$k]); continue; }
-        $expiry=max((int)($row['expires_at']??0),(int)($row['refresh_expires_at']??0));
-        if ($expiry>0 && $expiry <= $now) { unset($state['tokens'][$k]); }
+        $expiry=max((int)($row['expires_at']??0),(int)($row['refresh_expires_at']??0),(int)($row['access_exp']??0),(int)($row['refresh_exp']??0),(int)($row['successor_expires_at']??0));
+        if ($expiry>0 && $expiry <= $now-300) { unset($state['tokens'][$k]); }
     }
     foreach ($state['continuity'] as $k => $row) { if (!is_array($row) || (int)($row['updated_at']??0) < $now-3600) { unset($state['continuity'][$k]); } }
     foreach ($state['session_verifiers'] as $k => $row) { if (!is_array($row) || (int)($row['updated_at']??0) < $now-3600) { unset($state['session_verifiers'][$k]); } }
@@ -172,7 +172,7 @@ function rpsg_compact_state(array $state): array {
             $state['jobs'][$k]=$job;
         }
     }
-    $caps=['clients'=>20,'codes'=>16,'tokens'=>32,'journal'=>1,'continuity'=>4,'session_verifiers'=>8,'pair_attempts'=>8,'effects'=>8,'resource_locks'=>16,'leases'=>16,'backend_budget'=>4];
+    $caps=['clients'=>20,'codes'=>16,'journal'=>1,'continuity'=>4,'session_verifiers'=>8,'pair_attempts'=>8,'effects'=>8,'resource_locks'=>16,'leases'=>16,'backend_budget'=>4];
     foreach ($caps as $bucket=>$limit) {
         $rows=(array)$state[$bucket]; if (count($rows)<=$limit) { continue; }
         if (array_is_list($rows)) { $state[$bucket]=array_slice($rows,-$limit); continue; }
@@ -434,11 +434,11 @@ function rpsg_register(array $state): never {
     rpsg_json($record, 201);
 }
 
-function rpsg_token_material(array $state, string $clientId, string $scope, string $resource, ?string $forcedId = null): array {
+function rpsg_token_material(array $state, string $clientId, string $scope, string $resource, ?string $forcedId = null, bool $renewable = false): array {
     $id = $forcedId ?: rpsg_id(10);
     $access = 'prstudio_at_' . $id . '_' . rpsg_b64url(random_bytes(32));
     $scope = rpsg_scope($scope);
-    $offline = in_array('offline_access', preg_split('/\s+/', $scope) ?: [], true);
+    $offline = $renewable || in_array('offline_access', preg_split('/\s+/', $scope) ?: [], true);
     $refresh = $offline ? 'prstudio_rt_' . $id . '_' . rpsg_b64url(random_bytes(40)) : '';
     $now = time();
     $record = [
@@ -454,18 +454,21 @@ function rpsg_token_material(array $state, string $clientId, string $scope, stri
     return ['id' => $id, 'record' => $record, 'response' => $response];
 }
 
-function rpsg_issue_tokens(string $clientId, string $scope, string $resource): array {
-    $result = rpsg_with_state(static function(array &$s) use ($clientId, $scope, $resource) {
+function rpsg_issue_tokens(string $clientId, string $scope, string $resource, bool $renewable, int $generation): array {
+    $result = rpsg_with_state(static function(array &$s) use ($clientId, $scope, $resource, $renewable, $generation) {
+        if ((int)($s['generation'] ?? 1) !== $generation) { return ['error'=>'invalid_grant']; }
         $now = time();
         foreach ($s['tokens'] as $key => $r) {
-            if (!is_array($r) || (int)($r['refresh_exp'] ?? $r['access_exp'] ?? 0) <= $now) { unset($s['tokens'][$key]); }
+            if (!is_array($r) || max((int)($r['refresh_exp'] ?? 0),(int)($r['access_exp'] ?? 0),(int)($r['successor_expires_at'] ?? 0)) <= $now) { unset($s['tokens'][$key]); }
         }
-        if (count($s['tokens']) > 32) { $s['tokens'] = array_slice($s['tokens'], -24, null, true); }
-        $material = rpsg_token_material($s, $clientId, $scope, $resource);
+        // Never evict an active grant merely to admit a new connection. Reserve room for rotation.
+        if (count($s['tokens']) >= 128) { return ['error'=>'temporarily_unavailable']; }
+        $material = rpsg_token_material($s, $clientId, $scope, $resource, null, $renewable);
         $s['tokens'][$material['id']] = $material['record'];
         return $material['response'];
     }, true);
-    if (!is_array($result)) { rpsg_fail('temporarily_unavailable', 'Registro token non disponibile.', 503); }
+    if (($result['error'] ?? '') === 'invalid_grant') { rpsg_fail('invalid_grant', 'Autorizzazione revocata.', 400); }
+    if (!is_array($result) || isset($result['error'])) { rpsg_json(['error'=>'temporarily_unavailable','error_description'=>'Registro token non disponibile.'], 503, ['Retry-After'=>'5']); }
     return $result;
 }
 
@@ -519,7 +522,9 @@ function rpsg_rotate_refresh_local(string $refresh, string $clientId, string $re
         }
         if ((int)($record['refresh_exp'] ?? 0) <= $now) { return ['ok'=>false,'error'=>'invalid_grant','message'=>'Refresh token scaduto.']; }
         $canonical = (string)($s['mcp_url'] ?? $recordResource);
-        $material = rpsg_token_material($s, $clientId, (string)($record['scope'] ?? 'prstudio.read'), $canonical);
+        if (count($s['tokens']) >= 256) { return ['ok'=>false,'error'=>'temporarily_unavailable','message'=>'Registro token occupato.']; }
+        // A validated refresh token is proof of the already granted renewal permission.
+        $material = rpsg_token_material($s, $clientId, (string)($record['scope'] ?? 'prstudio.read'), $canonical, null, true);
         $sealed = rpsg_seal_response($s, $material['response']);
         if ($sealed === '') { return ['ok'=>false,'error'=>'temporarily_unavailable','message'=>'Rotazione refresh sicura non disponibile.']; }
         $tombstone = $record;
@@ -591,7 +596,7 @@ function rpsg_token_endpoint(array $state): never {
         if (!preg_match('/^[A-Za-z0-9\-._~]{43,128}$/', $verifier)) { rpsg_fail('invalid_grant', 'Formato code_verifier PKCE non valido.', 400); }
         if (!hash_equals((string)($record['code_challenge'] ?? ''), rpsg_b64url(hash('sha256', $verifier, true)))) { rpsg_fail('invalid_grant', 'Verifica PKCE fallita.', 400); }
         if ((int)($record['generation'] ?? 0) !== (int)($state['generation'] ?? 1)) { rpsg_fail('invalid_grant', 'Autorizzazione revocata.', 400); }
-        rpsg_json(rpsg_issue_tokens($clientId, (string)($record['scope'] ?? 'prstudio.read'), $mcp));
+        rpsg_json(rpsg_issue_tokens($clientId, (string)($record['scope'] ?? 'prstudio.read'), $mcp, true === ($record['renewable'] ?? false), (int)$record['generation']));
     }
     if ($grant === 'refresh_token') {
         $refresh = (string)($p['refresh_token'] ?? '');

@@ -11,7 +11,7 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 23293,
-      "sha256": "36793fd51b5ac471fb287d449445c2e11f1da4f08db722be7ddbd2cced5d9268"
+      "sha256": "1dda965e49ad7a5464dd494cf4feb94965f74700981eafebac6e8e0a04bf697c"
     },
     {
       "path": "CHANGELOG.md",
@@ -10085,8 +10085,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-mcp-auth-v5.php",
-      "bytes": 49498,
-      "sha256": "da5eefff607e8e9c8564a6a363701f168e00049e9674c23cb4389a4186ac67cf"
+      "bytes": 50714,
+      "sha256": "58858012d50d675d47317ac5c04f00f8f7ef963f8b0ecf9f3024dd88541d0757"
     },
     {
       "path": "includes/class-prstudio-uc-mcp-toolchain.php",
@@ -10486,7 +10486,7 @@
     {
       "path": "prstudio-unified-control.php",
       "bytes": 14773,
-      "sha256": "e8f39e73d55829d1ed9e2a55dcf517eb7650ddc00542ed2726f91f024e0c9544"
+      "sha256": "7294185958fd50c59d78786959a259526a4a1b5ea4b6ae58c3da51f9b8de4c2b"
     },
     {
       "path": "readme.txt",
@@ -11050,8 +11050,8 @@
     },
     {
       "path": "standalone-gateway/gateway-compactor.php",
-      "bytes": 8749,
-      "sha256": "033844f57c9a450709f2a7f1fe6ac281004db19892bb1d817233259965730f8f"
+      "bytes": 8838,
+      "sha256": "9bc6ab27b41763ab297fe459221a74750b04eed5c6a66d90366b8a64d500460d"
     },
     {
       "path": "standalone-gateway/gateway-job-receipts.php",
@@ -11060,8 +11060,8 @@
     },
     {
       "path": "standalone-gateway/index.php",
-      "bytes": 147192,
-      "sha256": "f787b7f861f47131d3c7cc1fa72b2d11f850ec1514af711ef20d57a392d221bc"
+      "bytes": 148147,
+      "sha256": "d36e3eeba3910bb5c8ea86e36c5e29d2ff3fe4e1b9ac5103a2e02b0bccaf8686"
     },
     {
       "path": "standalone-gateway/mcp-http.php",
@@ -11085,11 +11085,11 @@
     "MANIFEST.json"
   ],
   "name": "RpSuite WordPress Control",
-  "release": "reachable-local-and-verified-receipts",
+  "release": "durable-oauth-renewal",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "77efa711af0bd127a2a9ce7095768dc7836de325051b0e8721305ccf142d014f",
+  "tree_digest": "b3102ce6c81fb7d4cf5667147cf891a19dbe6c4ddcacf5220619ef88d16f5374",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.40",
+  "version": "2.0.41",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }

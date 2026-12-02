@@ -9,7 +9,7 @@ final class PRSTUDIO_UC_MCP_Auth_V5 {
     private const CLIENTS_OPTION = 'prstudio_mcp_v5_clients';
     private const TOKENS_OPTION = 'prstudio_mcp_v5_tokens';
     private const GENERATION_OPTION = 'prstudio_mcp_v5_generation';
-    private const ACCESS_TTL = 14400; // 4h; ChatGPT refreshes via offline_access.
+    private const ACCESS_TTL = 14400; // 4h; renew only a previously authorized renewable grant.
     private const REFRESH_TTL = 31536000; // 365 days.
     private const REFRESH_REUSE_GRACE = 30; // Concurrent duplicate only; never extends on reuse.
     private const CODE_TTL = 300;
@@ -401,6 +401,7 @@ final class PRSTUDIO_UC_MCP_Auth_V5 {
             $code_record = array(
                 'hash' => self::secret_hash( $code ), 'client_id' => $client_id, 'redirect_uri' => $redirect_uri,
                 'scope' => $scope, 'code_challenge' => $challenge, 'resource' => $resource,
+                'renewable' => in_array( 'refresh_token', (array) ( $client['grant_types'] ?? array() ), true ),
                 'generation' => self::generation(), 'created_at' => time(),
             );
             // Keep the legacy transient for rollback compatibility, but make the
@@ -414,7 +415,7 @@ final class PRSTUDIO_UC_MCP_Auth_V5 {
             exit;
         }
         $hidden = array( 'client_id', 'redirect_uri', 'response_type', 'scope', 'state', 'code_challenge', 'code_challenge_method', 'resource' );
-        ?><!doctype html><html <?php language_attributes(); ?>><head><meta charset="<?php bloginfo( 'charset' ); ?>"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Autorizza RP Studio Connector</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f0f0f1;margin:0;padding:40px 20px;color:#1d2327}.box{max-width:680px;margin:auto;background:#fff;border:1px solid #c3c4c7;border-radius:8px;padding:28px}.scope{font-family:monospace;background:#f6f7f7;padding:10px;border-radius:4px}.buttons{display:flex;gap:12px;margin-top:22px}.button{padding:11px 18px;border-radius:4px;border:1px solid #2271b1;background:#2271b1;color:#fff;cursor:pointer}.secondary{background:#fff;color:#2c3338;border-color:#8c8f94}</style></head><body><div class="box"><h1>Autorizza RP Studio Connector</h1><p>ChatGPT richiede accesso a PR STUDIO Unified Control 17.0 sul tuo WordPress.</p><p class="scope"><?php echo esc_html( $scope ); ?></p><?php if ( str_contains( $scope, 'prstudio.write' ) ) : ?><p><strong>Lo scope di scrittura consente azioni operative.</strong> Questa schermata autorizza il client OAuth; non introduce approvazioni per le singole operazioni.</p><?php endif; ?><p>Il Browser Agent mantiene una credenziale separata; questa autorizzazione non modifica il pairing dell’estensione.</p><form method="post" action="<?php echo esc_url( self::authorization_endpoint() ); ?>"><?php wp_nonce_field( 'prstudio_mcp_v5_approve' ); foreach ( $hidden as $key ) { if ( isset( $params[ $key ] ) && is_scalar( $params[ $key ] ) ) { echo '<input type="hidden" name="' . esc_attr( $key ) . '" value="' . esc_attr( (string) $params[ $key ] ) . '">'; } } ?><div class="buttons"><button class="button" name="decision" value="approve" type="submit">Autorizza</button><button class="button secondary" name="decision" value="deny" type="submit">Nega</button></div></form></div></body></html><?php
+        ?><!doctype html><html <?php language_attributes(); ?>><head><meta charset="<?php bloginfo( 'charset' ); ?>"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Autorizza RP Studio Connector</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f0f0f1;margin:0;padding:40px 20px;color:#1d2327}.box{max-width:680px;margin:auto;background:#fff;border:1px solid #c3c4c7;border-radius:8px;padding:28px}.scope{font-family:monospace;background:#f6f7f7;padding:10px;border-radius:4px}.buttons{display:flex;gap:12px;margin-top:22px}.button{padding:11px 18px;border-radius:4px;border:1px solid #2271b1;background:#2271b1;color:#fff;cursor:pointer}.secondary{background:#fff;color:#2c3338;border-color:#8c8f94}</style></head><body><div class="box"><h1>Autorizza RP Studio Connector</h1><p>ChatGPT richiede accesso a PR STUDIO Unified Control 17.0 sul tuo WordPress.</p><p class="scope"><?php echo esc_html( $scope ); ?></p><?php if ( str_contains( $scope, 'prstudio.write' ) ) : ?><p><strong>Lo scope di scrittura consente azioni operative.</strong> Questa schermata autorizza il client OAuth; non introduce approvazioni per le singole operazioni.</p><?php endif; ?><?php if ( in_array( 'refresh_token', (array) ( $client['grant_types'] ?? array() ), true ) ) : ?><p>Autorizzando, consenti anche il rinnovo automatico della stessa connessione e dei soli permessi indicati, fino alla revoca o alla scadenza del rinnovo. Non vengono aggiunti altri permessi.</p><?php endif; ?><p>Il Browser Agent mantiene una credenziale separata; questa autorizzazione non modifica il pairing dell’estensione.</p><form method="post" action="<?php echo esc_url( self::authorization_endpoint() ); ?>"><?php wp_nonce_field( 'prstudio_mcp_v5_approve' ); foreach ( $hidden as $key ) { if ( isset( $params[ $key ] ) && is_scalar( $params[ $key ] ) ) { echo '<input type="hidden" name="' . esc_attr( $key ) . '" value="' . esc_attr( (string) $params[ $key ] ) . '">'; } } ?><div class="buttons"><button class="button" name="decision" value="approve" type="submit">Autorizza</button><button class="button secondary" name="decision" value="deny" type="submit">Nega</button></div></form></div></body></html><?php
         exit;
     }
 
@@ -456,7 +457,7 @@ final class PRSTUDIO_UC_MCP_Auth_V5 {
         $expected = self::b64url( hash( 'sha256', $verifier, true ) );
         if ( ! hash_equals( (string) $record['code_challenge'], $expected ) ) { return new WP_Error( 'invalid_grant', 'Verifica PKCE fallita.', array( 'status' => 400 ) ); }
         if ( (int) $record['generation'] !== self::generation() ) { return new WP_Error( 'invalid_grant', 'Autorizzazione revocata.', array( 'status' => 400 ) ); }
-        return self::issue_tokens( $client_id, (string) $record['scope'], (string) $record['resource'] );
+        return self::issue_tokens( $client_id, (string) $record['scope'], (string) $record['resource'], true === ( $record['renewable'] ?? false ), (int) $record['generation'] );
     }
 
     private static function exchange_refresh( WP_REST_Request $request, string $client_id ) {
@@ -465,11 +466,11 @@ final class PRSTUDIO_UC_MCP_Auth_V5 {
         return self::rotate_refresh_token_atomic( $token, $client_id, $resource );
     }
 
-    private static function token_material( string $client_id, string $scope, string $resource, ?string $forced_id = null ): array {
+    private static function token_material( string $client_id, string $scope, string $resource, ?string $forced_id = null, bool $renewable = false ): array {
         $id = $forced_id ?: self::random_id( 10 );
         $access = 'prstudio_at_' . $id . '_' . self::b64url( random_bytes( 32 ) );
         $scope = self::normalize_scope( $scope );
-        $offline = in_array( 'offline_access', preg_split( '/\s+/', $scope ) ?: array(), true );
+        $offline = $renewable || in_array( 'offline_access', preg_split( '/\s+/', $scope ) ?: array(), true );
         $refresh = $offline ? 'prstudio_rt_' . $id . '_' . self::b64url( random_bytes( 40 ) ) : '';
         $now = time();
         $record = array(
@@ -486,14 +487,16 @@ final class PRSTUDIO_UC_MCP_Auth_V5 {
         return array( 'id' => $id, 'record' => $record, 'response' => $response );
     }
 
-    private static function issue_tokens( string $client_id, string $scope, string $resource ) {
-        $material = self::token_material( $client_id, $scope, $resource );
+    private static function issue_tokens( string $client_id, string $scope, string $resource, bool $renewable, int $generation ) {
+        $material = self::token_material( $client_id, $scope, $resource, null, $renewable );
+        if ( (int) $material['record']['generation'] !== $generation ) { return new WP_Error( 'invalid_grant', 'Autorizzazione revocata.', array( 'status'=>400 ) ); }
         $now = time();
-        $result = self::atomic_token_registry( static function ( array $tokens ) use ( $material, $now ) {
+        $result = self::atomic_token_registry( static function ( array $tokens ) use ( $material, $now, $generation ) {
+            if ( self::generation() !== $generation ) { return new WP_Error( 'invalid_grant', 'Autorizzazione revocata.', array( 'status'=>400 ) ); }
             foreach ( $tokens as $token_id => $record ) {
                 if ( ! is_array( $record ) || (int) ( $record['refresh_exp'] ?? 0 ) < $now ) { unset( $tokens[ $token_id ] ); }
             }
-            if ( count( $tokens ) > 200 ) { $tokens = array_slice( $tokens, -150, null, true ); }
+            if ( count( $tokens ) >= 200 ) { return self::oauth_state_error( 'oauth_token_capacity', 'Registro OAuth occupato; riprova.' ); }
             $tokens[ $material['id'] ] = $material['record'];
             return array( 'registry' => $tokens, 'result' => $material['response'] );
         } );
@@ -527,7 +530,8 @@ final class PRSTUDIO_UC_MCP_Auth_V5 {
             if ( '' !== $resource && untrailingslashit( $resource ) !== untrailingslashit( (string) $record['resource'] ) ) {
                 return new WP_Error( 'invalid_target', 'Resource OAuth non corrispondente.', array( 'status' => 400 ) );
             }
-            $material = self::token_material( $client_id, (string) $record['scope'], (string) $record['resource'] );
+            $material = self::token_material( $client_id, (string) $record['scope'], (string) $record['resource'], null, true );
+            if ( (int) $material['record']['generation'] !== (int) $record['generation'] ) { return new WP_Error( 'invalid_grant', 'Autorizzazione revocata.', array( 'status'=>400 ) ); }
             $successor_response = self::seal_successor_response( $material['response'] );
             if ( '' === $successor_response ) { return self::oauth_state_error( 'oauth_refresh_rotation_unavailable', 'Rotazione refresh sicura non disponibile.' ); }
             $tombstone = array(
@@ -544,7 +548,7 @@ final class PRSTUDIO_UC_MCP_Auth_V5 {
             foreach ( $tokens as $token_id => $candidate ) {
                 if ( ! is_array( $candidate ) || (int) ( $candidate['refresh_exp'] ?? 0 ) < $now ) { unset( $tokens[ $token_id ] ); }
             }
-            if ( count( $tokens ) > 200 ) { $tokens = array_slice( $tokens, -150, null, true ); }
+            if ( count( $tokens ) >= 400 ) { return self::oauth_state_error( 'oauth_token_capacity', 'Registro OAuth occupato; riprova.' ); }
             $tokens[ $parsed['id'] ] = $tombstone;
             $tokens[ $material['id'] ] = $material['record'];
             return array( 'registry' => $tokens, 'result' => $material['response'] );

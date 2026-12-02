@@ -6,7 +6,7 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 2664,
-      "sha256": "37b518ceb81d77ecf026b5e2522be2d6d43c76696a3ab9ce7112f46bdc77902e"
+      "sha256": "d5c042c996426cd02d62e0e5bb477393884b92a2052a87bf2913fe1763ba8cfe"
     },
     {
       "path": "CHANGELOG.md",
@@ -1750,8 +1750,8 @@
     },
     {
       "path": "lib/chat-continuation.js",
-      "bytes": 19992,
-      "sha256": "8e4a6a6a077affb52f2f50b89ddd930fe025c9ab1f030bdc8389298e77e9220a"
+      "bytes": 22679,
+      "sha256": "bf37a18cda23f573cfd12fa621b8d2afa76b5cf3d7bf674dc19c8d14e72dff99"
     },
     {
       "path": "lib/complete-runtime-registry.js",
@@ -2011,7 +2011,7 @@
     {
       "path": "manifest.json",
       "bytes": 1864,
-      "sha256": "8424ddf74828aa0bb308bc39618b89ed97b6280e3a5d8eb24c8122483816849a"
+      "sha256": "fa03a8e3ae530a14dc56673118578b14d6205d58c8599d6d53b1de58576dbe97"
     },
     {
       "path": "page-runtime-main.js",
@@ -2040,13 +2040,13 @@
     },
     {
       "path": "sidepanel.html",
-      "bytes": 7220,
-      "sha256": "d2ec839b75121a07df6228f11676d6583fc732535d78fc9b881580672b2ac45c"
+      "bytes": 7486,
+      "sha256": "d4080f82535970a7da123b89d1d077f419587586217f1ccb19e79b8909e8b730"
     },
     {
       "path": "sidepanel.js",
-      "bytes": 21578,
-      "sha256": "1ced8334bdf87c62af4133d5474c0a27b12189fac5c3b04a33a978cc2bb5fdec"
+      "bytes": 21671,
+      "sha256": "54de977ee7d09ad185758c498eeba289aa135963feee09348dd6162aee307e6c"
     }
   ],
   "generated_at_utc": "2026-11-25T15:16:18.831811+00:00",
@@ -2055,11 +2055,11 @@
     "FILE-INTEGRITY.json"
   ],
   "name": "RpSuite Browser",
-  "release": "recover-browser-batch-receipts",
+  "release": "durable-chat-reconnect",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "6b99b2a6ed4abed6f89ea90be05eeae6763db5c6237d555278b97ebcfdf255be",
+  "tree_digest": "e762d79e9a8072902db556acf4b15b3982e8f51ccc0dcfac98999c156fd7466f",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.26",
+  "version": "2.0.27",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }

@@ -255,7 +255,7 @@ const continuationLabels = {
   continued: "Messaggio di ripresa consegnato alla nuova chat.",
   complete: "La chat precedente ha indicato che il lavoro è concluso.",
   blocked: "Il lavoro attende un intervento nella chat precedente.",
-  authorization_required: "ChatGPT richiede di autorizzare l’app.",
+  authorization_required: "Connessione da ripristinare: il passaggio resta conservato e viene ripreso solo sulla stessa identità, senza duplicare il messaggio.",
   scope_unavailable: "Il mandato non è disponibile per il passaggio.",
   source_unavailable: "La chat precedente non è più disponibile.",
   checkpoint_unavailable: "Checkpoint non confermato nella chat precedente.",

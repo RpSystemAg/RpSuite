@@ -64,8 +64,8 @@ function rpsg_compactor_compact(array $state): array {
     foreach ($state['codes'] as $k=>$row) { if (!is_array($row) || (int)($row['expires_at']??0) <= $now) unset($state['codes'][$k]); }
     foreach ($state['tokens'] as $k=>$row) {
         if (!is_array($row)) { unset($state['tokens'][$k]); continue; }
-        $expiry=max((int)($row['expires_at']??0),(int)($row['refresh_expires_at']??0));
-        if ($expiry>0 && $expiry <= $now) unset($state['tokens'][$k]);
+        $expiry=max((int)($row['expires_at']??0),(int)($row['refresh_expires_at']??0),(int)($row['access_exp']??0),(int)($row['refresh_exp']??0),(int)($row['successor_expires_at']??0));
+        if ($expiry>0 && $expiry <= $now-300) unset($state['tokens'][$k]);
     }
     foreach ($state['continuity'] as $k=>$row) { if (!is_array($row) || (int)($row['updated_at']??0) < $now-3600) unset($state['continuity'][$k]); }
     foreach ($state['session_verifiers'] as $k=>$row) { if (!is_array($row) || (int)($row['updated_at']??0) < $now-3600) unset($state['session_verifiers'][$k]); }
@@ -94,7 +94,7 @@ function rpsg_compactor_compact(array $state): array {
             $state['jobs'][$k]=$job;
         }
     }
-    $caps=['clients'=>20,'codes'=>16,'tokens'=>32,'journal'=>1,'continuity'=>4,'session_verifiers'=>8,'pair_attempts'=>8,'effects'=>8,'resource_locks'=>16,'leases'=>16,'backend_budget'=>4];
+    $caps=['clients'=>20,'codes'=>16,'journal'=>1,'continuity'=>4,'session_verifiers'=>8,'pair_attempts'=>8,'effects'=>8,'resource_locks'=>16,'leases'=>16,'backend_budget'=>4];
     foreach ($caps as $bucket=>$limit) {
         $rows=(array)$state[$bucket]; if (count($rows)<=$limit) continue;
         if (array_is_list($rows)) { $state[$bucket]=array_slice($rows,-$limit); continue; }

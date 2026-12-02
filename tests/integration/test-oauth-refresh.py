@@ -98,6 +98,37 @@ def main():
             except HTTPError as result:
                 return result.code, json.load(result), result.headers
 
+        def exchange_approved(scope, renewable=None, code_generation=None):
+            # Fixture only: the production authorization endpoint writes this
+            # record only after logged-in admin consent and a valid nonce.
+            code_id = secrets.token_hex(10)
+            code = 'prstudio_ac_' + code_id + '_' + secrets.token_urlsafe(32)
+            verifier = secrets.token_urlsafe(48)
+            from base64 import urlsafe_b64encode
+            challenge = urlsafe_b64encode(sha256(verifier.encode()).digest()).decode().rstrip('=')
+            saved = json.loads(state_file.read_text(encoding='utf-8').split('\n',1)[1])
+            record = {'hash': hmac.digest(bytes.fromhex(saved['secret']), code.encode(), 'sha256').hex(),
+                      'client_id': client, 'redirect_uri': resource + '/callback',
+                      'scope': scope, 'resource': resource, 'code_challenge': challenge,
+                      'generation': saved['generation'] if code_generation is None else code_generation,
+                      'expires_at': int(time.time()) + 60}
+            if renewable is not None:
+                record['renewable'] = renewable
+            if not isinstance(saved.get('codes'), dict):
+                saved['codes'] = {}
+            saved['codes'][code_id] = record
+            state_file.write_text(prefix + json.dumps(saved), encoding='utf-8', newline='\n')
+            body = urlencode({'grant_type':'authorization_code', 'client_id':client,
+                              'code':code, 'code_verifier':verifier, 'resource':resource,
+                              'redirect_uri':resource + '/callback'}).encode('ascii')
+            request = Request(resource + '?oauth=token', body,
+                              {'Content-Type':'application/x-www-form-urlencoded'})
+            try:
+                with urlopen(request, timeout=12) as result:
+                    return result.status, json.load(result)
+            except HTTPError as result:
+                return result.code, json.load(result)
+
         def tools_status(access):
             request = Request(resource, b'{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}',
                               {'Content-Type':'application/json', 'Authorization':f'Bearer {access}',
@@ -128,6 +159,32 @@ def main():
                     time.sleep(.1)
             else:
                 raise RuntimeError('Test gateway did not listen')
+            plain_scope = 'prstudio.read prstudio.write'
+            first_status, session_only = exchange_approved('prstudio.read')
+            assert first_status == 200 and 'refresh_token' not in session_only
+            status, approved = exchange_approved(plain_scope, renewable=True)
+            assert status == 200 and approved.get('refresh_token'), 'approved persistent grant must renew without offline_access'
+            assert approved['scope'] == plain_scope
+            assert tools_status(session_only['access_token']) == 200, 'new grant must not evict active access-only token'
+            assert renew(approved['refresh_token'], 'different-client')[0] == 400
+            assert renew(approved['refresh_token'], target=resource + '/foreign')[0] == 400
+            saved = json.loads(state_file.read_text(encoding='utf-8').split('\n',1)[1])
+            token_id = approved['access_token'].split('_')[2]
+            saved['tokens'][token_id]['access_exp'] = int(time.time()) - 1
+            state_file.write_text(prefix + json.dumps(saved), encoding='utf-8', newline='\n')
+            assert tools_status(approved['access_token']) == 401
+            status, rotated, _ = renew(approved['refresh_token'])
+            assert status == 200 and rotated.get('refresh_token') and rotated['scope'] == plain_scope
+            assert tools_status(rotated['access_token']) == 200
+            for _ in range(36):
+                status, result = exchange_approved('prstudio.read', renewable=False)
+                assert status == 200 and 'refresh_token' not in result
+            assert tools_status(session_only['access_token']) == 200
+            assert tools_status(rotated['access_token']) == 200, 'compaction must retain valid grants'
+            assert renew(rotated['refresh_token'])[0] == 200
+            status, denied = exchange_approved(plain_scope, renewable=True, code_generation=0)
+            assert status == 400 and denied['error'] == 'invalid_grant'
+            print('PASS explicitly renewable read/write grants without offline_access; active access-only and renewable grants survive compaction')
             unknown_refresh = 'prstudio_rt_legacy_' + secrets.token_urlsafe(34)
             for upstream, payload in ((429, {'code':'too_many_requests'}), (503, {'code':'temporarily_unavailable'}),
                                       (502, {'error':'gateway_error'}), (200, {'unexpected':True})):

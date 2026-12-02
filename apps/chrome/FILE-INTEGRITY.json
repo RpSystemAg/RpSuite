@@ -1,18 +1,18 @@
 {
   "component": "Estensione",
-  "delivery": "recover-browser-batch-receipts",
+  "delivery": "durable-chat-reconnect",
   "files": {
     "BUILD-INFO.json": {
       "size": 2664,
-      "sha256": "37b518ceb81d77ecf026b5e2522be2d6d43c76696a3ab9ce7112f46bdc77902e"
+      "sha256": "d5c042c996426cd02d62e0e5bb477393884b92a2052a87bf2913fe1763ba8cfe"
     },
     "CHANGELOG.md": {
       "size": 27755,
       "sha256": "368b0e59f7fbcf619501b90460375a251d6aff47430aa0c9373851e306f425ba"
     },
     "COMPONENT-MANIFEST.json": {
-      "size": 77217,
-      "sha256": "f33ae81b3d8433647830de7d9afc5e447c889df6ea96f57bbfb0af592c694803"
+      "size": 77209,
+      "sha256": "7a19a09350e1374d53bad29df29657c58d82853dc28f578211c4b606758daaee"
     },
     "THIRD-PARTY-LICENSES/PLAYWRIGHT-APACHE-2.0.txt": {
       "size": 11601,
@@ -1403,8 +1403,8 @@
       "sha256": "56771b9402474e2c696eb4f454d07d6ceb408179331d553076bb785988aadb0f"
     },
     "lib/chat-continuation.js": {
-      "size": 19992,
-      "sha256": "8e4a6a6a077affb52f2f50b89ddd930fe025c9ab1f030bdc8389298e77e9220a"
+      "size": 22679,
+      "sha256": "bf37a18cda23f573cfd12fa621b8d2afa76b5cf3d7bf674dc19c8d14e72dff99"
     },
     "lib/complete-runtime-registry.js": {
       "size": 6996,
@@ -1612,7 +1612,7 @@
     },
     "manifest.json": {
       "size": 1864,
-      "sha256": "8424ddf74828aa0bb308bc39618b89ed97b6280e3a5d8eb24c8122483816849a"
+      "sha256": "fa03a8e3ae530a14dc56673118578b14d6205d58c8599d6d53b1de58576dbe97"
     },
     "page-runtime-main.js": {
       "size": 640,
@@ -1635,12 +1635,12 @@
       "sha256": "c5f6670f53b3384a454ca3e5f1f97c8e8e10cee017a99db5e222800f102adcc4"
     },
     "sidepanel.html": {
-      "size": 7220,
-      "sha256": "d2ec839b75121a07df6228f11676d6583fc732535d78fc9b881580672b2ac45c"
+      "size": 7486,
+      "sha256": "d4080f82535970a7da123b89d1d077f419587586217f1ccb19e79b8909e8b730"
     },
     "sidepanel.js": {
-      "size": 21578,
-      "sha256": "1ced8334bdf87c62af4133d5474c0a27b12189fac5c3b04a33a978cc2bb5fdec"
+      "size": 21671,
+      "sha256": "54de977ee7d09ad185758c498eeba289aa135963feee09348dd6162aee307e6c"
     }
   },
   "verification": "byte_sha256_manifest"
