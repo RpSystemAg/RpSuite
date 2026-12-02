@@ -312,6 +312,29 @@ class FederatedWorkerTest(unittest.TestCase):
             start = result['next_index']
         self.assertEqual(collected, list(range(5)))
 
+    def test_listing_search_and_zip_only_report_truncation_if_items_are_omitted(self):
+        from zipfile import ZipFile
+
+        directory = self.target.parent / 'listings'
+        directory.mkdir()
+        archive = self.target.parent / 'listing.zip'
+        with ZipFile(archive, 'w') as zipped:
+            for name in ('first.txt', 'second.txt'):
+                (directory / name).write_text('fixture', encoding='utf-8')
+                zipped.writestr(name, 'fixture')
+        for action, args, limit, rows in (
+            ('local.fs.list', {'path': str(directory)}, 'max_entries', 'entries'),
+            ('local.fs.find', {'path': str(directory), 'glob': '*.txt'}, 'max_results', 'results'),
+            ('local.archive.inspect', {'archive': str(archive)}, 'max_entries', 'entries'),
+        ):
+            with self.subTest(action=action):
+                exact = self.dispatcher.execute(action, {**args, limit: 2})
+                self.assertEqual(len(exact[rows]), 2)
+                self.assertFalse(exact['truncated'])
+                bounded = self.dispatcher.execute(action, {**args, limit: 1})
+                self.assertEqual(len(bounded[rows]), 1)
+                self.assertTrue(bounded['truncated'])
+
     def test_search_resume_paging_and_owner_binding(self):
         root = self.target.parent / 'search-fixture'
         (root / 'nested').mkdir(parents=True)

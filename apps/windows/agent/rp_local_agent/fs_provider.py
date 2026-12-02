@@ -212,8 +212,8 @@ class FilesystemProvider:
                 q=cp/name
                 try: rq=self._p(q)
                 except PathPolicyError: continue
-                out.append({'path':str(rq.relative_to(root)),'kind':'dir' if q.is_dir() else 'file'})
                 if len(out)>=max_entries:return {'root':str(root),'entries':out,'truncated':True}
+                out.append({'path':str(rq.relative_to(root)),'kind':'dir' if q.is_dir() else 'file'})
         return {'root':str(root),'entries':out,'truncated':False}
     def search(self,path,glob='*',content=None,max_results=1000,max_file_bytes=2*1024*1024,regex=False):
         max_results=max(1,min(int(max_results),10000));max_file_bytes=max(1,min(int(max_file_bytes),64*1024*1024))
@@ -240,8 +240,8 @@ class FilesystemProvider:
                         pos=txt.find(content)
                         if pos<0: continue
                         item['match']={'start':pos,'text':txt[pos:pos+500]}
-                out.append(item)
                 if len(out)>=max_results:return {'results':out,'truncated':True}
+                out.append(item)
         return {'results':out,'truncated':False}
     def _safe(self,p):
         try:self._p(p);return True
@@ -456,8 +456,9 @@ class FilesystemProvider:
         a=self._p(archive); out=[]
         if zipfile.is_zipfile(a):
             with zipfile.ZipFile(a) as z:
-                for i in z.infolist()[:max_entries]: out.append({'path':i.filename,'size':i.file_size,'compressed_size':i.compress_size,'dir':i.is_dir()})
-            return {'format':'zip','entries':out,'truncated':len(out)>=max_entries}
+                members = z.infolist()
+                for i in members[:max_entries]: out.append({'path':i.filename,'size':i.file_size,'compressed_size':i.compress_size,'dir':i.is_dir()})
+            return {'format':'zip','entries':out,'truncated':len(members)>max_entries}
         if tarfile.is_tarfile(a):
             with tarfile.open(a) as t:
                 members=t.getmembers(); out=[{'path':m.name,'size':m.size,'dir':m.isdir(),'link':m.issym() or m.islnk()} for m in members[:max_entries]]
