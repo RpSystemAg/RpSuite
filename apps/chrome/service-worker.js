@@ -18,6 +18,7 @@ import {
 } from "./lib/policy.js";
 import {
   resumableState,
+  restoreBrowserFlowResults,
   actionToSteps,
   normalizeUrlForEvidence,
   compareUrlEvidence,
@@ -2545,13 +2546,13 @@ async function executeTask(serverTask) {
       await sha256Text(JSON.stringify(steps))
     );
     const compactFlow = String(state.action || "") === "playwright_flow" || String(state.action || "") === "browser_batch";
-    const flowResults = [];
+    const flowResults = compactFlow ? restoreBrowserFlowResults(state.checkpoint, steps.length, state.stepIndex) : [];
     // 2026-08-19 hardening (MobileWorldSafety / Wuying-Browser-Agent, arXiv
     // week 2026-08-13..19): page content is untrusted input, and long-horizon
     // flows degrade to a single step when the page mutated under the plan
     // evidence. The plan evidence is the checkpoint the task resumed from
     // (Law 5 retry case); fresh tasks without evidence never force a fallback.
-    const planEvidence = state.checkpoint?.last_result || null;
+    const planEvidence = (compactFlow ? flowResults.at(-1)?.result : state.checkpoint?.last_result) || null;
     const hardenedSurface = hardenStepsForUntrustedPage(steps, {
       previousEvidence: planEvidence,
       taskArguments: state.arguments,
@@ -2685,13 +2686,17 @@ async function executeTask(serverTask) {
       const securedResult = correlationId && rawSecuredResult && typeof rawSecuredResult === "object" && !Array.isArray(rawSecuredResult)
         ? { ...rawSecuredResult, correlation_id: correlationId }
         : rawSecuredResult;
+      if (result?.tabId) state.tabId = result.tabId;
+      if (compactFlow) flowResults.push({ index, result: securedResult, step_digest: stepHash });
+      const checkpointResult = compactFlow
+        ? { ok: true, flow: true, stepCount: steps.length, results: flowResults, tabId: state.tabId ?? null }
+        : securedResult;
       state.checkpoint = {
         ...(state.checkpoint || {}),
         last_completed_step: index,
-        last_result: securedResult,
+        last_result: checkpointResult,
         ...(correlationId ? { correlation_id: correlationId } : {}),
       };
-      if (result?.tabId) state.tabId = result.tabId;
       // Horizon stability: keep the freshest observed page state so the next
       // step can be checked against it (dense evidence states, Wuying).
       if (securedResult && typeof securedResult === "object") {
@@ -2699,14 +2704,11 @@ async function executeTask(serverTask) {
       }
       state = markCommittingState(state, await sha256Text(JSON.stringify(securedResult)));
       await saveActiveTask(state);
-      if (compactFlow) flowResults.push({ index, result: securedResult, step_digest: stepHash });
       if (!compactFlow || index === steps.length - 1 || durableMutation) {
-        const checkpointResult = compactFlow ? { ok: true, flow: true, stepCount: steps.length, results: flowResults } : securedResult;
         await api(`/tasks/${state.taskId}/checkpoint`, {
           method: "POST", signal: executionController.signal,
           body: { lease_token: state.leaseToken, step_index: index, result: checkpointResult, step_digest: stepHash, attempt_id: state.inFlight?.attemptId || "" },
         });
-        if (compactFlow) state.checkpoint.last_result = checkpointResult;
       }
       state = clearInFlightState(state);
       state.stepIndex = index + 1;

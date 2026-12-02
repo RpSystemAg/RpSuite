@@ -60,6 +60,79 @@ $bad = PRSTUDIO_UC_Command_Compiler::compile(array('operation'=>'browser.studio.
 check_playwright(($bad['error'] ?? '') === 'browser_studio_target_required', 'Studio requires a bound tab or explicit URL');
 $bad = PRSTUDIO_UC_Command_Compiler::compile(array('operation'=>'browser.studio.inspect_element','args'=>array('tab_id'=>12)));
 check_playwright(($bad['error'] ?? '') === 'browser_studio_query_required', 'Studio element inspection requires a query');
+
+$flowPlan = ['action'=>'playwright_flow','arguments'=>['steps'=>[
+    ['action'=>'playwright_new_page'], ['type'=>'click'], ['type'=>'dom_snapshot'],
+]]];
+$results = [];
+foreach (['open_tab', 'click', 'dom_snapshot'] as $index => $type) {
+    $results[] = ['index'=>$index,'step_digest'=>hash('sha256','step-'.$index),
+        'result'=>['stepType'=>$type,'verified'=>true,'effectVerified'=>$type==='dom_snapshot'?null:true]];
+}
+$batch = ['ok'=>true,'flow'=>true,'stepCount'=>3,'results'=>$results];
+check_playwright(PRSTUDIO_UC_Verifier::browser_result($flowPlan, $batch)['ok'], 'ordered browser batch verifies from the actual receipts');
+$badBatch = $batch;
+$badBatch['results'][1]['result']['effectVerified'] = null;
+check_playwright(!PRSTUDIO_UC_Verifier::browser_result($flowPlan, $badBatch)['ok'], 'a later read cannot verify a batch click with unknown effect');
+$badBatch = $batch;
+$badBatch['results'][1]['result'] = $results[2]['result'];
+check_playwright(!PRSTUDIO_UC_Verifier::browser_result($flowPlan, $badBatch)['ok'], 'a substituted read cannot replace the expected click receipt');
+$badBatch = $batch;
+array_splice($badBatch['results'], 0, 1);
+check_playwright(!PRSTUDIO_UC_Verifier::browser_result($flowPlan, $badBatch)['ok'], 'a batch missing its first acknowledged receipt stays unverified');
+
+$agentTask = ['action'=>'local.status','task_uuid'=>'fixture-local-task','device_uuid'=>'fixture-local-agent'];
+$agentState = ['ok'=>true,'platform'=>'nt','tools'=>[],'browser'=>[]];
+$agentReceipt = PRSTUDIO_UC_Verifier::browser_result($agentTask, $agentState);
+check_playwright($agentReceipt['ok'] && $agentReceipt['effect_verified'] === null, 'authenticated Local status verifies without asserting a write');
+unset($agentState['browser']);
+check_playwright(!PRSTUDIO_UC_Verifier::browser_result($agentTask, $agentState)['ok'], 'an incomplete Local status does not establish availability');
+
+$fileTask = ['action'=>'local.fs.read','task_uuid'=>'file-task','device_uuid'=>'current-local',
+    'arguments'=>['path'=>'fixture.bin','encoding'=>'base64','offset'=>0,'max_bytes'=>8]];
+$body = "\x00\xFF\xA0\r\n";
+$filePage = ['path'=>'C:\\work\\fixture.bin','size'=>strlen($body),'offset'=>0,'bytes'=>strlen($body),
+    'binary'=>true,'text'=>null,'hex'=>null,'encoding'=>'base64','content'=>base64_encode($body),
+    'sha256'=>hash('sha256',$body),'page_sha256'=>hash('sha256',$body),'truncated'=>false,'next_offset'=>null];
+$receipt = PRSTUDIO_UC_Verifier::browser_result($fileTask, $filePage);
+check_playwright($receipt['ok'] && $receipt['effect_verified'] === null, 'binary Local file bytes verify from their SHA-256');
+$brokenPage = array_replace($filePage, ['content'=>base64_encode(str_repeat('x', strlen($body)))]);
+check_playwright(!PRSTUDIO_UC_Verifier::browser_result($fileTask, $brokenPage)['ok'], 'changed Base64 is rejected even at the expected length');
+$binaryPrefix = substr($body, 0, 3);
+$prefix = array_replace($filePage, ['bytes'=>3,'content'=>base64_encode($binaryPrefix),
+    'page_sha256'=>hash('sha256',$binaryPrefix),'truncated'=>true,'next_offset'=>3]);
+check_playwright(PRSTUDIO_UC_Verifier::browser_result($fileTask, $prefix)['ok'], 'a valid Local file page retains its next byte offset');
+check_playwright(!PRSTUDIO_UC_Verifier::browser_result($fileTask, array_replace($prefix, ['next_offset'=>4]))['ok'], 'a cursor cannot skip a byte');
+$fileTask['arguments'] = ['path'=>'fixture.txt'];
+$sample = "Local Ω\r\n";
+$textPage = ['path'=>'C:\\work\\fixture.txt','size'=>strlen($sample),'offset'=>0,'bytes'=>strlen($sample),
+    'binary'=>false,'text'=>$sample,'hex'=>null,'sha256'=>hash('sha256',$sample),'truncated'=>false,'next_offset'=>null];
+check_playwright(PRSTUDIO_UC_Verifier::browser_result($fileTask, $textPage)['ok'], 'Local UTF-8 and CRLF survive a typed read');
+check_playwright(!PRSTUDIO_UC_Verifier::browser_result($fileTask, array_replace($textPage, ['text'=>str_replace("\r", '', $sample)]))['ok'], 'truncated Local text is unverified');
+$batchTask = array_replace($fileTask, ['action'=>'local.fs.read_many','arguments'=>['paths'=>['fixture.txt','missing.txt']]]);
+$batchResult = ['items'=>[['index'=>0,'ok'=>true,'file'=>$textPage],['index'=>1,'ok'=>false,'error'=>'file_not_found']],
+    'total'=>2,'complete'=>true,'next_index'=>null];
+check_playwright(PRSTUDIO_UC_Verifier::browser_result($batchTask, $batchResult)['ok'], 'ordered Local reads include an explicit per-file failure');
+$brokenBatch = array_replace($batchResult, ['items'=>array_reverse($batchResult['items'])]);
+check_playwright(!PRSTUDIO_UC_Verifier::browser_result($batchTask, $brokenBatch)['ok'], 'Local batch cannot swap results for different files');
+$pending = PRSTUDIO_UC_Bridge::local_task_response(['task_uuid'=>'resume-original','action'=>'local.fs.write','status'=>'queued']);
+check_playwright($pending['next_action']['arguments']['read_only'] === true
+    && $pending['next_action']['arguments']['args']['task_id'] === 'resume-original', 'poll the original Local task as a read after any operation');
+
+if (!class_exists('WP_Error')) {
+    class WP_Error {
+        public function __construct(public string $code, public string $message, public array $data = []) {}
+    }
+}
+$pickLocal = new ReflectionMethod(PRSTUDIO_UC_Bridge::class, 'select_local_agent');
+$stale = ['device_uuid'=>'registered-stale','online'=>false];
+$online = ['device_uuid'=>'current-local','online'=>true];
+$second = ['device_uuid'=>'other-live-local','online'=>true];
+check_playwright($pickLocal->invoke(null, [$stale, $online], '') === 'current-local', 'historical identities do not block the sole reachable Local');
+check_playwright($pickLocal->invoke(null, [$stale, $online], 'registered-stale') === 'registered-stale', 'an explicit Local binding is never rerouted');
+check_playwright($pickLocal->invoke(null, [$stale, $online, $second], '')->code === 'prstudio_local_agent_ambiguous', 'two live computers still require a destination');
+check_playwright($pickLocal->invoke(null, [$stale], '') === 'registered-stale', 'a sole paired Local keeps its queued dispatch behavior');
+check_playwright($pickLocal->invoke(null, [$stale, ['device_uuid'=>'also-offline']], '')->code === 'prstudio_local_agent_unavailable', 'multiple offline registrations are reported offline');
 $handle = 'd8abfccc-2f72-4c8a-9477-bf528a04959f';
 $task = [
     'action'=>'local.playwright.launch',

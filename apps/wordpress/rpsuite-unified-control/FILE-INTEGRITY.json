@@ -11,7 +11,7 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 23293,
-      "sha256": "918cf48748a1749c825137a2eb76ecc2efb2134571c9fa7ee24ed29d9593f1bd"
+      "sha256": "36793fd51b5ac471fb287d449445c2e11f1da4f08db722be7ddbd2cced5d9268"
     },
     {
       "path": "CHANGELOG.md",
@@ -9835,8 +9835,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-bridge.php",
-      "bytes": 36457,
-      "sha256": "0b9223107e41aaff9134762b99492364abd90bc92ad9fd8e0d99b9277ed04971"
+      "bytes": 37107,
+      "sha256": "550304d709ce8940b71063cbace161e7b6a631aef78fc107e8c4600541fef1cc"
     },
     {
       "path": "includes/class-prstudio-uc-browser-orchestrator-v3.php",
@@ -10335,8 +10335,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-verifier.php",
-      "bytes": 28257,
-      "sha256": "1290b96a435313809ed1c6317c2be467e1e0b7ef2434872704f70d259af10ef2"
+      "bytes": 39048,
+      "sha256": "698cc6036fa7528682dd8e7f0f3579a3ee076800bf24a506a730f78a4ecb3c33"
     },
     {
       "path": "includes/class-prstudio-uc-wait-channel.php",
@@ -10486,7 +10486,7 @@
     {
       "path": "prstudio-unified-control.php",
       "bytes": 14773,
-      "sha256": "ea45b3bb9efbc3baa74a939ff577461e0c18398921ddfa616830c18c17c7d96b"
+      "sha256": "e8f39e73d55829d1ed9e2a55dcf517eb7650ddc00542ed2726f91f024e0c9544"
     },
     {
       "path": "readme.txt",
@@ -11085,11 +11085,11 @@
     "MANIFEST.json"
   ],
   "name": "RpSuite WordPress Control",
-  "release": "media-recovery-and-wire-integrity",
+  "release": "reachable-local-and-verified-receipts",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "f1be2378830e152880453ee256e1d5208246f75639b55d18267209b016ce246b",
+  "tree_digest": "77efa711af0bd127a2a9ce7095768dc7836de325051b0e8721305ccf142d014f",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.39",
+  "version": "2.0.40",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }

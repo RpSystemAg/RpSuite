@@ -83,6 +83,7 @@ def main():
     flags = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
     subprocess.run([delivery / "Setup.exe", *flags], check=True, timeout=180)
     check_payload(install, delivery)
+    expected_release = json.loads((install / "FILE-INTEGRITY.json").read_bytes())["version"]
     test_embedded_powershell(install)
     test_agent_shell(install)
     manifest = install / "native-host/com.rpsuite.browser_bridge.json"
@@ -97,7 +98,9 @@ def main():
         while True:
             try:
                 with urlopen("http://127.0.0.1:19487/health", timeout=4) as response:
-                    assert json.load(response)["component"] == "rp_local_agent"
+                    health = json.load(response)
+                    assert health["component"] == "rp_local_agent"
+                    assert health["release_version"] == expected_release
                 break
             except URLError:
                 if proc.poll() is not None or monotonic() >= until:
@@ -106,6 +109,15 @@ def main():
         subprocess.run([install / "RpSuite-Local.exe", "--probe"], check=True, timeout=15)
         subprocess.run([sys.executable, Path(__file__).with_name("test_rebuilt_native_host.py"), install],
                        check=True, timeout=75)
+        # Regression: update while the real embedded interpreter owns the DLLs.
+        secret_file = suite_state / "state/native-host-secret.txt"
+        previous_secret_hash = sha256(secret_file.read_bytes()).digest()
+        assert proc.poll() is None
+        subprocess.run([delivery / "Setup.exe", *flags], check=True, timeout=180)
+        assert proc.wait(timeout=30) == 0
+        check_payload(install, delivery)
+        assert sha256(secret_file.read_bytes()).digest() == previous_secret_hash
+        print("Running-agent upgrade passed with retained identity", flush=True)
     finally:
         if proc.poll() is None:
             (suite_state / "state/controller-stop.request").touch()

@@ -189,7 +189,178 @@ final class PRSTUDIO_UC_Verifier {
 		return array( 'ok'=>$ok, 'reason'=>$ok ? '' : 'context_inventory_not_proven', 'strength'=>'context_inventory', 'effect_verified'=>$ok );
 	}
 
+	private static function browser_flow_step_type( array $step ): string {
+		if ( ! empty( $step['type'] ) ) { return self::text_value( $step['type'] ); }
+		$action = strtolower( self::text_value( $step['action'] ?? $step['operation'] ?? '' ) );
+		if ( in_array( $action, array( 'puppeteer_screenshot', 'puppeteer_page_screenshot' ), true ) ) { return 'screenshot'; }
+		if ( str_starts_with( $action, 'puppeteer_' ) ) { $action = 'playwright_' . substr( $action, 10 ); }
+		return match ( $action ) {
+			'playwright_new_page' => 'open_tab',
+			'playwright_goto' => 'navigate',
+			'playwright_go_back', 'playwright_go_forward' => 'history',
+			'playwright_double_click', 'playwright_click' => 'click',
+			'playwright_type' => 'type_text',
+			'playwright_select_option' => 'select',
+			'playwright_check', 'playwright_uncheck' => 'check',
+			'playwright_content' => 'extract_text',
+			'playwright_locator_snapshot' => 'observation_bundle',
+			'playwright_screenshot_page', 'playwright_screenshot' => 'screenshot',
+			'playwright_wait_for_selector' => 'wait_selector',
+			'playwright_wait_for_url' => 'wait_url',
+			'playwright_wait_for_load_state' => 'wait_load',
+			'playwright_evaluate' => 'javascript_exec',
+			'playwright_cdp_send' => 'cdp',
+			'playwright_upload_file', 'playwright_set_input_files', 'playwright_drag_and_drop' => 'contract_action',
+			'playwright_dialog_accept', 'playwright_dialog_dismiss' => 'dialog',
+			'playwright_pointer_sequence', 'playwright_keyboard_sequence' => 'native_input',
+			'playwright_list_pages' => 'list_tabs',
+			default => str_starts_with( $action, 'playwright_' ) ? substr( $action, 11 ) : $action,
+		};
+	}
+
+	private static function browser_flow_verification( array $task, array $result ): array {
+		$planned = $task['arguments']['steps'] ?? null;
+		$results = $result['results'] ?? null;
+		$reason = 'browser_flow_receipts_incomplete';
+		$failed = null;
+		$has_effects = false;
+		if ( true === ( $result['flow'] ?? false ) && true === ( $result['ok'] ?? false )
+			&& is_array( $planned ) && array_is_list( $planned ) && count( $planned ) > 0 && count( $planned ) <= 250
+			&& is_array( $results ) && array_is_list( $results ) && count( $results ) === count( $planned )
+			&& ( $result['stepCount'] ?? null ) === count( $planned ) ) {
+			$reason = '';
+			foreach ( $planned as $index => $step ) {
+				$step = is_array( $step ) ? $step : array();
+				$row = is_array( $results[$index] ) ? $results[$index] : array();
+				$evidence = $row['result'] ?? null;
+				$type = self::browser_flow_step_type( $step );
+				$args = array_replace( (array) ( $step['arguments'] ?? $step['args'] ?? array() ), $step );
+				$operation = self::text_value( $args['operation'] ?? '' );
+				$mutating = match ( $type ) {
+					'list_tabs' => true === ( $args['activate'] ?? false ),
+					'profile_history' => in_array( $operation, array( 'add', 'delete_url' ), true ),
+					'profile_bookmarks' => in_array( $operation, array( 'create', 'update', 'move', 'remove' ), true ),
+					'profile_downloads' => in_array( $operation, array( 'start', 'cancel', 'pause', 'resume' ), true ),
+					'search_console' => strtolower( self::text_value( $args['mode'] ?? $args['action'] ?? '' ) ) === 'request_indexing',
+					'ocr', 'verify_dom', 'verify_pixel', 'perception_frame', 'select_text', 'webmcp_discover', 'design_audit', 'motion_audit' => false,
+					default => self::mutating_browser_action( 'playwright_flow', $type ),
+				};
+				$has_effects = $has_effects || $mutating;
+				$postcondition = (array) ( $args['postcondition'] ?? $args['verify'] ?? array() );
+				$requires_acceptance = self::requirement_flag( $postcondition, 'required' ) || self::requirement_flag( $args, 'require_application_acceptance' );
+				if ( '' === $type || ( $row['index'] ?? null ) !== $index
+					|| ! preg_match( '/\A[a-f0-9]{64}\z/', self::text_value( $row['step_digest'] ?? '' ) )
+					|| ! is_array( $evidence ) || ( $evidence['stepType'] ?? $evidence['step_type'] ?? null ) !== $type ) {
+					$reason = 'browser_flow_step_identity_mismatch';
+				} elseif ( true !== ( $evidence['verified'] ?? false ) || false === ( $evidence['ok'] ?? true )
+					|| ! empty( $evidence['degraded'] ) || ! empty( $evidence['blocking'] ) || ! empty( $evidence['error'] )
+					|| false === ( $evidence['applicationAccepted'] ?? $evidence['application_accepted'] ?? null )
+					|| ( $requires_acceptance && true !== ( $evidence['applicationAccepted'] ?? $evidence['application_accepted'] ?? null ) )
+					|| ( $mutating && true !== self::first_boolean( $evidence, array( 'effectVerified', 'effect_verified', 'applicationEffectVerified', 'application_effect_verified' ) ) ) ) {
+					$reason = 'browser_flow_step_effect_unverified';
+				}
+				if ( '' !== $reason ) { $failed = $index; break; }
+			}
+		}
+		$verified = '' === $reason;
+		return array( 'ok'=>$verified, 'blocking'=>false, 'verifier'=>'prstudio_uc_verifier',
+			'task_id'=>self::text_value( $task['task_uuid'] ?? '' ), 'action'=>'playwright_flow', 'step_type'=>'flow',
+			'evidence_hash'=>hash( 'sha256', PRSTUDIO_UC_Idempotency::canonical_json( $result ) ),
+			'effect_verified'=>$has_effects && $verified ? true : null, 'failed_step_index'=>$failed,
+			'verification_strength'=>$verified ? 'ordered_browser_step_receipts' : '',
+			'reason'=>$reason, 'verified_gmt'=>gmdate( 'c' ) );
+	}
+
+	private static function local_file_page_verified( array $result, string $encoding, int $offset, int $limit ): bool {
+		$bytes = $result['bytes'] ?? null;
+		$size = $result['size'] ?? null;
+		$sha = $result['sha256'] ?? null;
+		if ( '' === self::text_value( $result['path'] ?? '' ) || ! is_int( $size ) || $size < 0
+			|| ( $result['offset'] ?? null ) !== $offset || ! is_int( $bytes ) || $bytes < 0
+			|| $bytes > min( $limit, max( 0, $size - $offset ) )
+			|| ! is_string( $sha ) || ! preg_match( '/\A[a-f0-9]{64}\z/', $sha )
+			|| ! empty( $result['error'] ) || ! empty( $result['degraded'] ) ) { return false; }
+
+		$more = $offset + $bytes < $size;
+		if ( ( $result['truncated'] ?? null ) !== $more || ! array_key_exists( 'next_offset', $result )
+			|| ( $more && 0 === $bytes ) || $result['next_offset'] !== ( $more ? $offset + $bytes : null ) ) { return false; }
+		if ( 'base64' === $encoding ) {
+			$encoded = $result['content'] ?? null;
+			$page_sha = $result['page_sha256'] ?? null;
+			if ( 'base64' !== ( $result['encoding'] ?? null ) || true !== ( $result['binary'] ?? null )
+				|| ! is_string( $encoded ) || strlen( $encoded ) !== 4 * (int) ceil( $bytes / 3 )
+				|| ! is_string( $page_sha ) ) { return false; }
+			$decoded = base64_decode( $encoded, true );
+			if ( false === $decoded || base64_encode( $decoded ) !== $encoded ) { return false; }
+			$raw = $decoded;
+			if ( ! hash_equals( $page_sha, hash( 'sha256', $raw ) ) ) { return false; }
+		} elseif ( true === ( $result['binary'] ?? null ) ) {
+			$hex = $result['hex'] ?? null;
+			if ( ! is_string( $hex ) || strlen( $hex ) !== 2 * $bytes
+				|| strlen( $hex ) !== strspn( $hex, '0123456789abcdef' ) ) { return false; }
+			$raw = hex2bin( $hex );
+		} else {
+			$text = $result['text'] ?? null;
+			if ( false !== ( $result['binary'] ?? null ) || ! is_string( $text ) ) { return false; }
+			if ( ! in_array( strtolower( $encoding ), array( 'utf-8', 'utf8', 'utf_8', 'ascii' ), true ) ) { return true; }
+			$raw = $text;
+		}
+		return is_string( $raw ) && strlen( $raw ) === $bytes
+			&& ( $offset > 0 || $more || hash_equals( $sha, hash( 'sha256', $raw ) ) );
+	}
+
+	private static function local_file_batch_verified( array $result, array $args, string $encoding ): bool {
+		$paths = $args['paths'] ?? null;
+		$start = $args['start_index'] ?? 0;
+		$limit = $args['max_bytes_per_file'] ?? 4096;
+		$items = $result['items'] ?? null;
+		if ( ! is_array( $paths ) || ! array_is_list( $paths ) || count( $paths ) < 1 || count( $paths ) > 16
+			|| ! is_int( $start ) || $start < 0 || $start > count( $paths )
+			|| ! is_int( $limit ) || $limit < 1 || $limit > 8192
+			|| ! is_array( $items ) || ! array_is_list( $items ) || count( $items ) > count( $paths ) - $start
+			|| ( $result['total'] ?? null ) !== count( $paths ) ) { return false; }
+		$end = $start + count( $items );
+		$done = $end === count( $paths );
+		if ( ( $result['complete'] ?? null ) !== $done || ! array_key_exists( 'next_index', $result )
+			|| ( ! $done && $end === $start ) || $result['next_index'] !== ( $done ? null : $end ) ) { return false; }
+		foreach ( $items as $index => $item ) {
+			if ( ! is_array( $item ) || ( $item['index'] ?? null ) !== $start + $index ) { return false; }
+			if ( false === ( $item['ok'] ?? null ) && is_string( $item['error'] ?? null ) && '' !== $item['error'] ) { continue; }
+			if ( true !== ( $item['ok'] ?? null ) || ! is_array( $item['file'] ?? null )
+				|| ! self::local_file_page_verified( $item['file'], $encoding, 0, $limit ) ) { return false; }
+		}
+		return true;
+	}
+
+	private static function local_read_verification( array $task, array $result ): array {
+		$action = $task['action'];
+		$args = (array) ( $task['arguments'] ?? array() );
+		$task_id = self::text_value( $task['task_uuid'] ?? '' );
+		$encoding = self::text_value( $args['encoding'] ?? 'utf-8' );
+		$valid = '' !== $task_id && '' !== self::text_value( $task['device_uuid'] ?? '' )
+			&& empty( $result['degraded'] ) && empty( $result['error'] ) && false !== ( $result['ok'] ?? true );
+		if ( $valid && 'local.status' === $action ) {
+			$valid = true === ( $result['ok'] ?? false ) && in_array( $result['platform'] ?? '', array( 'nt', 'posix' ), true )
+				&& is_array( $result['tools'] ?? null ) && is_array( $result['browser'] ?? null );
+		} elseif ( $valid && 'local.fs.read' === $action ) {
+			$limit = max( 0, min( 'base64' === $encoding ? 32768 : 16777216, (int) ( $args['max_bytes'] ?? $args['limit'] ?? 1048576 ) ) );
+			$valid = self::local_file_page_verified( $result, $encoding, max( 0, (int) ( $args['offset'] ?? 0 ) ), $limit );
+		} elseif ( $valid ) {
+			$valid = self::local_file_batch_verified( $result, $args, $encoding );
+		}
+		return array( 'ok'=>$valid, 'blocking'=>false, 'verifier'=>'prstudio_uc_verifier', 'task_id'=>$task_id,
+			'action'=>$action, 'step_type'=>'local_read', 'evidence_hash'=>hash( 'sha256', PRSTUDIO_UC_Idempotency::canonical_json( $result ) ),
+			'effect_verified'=>null, 'verification_strength'=>$valid ? 'authenticated_local_read_receipt' : '',
+			'reason'=>$valid ? '' : 'local_read_result_schema_invalid', 'verified_gmt'=>gmdate( 'c' ) );
+	}
+
 	public static function browser_result( array $task, array $result ): array {
+		if ( in_array( $task['action'] ?? '', array( 'playwright_flow', 'browser_batch' ), true ) ) {
+			return self::browser_flow_verification( $task, $result );
+		}
+		if ( in_array( $task['action'] ?? '', array( 'local.status', 'local.fs.read', 'local.fs.read_many' ), true ) ) {
+			return self::local_read_verification( $task, $result );
+		}
 		if ( 'local.playwright.observe' === ( $task['action'] ?? '' ) ) {
 			$expected = self::text_value( $task['arguments']['session_id'] ?? '' );
 			$image = (array) ( $result['screenshot'] ?? array() );

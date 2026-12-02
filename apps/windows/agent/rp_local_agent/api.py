@@ -1,4 +1,5 @@
 from __future__ import annotations
+from . import __release__, __version__
 import hashlib,hmac,json,secrets,threading,time,urllib.parse,uuid
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from .supervisor import IdempotencyConflict,LeaseError
@@ -285,7 +286,7 @@ installTrustedWordPressPing();
 refreshStatus();setInterval(refreshStatus,5000);
 </script>'''.encode()
                         self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Content-Length',str(len(html)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(html);return
-                    if method=='GET' and p=='/health':return self._json(200,{'ok':True,'component':'rp_local_agent','version':'3.1.0.83','wordpress_paired':bool(api.wp.creds()),'browser':api.browser.status(),'browser_bridge':api.browser.official_extension_status()})
+                    if method=='GET' and p=='/health':return self._json(200,{'ok':True,'component':'rp_local_agent','version':__version__,'release_version':__release__,'wordpress_paired':bool(api.wp.creds()),'browser':api.browser.status(),'browser_bridge':api.browser.official_extension_status()})
                     if method=='POST' and p=='/browser/native':
                         supplied=str(self.headers.get('X-RP-Native-Host-Secret',''))
                         if not api.native_secret or not secrets.compare_digest(supplied,api.native_secret):return self._json(403,{'ok':False,'code':'native_host_auth_failed'})

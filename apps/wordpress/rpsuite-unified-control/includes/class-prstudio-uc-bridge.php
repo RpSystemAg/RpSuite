@@ -276,22 +276,11 @@ final class PRSTUDIO_UC_Bridge {
 			return new WP_Error( 'prstudio_local_action_invalid', 'Local Agent action is not allowed by the local dispatch bridge.', array( 'status'=>400, 'action'=>$action ) );
 		}
 		$agents = method_exists( 'PRSTUDIO_UC_Store', 'dispatchable_local_agents' ) ? PRSTUDIO_UC_Store::dispatchable_local_agents() : array();
-		if ( ! $agents ) {
-			return new WP_Error( 'prstudio_local_agent_unavailable', 'Nessun RP Local Agent associato e attivo.', array( 'status'=>503, 'retryable'=>true ) );
-		}
 		$requested = sanitize_text_field( (string) ( $arguments['device_id'] ?? $arguments['local_agent_device_id'] ?? '' ) );
+		$guard_arguments = $arguments;
 		unset( $arguments['device_id'], $arguments['local_agent_device_id'], $arguments['sync_wait_seconds'] );
-		$device_id = '';
-		if ( '' !== $requested ) {
-			foreach ( $agents as $agent ) {
-				if ( hash_equals( (string) ( $agent['device_uuid'] ?? '' ), $requested ) ) { $device_id = $requested; break; }
-			}
-			if ( '' === $device_id ) { return new WP_Error( 'prstudio_local_agent_device_unavailable', 'Il RP Local Agent richiesto non è associato/attivo.', array( 'status'=>409, 'retryable'=>true ) ); }
-		} elseif ( 1 === count( $agents ) ) {
-			$device_id = (string) ( $agents[0]['device_uuid'] ?? '' );
-		} else {
-			return new WP_Error( 'prstudio_local_agent_ambiguous', 'Sono associati più RP Local Agent; specifica local_agent_device_id.', array( 'status'=>409, 'retryable'=>false, 'device_count'=>count( $agents ) ) );
-		}
+		$device_id = self::select_local_agent( $agents, $requested );
+		if ( is_wp_error( $device_id ) ) { return $device_id; }
 		$owner=(string)($arguments['_prstudio_owner_hash']??$arguments['_mcp_owner_hash']??$arguments['_client_id']??'server');
         $idempotency=PRSTUDIO_UC_Idempotency::storage_key('local:'.$owner.':'.$action.':'.$device_id,PRSTUDIO_UC_Idempotency::explicit_key($arguments));
         $plan_hash=PRSTUDIO_UC_Idempotency::plan_hash($action,$arguments);
@@ -301,8 +290,27 @@ final class PRSTUDIO_UC_Bridge {
 			return new WP_Error( 'prstudio_local_task_create_failed', 'Impossibile creare il task per RP Local Agent.', array( 'status'=>500, 'task'=>$task ) );
 		}
         $response=self::local_task_response($task);
-        if(!$read_only)PRSTUDIO_UC_Request_Guard::remember('/local-agent',$action,$arguments,$response);
+        if(!$read_only)PRSTUDIO_UC_Request_Guard::remember('/local-agent',$action,$guard_arguments,$response);
         return $response;
+	}
+
+	private static function select_local_agent( array $agents, string $requested ) {
+		if ( '' !== $requested ) {
+			foreach ( $agents as $agent ) {
+				if ( hash_equals( (string) ( $agent['device_uuid'] ?? '' ), $requested ) ) { return $requested; }
+			}
+			return new WP_Error( 'prstudio_local_agent_device_unavailable', 'Il RP Local Agent richiesto non è associato o attivo.', array( 'status'=>409, 'retryable'=>true ) );
+		}
+		if ( count( $agents ) === 1 ) { return (string) $agents[0]['device_uuid']; }
+
+		// Pairing and reachability are independent. The live consumer of the
+		// queue is authoritative for implicit routing, even with old pairings.
+		$online = array_values( array_filter( $agents, static fn( $agent ) => true === ( $agent['online'] ?? false ) ) );
+		if ( count( $online ) === 1 ) { return (string) $online[0]['device_uuid']; }
+		if ( ! $online ) {
+			return new WP_Error( 'prstudio_local_agent_unavailable', 'Nessun RP Local Agent raggiungibile per la selezione automatica.', array( 'status'=>503, 'retryable'=>true, 'device_count'=>count( $agents ), 'online_device_count'=>0 ) );
+		}
+		return new WP_Error( 'prstudio_local_agent_ambiguous', 'Sono raggiungibili più RP Local Agent; specifica local_agent_device_id.', array( 'status'=>409, 'retryable'=>false, 'device_count'=>count( $agents ), 'online_device_count'=>count( $online ) ) );
 	}
 
 	public static function local_task_response( array $task ): array {
@@ -374,7 +382,7 @@ final class PRSTUDIO_UC_Bridge {
 			'poll_after_ms'=>$terminal ? 0 : 1000,
 			'next_action'=>$terminal ? null : array(
 				'tool'=>'prstudio_command',
-				'arguments'=>array( 'entity'=>'local', 'operation'=>'task_status', 'args'=>array( 'task_id'=>$task_id ) ),
+				'arguments'=>array( 'entity'=>'local', 'operation'=>'task_status', 'read_only'=>true, 'args'=>array( 'task_id'=>$task_id ) ),
 				'instruction'=>'Continue the same RP Local Agent task. Do not create or replay a new mutation.',
 			),
 			'_control_outcome'=>array( 'status'=>$completed ? ($verified?'verified':'execution_result_unverified') : (strtolower($status)==='cancelled'?'cancelled':( $terminal ? 'technical_error' : 'queued' )), 'executed'=>$completed?true:($terminal?null:false), 'mutated'=>$mutated, 'verified'=>$verified, 'blocking'=>false ),

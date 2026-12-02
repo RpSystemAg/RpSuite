@@ -5,7 +5,7 @@
 [Setup]
 AppId={{396781E3-2868-4A5D-ABDA-A3BE86726DB2}
 AppName=RpSuite Local
-AppVersion=3.1.0.83-rebuilt.22
+AppVersion=3.1.0.83-rebuilt.23
 AppPublisher=RpSuite
 DefaultDirName={%LOCALAPPDATA}\Programs\RpSuite Local
 DefaultGroupName=RpSuite
@@ -16,7 +16,7 @@ SolidCompression=yes
 Compression=lzma2
 WizardStyle=modern
 SetupIconFile={#PayloadDir}\RpSuite.ico
-OutputBaseFilename=RpSuite-Setup-3.1.0.83-rebuilt.22
+OutputBaseFilename=RpSuite-Setup-3.1.0.83-rebuilt.23
 UninstallDisplayIcon={app}\RpSuite-Local.exe
 VersionInfoVersion=3.1.0.83
 CloseApplications=no
@@ -26,6 +26,7 @@ Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
+Source: "Stop-RebuiltProcesses.ps1"; Flags: dontcopy
 Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
@@ -90,12 +91,25 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ExitCode: Integer;
+  Parameters: String;
 begin
   Result := '';
   if OtherRegistration(HKCU32, ChromeHostKey) or OtherRegistration(HKCU32, EdgeHostKey) then
     Result := 'Esiste già una registrazione RpSuite in un altro percorso.';
   if IsWin64 and (OtherRegistration(HKCU64, ChromeHostKey) or OtherRegistration(HKCU64, EdgeHostKey)) then
     Result := 'Esiste già una registrazione RpSuite in un altro percorso.';
+  if Result <> '' then Exit;
+  ExtractTemporaryFile('Stop-RebuiltProcesses.ps1');
+  Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
+    ExpandConstant('{tmp}\Stop-RebuiltProcesses.ps1') + '" -InstallDir "' +
+    ExpandConstant('{app}') + '"';
+  if not ExecAndLogOutput(ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe'),
+    Parameters, '', SW_SHOWNORMAL, ewWaitUntilTerminated, ExitCode, nil) then
+    Result := 'Impossibile avviare il controllo dei processi RpSuite.'
+  else if ExitCode <> 0 then
+    Result := 'RpSuite Local non si e'' arrestato correttamente. Nessun file sostituito.';
 end;
 
 procedure RemoveRegistration(Key: String);

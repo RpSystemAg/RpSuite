@@ -6,7 +6,7 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 2664,
-      "sha256": "3e66ab568a2b09c40bdcf2e136b5bb217d68a82fc1dbfe93089b9c1da6a9df2d"
+      "sha256": "37b518ceb81d77ecf026b5e2522be2d6d43c76696a3ab9ce7112f46bdc77902e"
     },
     {
       "path": "CHANGELOG.md",
@@ -1895,8 +1895,8 @@
     },
     {
       "path": "lib/protocol.js",
-      "bytes": 43865,
-      "sha256": "f134e15bfd68c8e8eaba43101c74998233e0f1abe604677543162ce3e6054a86"
+      "bytes": 44668,
+      "sha256": "351b3007ec14a2f05fc47f83c1463b75085f67011b502533c5402ca05e1e9499"
     },
     {
       "path": "lib/reconnect-backoff.js",
@@ -2011,7 +2011,7 @@
     {
       "path": "manifest.json",
       "bytes": 1864,
-      "sha256": "456c8021cd1ecb5f6dad03b966bae8c058b03d9bc7b8a69f7dda9376d8559bf3"
+      "sha256": "8424ddf74828aa0bb308bc39618b89ed97b6280e3a5d8eb24c8122483816849a"
     },
     {
       "path": "page-runtime-main.js",
@@ -2030,8 +2030,8 @@
     },
     {
       "path": "service-worker.js",
-      "bytes": 766636,
-      "sha256": "d353f2d8199530d88bc28329bee076861e0bdc77f110425862bbf6385a636201"
+      "bytes": 766774,
+      "sha256": "6bca31585218fe0ea498e745f87a73a424291e365245214c0c22ba41df0e6bc2"
     },
     {
       "path": "sidepanel.css",
@@ -2055,11 +2055,11 @@
     "FILE-INTEGRITY.json"
   ],
   "name": "RpSuite Browser",
-  "release": "chat-continuation",
+  "release": "recover-browser-batch-receipts",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "20500258813c7c707d9423f4fe1a402f6aad2fabb405e6722aa3ccdacf8d65b3",
+  "tree_digest": "6b99b2a6ed4abed6f89ea90be05eeae6763db5c6237d555278b97ebcfdf255be",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.25",
+  "version": "2.0.26",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }
