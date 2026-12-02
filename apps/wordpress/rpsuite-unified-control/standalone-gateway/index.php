@@ -470,14 +470,17 @@ function rpsg_issue_tokens(string $clientId, string $scope, string $resource): a
 }
 
 function rpsg_import_oauth_response(array $response, string $clientId): bool {
+    $scope = $response['scope'] ?? null;
+    if (!is_string($scope) || trim($scope) === '') { return false; }
+    $scope = rpsg_scope($scope);
     $access = trim((string)($response['access_token'] ?? ''));
     if (!preg_match('/^prstudio_at_([^_]+)_(.+)$/', $access, $m)) { return false; }
     $id = preg_replace('/[^a-zA-Z0-9-]/', '', $m[1]);
     $refresh = trim((string)($response['refresh_token'] ?? ''));
+    if ($refresh === '' && in_array('offline_access', explode(' ', $scope), true)) { return false; }
     if ($refresh !== '' && (!preg_match('/^prstudio_rt_([^_]+)_(.+)$/', $refresh, $rm) || preg_replace('/[^a-zA-Z0-9-]/', '', $rm[1]) !== $id)) { return false; }
-    $result = rpsg_with_state(static function(array &$s) use ($response, $clientId, $access, $refresh, $id) {
+    $result = rpsg_with_state(static function(array &$s) use ($response, $clientId, $access, $refresh, $id, $scope) {
         $now = time();
-        $scope = rpsg_scope((string)($response['scope'] ?? 'prstudio.read prstudio.write offline_access'));
         $resource = trim((string)($response['resource'] ?? ($s['mcp_url'] ?? '')));
         if (!rpsg_resource_equivalent($s, $resource, (string)($s['mcp_url'] ?? ''))) { $resource = (string)($s['mcp_url'] ?? $resource); }
         $expires = max(60, min(RPSG_ACCESS_TTL, (int)($response['expires_in'] ?? RPSG_ACCESS_TTL)));
@@ -538,21 +541,37 @@ function rpsg_rotate_refresh_local(string $refresh, string $clientId, string $re
     return is_array($result) ? $result : ['ok'=>false,'error'=>'temporarily_unavailable','message'=>'Registro token non disponibile.'];
 }
 
-function rpsg_refresh_via_wordpress(array $state, array $params): ?array {
+function rpsg_refresh_via_wordpress(array $state, array $params): array {
     $url = trim((string)($state['wordpress_token_url'] ?? ''));
-    if ($url === '') { return null; }
+    if ($url === '') {
+        return ['ok'=>false,'error'=>'invalid_grant','message'=>'Refresh token non riconosciuto dal gateway.'];
+    }
+    $resource = rpsg_self_url($state);
+    $requested = trim((string)($params['resource'] ?? ''));
+    if ($requested !== '' && !rpsg_resource_equivalent($state, $requested, $resource)) {
+        return ['ok'=>false,'error'=>'invalid_target','message'=>'Resource OAuth non corrispondente.'];
+    }
     $forward = [
         'grant_type'=>'refresh_token',
         'client_id'=>(string)($params['client_id'] ?? ''),
         'refresh_token'=>(string)($params['refresh_token'] ?? ''),
-        'resource'=>(string)($state['mcp_url'] ?? ($params['resource'] ?? '')),
+        'resource'=>$resource,
     ];
     $resp = rpsg_http_post($url, http_build_query($forward, '', '&', PHP_QUERY_RFC3986), ['Content-Type: application/x-www-form-urlencoded','Accept: application/json'], 8);
     $decoded = json_decode((string)($resp['body'] ?? ''), true);
-    if (!$resp['ok'] || (int)$resp['status'] < 200 || (int)$resp['status'] >= 300 || !is_array($decoded) || empty($decoded['access_token'])) { return null; }
-    if (!rpsg_import_oauth_response($decoded, (string)($params['client_id'] ?? ''))) { return null; }
+    $status = (int)($resp['status'] ?? 0);
+    $upstream_error = is_array($decoded) ? (string)($decoded['error'] ?? $decoded['code'] ?? '') : '';
+    if ($status === 400 && in_array($upstream_error, ['invalid_grant','invalid_target'], true)) {
+        return ['ok'=>false,'error'=>$upstream_error,'message'=>'Rinnovo respinto dal server OAuth WordPress.'];
+    }
+    if (!$resp['ok'] || $status < 200 || $status >= 300 || !is_array($decoded) || empty($decoded['access_token'])
+        || !rpsg_import_oauth_response($decoded, (string)($params['client_id'] ?? ''))) {
+        // A transport, rate, provider or persistence failure says nothing
+        // about whether the original authorization is still valid.
+        return ['ok'=>false,'error'=>'temporarily_unavailable','message'=>'Rinnovo OAuth WordPress temporaneamente indisponibile.'];
+    }
     $decoded['resource'] = (string)($state['mcp_url'] ?? ($decoded['resource'] ?? ''));
-    return $decoded;
+    return ['ok'=>true,'response'=>$decoded];
 }
 
 function rpsg_token_endpoint(array $state): never {
@@ -576,16 +595,15 @@ function rpsg_token_endpoint(array $state): never {
     }
     if ($grant === 'refresh_token') {
         $refresh = (string)($p['refresh_token'] ?? '');
-        $rotated = rpsg_rotate_refresh_local($refresh, $clientId, (string)($p['resource'] ?? ''));
-        if (!empty($rotated['ok']) && is_array($rotated['response'] ?? null)) { rpsg_json($rotated['response']); }
-        if (($rotated['error'] ?? '') === 'not_found') {
-            $migrated = rpsg_refresh_via_wordpress($state, $p);
-            if (is_array($migrated)) { rpsg_json($migrated); }
-            rpsg_fail('invalid_grant', 'Refresh token non riconosciuto dal gateway e non migrabile dal backend WordPress.', 400);
+        $renewed = rpsg_rotate_refresh_local($refresh, $clientId, (string)($p['resource'] ?? ''));
+        if (($renewed['error'] ?? '') === 'not_found') { $renewed = rpsg_refresh_via_wordpress($state, $p); }
+        if (!empty($renewed['ok']) && is_array($renewed['response'] ?? null)) { rpsg_json($renewed['response']); }
+        $error = (string)($renewed['error'] ?? 'invalid_grant');
+        $message = (string)($renewed['message'] ?? 'Refresh token non valido.');
+        if ($error === 'temporarily_unavailable') {
+            rpsg_json(['error'=>$error,'error_description'=>$message], 503, ['Retry-After'=>'5']);
         }
-        $error = (string)($rotated['error'] ?? 'invalid_grant');
-        $status = $error === 'temporarily_unavailable' ? 503 : 400;
-        rpsg_fail($error, (string)($rotated['message'] ?? 'Refresh token non valido.'), $status);
+        rpsg_fail($error, $message, 400);
     }
     rpsg_fail('unsupported_grant_type', 'grant_type non supportato.', 400);
 }

@@ -1,0 +1,148 @@
+"""Exercise the shipped OAuth ingress and legacy refresh recovery over loopback HTTP."""
+
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import socket
+import subprocess
+from tempfile import TemporaryDirectory
+from threading import Thread
+import time
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlencode
+from urllib.request import Request, urlopen
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+ROOT = Path(__file__).resolve().parents[2]
+GATEWAY = ROOT / 'apps/wordpress/rpsuite-unified-control/standalone-gateway'
+PHP = os.environ.get('RPSUITE_PHP', 'php')
+
+
+class LegacyEndpoint(BaseHTTPRequestHandler):
+    def do_POST(self):
+        incoming = parse_qs(self.rfile.read(int(self.headers['Content-Length'])).decode('ascii'))
+        if incoming.get('grant_type') != ['refresh_token']:
+            self.send_error(400)
+            return
+        status, data = self.server.response
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
+        self.end_headers()
+        self.wfile.write(json.dumps(data).encode('utf-8'))
+
+    def log_message(self, *_):
+        pass
+
+
+def main():
+    php_args = [PHP]
+    if os.name == 'nt':
+        php_executable = shutil.which(PHP)
+        openssl_extension = Path(php_executable).parent / 'ext/php_openssl.dll' if php_executable else None
+        if openssl_extension and openssl_extension.is_file():
+            php_args += ['-d', f'extension_dir={openssl_extension.parent}', '-d', 'extension=openssl']
+    with TemporaryDirectory() as temporary, ThreadingHTTPServer(('127.0.0.1', 0), LegacyEndpoint) as backend:
+        base = Path(temporary)
+        standalone = base / 'plugins/rpsuite/standalone-gateway'
+        shutil.copytree(GATEWAY, standalone)
+        state_dir = base / 'prstudio-unified-private'
+        state_dir.mkdir()
+        state_file = state_dir / 'gateway-state.php'
+        prefix = '<?php http_response_code(404); exit; ?>\n'
+        with socket.socket() as reserve:
+            reserve.bind(('127.0.0.1', 0))
+            port = reserve.getsockname()[1]
+        resource = f'http://127.0.0.1:{port}/index.php'
+        client = 'fixture-oauth-client'
+        state = {'secret': secrets.token_hex(32), 'generation': 1, 'issuer': resource,
+                 'mcp_url': resource, 'tokens': {},
+                 'wordpress_token_url': f'http://127.0.0.1:{backend.server_port}/oauth/token'}
+        state_file.write_text(prefix + json.dumps(state), encoding='utf-8', newline='\n')
+        Thread(target=backend.serve_forever, daemon=True).start()
+        server = subprocess.Popen([*php_args, '-S', f'127.0.0.1:{port}', '-t', standalone],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        def renew(refresh, client_id=client, target=resource):
+            body = urlencode({'grant_type':'refresh_token', 'client_id':client_id,
+                              'refresh_token':refresh, 'resource':target}).encode('ascii')
+            request = Request(resource + '?oauth=token', body,
+                              {'Content-Type': 'application/x-www-form-urlencoded'})
+            try:
+                with urlopen(request, timeout=12) as result:
+                    return result.status, json.load(result), result.headers
+            except HTTPError as result:
+                return result.code, json.load(result), result.headers
+
+        def tools_status(access):
+            request = Request(resource, b'{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}',
+                              {'Content-Type':'application/json', 'Authorization':f'Bearer {access}',
+                               'MCP-Protocol-Version':'2025-11-25'})
+            try:
+                with urlopen(request, timeout=12) as result:
+                    return result.status
+            except HTTPError as result:
+                return result.code
+
+        try:
+            for _ in range(60):
+                try:
+                    with socket.create_connection(('127.0.0.1', port), timeout=.2):
+                        break
+                except OSError:
+                    time.sleep(.1)
+            else:
+                raise RuntimeError('Test gateway did not listen')
+            unknown_refresh = 'prstudio_rt_legacy_' + secrets.token_urlsafe(34)
+            for upstream, payload in ((429, {'code':'too_many_requests'}), (503, {'code':'temporarily_unavailable'}),
+                                      (502, {'error':'gateway_error'}), (200, {'unexpected':True})):
+                backend.response = upstream, payload
+                status, result, headers = renew(unknown_refresh)
+                assert status == 503 and result.get('error') == 'temporarily_unavailable' and headers['Retry-After'] == '5', (
+                    upstream, status, result.get('error'), headers['Retry-After'])
+            print('PASS transient legacy refresh failures and malformed responses request retry')
+            for error in ('invalid_grant','invalid_target'):
+                backend.response = 400, {'code':error, 'data':{'status':400}}
+                status, result, _ = renew(unknown_refresh)
+                assert status == 400 and result['error'] == error
+            print('PASS explicit legacy rejection remains an OAuth error')
+            access = 'prstudio_at_fixture_' + secrets.token_urlsafe(32)
+            refresh = 'prstudio_rt_fixture_' + secrets.token_urlsafe(36)
+            scope = 'prstudio.read offline_access'
+            backend.response = 200, {'access_token':access, 'refresh_token':refresh, 'resource':resource}
+            assert renew(unknown_refresh)[0] == 503
+            assert renew(unknown_refresh, target=resource + '/foreign')[1].get('error') == 'invalid_target'
+            backend.response = 200, {'access_token':access, 'refresh_token':refresh, 'expires_in':14400,
+                                     'scope':scope, 'token_type':'Bearer', 'resource':resource}
+            success, result, _ = renew(unknown_refresh)
+            assert success == 200 and result['access_token'] == access and tools_status(access) == 200
+            state = json.loads(state_file.read_text(encoding='utf-8').split('\n',1)[1])
+            state['tokens']['fixture']['access_exp'] = int(time.time()) - 1
+            state_file.write_text(prefix + json.dumps(state), encoding='utf-8', newline='\n')
+            assert tools_status(access) == 401
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                first, second = list(pool.map(lambda _: renew(refresh), range(2)))
+            assert first[0] == second[0] == 200 and first[1] == second[1], (
+                first[0], second[0], first[1].get('error'), second[1].get('error'))
+            renewed = first[1]
+            assert renewed['scope'] == scope and renewed['access_token'] != access
+            assert tools_status(renewed['access_token']) == 200
+            assert renew(refresh, 'foreign-client')[0] == 400
+            assert renew(refresh, target=resource + '/foreign')[0] == 400
+            print('PASS expiry, silent refresh, concurrent retries and unchanged connection scope')
+            state = json.loads(state_file.read_text(encoding='utf-8').split('\n',1)[1])
+            state['generation'] += 1
+            state_file.write_text(prefix + json.dumps(state), encoding='utf-8', newline='\n')
+            assert renew(renewed['refresh_token'])[0] == 400 and tools_status(renewed['access_token']) == 401
+            print('PASS explicit revocation disables both access and refresh')
+        finally:
+            server.terminate()
+            server.wait(timeout=12)
+            backend.shutdown()
+
+
+if __name__ == '__main__':
+    main()
