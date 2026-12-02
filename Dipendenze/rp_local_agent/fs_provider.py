@@ -16,45 +16,66 @@ class FilesystemProvider:
     def read(self,path,offset=0,limit=1024*1024,encoding='utf-8'):
         p = self._p(path)
         offset = max(0, int(offset))
-        limit = max(0, min(int(limit), 16 * 1024 * 1024))
-        if encoding == 'base64':
-            if not limit:
-                raise ValueError('binary_read_requires_positive_byte_limit')
-            with p.open('rb') as stream:
-                before = os.fstat(stream.fileno())
-                stream.seek(offset)
-                data = stream.read(min(limit, 32768))
-                stream.seek(0)
-                digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-                after = os.fstat(stream.fileno())
-            if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (after.st_size, after.st_mtime_ns, after.st_ctime_ns):
-                raise RuntimeError('local_file_changed_during_read')
-            end = offset + len(data)
-            return {'path': str(p), 'size': before.st_size, 'offset': offset, 'bytes': len(data),
-                    'binary': True, 'text': None, 'hex': None, 'encoding': 'base64',
-                    'content': base64.b64encode(data).decode('ascii'), 'page_sha256': hashlib.sha256(data).hexdigest(),
-                    'sha256': digest, 'truncated': end < before.st_size,
-                    'next_offset': end if data and end < before.st_size else None}
+        limit = min(int(limit), 16 * 1024 * 1024)
+        if limit <= 0:
+            raise ValueError('file_read_requires_positive_byte_limit')
+        # Hash the same open file as the returned bytes, and reject concurrent
+        # modification or replacement instead of certifying mismatched data.
+        def signature(st):
+            return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
         with p.open('rb') as stream:
-            size = os.fstat(stream.fileno()).st_size
+            before = os.fstat(stream.fileno())
+            size = before.st_size
             stream.seek(offset)
-            data = stream.read(limit)
-        try:
-            text = data.decode(encoding)
-        except UnicodeDecodeError as error:
-            # Preserve a whole character for the next page when a valid text
-            # prefix ends at an artificial byte boundary.
-            if (offset + len(data) < size and 0 < error.start < len(data)
-                    and error.end == len(data) and error.reason in ('unexpected end of data', 'truncated data')):
-                data = data[:error.start]
-                text = data.decode(encoding)
-            else:
-                text = None
-                data = data[:65536]
+            data = stream.read(min(limit, 32768) if encoding == 'base64' else limit)
+            text = None
+            if encoding != 'base64':
+                try:
+                    text = data.decode(encoding)
+                except UnicodeDecodeError as error:
+                    incomplete = (offset + len(data) < size and error.end == len(data)
+                                  and error.reason in ('unexpected end of data', 'truncated data'))
+                    if incomplete and error.start > 0:
+                        data = data[:error.start]
+                        text = data.decode(encoding)
+                    elif incomplete and error.start == 0:
+                        # A one-byte page at the start of a multibyte character
+                        # must advance by the whole character, not return hex.
+                        # Read at most three additional bytes for UTF-8/UTF-16.
+                        for _ in range(3):
+                            following = stream.read(1)
+                            if not following:
+                                break
+                            data += following
+                            try:
+                                text = data.decode(encoding)
+                                break
+                            except UnicodeDecodeError as retry:
+                                if retry.end != len(data) or retry.reason not in ('unexpected end of data', 'truncated data'):
+                                    break
+                    if text is None:
+                        data = data[:65536]
+            stream.seek(0)
+            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+            after = os.fstat(stream.fileno())
+            try:
+                current = p.stat()
+            except FileNotFoundError as error:
+                raise RuntimeError('local_file_changed_during_read') from error
+            # Windows path stat and handle fstat can expose different ctime
+            # values (creation time versus change time). Compare ctime only
+            # across observations of the same handle; the path still must
+            # identify the same file, size and modification timestamp.
+            if signature(before) != signature(after) or signature(before)[:4] != signature(current)[:4]:
+                raise RuntimeError('local_file_changed_during_read')
         end = offset + len(data)
-        return {'path':str(p), 'size':size, 'offset':offset, 'bytes':len(data), 'binary':text is None,
-                'text':text, 'hex':data.hex() if text is None else None, 'sha256':sha256_file(p),
-                'truncated':end < size, 'next_offset':end if len(data) and end < size else None}
+        common = {'path': str(p), 'size': size, 'offset': offset, 'bytes': len(data),
+                  'sha256': digest, 'page_sha256': hashlib.sha256(data).hexdigest(),
+                  'truncated': end < size, 'next_offset': end if data and end < size else None}
+        if encoding == 'base64':
+            return {**common, 'binary': True, 'text': None, 'hex': None, 'encoding': 'base64',
+                    'content': base64.b64encode(data).decode('ascii')}
+        return {**common, 'binary': text is None, 'text': text, 'hex': data.hex() if text is None else None}
 
     def read_many(self, paths, start_index=0, max_bytes_per_file=4096, encoding='utf-8'):
         if (not isinstance(paths, list) or not 1 <= len(paths) <= 16
@@ -77,6 +98,10 @@ class FilesystemProvider:
                 item = {'index': index, 'ok': False, 'error': 'path_denied'}
             except FileNotFoundError:
                 item = {'index': index, 'ok': False, 'error': 'file_not_found'}
+            except RuntimeError as error:
+                if str(error) != 'local_file_changed_during_read':
+                    raise
+                item = {'index': index, 'ok': False, 'error': 'file_changed_during_read'}
             except (OSError, ValueError, LookupError):
                 item = {'index': index, 'ok': False, 'error': 'file_read_failed'}
             encoded_size = len(json.dumps(item, ensure_ascii=False).encode('utf-8'))
