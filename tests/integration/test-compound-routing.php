@@ -28,6 +28,29 @@ $root = $argv[1];
 require $root . '/includes/class-prstudio-uc-command-compiler.php';
 require $root . '/includes/class-prstudio-uc-mcp-v5.php';
 
+$local_path = 'C:/fixture/benvenuto-è.csv';
+$local_args = ['path'=>$local_path, 'offset'=>17, 'max_bytes'=>128, 'encoding'=>'base64'];
+foreach (['', 'tool'] as $operation_kind) {
+    $read = PRSTUDIO_UC_Command_Compiler::compile([
+        'operation'=>'local.fs.read', 'operation_kind'=>$operation_kind, 'args'=>$local_args,
+    ]);
+    check_compound(($read['kind'] ?? '') === 'local_core' && ($read['action'] ?? '') === 'local.fs.read'
+        && ($read['read_only'] ?? false) && ($read['arguments'] ?? null) === $local_args,
+        'public Local read preserves owner, path, byte cursor and encoding (' . ($operation_kind ?: 'inferred') . ')');
+}
+foreach (['local.status','local.fs.stat','local.fs.hash','local.fs.list','local.fs.find',
+    'local.fs.watch.list','local.fs.watch.poll','local.archive.inspect','local.analysis.file'] as $operation) {
+    $route = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$operation]);
+    check_compound(($route['action'] ?? '') === $operation && ($route['read_only'] ?? false),
+        $operation . ' resolves to the native read even during bridge classification');
+}
+$wrong_domain = PRSTUDIO_UC_Command_Compiler::compile(['domain'=>'wordpress', 'operation'=>'local.fs.read', 'args'=>$local_args]);
+check_compound(empty($wrong_domain['compiled']), 'an explicit WordPress owner cannot dispatch a Local read');
+$unknown = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>'local.fs.unknown', 'operation_kind'=>'tool']);
+check_compound(empty($unknown['compiled']), 'the exact Local tool route does not accept arbitrary opcodes');
+$write = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>'local.fs.write', 'operation_kind'=>'tool', 'read_only'=>true]);
+check_compound(empty($write['compiled']), 'the exact Local read route cannot classify a write as a read');
+
 $batch = PRSTUDIO_UC_Command_Compiler::compile([
     'domain'=>'local', 'entity'=>'filesystem', 'operation'=>'local.fs.read_many',
     'args'=>['paths'=>['C:/fixture/a.txt','C:/fixture/b.txt'], 'start_index'=>1],

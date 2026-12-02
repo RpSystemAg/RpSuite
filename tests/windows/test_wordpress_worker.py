@@ -262,6 +262,28 @@ class FederatedWorkerTest(unittest.TestCase):
         self.assertEqual((binary['bytes'], binary['next_offset']), (65536, 65536))
         self.assertEqual(bytes.fromhex(binary['hex']), b'\xff' * 65536)
 
+    def test_base64_pages_preserve_the_exact_binary_file(self):
+        import base64
+
+        data = bytes(range(256)) * 300
+        self.target.write_bytes(data)
+        args = {'path': str(self.target), 'encoding': 'base64', 'max_bytes': 65536}
+        offset = 0
+        pages = []
+        while offset is not None:
+            result = self.dispatcher.execute('local.fs.read', {**args, 'offset': offset})
+            body = base64.b64decode(result['content'], validate=True)
+            self.assertEqual(result['encoding'], 'base64')
+            self.assertEqual(result['offset'], offset)
+            self.assertEqual(result['bytes'], len(body))
+            self.assertLessEqual(len(body), 32768)
+            self.assertEqual(result['page_sha256'], hashlib.sha256(body).hexdigest())
+            self.assertEqual(result['sha256'], hashlib.sha256(data).hexdigest())
+            pages.append(body)
+            offset = result['next_offset']
+        self.assertEqual(len(pages), 3)
+        self.assertEqual(b''.join(pages), data)
+
     def test_batch_read_preserves_order_scope_and_individual_errors(self):
         self.target.write_text('fixture', encoding='utf-8')
         missing = self.target.with_name('missing.txt')

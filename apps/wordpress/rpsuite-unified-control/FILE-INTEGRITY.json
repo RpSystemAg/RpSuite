@@ -11,7 +11,7 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 23293,
-      "sha256": "46de9980eea316087efdbe3881159b4c1545f6dc16ba2ccece5da2d882e318be"
+      "sha256": "b6b0ad50c62e716ba1134bf8f0e1b67acb9c284ba4f27c0e1f8bd226acaa032e"
     },
     {
       "path": "CHANGELOG.md",
@@ -9870,8 +9870,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-command-compiler.php",
-      "bytes": 203703,
-      "sha256": "aeed3fe60dfb2a4240a849b7b2830f48c5389c80da88c75142f876397ce49474"
+      "bytes": 204026,
+      "sha256": "ee182c0971165aad82965f0901f4265e7443201785ee6b162789584b6e892462"
     },
     {
       "path": "includes/class-prstudio-uc-commerce-engine.php",
@@ -10486,12 +10486,12 @@
     {
       "path": "prstudio-unified-control.php",
       "bytes": 14773,
-      "sha256": "37cb99eeac5b3b4e8bf04df8689bd878072fc81f99e92c539e52be609879dfec"
+      "sha256": "9c45566e7c81c86f8974c680754b842ca8a3e8622ef10873441615ae2094bbd8"
     },
     {
       "path": "readme.txt",
       "bytes": 8292,
-      "sha256": "b252887a9e734df3e0491b020774e5b208d03647f5568bbb1ae25c5b0bbd5047"
+      "sha256": "9a3ac119316c6e9a9bbd028214a5c23e522511ac01edfbf7151ec3ee563e95cf"
     },
     {
       "path": "runtime/observation_budget.py",
@@ -11065,8 +11065,8 @@
     },
     {
       "path": "standalone-gateway/mcp-http.php",
-      "bytes": 6044,
-      "sha256": "6cad45211116142f3cc7a710251fb2b72dd243db3e12f5921f9a2e0f3a509304"
+      "bytes": 6893,
+      "sha256": "df224457652deb0ad97edc9f62ab80e4ab7b45bbc4acd5fee15a5167ff8213e3"
     },
     {
       "path": "standalone-gateway/public-tools.json",
@@ -11088,8 +11088,8 @@
   "release": "cycle05-local-playwright-readback-and-term-meta",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "c778caddaa69281da602ba5daa93973cee2e4e25aa6451c6e579f5273e1bcdf6",
+  "tree_digest": "990cc706163edc0650effdd0807884c0fb58c0f3ef4feeaadb3f5a3f2e031116",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.36",
+  "version": "2.0.37",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }

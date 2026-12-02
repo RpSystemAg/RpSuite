@@ -1,5 +1,5 @@
 from __future__ import annotations
-import fnmatch, hashlib, json, mimetypes, os, re, shutil, subprocess, tarfile, tempfile, uuid, zipfile
+import base64, fnmatch, hashlib, json, mimetypes, os, re, shutil, subprocess, tarfile, tempfile, uuid, zipfile
 from pathlib import Path
 from typing import Iterable
 from .path_policy import RootPolicy, PathPolicyError
@@ -17,6 +17,24 @@ class FilesystemProvider:
         p = self._p(path)
         offset = max(0, int(offset))
         limit = max(0, min(int(limit), 16 * 1024 * 1024))
+        if encoding == 'base64':
+            if not limit:
+                raise ValueError('binary_read_requires_positive_byte_limit')
+            with p.open('rb') as stream:
+                before = os.fstat(stream.fileno())
+                stream.seek(offset)
+                data = stream.read(min(limit, 32768))
+                stream.seek(0)
+                digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+                after = os.fstat(stream.fileno())
+            if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (after.st_size, after.st_mtime_ns, after.st_ctime_ns):
+                raise RuntimeError('local_file_changed_during_read')
+            end = offset + len(data)
+            return {'path': str(p), 'size': before.st_size, 'offset': offset, 'bytes': len(data),
+                    'binary': True, 'text': None, 'hex': None, 'encoding': 'base64',
+                    'content': base64.b64encode(data).decode('ascii'), 'page_sha256': hashlib.sha256(data).hexdigest(),
+                    'sha256': digest, 'truncated': end < before.st_size,
+                    'next_offset': end if data and end < before.st_size else None}
         with p.open('rb') as stream:
             size = os.fstat(stream.fileno()).st_size
             stream.seek(offset)

@@ -106,6 +106,13 @@ final class PRSTUDIO_UC_Command_Compiler {
     }
 
     /** Build a deterministic Local Core handoff before semantic routing. */
+    private const EXACT_LOCAL_READS = array(
+        'local.status', 'local.analysis.file', 'local.archive.inspect',
+        'local.fs.read', 'local.fs.read_many', 'local.fs.stat', 'local.fs.hash', 'local.fs.list', 'local.fs.find',
+        'local.fs.watch.list', 'local.fs.watch.poll',
+        'local.fs.search.start', 'local.fs.search.results', 'local.fs.search.list', 'local.fs.search.cancel',
+    );
+
     private static function structured_local_core_route( string $local_id, array $args, array $targets, bool $read_only, string $route_match ): array {
         $known_inventory = array(); $operation_contract = null;
         if ( class_exists( 'PRSTUDIO_UC_Complete_Runtime_Registry' ) ) {
@@ -1575,7 +1582,8 @@ final class PRSTUDIO_UC_Command_Compiler {
             }else return self::invalid_ir('command_operation_kind_conflict',$envelope);
         }
         if(count($kinds)>1&&!$declared)return self::invalid_ir('command_operation_ownership_ambiguous',$envelope,array('candidates'=>$kinds));
-        if($declared&&!isset($kinds[$declared])&&!isset($registry['routes'][$raw]))return self::invalid_ir('command_operation_kind_conflict',$envelope);
+        $local_read_tool = 'tool' === $declared && in_array($raw, self::EXACT_LOCAL_READS, true);
+        if($declared&&!isset($kinds[$declared])&&!isset($registry['routes'][$raw])&&!$local_read_tool)return self::invalid_ir('command_operation_kind_conflict',$envelope);
         $resolved=self::compile_resolved($envelope);
         if(!empty($resolved['compiled'])&&!empty($envelope['operation'])&&!empty($envelope['intent'])){
             $claim=$envelope;unset($claim['operation'],$claim['operation_kind']);$claimed=self::compile_resolved($claim);
@@ -1807,13 +1815,11 @@ final class PRSTUDIO_UC_Command_Compiler {
         $local_entity = self::segment( (string) ( $envelope['entity'] ?? '' ) );
         $local_status_operation = self::normalize_intent( (string) ( $envelope['operation'] ?? '' ) );
         $local_owner = in_array( $local_domain, array( 'local', 'local_core', 'local_process_state' ), true );
-        if ( 'local.fs.read_many' === $local_status_operation
-            || ( $local_owner && 'filesystem' === $local_entity && 'read_many' === $local_status_operation ) ) {
-            return self::structured_local_core_route( 'local.fs.read_many', $args, $targets, true, 'structured_local_filesystem_read' );
+        if ( in_array( $local_status_operation, self::EXACT_LOCAL_READS, true ) ) {
+            return self::structured_local_core_route( $local_status_operation, $args, $targets, true, 'structured_exact_local_read' );
         }
-        $search_actions = array( 'local.fs.search.start', 'local.fs.search.results', 'local.fs.search.list', 'local.fs.search.cancel' );
-        if ( in_array( $local_status_operation, $search_actions, true ) ) {
-            return self::structured_local_core_route( $local_status_operation, $args, $targets, true, 'structured_local_filesystem_search' );
+        if ( $local_owner && 'filesystem' === $local_entity && 'read_many' === $local_status_operation ) {
+            return self::structured_local_core_route( 'local.fs.read_many', $args, $targets, true, 'structured_local_filesystem_read' );
         }
         if ( $local_owner && 'playwright' === $local_entity ) {
             $operation = (string) ( $envelope['operation'] ?? '' );

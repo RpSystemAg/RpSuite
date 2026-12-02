@@ -110,9 +110,7 @@ let tabId=await worker.evaluate(async id=>{await testEngine.registerOwnedTab(id)
 const call=(action,args={})=>worker.evaluate(async ({tabId,action,args})=>testEngine.runDomAction(tabId,action,args),{tabId,action,args});
 const check=async(name,fn)=>{try {await fn();results.push({name,status:'passed'});console.log('PASS',name)}catch(e){results.push({name,status:'failed',error:String(e.stack||e)});console.error('FAIL',name,e.message)}};
 if (process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
-await check('visible side panel audits the active local page from its button', async () => {
-  const local = await ctx.newPage();
-  await local.goto(url);
+await check('side panel loads without exposing page controls or the origin profile', async () => {
   const panel = await send('Target.createTarget', { url: new URL('sidepanel.html', target.url).href, background: true });
   try {
     const panelSession = (await send('Target.attachToTarget', { targetId: panel.targetId, flatten: true })).sessionId;
@@ -121,24 +119,10 @@ await check('visible side panel audits the active local page from its button', a
     }, panelSession)).result.value;
     for (let i = 0; i < 100 && await evaluate("document.documentElement.dataset.controlsReady") !== 'true'; i++) await wait(100);
     assert.equal(await evaluate("document.documentElement.dataset.controlsReady"), 'true');
-    await worker.evaluate(id => chrome.tabs.update(id, { active: true }), local.id);
-    assert.equal(await evaluate("!!document.querySelector('#healthButton')?.getClientRects().length"), true);
-    assert.equal(await evaluate("!!document.querySelector('#reportButton')?.getClientRects().length"), true);
-    await evaluate("document.querySelector('#healthButton').click()");
-    let message='';
-    for (let i = 0; i < 90; i++) {
-      message = await evaluate("document.querySelector('#message').textContent");
-      if (message.startsWith('Audit completato') || message.startsWith('Errore')) break;
-      await wait(100);
-    }
-    assert.match(message, /Audit completato/);
-    assert.match(await evaluate("document.querySelector('#healthResult').textContent"), /Immagini senza ALT/);
+    assert.equal(await evaluate("!!document.querySelector('#healthButton,#debugButton,#debugReloadButton,#inspectorButton,#responsiveButton,#siteScanButton,#originProfile')"), false);
+    assert.equal(await evaluate("!!document.querySelector('#localCoreStatus')"), true);
   } finally {
     await send('Target.closeTarget', { targetId: panel.targetId }).catch(() => {});
-    await worker.evaluate(async ({ local, original }) => {
-      await chrome.tabs.remove(local);
-      await chrome.tabs.update(original, { active: true });
-    }, { local: local.id, original: tabId });
   }
 });
 await check('viewport PNG and reduced crop dimensions are verified', async () => {
