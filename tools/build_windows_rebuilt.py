@@ -124,6 +124,20 @@ def update_driver_record(runtime, driver):
         csv.writer(stream).writerows(rows)
 
 
+def windows_extended_path(path):
+    """Use Win32 long-path syntax locally, without changing machine policy."""
+    path = Path(path)
+    if os.name != "nt":
+        return path
+    raw = str(path.absolute())
+    prefix = "\\\\?\\"
+    if raw.startswith(prefix):
+        return path
+    if raw.startswith("\\\\"):
+        return Path(prefix + "UNC\\" + raw[2:])
+    return Path(prefix + raw)
+
+
 def build_portable(destination, payload, installer, release):
     """Assemble the five-item Desktop distribution from this exact Windows build."""
     if destination.exists() or destination.is_relative_to(ROOT):
@@ -134,6 +148,8 @@ def build_portable(destination, payload, installer, release):
     if subprocess.check_output([*git, "status", "--porcelain", "--untracked-files=all"]).strip():
         raise ValueError("Commit the source changes before packaging a portable release")
     paths = subprocess.check_output([*git, "ls-files", "-z"]).decode("utf-8").split("\0")
+    destination, payload, installer, release = map(
+        windows_extended_path, (destination, payload, installer, release))
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=destination.parent) as temporary:
         staged = Path(temporary) / "RpConnectorSystem"
