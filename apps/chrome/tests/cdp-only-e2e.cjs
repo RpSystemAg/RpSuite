@@ -20,7 +20,7 @@ if (process.env.RPSUITE_TEST_OBSERVATION_RECOVERY === '1') {
       throw codedError(globalThis.testObservationFailure, globalThis.testObservationFailure, {method});
     }`));
 }
-fs.appendFileSync(path.join(fixture,'service-worker.js'),'\nexport { runDomAction, executeStep, runAutonomousLinkCrawler, runAutonomousSitemapCrawler, readCrawlBoundary, recoverSavedTask, saveActiveTask, clearActiveTask, registerOwnedTab, findElementCandidates, resolveCdpElementRef, waitForCdpSelector, readDomElementValue, executeJavascriptSource, captureScreenshot, cdp, pageDimensions, ensureWorkerRuntimeReady, locateSelectorInCdpSession };\n');
+fs.appendFileSync(path.join(fixture,'service-worker.js'),'\nexport { runDomAction, executeStep, executeStepWithRetry, serializeTerminalBrowserError, runAutonomousLinkCrawler, runAutonomousSitemapCrawler, readCrawlBoundary, recoverSavedTask, saveActiveTask, clearActiveTask, registerOwnedTab, findElementCandidates, resolveCdpElementRef, waitForCdpSelector, readDomElementValue, executeJavascriptSource, captureScreenshot, cdp, pageDimensions, ensureWorkerRuntimeReady, locateSelectorInCdpSession };\n');
 fs.appendFileSync(path.join(fixture,'service-worker-bootstrap.js'),'\nimport * as testEngine from "./service-worker.js"; globalThis.testEngine = testEngine;\n');
 const pageHtml=`<!doctype html><title>CDP fixture</title><style>body{font:16px sans-serif}input,button,select{margin:8px;padding:8px}#deep{margin-top:1200px}</style>
 <h1>Fixture text</h1><button id="counter">Increment</button><output id="count">0</output>
@@ -31,7 +31,7 @@ const pageHtml=`<!doctype html><title>CDP fixture</title><style>body{font:16px s
 <div id="shadow"></div><iframe src="/frame"></iframe><button id="deep">Deep</button>
 <script>window.clicks=0;document.querySelector('#counter').onclick=()=>{document.querySelector('#count').textContent=++window.clicks};
 document.querySelector('#shadow').attachShadow({mode:'open'}).innerHTML='<button id="shadow-button">Shadow control</button>';</script>`;
-const server=http.createServer((req,res)=>{if(crawlFixture.respond(req,res))return;if(req.url==='/slow-next'){setTimeout(()=>{res.setHeader('Content-Type','text/html');res.end(pageHtml)},600);return}if(req.url==='/redirect'){res.writeHead(302,{Location:'/redirected'});res.end();return}if(req.url==='/slow-download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=slow.txt','Content-Length':1048576,'Accept-Ranges':'bytes'});res.write(Buffer.alloc(1024));const timer=setInterval(()=>res.write(Buffer.alloc(1024)),100);res.on('close',()=>clearInterval(timer));return}if(req.url==='/download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=fixture.txt','Content-Length':13});return res.end('fixture bytes')}res.setHeader('Content-Type','text/html');res.end(req.url==='/oopif'?'<button id="oopif-button" onclick="this.textContent=\'OOPIF done\'">OOPIF control</button>':req.url==='/frame'?'<button id="frame-button">Frame control</button>':pageHtml)});
+const server=http.createServer((req,res)=>{if(crawlFixture.respond(req,res))return;if(req.url==='/fixture-slow-deadline'){setTimeout(()=>{if(!res.destroyed){res.setHeader('Content-Type','text/html');res.end(pageHtml)}},2200);return}if(req.url==='/slow-next'){setTimeout(()=>{res.setHeader('Content-Type','text/html');res.end(pageHtml)},600);return}if(req.url==='/redirect'){res.writeHead(302,{Location:'/redirected'});res.end();return}if(req.url==='/slow-download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=slow.txt','Content-Length':1048576,'Accept-Ranges':'bytes'});res.write(Buffer.alloc(1024));const timer=setInterval(()=>res.write(Buffer.alloc(1024)),100);res.on('close',()=>clearInterval(timer));return}if(req.url==='/download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=fixture.txt','Content-Length':13});return res.end('fixture bytes')}res.setHeader('Content-Type','text/html');res.end(req.url==='/oopif'?'<button id="oopif-button" onclick="this.textContent=\'OOPIF done\'">OOPIF control</button>':req.url==='/frame'?'<button id="frame-button">Frame control</button>':pageHtml)});
 const results=[];
 let cleanupTestBrowser=async()=>{};
 (async()=>{
@@ -110,6 +110,26 @@ let tabId=await worker.evaluate(async id=>{await testEngine.registerOwnedTab(id)
 const call=(action,args={})=>worker.evaluate(async ({tabId,action,args})=>testEngine.runDomAction(tabId,action,args),{tabId,action,args});
 const check=async(name,fn)=>{try {await fn();results.push({name,status:'passed'});console.log('PASS',name)}catch(e){results.push({name,status:'failed',error:String(e.stack||e)});console.error('FAIL',name,e.message)}};
 if (process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
+await check('a slow ensure_page emits a navigation timeout and removes the provisional tab', async () => {
+  const result = await worker.evaluate(async ({url, slowUrl}) => {
+    const warm = await testEngine.executeStep({taskId:'initial-window',arguments:{_prstudio_lane_id:'initial-window'}}, {type:'open_tab',url});
+    await chrome.tabs.remove(warm.tabId);
+    const state = { taskId:'deadline-fixture', arguments:{_prstudio_lane_id:'deadline-fixture'}, tabId:null };
+    const before = new Set((await chrome.tabs.query({})).map(tab => tab.id));
+    try {
+      await testEngine.executeStepWithRetry(state, {type:'ensure_page', url:slowUrl, timeoutMs:1800, waitUntil:'interactive'});
+      return {success:true};
+    } catch (error) {
+      const after = await chrome.tabs.query({});
+      return { failure:testEngine.serializeTerminalBrowserError(error), tabId:state.tabId,
+        leaked:after.some(tab => !before.has(tab.id) && (tab.url === slowUrl || tab.pendingUrl === slowUrl || tab.url === 'about:blank')) };
+    }
+  }, {url, slowUrl:url + 'fixture-slow-deadline'});
+  assert.equal(result.failure?.code, 'NETWORK_TIMEOUT', JSON.stringify(result));
+  assert.equal(result.failure?.details?.phase, 'navigation_readiness');
+  assert.equal(result.tabId, null);
+  assert.equal(result.leaked, false);
+});
 await check('side panel loads without exposing page controls or the origin profile', async () => {
   const panel = await send('Target.createTarget', { url: new URL('sidepanel.html', target.url).href, background: true });
   try {

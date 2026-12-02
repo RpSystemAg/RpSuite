@@ -4,6 +4,18 @@ import { validateCdpCommand, RAW_CDP_METHODS } from '../lib/policy.js';
 import { actionToSteps } from '../lib/protocol.js';
 import { normalizeBrowserFailure } from '../lib/browser-failure-taxonomy.js';
 
+test('deadline errors keep their phase and do not authorize an uncertain mutation replay', () => {
+  const error = { code:'STEP_EXECUTION_TIMEOUT', message:'Il passaggio ensure_page non ha terminato entro 45000 ms.',
+    details:{stepType:'ensure_page', timeoutMs:45000, do_not_repeat_mutation:true} };
+  const timeout = normalizeBrowserFailure(error);
+  assert.equal(timeout.code, 'STEP_TIMEOUT');
+  assert.equal(timeout.httpStatus, 504);
+  assert.equal(timeout.retryable, false);
+  assert.equal(timeout.details.stepType, 'ensure_page');
+  assert.equal(timeout.details.do_not_repeat_mutation, true);
+  assert.equal(normalizeBrowserFailure({...error,details:{retrySafe:true}}).retryable, true);
+});
+
 const reads = [
   'Page.getLayoutMetrics',
   'Page.getFrameTree',
