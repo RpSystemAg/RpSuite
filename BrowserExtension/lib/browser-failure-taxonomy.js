@@ -8,6 +8,7 @@ export const BROWSER_FAILURE_CODES = new Set([
   "AUTH_CHALLENGE",
   "GSC_PROPERTY_ACCESS_DENIED",
   "NETWORK_TIMEOUT",
+  "STEP_TIMEOUT",
   "PAGE_RUNTIME_ERROR",
   "SCREENSHOT_FAILED",
   "INPUT_FAILED",
@@ -41,6 +42,9 @@ const EXACT = new Map([
   ["HOST_PERMISSION_REQUIRED", "VISUAL_FOREGROUND_BLOCKED"],
   ["CDP_TIMEOUT", "NETWORK_TIMEOUT"],
   ["AGENT_TAB_NAVIGATION_TIMEOUT", "NETWORK_TIMEOUT"],
+  ["CHROME_API_TIMEOUT", "NETWORK_TIMEOUT"],
+  ["STEP_EXECUTION_TIMEOUT", "STEP_TIMEOUT"],
+  ["OPERATION_TIMEOUT", "STEP_TIMEOUT"],
 ]);
 
 function failureSemantics(originalCode, canonicalCode, details = {}, message = "") {
@@ -64,6 +68,9 @@ function failureSemantics(originalCode, canonicalCode, details = {}, message = "
   }
   if (canonicalCode === "VERIFICATION_FAILED") {
     return { failureClass: "executor_no_effect", httpStatus: 409, retryable: false, userActionRequired: false };
+  }
+  if (canonicalCode === "STEP_TIMEOUT") {
+    return { failureClass: "provider_timeout", httpStatus: 504, retryable: details.retrySafe === true, userActionRequired: false };
   }
   if (canonicalCode === "NETWORK_TIMEOUT" || canonicalCode === "QUEUE_TIMEOUT") {
     return { failureClass: "provider_timeout", httpStatus: 504, retryable: true, userActionRequired: false };

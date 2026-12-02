@@ -2983,9 +2983,14 @@ async function executeStepWithRetry(state, step) {
       const fallbackDeadlineMs = searchConsoleComposite ? 120_000 : STEP_EXECUTION_DEADLINE_MS;
       const maxDeadlineMs = searchConsoleComposite ? 150_000 : 120_000;
       const deadlineMs = boundedRuntimeTimeout(step.timeoutMs || step.timeout_ms, fallbackDeadlineMs, maxDeadlineMs, 1_000);
+      // Leave time for the navigation to report its actual error and remove
+      // provisional tabs before the outer step deadline is reached.
+      const stepInput = ["ensure_page", "open_tab", "navigate"].includes(step.type)
+        ? { ...step, navigationDeadlineAt: Date.now() + deadlineMs - 350 }
+        : step;
       const verified = await promiseWithTimeout(
         (async () => {
-          const result = await executeStep(state, step);
+          const result = await executeStep(state, stepInput);
           throwIfTaskAborted();
           if (result?.executed === false && sameOperationReadRetry.has(step.type)) {
             throw codedError("STEP_NO_PROGRESS", `Azione ${step.type} non ancora dispatchata: ${String(result?.reason || "pre_dispatch_no_progress")}`, { tabId, stepType: step.type, result, preDispatch: true });
@@ -2993,7 +2998,11 @@ async function executeStepWithRetry(state, step) {
           return verifyStepResult(state, step, result);
         })(),
         deadlineMs,
-        () => codedError("STEP_EXECUTION_TIMEOUT", `Il passaggio ${step.type} non ha terminato entro ${deadlineMs} ms.`, { tabId, stepType: step.type, timeoutMs: deadlineMs, attempt }),
+        () => codedError("STEP_EXECUTION_TIMEOUT", `Il passaggio ${step.type} non ha terminato entro ${deadlineMs} ms.`, {
+          tabId, stepType: step.type, timeoutMs: deadlineMs, attempt,
+          retrySafe: !mutatingStep && sameOperationReadRetry.has(step.type),
+          ...(mutatingStep ? { readback_required_before_retry: true, do_not_repeat_mutation: true } : {}),
+        }),
         () => cleanupTaskRuntime({ tabId }).catch(() => {}),
       );
       return verified;
@@ -4213,6 +4222,7 @@ async function executeStep(state, step) {
         expectedOrigin: step.expectedOrigin || "",
         waitUntil: step.waitUntil || "interactive",
         timeoutMs: Number(step.timeoutMs || 45000),
+        navigationDeadlineAt: step.navigationDeadlineAt,
         reason: "open_tab",
       });
     }
@@ -6990,6 +7000,7 @@ async function fileTabIntoAgentGroup(tabId, windowId) {
 async function createOwnedAgentTab(state, urlInput, meta = {}) {
   const url = validateNavigationUrl(urlInput);
   const windowId = await ensureAgentWindow();
+  assertNavigationBudget(meta.navigationDeadlineAt, null, "agent_window");
   const previousStateTabId = Number(state?.tabId || 0) || null;
   // Claim ownership before target navigation starts, but do not change the
   // lane's current-tab affinity until the new page is actually usable. A
@@ -6999,24 +7010,26 @@ async function createOwnedAgentTab(state, urlInput, meta = {}) {
   const tab = await chrome.tabs.create({ windowId, url: "about:blank", active: false });
   const tabId = Number(tab?.id || 0);
   if (!tabId) throw codedError("agent_tab_create_failed", "Chrome non ha restituito l'identificativo della nuova scheda agente.");
-  await fileTabIntoAgentGroup(tabId, windowId);
   const laneId = String(meta.laneId || state?.arguments?._prstudio_lane_id || "");
   const taskId = String(meta.taskId || state?.taskId || "");
   const expectedOrigin = String(meta.expectedOrigin || (() => { try { return new URL(url).origin; } catch { return ""; } })());
   try {
+    assertNavigationBudget(meta.navigationDeadlineAt, tabId, "tab_creation");
     await registerOwnedTab(tabId, { windowId, taskId, laneId, expectedOrigin, url, provisionalClaim: true });
 
     // Opening a tab does not require CDP. Eagerly attaching the debugger while
     // the tab is still about:blank made tab creation depend on a subsystem that
     // is only needed by later inspection/input operations. Navigation first;
     // CDP attaches lazily on the first operation that actually requires it.
+    assertNavigationBudget(meta.navigationDeadlineAt, tabId, "before_navigation");
     await chrome.tabs.update(tabId, { url, active: false });
     // Do not swallow readiness failures. A swallowed abort/timeout could leave
     // Chrome on about:blank, after which the old code incorrectly marked the
     // record non-provisional and immediately deleted its own ownership during
     // affinity binding -> ownership assertion. That is the root cause of the
     // technical_tab_not_controlled failure seen immediately after browser_open.
-    const readiness = await waitForTab(tabId, meta.waitUntil || "interactive", Number(meta.timeoutMs || 45000));
+    const readiness = await waitForTab(tabId, meta.waitUntil || "interactive", Number(meta.timeoutMs || 45000),
+      taskAbortController?.signal, { previousUrl: "about:blank", expectedUrl: url, deadlineAt: meta.navigationDeadlineAt });
     const loaded = await chrome.tabs.get(tabId);
     const committedUrl = String(loaded?.url || "");
     const resolvedUrl = candidateTabUrl(loaded, url);
@@ -7043,6 +7056,7 @@ async function createOwnedAgentTab(state, urlInput, meta = {}) {
     const domEvidence = visualStrict
       ? { skipped: true, reason: "visual_strict", href: resolvedUrl, provisional }
       : (domRows?.[0]?.result || { readyState: "", href: resolvedUrl, hasDocumentElement: false, bodyLength: 0, provisional });
+    assertNavigationBudget(meta.navigationDeadlineAt, tabId, "navigation_readback");
     await updateOwnedTab(tabId, {
       provisional,
       url: resolvedUrl,
@@ -7055,6 +7069,7 @@ async function createOwnedAgentTab(state, urlInput, meta = {}) {
     // Commit current-tab affinity only after creation/navigation reached a
     // valid committed or explicitly provisional HTTP(S) ownership state.
     await bindTabAffinity(state, tabId, meta.reason || "owned_navigation");
+    void fileTabIntoAgentGroup(tabId, windowId);
     const visualLease = visualStrict ? await ensureVisualSessionLease(state, tabId) : null;
     return { tabId, windowId, url: resolvedUrl, title: String(loaded?.title || ""), domEvidence, readiness, provisional, created: true, reused: false, adoptedExternal: false, tabDisposition: "created_background_tab", background: true, ownedBeforeNavigation: true, laneId: laneId || null, agentWindow: "dedicated_agent_window", visualStrict, visualSession: visualSessionReceipt(visualLease) };
   } catch (error) {
@@ -7644,6 +7659,7 @@ async function resolveTabId(state, step = {}) {
       expectedOrigin: (() => { try { return new URL(url).origin; } catch { return ""; } })(),
       waitUntil: step.waitUntil || step.wait_until || "interactive",
       timeoutMs: Number(step.timeoutMs || step.timeout_ms || 45000),
+      navigationDeadlineAt: step.navigationDeadlineAt,
       reason: chosen.ambiguous ? "auto_disambiguated_new_tab" : "auto_bootstrap_tab",
     });
     return created.tabId;
@@ -7709,6 +7725,7 @@ async function ensureOwnedPage(state, step = {}) {
       expectedOrigin,
       waitUntil: step.waitUntil || step.wait_until || "interactive",
       timeoutMs: Number(step.timeoutMs || step.timeout_ms || 45000),
+      navigationDeadlineAt: step.navigationDeadlineAt,
       reason: "auto_open_url",
     });
   }
@@ -7732,12 +7749,16 @@ async function ensureOwnedPage(state, step = {}) {
       expectedOrigin,
       waitUntil: step.waitUntil || step.wait_until || "interactive",
       timeoutMs: Number(step.timeoutMs || step.timeout_ms || 45000),
+      navigationDeadlineAt: step.navigationDeadlineAt,
       reason: "origin_safe_new_tab",
     });
   }
-  if (!urlMatches(String(current.url || ""), url)) {
-    await chrome.tabs.update(tabId, { url });
-    await waitForTab(tabId, step.waitUntil || step.wait_until || "interactive", Number(step.timeoutMs || step.timeout_ms || 45000), taskAbortController?.signal, { previousUrl: String(current.url || ''), expectedUrl: url });
+  const sameUrl = urlMatches(String(current.url || ""), url);
+  assertNavigationBudget(step.navigationDeadlineAt, tabId, "before_navigation");
+  if (!sameUrl) await chrome.tabs.update(tabId, { url });
+  if (!sameUrl || current.status === "loading" || current.pendingUrl) {
+    await waitForTab(tabId, step.waitUntil || step.wait_until || "interactive", Number(step.timeoutMs || step.timeout_ms || 45000),
+      taskAbortController?.signal, { previousUrl: String(current.url || ""), expectedUrl: url, deadlineAt: step.navigationDeadlineAt });
   }
   const loaded = await chrome.tabs.get(tabId);
   const loadedUrl = String(loaded.url || "");
@@ -7746,6 +7767,7 @@ async function ensureOwnedPage(state, step = {}) {
     await appendLog("tab.navigation_effect_unverified", { tabId, requestedUrl: url, actualUrl: loadedUrl, evidence: urlEvidence, taskId: state?.taskId || "" }).catch(() => {});
     throw codedError("navigation_effect_unverified", `La navigazione non ha raggiunto l'URL richiesto.`, { tabId, requestedUrl: url, actualUrl: loadedUrl, evidence: urlEvidence, executed: true, readback_required_before_retry: true, do_not_repeat_mutation: true, next_action: { action: "page_snapshot", arguments: { tab_id: tabId } } });
   }
+  assertNavigationBudget(step.navigationDeadlineAt, tabId, "navigation_readback");
   await updateOwnedTab(tabId, { url: loadedUrl, title: loaded.title || "", expectedOrigin, taskId: state?.taskId || "" });
   await bindTabAffinity(state, tabId, "auto_navigate_url_verified");
   return { tabId, url: loadedUrl, title: loaded.title || "", created: false, reused: true, navigationVerified: true, urlEvidence, adoptedExternal: Boolean((await ownedTab(tabId).catch(() => null))?.adoptedExternal), tabDisposition: Boolean((await ownedTab(tabId).catch(() => null))?.adoptedExternal) ? "adopted_existing_tab" : "reused_owned_tab", background: true };
@@ -12503,20 +12525,34 @@ function navigationDocumentReady(probe, navigation) {
   return actual !== String(navigation.previousUrl || '') || compareUrlEvidence(actual, navigation.expectedUrl || '').matched;
 }
 
+function assertNavigationBudget(deadlineAt, tabId, phase) {
+  if (Number(deadlineAt) > 0 && Date.now() >= Number(deadlineAt)) {
+    throw codedError("AGENT_TAB_NAVIGATION_TIMEOUT", "Tempo di navigazione esaurito.", { tabId, phase });
+  }
+}
+
 async function waitForTab(tabId, status = "complete", timeoutMs = 30000, signal = taskAbortController?.signal, navigation = null) {
   const requested = String(status || "complete").toLowerCase();
   if (["none", "no_wait", "nowait"].includes(requested)) {
     const tab = await chrome.tabs.get(tabId);
     return { readiness: "no_wait", requestedState: requested, tabStatus: tab.status || "" };
   }
-  const deadline = Date.now() + boundedRuntimeTimeout(timeoutMs, 30_000, 120_000);
+  const ownDeadline = Date.now() + boundedRuntimeTimeout(timeoutMs, 30_000, 120_000);
+  const deadline = Math.min(ownDeadline, Number(navigation?.deadlineAt || ownDeadline));
   const wantsInteractive = ["interactive", "domcontentloaded", "dom_content_loaded"].includes(requested);
+  let finalProbe = null;
+  const checkSignal = () => {
+    if (!signal?.aborted) return;
+    const reason = String(signal.reason || "task_aborted");
+    throw codedError(reason === "lease_lost" ? "LEASE_LOST" : reason === "cancelled_by_user" ? "TASK_CANCELLED" : "TASK_ABORTED", `Caricamento interrotto: ${reason}`);
+  };
+  checkSignal();
   while (Date.now() < deadline) {
-    if (signal?.aborted) {
-      const reason = String(signal?.reason || "task_aborted");
-      throw codedError(reason === "lease_lost" ? "LEASE_LOST" : reason === "cancelled_by_user" ? "TASK_CANCELLED" : "TASK_ABORTED", `Caricamento interrotto: ${reason}`);
-    }
-    const probe = await tabDomReadiness(tabId).catch(() => null);
+    const remaining = deadline - Date.now();
+    if (remaining < 250) break;
+    const probe = await promiseWithTimeout(tabDomReadiness(tabId), Math.min(remaining, 1500)).catch(() => null);
+    checkSignal();
+    finalProbe = probe;
     if (probe && navigationDocumentReady(probe, navigation)) {
       if (requested === "complete" && (probe.tab?.status === "complete" || probe.readyState === "complete")) {
         return { readiness: "complete", requestedState: requested, tabStatus: probe.tab?.status || "", readyState: probe.readyState };
@@ -12528,16 +12564,19 @@ async function waitForTab(tabId, status = "complete", timeoutMs = 30000, signal 
         return { readiness: "tab_status", requestedState: requested, tabStatus: probe.tab?.status || "", readyState: probe.readyState };
       }
     }
-    await sleep(80);
+    await sleep(Math.min(80, Math.max(0, deadline - Date.now())));
   }
+  checkSignal();
   // Some SPAs keep Chrome's tab status in loading while the document is already
   // interactive and usable. Error/blank pages remain technical load failures, while a
   // healthy DOM is accepted instead of becoming a false runtime timeout.
-  const finalProbe = await tabDomReadiness(tabId).catch(() => null);
   if (finalProbe?.usable && navigationDocumentReady(finalProbe, navigation) && ["interactive", "complete"].includes(finalProbe.readyState)) {
     return { readiness: "dom_readiness_timeout_fallback", requestedState: requested, tabStatus: finalProbe.tab?.status || "", readyState: finalProbe.readyState, softReady: true };
   }
-  throw new Error(`Timeout caricamento scheda ${tabId}`);
+  throw codedError("AGENT_TAB_NAVIGATION_TIMEOUT", `Timeout caricamento scheda ${tabId}`, {
+    tabId, phase: "navigation_readiness", requestedState: requested,
+    readyState: finalProbe?.readyState || "", tabStatus: finalProbe?.tab?.status || "",
+  });
 }
 
 function startHeartbeat() {
