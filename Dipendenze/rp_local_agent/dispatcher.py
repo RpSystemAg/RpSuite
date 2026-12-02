@@ -1,4 +1,5 @@
 from __future__ import annotations
+from . import __release__
 import os,shutil,time,hashlib,json,hmac,re
 from .embedded_powershell import executable as embedded_powershell
 
@@ -51,7 +52,7 @@ class Dispatcher:
             'desktop.uia.select','desktop.uia.scroll'
         }:
             raise PermissionError('desktop_unbound_mutation_disabled_use_desktop_bound')
-        if opcode=='local.status':return {'ok':True,'platform':os.name,'tools':{x:shutil.which(x) for x in ['git','node','npm','python','python3','php','composer','bash','pwsh','powershell','7z','ffmpeg']},'browser':self.browser.status()}
+        if opcode=='local.status':return {'ok':True,'platform':os.name,'release_version':__release__,'tools':{x:shutil.which(x) for x in ['git','node','npm','python','python3','php','composer','bash','pwsh','powershell','7z','ffmpeg']},'browser':self.browser.status()}
         if opcode=='local.analysis.file':
             if not self.analysis:raise RuntimeError('analysis_provider_unavailable')
             return self.analysis.file(a['path'],a.get('kind','auto'),int(a.get('max_bytes',8*1024*1024)))

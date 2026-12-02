@@ -1,18 +1,18 @@
 {
   "component": "Estensione",
-  "delivery": "chat-continuation",
+  "delivery": "recover-browser-batch-receipts",
   "files": {
     "BUILD-INFO.json": {
       "size": 2664,
-      "sha256": "3e66ab568a2b09c40bdcf2e136b5bb217d68a82fc1dbfe93089b9c1da6a9df2d"
+      "sha256": "37b518ceb81d77ecf026b5e2522be2d6d43c76696a3ab9ce7112f46bdc77902e"
     },
     "CHANGELOG.md": {
       "size": 27755,
       "sha256": "368b0e59f7fbcf619501b90460375a251d6aff47430aa0c9373851e306f425ba"
     },
     "COMPONENT-MANIFEST.json": {
-      "size": 77204,
-      "sha256": "a33fd293986c92eadfb36f47fa81cfad1bef13b56c7a9bc2a35f3411bf8b7a7f"
+      "size": 77217,
+      "sha256": "f33ae81b3d8433647830de7d9afc5e447c889df6ea96f57bbfb0af592c694803"
     },
     "THIRD-PARTY-LICENSES/PLAYWRIGHT-APACHE-2.0.txt": {
       "size": 11601,
@@ -1519,8 +1519,8 @@
       "sha256": "efc400d092cdbbcda58088468d18f93c0db7c4828eefa16cec68651217ab546d"
     },
     "lib/protocol.js": {
-      "size": 43865,
-      "sha256": "f134e15bfd68c8e8eaba43101c74998233e0f1abe604677543162ce3e6054a86"
+      "size": 44668,
+      "sha256": "351b3007ec14a2f05fc47f83c1463b75085f67011b502533c5402ca05e1e9499"
     },
     "lib/reconnect-backoff.js": {
       "size": 2666,
@@ -1612,7 +1612,7 @@
     },
     "manifest.json": {
       "size": 1864,
-      "sha256": "456c8021cd1ecb5f6dad03b966bae8c058b03d9bc7b8a69f7dda9376d8559bf3"
+      "sha256": "8424ddf74828aa0bb308bc39618b89ed97b6280e3a5d8eb24c8122483816849a"
     },
     "page-runtime-main.js": {
       "size": 640,
@@ -1627,8 +1627,8 @@
       "sha256": "5cf0fac76e0d5e7dbafddd826af0c7d44ae60232aedc32e766f660b208be2f0a"
     },
     "service-worker.js": {
-      "size": 766636,
-      "sha256": "d353f2d8199530d88bc28329bee076861e0bdc77f110425862bbf6385a636201"
+      "size": 766774,
+      "sha256": "6bca31585218fe0ea498e745f87a73a424291e365245214c0c22ba41df0e6bc2"
     },
     "sidepanel.css": {
       "size": 3583,

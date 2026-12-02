@@ -56,6 +56,7 @@ export function resumableState(saved, serverTask) {
   const serverStep = serverTask.step_index;
   const selectedStep = serverStep === undefined || serverStep === null ? saved.stepIndex : serverStep;
   const validStep = Number.isSafeInteger(Number(selectedStep)) && Number(selectedStep) >= 0;
+  const serverResult = serverTask.checkpoint?.last_result;
   return {
     ...saved,
     leaseToken: serverTask.lease_token,
@@ -66,7 +67,22 @@ export function resumableState(saved, serverTask) {
     objective: String(serverTask.objective || saved.objective || ""),
     stepIndex: validStep ? Number(selectedStep) : 0,
     checkpoint: serverTask.checkpoint ?? saved.checkpoint,
+    tabId: serverResult && Object.hasOwn(serverResult, "tabId") ? serverResult.tabId : saved.tabId,
   };
+}
+
+export function restoreBrowserFlowResults(checkpoint, stepCount, nextStep) {
+  const receipt = checkpoint?.last_result;
+  if (receipt?.flow !== true || receipt.stepCount !== stepCount || !Array.isArray(receipt.results)) return [];
+  const rows = [];
+  let previous = -1;
+  for (const row of receipt.results) {
+    if (!Number.isSafeInteger(row?.index) || row.index <= previous || row.index >= stepCount
+        || !/^[a-f0-9]{64}$/.test(row.step_digest || "") || !row.result || typeof row.result !== "object" || Array.isArray(row.result)) return [];
+    previous = row.index;
+    if (row.index < nextStep) rows.push(row);
+  }
+  return rows;
 }
 
 function tabArg(args) {
