@@ -3,6 +3,8 @@
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const {spawn}=require('node:child_process');
 const crawlFixture = require('./crawl-recovery-fixture.cjs');
+const chatFixture = require('./chat-continuation-fixture.cjs');
+const chatOnly = process.env.RPSUITE_TEST_CHAT_CONTINUATION === 'only';
 const ext=process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(__dirname,'..');
 const scratch=path.resolve(process.env.RPSUITE_TEST_WORK || 'work/e2e');fs.mkdirSync(scratch,{recursive:true});
 const fixture=path.join(scratch,'extension');fs.cpSync(ext,fixture,{recursive:true});
@@ -31,11 +33,19 @@ const pageHtml=`<!doctype html><title>CDP fixture</title><style>body{font:16px s
 <div id="shadow"></div><iframe src="/frame"></iframe><button id="deep">Deep</button>
 <script>window.clicks=0;document.querySelector('#counter').onclick=()=>{document.querySelector('#count').textContent=++window.clicks};
 document.querySelector('#shadow').attachShadow({mode:'open'}).innerHTML='<button id="shadow-button">Shadow control</button>';</script>`;
-const server=http.createServer((req,res)=>{if(crawlFixture.respond(req,res))return;if(req.url==='/fixture-slow-deadline'){setTimeout(()=>{if(!res.destroyed){res.setHeader('Content-Type','text/html');res.end(pageHtml)}},2200);return}if(req.url==='/slow-next'){setTimeout(()=>{res.setHeader('Content-Type','text/html');res.end(pageHtml)},600);return}if(req.url==='/redirect'){res.writeHead(302,{Location:'/redirected'});res.end();return}if(req.url==='/slow-download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=slow.txt','Content-Length':1048576,'Accept-Ranges':'bytes'});res.write(Buffer.alloc(1024));const timer=setInterval(()=>res.write(Buffer.alloc(1024)),100);res.on('close',()=>clearInterval(timer));return}if(req.url==='/download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=fixture.txt','Content-Length':13});return res.end('fixture bytes')}res.setHeader('Content-Type','text/html');res.end(req.url==='/oopif'?'<button id="oopif-button" onclick="this.textContent=\'OOPIF done\'">OOPIF control</button>':req.url==='/frame'?'<button id="frame-button">Frame control</button>':pageHtml)});
+const server=chatOnly ? http.createServer(chatFixture.respond) : http.createServer((req,res)=>{if(crawlFixture.respond(req,res))return;if(req.url==='/fixture-slow-deadline'){setTimeout(()=>{if(!res.destroyed){res.setHeader('Content-Type','text/html');res.end(pageHtml)}},2200);return}if(req.url==='/slow-next'){setTimeout(()=>{res.setHeader('Content-Type','text/html');res.end(pageHtml)},600);return}if(req.url==='/redirect'){res.writeHead(302,{Location:'/redirected'});res.end();return}if(req.url==='/slow-download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=slow.txt','Content-Length':1048576,'Accept-Ranges':'bytes'});res.write(Buffer.alloc(1024));const timer=setInterval(()=>res.write(Buffer.alloc(1024)),100);res.on('close',()=>clearInterval(timer));return}if(req.url==='/download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=fixture.txt','Content-Length':13});return res.end('fixture bytes')}res.setHeader('Content-Type','text/html');res.end(req.url==='/oopif'?'<button id="oopif-button" onclick="this.textContent=\'OOPIF done\'">OOPIF control</button>':req.url==='/frame'?'<button id="frame-button">Frame control</button>':pageHtml)});
 const results=[];
 let cleanupTestBrowser=async()=>{};
 (async()=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const url=`http://127.0.0.1:${server.address().port}/`;
+if (chatOnly) {
+  const policyFile = path.join(fixture,'lib/chat-continuation.js');
+  const policy = fs.readFileSync(policyFile,'utf8');
+  assert.ok(policy.includes('const CHAT_ORIGIN = "https://chatgpt.com"'));
+  fs.writeFileSync(policyFile,policy.replace('const CHAT_ORIGIN = "https://chatgpt.com"', 'const CHAT_ORIGIN = '+JSON.stringify(new URL(url).origin)));
+  manifest.content_scripts = [{ js:['chat-continuation-watch.js'], matches:['http://127.0.0.1/*'], run_at:'document_idle' }];
+  fs.writeFileSync(path.join(fixture,'manifest.json'),JSON.stringify(manifest));
+}
 const profile=path.join(scratch,'raw-profile-'+Date.now());fs.mkdirSync(path.join(profile,'Default'),{recursive:true});fs.writeFileSync(path.join(profile,'Default','Preferences'),JSON.stringify({extensions:{ui:{developer_mode:true}}}));
 const browserProcess=spawn(process.env.RPSUITE_TEST_BROWSER_EXE || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',['--headless=new','--enable-unsafe-extension-debugging','--site-per-process','--no-first-run','--no-sandbox','--disable-component-update','--disable-background-networking',`--user-data-dir=${profile}`,'--remote-debugging-port=0',...(process.env.RPSUITE_TEST_LOAD_EXTENSION_API==='1'?[]:[`--disable-extensions-except=${fixture}`,`--load-extension=${fixture}`]),'about:blank'],{windowsHide:true,stdio:['ignore','ignore','pipe']});
 cleanupTestBrowser=async()=>{browserProcess.kill()};
@@ -109,7 +119,8 @@ console.log('Fixture created',page.id);
 let tabId=await worker.evaluate(async id=>{await testEngine.registerOwnedTab(id);return id},page.id);
 const call=(action,args={})=>worker.evaluate(async ({tabId,action,args})=>testEngine.runDomAction(tabId,action,args),{tabId,action,args});
 const check=async(name,fn)=>{try {await fn();results.push({name,status:'passed'});console.log('PASS',name)}catch(e){results.push({name,status:'failed',error:String(e.stack||e)});console.error('FAIL',name,e.message)}};
-if (process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
+if (chatOnly) await chatFixture.checkContinuation({check, worker, url, wait});
+if (!chatOnly && process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
 await check('a slow ensure_page emits a navigation timeout and removes the provisional tab', async () => {
   const result = await worker.evaluate(async ({url, slowUrl}) => {
     const warm = await testEngine.executeStep({taskId:'initial-window',arguments:{_prstudio_lane_id:'initial-window'}}, {type:'open_tab',url});
@@ -410,7 +421,7 @@ if(process.env.RPSUITE_TEST_SERVICES==='1') {
 }
 if (['1','only'].includes(process.env.RPSUITE_TEST_CRAWL_RESTART)) await crawlFixture.checkRecovery({check, worker, url, target, send, wait, detachWorker: () => send('Target.detachFromTarget',{sessionId}), setSession: id => { sessionId = id; }});
 console.log(JSON.stringify({browser:ctx.browser().version(),passed:results.filter(r=>r.status==='passed').length,failed:results.filter(r=>r.status==='failed').length}));
-fs.writeFileSync(path.join(scratch,'results.json'),JSON.stringify({browser:ctx.browser().version(),content_scripts_enabled:false,test_harness:process.env.RPSUITE_TEST_GOOGLE_ONLY==='1'?'real_MV3_Google_sequential':'real_MV3_with_content_scripts_disabled',production_native_host_disabled:true,runtime_sha256:Object.fromEntries(JSON.parse(fs.readFileSync(path.join(ext,'BUILD-INFO.json'),'utf8')).executor_source_scope.map(f=>[f,require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(ext,f))).digest('hex')])),results},null,2));
+fs.writeFileSync(path.join(scratch,'results.json'),JSON.stringify({browser:ctx.browser().version(),content_scripts_enabled:chatOnly,test_harness:chatOnly?'real_MV3_chat_continuation_fixture':process.env.RPSUITE_TEST_GOOGLE_ONLY==='1'?'real_MV3_Google_sequential':'real_MV3_with_content_scripts_disabled',production_native_host_disabled:true,runtime_sha256:Object.fromEntries(JSON.parse(fs.readFileSync(path.join(ext,'BUILD-INFO.json'),'utf8')).executor_source_scope.map(f=>[f,require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(ext,f))).digest('hex')])),results},null,2));
 if(results.some(r=>r.status==='failed'))process.exitCode=1;
 }finally{await ctx.close();server.close();}
 })().catch(async e=>{console.error(e);await cleanupTestBrowser();server.close();process.exitCode=1});

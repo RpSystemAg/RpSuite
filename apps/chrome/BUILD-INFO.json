@@ -22,7 +22,7 @@
   "official_playwright_optional": true,
   "playwright_runtime_required": false,
   "locator_semantics": "CDP-first Browser Engine is authoritative for browser registry actions; official Playwright is compatibility-only and never selected automatically.",
-  "extension_version": "2.0.24",
+  "extension_version": "2.0.25",
   "wordpress_companion_version": "2.0.35",
   "native_session_contract": "Verify the loopback endpoint and exact native session. When hello_ack_version=1 is negotiated, confirm the profile, session, extension and connection epoch before accepting commands.",
   "executor_source_scope": [
@@ -30,6 +30,9 @@
     "service-worker-bootstrap.js",
     "service-worker.js",
     "page-runtime.js",
+    "chat-continuation-watch.js",
+    "lib/chat-continuation.js",
+    "lib/chat-continuation-page.js",
     "lib/rp-playwright-extension-bridge.js",
     "lib/bridge-cdp-policy.js",
     "sidepanel.js"
@@ -49,5 +52,11 @@
   "incident_recovery": {
     "source": "cycle05-browser-observation-recovery",
     "surface": "Chrome"
+  },
+  "chat_continuation": {
+    "mode": "normal_chat",
+    "transport": "chatgpt_web_ui",
+    "authorization": "reuse_existing_connection",
+    "submission": "at_most_once_with_rendered_readback"
   }
 }

@@ -1,3 +1,8 @@
+## 2.0.25
+
+- Resume pending RpConnector work in a new normal ChatGPT chat through the browser composer and the existing app connection.
+- Check the source checkpoint and next chat delivery. Keep uncertain submissions and writes from being replayed automatically.
+
 ## 2.0.9
 
 - Negotiate and confirm the Local bridge identity before sending browser commands. Show compatibility mode when the host predates this confirmation.

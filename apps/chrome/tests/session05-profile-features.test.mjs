@@ -7,7 +7,10 @@ import { isMutatingStep } from '../lib/policy.js';
 const manifest=JSON.parse(fs.readFileSync(new URL('../manifest.json',import.meta.url)));
 for(const permission of ['debugger','history','notifications','bookmarks','downloads','nativeMessaging','tabGroups'])assert.ok(manifest.permissions.includes(permission));
 assert.deepEqual(manifest.host_permissions, ['http://*/*', 'https://*/*']);
-assert.deepEqual(manifest.content_scripts.flatMap(script => script.matches), manifest.host_permissions);
+const continuationWatch = manifest.content_scripts.find(script => script.js.includes("chat-continuation-watch.js"));
+assert.deepEqual(continuationWatch?.matches, ["https://chatgpt.com/*"]);
+assert.ok(!continuationWatch.all_frames && !continuationWatch.match_about_blank);
+assert.deepEqual(manifest.content_scripts.filter(script => script !== continuationWatch).flatMap(script => script.matches), manifest.host_permissions);
 assert.ok(manifest.background.service_worker);
 for(const [family,reads,writes] of [
   ['history',['search','visits'],['add','delete_url']],
