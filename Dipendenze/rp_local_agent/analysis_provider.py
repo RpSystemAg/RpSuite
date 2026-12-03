@@ -4,6 +4,11 @@ import csv
 import io
 import json
 import math
+import hashlib
+import subprocess
+import sys
+import os
+from pathlib import Path
 from collections import Counter
 from fractions import Fraction
 
@@ -38,8 +43,8 @@ class AnalysisProvider:
     def __init__(self, fs):
         self.fs = fs
 
-    def file(self, path, kind="auto", max_bytes=DEFAULT_MAX_BYTES):
-        if kind not in ("auto", "json", "csv", "text"):
+    def file(self, path, kind="auto", max_bytes=DEFAULT_MAX_BYTES, *, document_options=None):
+        if kind not in ("auto", "json", "csv", "text", "pdf", "docx", "xlsx"):
             raise ValueError("analysis_unsupported_kind")
         if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or not 1 <= max_bytes <= HARD_MAX_BYTES:
             raise ValueError("analysis_invalid_max_bytes")
@@ -56,7 +61,12 @@ class AnalysisProvider:
         suffix = p.suffix.lower()
         detected = kind
         if kind == "auto":
-            detected = "json" if suffix == ".json" else "csv" if suffix in (".csv", ".tsv") else "text"
+            detected = {".json":"json", ".csv":"csv", ".tsv":"csv", ".pdf":"pdf",
+                        ".docx":"docx", ".xlsx":"xlsx", ".xlsm":"xlsx"}.get(suffix,"text")
+            if suffix in (".doc",".xls",".docm",".xlsb",".odt",".ods",".ppt",".pptx"):
+                raise ValueError("analysis_unsupported_document_format")
+        if detected in ("pdf","docx","xlsx"):
+            return self._document(raw, detected, document_options or {})
         if detected == "json":
             value = json.loads(raw.decode("utf-8-sig"), parse_constant=_reject_constant, parse_float=_finite_float)
             return {"kind": "json", "size": size, "shape": self._shape(value),
@@ -66,6 +76,40 @@ class AnalysisProvider:
         text = raw.decode("utf-8", errors="replace")
         return {"kind": "text", "size": size, "lines": len(text.splitlines()),
                 "words": len(text.split()), "characters": len(text), "preview": text[:4000]}
+
+    def _document(self, raw, kind, options):
+        allowed = {"offset","text_offset","limit","sheet","column_start","column_limit","data_only","expected_sha256"}
+        if not isinstance(options,dict) or set(options)-allowed:
+            raise ValueError("document_invalid_options")
+        args = dict(options)
+        digest = hashlib.sha256(raw).hexdigest()
+        expected = args.pop("expected_sha256",None)
+        if expected is not None and expected != digest:
+            raise ValueError("document_snapshot_changed")
+        args["kind"] = kind
+        encoded = json.dumps(args,ensure_ascii=True,allow_nan=False)
+        if len(encoded)>4096:
+            raise ValueError("document_options_budget_exceeded")
+        script = Path(__file__).with_name("document_reader.py")
+        try:
+            result = subprocess.run([sys.executable,"-I","-B",str(script),encoded],
+                                    input=raw,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+                                    timeout=25,check=True,
+                                    creationflags=subprocess.CREATE_NO_WINDOW if os.name=="nt" else 0)
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError("document_parse_timeout") from exc
+        except subprocess.CalledProcessError as exc:
+            raise RuntimeError("document_worker_failed") from exc
+        if len(result.stdout)>44000:
+            raise RuntimeError("document_output_budget_exceeded")
+        payload = json.loads(result.stdout)
+        if not isinstance(payload,dict):
+            raise RuntimeError("document_worker_invalid_response")
+        if "error" in payload:
+            raise ValueError(payload["error"])
+        if payload.get("sha256") != digest or payload.get("size") != len(raw) or payload.get("kind") != kind:
+            raise RuntimeError("document_worker_snapshot_mismatch")
+        return payload
 
     def _csv(self, raw, size, suffix):
         dialect = csv.excel_tab if suffix == ".tsv" else csv.excel
