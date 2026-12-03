@@ -88,6 +88,12 @@ $resume = $run->invoke(null, ['action'=>'run','workflow_id'=>array_key_first($in
     'inputs'=>['resume'=>true,'request_id'=>'fixture']], []);
 workflow_assert(is_wp_error($resume) && $resume->get_error_code() === 'prstudio_workflow_resume_dry_run',
     'Dry-run must reject resuming a prior workflow before claiming its checkpoint.');
+foreach (array_slice(array_keys($index), 0, 20) as $id) {
+    $typed = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$id, 'operation_kind'=>'workflow']);
+    $untyped = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$id]);
+    workflow_assert(($typed['workflow_id'] ?? '') === $id && ($untyped['workflow_id'] ?? '') === $id,
+        'Compact routing must preserve typed and untyped workflow identity.');
+}
 $snapshotControls = 0;
 $counts = $errors = $signatures = [];
 foreach ($index as $id => $expectedPhases) {

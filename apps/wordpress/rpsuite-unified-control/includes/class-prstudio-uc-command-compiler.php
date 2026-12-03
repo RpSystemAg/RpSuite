@@ -43,8 +43,25 @@ final class PRSTUDIO_UC_Command_Compiler {
         return self::$routes;
     }
 
+    // Keep the full warm() API for explicit catalog diagnostics. The normal
+    // request uses only non-workflow routes and metadata; workflow opcodes
+    // already have their own lossless, bounded exact index.
+    private static ?array $compact_routes = null;
+    private static function runtime_routes(): array {
+        if ( null !== self::$compact_routes ) { return self::$compact_routes; }
+        $path = self::root() . 'contract/command-routes-compact.json';
+        if ( ! is_file( $path ) ) { return self::warm(); }
+        $raw = file_get_contents( $path, false, null, 0, 2097153 );
+        $data = is_string($raw) && strlen($raw) <= 2097152 ? json_decode($raw,true) : null;
+        if ( ! is_array($data) || ! isset($data['routes'], $data['exact']['capability'], $data['exact']['tool'], $data['counts'], $data['command_routes_hash']) ) {
+            throw new RuntimeException('compact_command_routes_invalid');
+        }
+        return self::$compact_routes = $data;
+    }
+
     public static function invalidate(): void {
         self::$routes = null;
+        self::$compact_routes = null;
         if ( function_exists( 'wp_cache_delete' ) ) { wp_cache_delete( self::CACHE_KEY, self::CACHE_GROUP ); }
     }
 
@@ -462,7 +479,7 @@ final class PRSTUDIO_UC_Command_Compiler {
     }
 
     private static function lookup( string $intent ): ?array {
-        $data = self::warm();
+        $data = self::runtime_routes();
         $raw = trim( $intent );
         $normalized = self::normalize_intent( $raw );
         $routes = (array) ( $data['routes'] ?? array() );
@@ -477,6 +494,10 @@ final class PRSTUDIO_UC_Command_Compiler {
             $exact = (array) ( $data['exact'][ $kind ] ?? array() );
             if ( isset( $exact[ $raw ] ) ) { return array( 'intent'=>$raw, 'route'=>(array)$exact[$raw], 'match'=>'exact_'.$kind ); }
             if ( isset( $exact[ $normalized ] ) ) { return array( 'intent'=>$normalized, 'route'=>(array)$exact[$normalized], 'match'=>'exact_'.$kind.'_normalized' ); }
+        }
+        foreach (array_unique(array($raw,$normalized)) as $candidate) {
+            $workflow=self::workflow_route($candidate,'workflow');
+            if ($workflow) { return array('intent'=>$candidate,'route'=>$workflow,'match'=>'exact_workflow'); }
         }
         $complete = self::lookup_complete_runtime_registry( $raw );
         if ( null !== $complete ) { return $complete; }
@@ -518,7 +539,7 @@ final class PRSTUDIO_UC_Command_Compiler {
         if ( ! isset( $hot['route_action'][ $probe ] ) ) { return null; }
         // Reuse the canonical route/action compatibility resolver so capability
         // IDs, opcodes and executor metadata stay generated from one contract.
-        return self::lookup_route_action_compat( str_replace('-', '_', trim($route_hint,'/')) . '_' . $operation, self::warm() );
+        return self::lookup_route_action_compat( str_replace('-', '_', trim($route_hint,'/')) . '_' . $operation, self::runtime_routes() );
     }
 
     /**
@@ -535,7 +556,7 @@ final class PRSTUDIO_UC_Command_Compiler {
         if ($workflow) {
             return array('intent'=>$raw,'route'=>$workflow,'match'=>'explicit_operation_kind_workflow');
         }
-        $data = self::warm();
+        $data = self::runtime_routes();
         $normalized = self::normalize_intent( $raw );
         $declared=(string)($envelope['operation_kind']??'');if($declared&&isset($data['exact'][$declared][$raw]))return array('intent'=>$raw,'route'=>(array)$data['exact'][$declared][$raw],'match'=>'explicit_operation_kind_'.$declared);
         if ( preg_match('/^rpconnector_(.+_manage)$/', self::segment($raw), $family) ) {
@@ -559,6 +580,13 @@ final class PRSTUDIO_UC_Command_Compiler {
                 if ( '' !== $candidate && isset( $exact[ $candidate ] ) ) {
                     return array( 'intent'=>$candidate, 'route'=>(array)$exact[$candidate], 'match'=>'explicit_operation_exact_' . $kind );
                 }
+            }
+        }
+
+        if ('' === $declared || 'workflow' === $declared) {
+            foreach (array_unique(array($raw,$normalized)) as $candidate) {
+                $workflow=self::workflow_route($candidate,'workflow');
+                if ($workflow) { return array('intent'=>$candidate,'route'=>$workflow,'match'=>'explicit_operation_exact_workflow'); }
             }
         }
 
@@ -951,7 +979,7 @@ final class PRSTUDIO_UC_Command_Compiler {
             if ( ! $browser_objective && ( 'browser_actions' === $kind || 'browser' === $domain || 'browser_dom' === $domain ) ) { continue; }
 
             if ( 'capabilities' === $kind ) {
-                $route = (array) ( self::warm()['exact']['capability'][ $id ] ?? array() );
+                $route = (array) ( self::runtime_routes()['exact']['capability'][ $id ] ?? array() );
                 if ( $route ) {
                     return array('intent'=>$id,'route'=>$route,'match'=>'objective_unified_registry','registry_score'=>(int)($item['score']??0),'registry_query'=>$query);
                 }
@@ -960,8 +988,8 @@ final class PRSTUDIO_UC_Command_Compiler {
 
             if ( 'wordpress_woocommerce_operations' === $kind ) {
                 $action = (string) ( $item['action'] ?? $id );
-                $found = self::lookup_route_action_compat( $action, self::warm() );
-                if ( null === $found ) { $found = self::lookup_route_action_compat( $id, self::warm() ); }
+                $found = self::lookup_route_action_compat( $action, self::runtime_routes() );
+                if ( null === $found ) { $found = self::lookup_route_action_compat( $id, self::runtime_routes() ); }
                 if ( null === $found ) {
                     $found = self::agency_action_route( $action, (string)($item['strategy']??''), $item );
                 }
@@ -1097,7 +1125,7 @@ final class PRSTUDIO_UC_Command_Compiler {
     /** Build a generated WordPress route/action with typed defaults. */
     private static function objective_entity_operation_route( string $route, string $operation, array $defaults = array() ): ?array {
         $intent = str_replace( '-', '_', trim( $route, '/' ) ) . '_' . str_replace( '-', '_', $operation );
-        return self::route_with_defaults( self::lookup_route_action_compat( $intent, self::warm() ), $defaults );
+        return self::route_with_defaults( self::lookup_route_action_compat( $intent, self::runtime_routes() ), $defaults );
     }
 
     /** Mutations that identify an existing object must never run without its target. */
@@ -1581,7 +1609,12 @@ final class PRSTUDIO_UC_Command_Compiler {
         $raw=trim((string)($envelope['operation']??''));
         $declared=(string)($envelope['operation_kind']??'');
         $workflow=self::workflow_route($raw,$declared);
-        $registry=$workflow ? array('exact'=>array('workflow'=>array($raw=>$workflow))) : self::warm();
+        $registry=$workflow ? array('exact'=>array('workflow'=>array($raw=>$workflow))) : self::runtime_routes();
+        if (!$workflow && '' === $declared && $raw && !isset($registry['routes'][$raw])
+            && !isset($registry['exact']['capability'][$raw]) && !isset($registry['exact']['tool'][$raw])) {
+            $workflow=self::workflow_route($raw,'workflow');
+            if($workflow) $registry['exact']['workflow'][$raw]=$workflow;
+        }
         $kinds=array();
         if($raw&&!isset($registry['routes'][$raw]))foreach(array('capability','workflow','tool') as $kind){if(isset($registry['exact'][$kind][$raw]))$kinds[$kind]=$registry['exact'][$kind][$raw];}
         if($declared&&isset($registry['routes'][$raw])&&$registry['routes'][$raw]['kind']!==$declared){
@@ -2364,8 +2397,8 @@ final class PRSTUDIO_UC_Command_Compiler {
                 $detail = PRSTUDIO_UC_Complete_Runtime_Registry::detail( 'wordpress_woocommerce_operations', $id );
                 if ( ! is_array($detail) || 'wordpress' !== strtolower((string)($detail['executor']??'')) ) { continue; }
                 $action = (string)($detail['action']??$id);
-                $native = self::lookup_route_action_compat( $action, self::warm() );
-                if ( null === $native ) { $native = self::lookup_route_action_compat( $id, self::warm() ); }
+                $native = self::lookup_route_action_compat( $action, self::runtime_routes() );
+                if ( null === $native ) { $native = self::lookup_route_action_compat( $id, self::runtime_routes() ); }
                 if ( null === $native ) {
                     $unified = PRSTUDIO_UC_Complete_Runtime_Registry::unified_object( 'wordpress_woocommerce_operations', $id );
                     $agency_meta = $unified ? array_replace( $detail, $unified ) : $detail;
@@ -2721,7 +2754,7 @@ final class PRSTUDIO_UC_Command_Compiler {
     }
 
     public static function status(): array {
-        $data = self::warm();
+        $data = self::runtime_routes();
         return array(
             'version'=>self::VERSION,'release'=>'RpSuite 2.0.0-NATIVE-FIRST','hash'=>(string)($data['command_routes_hash']??''),
             'counts'=>(array)($data['counts']??array()),'primary_execution_tool'=>'prstudio_command',

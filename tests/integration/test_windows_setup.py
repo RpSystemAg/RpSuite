@@ -91,6 +91,9 @@ def main():
     env = dict(os.environ, RPSUITE_PORT="19487", RPSUITE_STATE_ROOT=str(suite_state / "state"),
                RPSUITE_ALLOWED_ROOT=str(suite_state / "workspace"))
     python = install / "runtime/windows-x64-3.15.2/python.exe"
+    subprocess.run([python, "-B", "-c",
+        "import sys,unittest;sys.path[:0]=sys.argv[1:3];suite=unittest.defaultTestLoader.loadTestsFromName('test_document_reader');raise SystemExit(not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful())",
+        str(install), str(Path(__file__).resolve().parents[1] / "windows")], check=True, timeout=180)
     command = "import os,sys;sys.path.insert(0,os.getcwd());from rp_local_agent.main import run;raise SystemExit(run())"
     proc = subprocess.Popen([python, "-B", "-c", command], env=env, cwd=install)
     try:

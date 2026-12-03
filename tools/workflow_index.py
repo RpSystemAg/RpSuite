@@ -69,7 +69,10 @@ def main():
     action_rows, action_index = indexed_rows(actions, {
         actions[name]["route"] + "|" + actions[name]["action"]: name for name in sorted(actions)})
     generated = {root / name: expected for name, expected in outputs.items()}
+    compact_routes = {key: value for key, value in routes.items() if key != "prepared_opcodes"}
+    compact_routes["exact"] = {key: value for key, value in routes["exact"].items() if key != "workflow"}
     generated |= {
+        plugin / "contract/command-routes-compact.json": encode(compact_routes),
         plugin / "capabilities/lookup-records.jsonl": capability_rows,
         plugin / "capabilities/lookup-offsets.json.gz": capability_index,
         plugin / "connector/action-metadata.json": encode({key: value for key, value in action_catalog.items() if key != "actions"}),

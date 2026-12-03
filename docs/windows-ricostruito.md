@@ -49,3 +49,6 @@ Dopo un consenso amministratore esplicito, un client che dichiara il grant refre
 ## Verifica pre-installazione (rebuilt.25)
 
 Le letture Local conservano caratteri UTF-8 anche con pagine di un byte; una pagina può avanzare fino a completare il carattere. Hash della pagina e del file riferiti allo stesso handle, errore esplicito se il file cambia durante la lettura. I batch mantengono gli esiti per singolo file. Le route local.process.read, local.process.status e local.process.list non vengono più confuse. Per comandi Windows complessi fornire argv esplicito o il contratto PowerShell. Le richieste dirette WordPress note non caricano tutto il catalogo enterprise solo per risolvere la definizione. La proiezione metadata viene rigenerata e confrontata dal controllo workflow_index.
+
+### Rebuilt.26
+Compact command routes; native read-only PDF/DOCX/XLSX via local.analysis.file; pinned parser dependencies; targeted driver security updates. PDF: offset page (zero-based), text_offset character. DOCX: offset character. XLSX: sheet, offset row, column_start, column_limit, data_only (cached values). Continue using returned offsets and expected_sha256. No OCR, rendering, formula recalculation or document writing. Parser subprocess timeout: 25 s. Legacy Office formats are explicitly unsupported.

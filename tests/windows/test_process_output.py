@@ -67,3 +67,14 @@ class ProcessOutputTests(unittest.TestCase):
         self.wait_until(lambda: self.provider.status(process)['status'] == 'completed')
         last = self.read(process, offset=first['next_offset'])
         self.assertEqual((last['text'], last['next_offset'], last['truncated']), ('🙂', 4, False))
+
+    def test_interactive_python_repl_state(self):
+        process = self.provider.spawn([sys.executable, '-u', '-i', '-q'])
+        pid = process['process_id']
+        self.children.append(pid)
+        self.wait_until(lambda: '>>>' in self.read(pid, stream='stderr')['text'])
+        self.provider.stdin(pid, 'answer = 40\n')
+        self.provider.stdin(pid, 'print(answer + 2)\n')
+        self.wait_until(lambda: '42' in self.read(pid)['text'])
+        self.provider.stdin(pid, 'exit()\n')
+        self.wait_until(lambda: self.provider.status(pid)['status'] == 'completed')

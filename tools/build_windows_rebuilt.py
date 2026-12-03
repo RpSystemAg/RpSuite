@@ -16,7 +16,7 @@ from release import ROOT, digest, integrity_records, write_archive
 
 
 WINDOWS = ROOT / "apps/windows"
-VERSION = "3.1.0.83-rebuilt.25"
+VERSION = "3.1.0.83-rebuilt.26"
 PLAYWRIGHT_VERSION = "1.65.2"
 PYTHON_HASH = "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62"
 
@@ -86,7 +86,7 @@ def bundle_python(archive, wheels, payload):
     driver = runtime / "Lib/site-packages/playwright/driver/package/lib/utilsBundle.js"
     run(runtime / "Lib/site-packages/playwright/driver/node.exe", ROOT / "tools/playwright-driver/build.cjs", driver)
     update_driver_record(runtime, driver)
-    run(runtime / "python.exe", "-B", "-c", "import playwright.sync_api, greenlet")
+    run(runtime / "python.exe", "-B", "-c", "import playwright.sync_api, greenlet, pypdf, openpyxl, defusedxml")
     run(runtime / "python.exe", "-B", "-m", "playwright", "--version")
 
 

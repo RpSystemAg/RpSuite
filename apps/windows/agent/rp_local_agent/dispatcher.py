@@ -55,7 +55,8 @@ class Dispatcher:
         if opcode=='local.status':return {'ok':True,'platform':os.name,'release_version':__release__,'tools':{x:shutil.which(x) for x in ['git','node','npm','python','python3','php','composer','bash','pwsh','powershell','7z','ffmpeg']},'browser':self.browser.status()}
         if opcode=='local.analysis.file':
             if not self.analysis:raise RuntimeError('analysis_provider_unavailable')
-            return self.analysis.file(a['path'],a.get('kind','auto'),int(a.get('max_bytes',8*1024*1024)))
+            return self.analysis.file(a['path'],a.get('kind','auto'),a.get('max_bytes',8*1024*1024),
+                document_options={key:a[key] for key in ('offset','text_offset','limit','sheet','column_start','column_limit','data_only','expected_sha256') if key in a})
         if opcode=='skill.register':return self.registry.register_skill(a['manifest'])
         if opcode=='skill.list':return {'skills':self.registry.list('skill')}
         if opcode=='skill.get':return self.registry.get('skill',a['skill_id'])
@@ -261,4 +262,4 @@ class Dispatcher:
         if opcode=='desktop.uia.scroll':return self.desktop.uia_action(a,'scroll')
         if opcode=='desktop.screenshot':return self.desktop.screenshot(a.get('kind','desktop'),a.get('hwnd'),a.get('path'),a.get('region'))
         if opcode=='desktop.record':return self.desktop.record(a.get('path'),float(a.get('duration',5)),a.get('kind','desktop'),a.get('hwnd'))
-        raise ValueError('unsupported_opcode:'+str(opcode))                                                    
+        raise ValueError('unsupported_opcode:'+str(opcode))

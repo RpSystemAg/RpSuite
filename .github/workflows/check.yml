@@ -19,7 +19,10 @@ jobs:
         with:
           node-version: 24
       - name: Source and contract checks
-        run: python3 tools/check.py
+        run: |
+          python3 -m venv "$RUNNER_TEMP/rpsuite-verify"
+          "$RUNNER_TEMP/rpsuite-verify/bin/python" -m pip --isolated install --only-binary=:all: --require-hashes -r apps/windows/install/requirements-document-readers.txt
+          "$RUNNER_TEMP/rpsuite-verify/bin/python" tools/check.py
       - name: Verify component packages
         run: python3 tools/release.py --output dist
 
