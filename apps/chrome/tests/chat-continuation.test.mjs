@@ -78,15 +78,19 @@ function harness(overrides = {}) {
     },
   };
   let throwAfterSend = false;
+  const temporarilyUnavailable = new Set();
+  const submitted = [];
   const page = async (id, args) => {
     const state = id === 1 ? old : fresh;
     if (args.action === "inspect") return structuredClone(state);
     actions.push(args.action);
     assert.equal(storage[CONTINUATION_KEY][oldId].ticket, args.ticket);
+    if (temporarilyUnavailable.delete(args.action)) return { applied: false };
     if (args.action === "draft_checkpoint") {
       old.draftEmpty = false; old.ownedDraft = args.text.trim();
     } else if (args.action === "send_checkpoint") {
       assert.equal(storage[CONTINUATION_KEY][oldId].phase, "checkpoint_sent");
+      submitted.push(args.action);
       old.draftEmpty = true; old.ownedDraft = undefined;
       old.checkpointWitness = true; old.busy = true;
     } else if (args.action === "select_chat") {
@@ -99,6 +103,7 @@ function harness(overrides = {}) {
       fresh.chipOnly = false; fresh.ownedDraft = args.text.trim();
     } else if (args.action === "send_destination") {
       assert.equal(storage[CONTINUATION_KEY][oldId].phase, "destination_sent");
+      submitted.push(args.action);
       fresh.chatId = newId; fresh.mode = "chat"; fresh.home = false;
       fresh.destinationWitness = true;
       destination.url = CHAT_ORIGIN + "/c/" + newId;
@@ -112,7 +117,7 @@ function harness(overrides = {}) {
   });
   let engine = restart();
   return {
-    actions, old, fresh, storage, get record() { return storage[CONTINUATION_KEY]?.[oldId]; },
+    actions, submitted, old, fresh, storage, get record() { return storage[CONTINUATION_KEY]?.[oldId]; },
     tick: async (times = 1) => {
       for (let i = 0; i < times; i++) {
         clock += 1100;
@@ -121,6 +126,7 @@ function harness(overrides = {}) {
     },
     restart: () => { engine = restart(); },
     uncertain: () => { throwAfterSend = true; },
+    refuseOnce: action => { temporarilyUnavailable.add(action); },
   };
 }
 
@@ -157,6 +163,55 @@ test("idle historical chat, short chat and missing connector never draft a check
     assert.deepEqual(h.actions, []);
     assert.equal(h.record, undefined);
   }
+});
+
+test("a confirmed pre-dispatch refusal can recover without a duplicate submission", async () => {
+  const h = harness();
+  await h.tick();
+  h.old.busy = false;
+  h.refuseOnce("send_checkpoint");
+  await h.tick(3);
+  assert.equal(h.record.phase, "checkpoint_draft");
+  assert.deepEqual(h.submitted, []);
+  h.restart();
+  await h.tick();
+  assert.equal(h.record.phase, "checkpoint_sent");
+  h.old.busy = false;
+  h.old.checkpoint = [JSON.stringify({ ticket, ...pending })];
+  h.refuseOnce("send_destination");
+  await h.tick(12);
+  assert.equal(h.record.phase, "continued");
+  assert.deepEqual(h.submitted, ["send_checkpoint", "send_destination"]);
+  assert.equal(h.actions.filter(action => action === "open").length, 1);
+});
+
+test("a consent pause in the source is reconciled on the source while a destination is opening", async () => {
+  const h = harness();
+  await submitCheckpoint(h);
+  await h.tick();
+  assert.equal(h.record.phase, "destination_draft");
+  h.old.blocked = "authorization_required";
+  await h.tick();
+  assert.equal(h.record.phase, "authorization_required");
+  assert.equal(h.record.authResumeSurface, "source");
+  h.restart();
+  h.old.blocked = "";
+  await h.tick(12);
+  assert.equal(h.record.phase, "continued");
+  assert.deepEqual(h.submitted, ["send_checkpoint", "send_destination"]);
+});
+
+test("an authorized destination can switch from default Work only after it is available", async () => {
+  const h = harness();
+  await submitCheckpoint(h);
+  h.fresh.blocked = "authorization_required";
+  await h.tick(3);
+  assert.equal(h.record.phase, "authorization_required");
+  assert.deepEqual(h.submitted, ["send_checkpoint"]);
+  h.fresh.blocked = "";
+  await h.tick(12);
+  assert.equal(h.record.phase, "continued");
+  assert.deepEqual(h.submitted, ["send_checkpoint", "send_destination"]);
 });
 
 test("a human draft or new user instruction cannot be overwritten by an armed continuation", async () => {

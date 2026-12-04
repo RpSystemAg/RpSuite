@@ -126,6 +126,20 @@ $textPage = ['path'=>'C:\\work\\fixture.txt','size'=>strlen($sample),'offset'=>0
     'binary'=>false,'text'=>$sample,'hex'=>null,'sha256'=>hash('sha256',$sample),'truncated'=>false,'next_offset'=>null];
 check_playwright(PRSTUDIO_UC_Verifier::browser_result($fileTask, $textPage)['ok'], 'Local UTF-8 and CRLF survive a typed read');
 check_playwright(!PRSTUDIO_UC_Verifier::browser_result($fileTask, array_replace($textPage, ['text'=>str_replace("\r", '', $sample)]))['ok'], 'truncated Local text is unverified');
+$smallPageTask = array_replace($fileTask, ['arguments'=>['path'=>'fixture.txt','encoding'=>'utf-8','max_bytes'=>1]]);
+$character = "🙂";
+$smallPage = array_replace($textPage, ['size'=>5,'bytes'=>4,'text'=>$character,'truncated'=>true,'next_offset'=>4,
+    'page_sha256'=>hash('sha256',$character),'sha256'=>hash('sha256',$character.'x')]);
+check_playwright(PRSTUDIO_UC_Verifier::browser_result($smallPageTask, $smallPage)['ok'], 'Local can deliver one whole UTF-8 character when a page limit lands inside it');
+check_playwright(!PRSTUDIO_UC_Verifier::browser_result($smallPageTask, array_replace($smallPage, ['text'=>'abcd','page_sha256'=>hash('sha256','abcd')]))['ok'], 'oversized arbitrary text does not qualify as a split character');
+check_playwright(!PRSTUDIO_UC_Verifier::browser_result($smallPageTask, array_replace($smallPage, ['page_sha256'=>str_repeat('a',64)]))['ok'], 'tampered checksums on Local resize pages are rejected');
+$utf16 = "\x3D\xD8\x42\xDE";
+$wideTask = array_replace($smallPageTask, ['arguments'=>['path'=>'fixture.txt','encoding'=>'utf-16-le','max_bytes'=>1]]);
+$widePage = array_replace($smallPage, ['size'=>6,'boundary_base64'=>base64_encode($utf16),
+    'page_sha256'=>hash('sha256',$utf16),'sha256'=>hash('sha256',$utf16."x\x00")]);
+check_playwright(PRSTUDIO_UC_Verifier::browser_result($wideTask, $widePage)['ok'], 'an extended UTF-16 page verifies against its original encoded bytes');
+unset($widePage['boundary_base64']);
+check_playwright(!PRSTUDIO_UC_Verifier::browser_result($wideTask, $widePage)['ok'], 'an extended non-UTF-8 page must carry original encoded bytes');
 $batchTask = array_replace($fileTask, ['action'=>'local.fs.read_many','arguments'=>['paths'=>['fixture.txt','missing.txt']]]);
 $batchResult = ['items'=>[['index'=>0,'ok'=>true,'file'=>$textPage],['index'=>1,'ok'=>false,'error'=>'file_not_found']],
     'total'=>2,'complete'=>true,'next_index'=>null];
@@ -147,6 +161,27 @@ $hashTask = array_replace($fileTask, ['action'=>'local.fs.hash','arguments'=>['p
 $hashReceipt = ['path'=>'fixture.txt','algorithm'=>'sha256','digest'=>hash('sha256',$sample),'size'=>strlen($sample)];
 check_playwright(PRSTUDIO_UC_Verifier::browser_result($hashTask, $hashReceipt)['ok'], 'Local fingerprint uses its own authenticated receipt');
 check_playwright(!PRSTUDIO_UC_Verifier::browser_result($hashTask, array_replace($hashReceipt, ['digest'=>'1234']))['ok'], 'a partial fingerprint is unverified');
+$owner = str_repeat('a',64);
+$startTask = ['action'=>'local.fs.search.start','task_uuid'=>'start-search','device_uuid'=>'current-local',
+    'arguments'=>['_prstudio_owner_hash'=>$owner,'path'=>'fixture']];
+$searchId = substr(hash('sha256', $owner.':'.$startTask['task_uuid']),0,40);
+$search = ['id'=>$searchId,'state'=>'running','partial'=>false,'files_scanned'=>0,'matches'=>0,'poll_after_ms'=>250];
+check_playwright(PRSTUDIO_UC_Verifier::browser_result($startTask, ['search'=>$search])['ok'], 'Local search starts with a verified handle tied to its owner and task');
+$searchPageTask = array_replace($startTask, ['action'=>'local.fs.search.results','arguments'=>['search_id'=>$searchId,'limit'=>1]]);
+$pageResult = ['search'=>$search,'results'=>[],'next_offset'=>0];
+check_playwright(PRSTUDIO_UC_Verifier::browser_result($searchPageTask, $pageResult)['ok'], 'an active empty search page preserves its polling cursor');
+$pageResult = ['search'=>array_replace($search,['state'=>'completed','files_scanned'=>2,'matches'=>2]),
+    'results'=>[['relative'=>'first.txt']],'next_offset'=>1];
+check_playwright(PRSTUDIO_UC_Verifier::browser_result($searchPageTask, $pageResult)['ok'], 'completed search results can be paged by the same handle');
+check_playwright(!PRSTUDIO_UC_Verifier::browser_result($searchPageTask, array_replace($pageResult,['next_offset'=>2]))['ok'], 'a Local search cursor cannot skip a recorded result');
+$process = ['process_id'=>'local-test-process','status'=>'running','interactive_attached'=>true];
+$statusTask = array_replace($startTask, ['action'=>'local.process.status','arguments'=>['process_id'=>$process['process_id']]]);
+check_playwright(PRSTUDIO_UC_Verifier::browser_result($statusTask, $process)['ok'], 'a running Local process has a typed receipt without asserting process completion');
+check_playwright(!PRSTUDIO_UC_Verifier::browser_result($statusTask, array_replace($process,['process_id'=>'other']))['ok'], 'process status must identify the exact requested process');
+$outputTask = array_replace($statusTask,['action'=>'local.process.read','arguments'=>['process_id'=>$process['process_id'],'offset'=>2,'limit'=>1]]);
+$output = ['stream'=>'stdout','offset'=>2,'bytes'=>4,'text'=>$character,'next_offset'=>6,'total_bytes'=>7,'truncated'=>true];
+check_playwright(PRSTUDIO_UC_Verifier::browser_result($outputTask, $output)['ok'], 'Local stream pages retain their actual byte progress');
+check_playwright(!PRSTUDIO_UC_Verifier::browser_result($outputTask, array_replace($output,['next_offset'=>7]))['ok'], 'a Local process cursor cannot skip output bytes');
 $pending = PRSTUDIO_UC_Bridge::local_task_response(['task_uuid'=>'resume-original','action'=>'local.fs.write','status'=>'queued']);
 check_playwright($pending['next_action']['arguments']['read_only'] === true
     && $pending['next_action']['arguments']['args']['task_id'] === 'resume-original', 'poll the original Local task as a read after any operation');

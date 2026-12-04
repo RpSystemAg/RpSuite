@@ -22,6 +22,23 @@ class FilesystemProvider:
     @staticmethod
     def _raise_walk_error(error):
         raise error
+
+    @staticmethod
+    def _file_version(snapshot):
+        return (snapshot.st_dev, snapshot.st_ino, snapshot.st_size, snapshot.st_mtime_ns, snapshot.st_ctime_ns)
+
+    def _confirm_file_version(self, path, stream, before):
+        after = os.fstat(stream.fileno())
+        try:
+            current = path.stat()
+        except FileNotFoundError as error:
+            raise RuntimeError('local_file_changed_during_read') from error
+        # Windows reports creation and change time differently on a path and
+        # an open handle. Use ctime only to compare observations of one handle.
+        original = self._file_version(before)
+        if original != self._file_version(after) or original[:4] != self._file_version(current)[:4]:
+            raise RuntimeError('local_file_changed_during_read')
+
     def read(self,path,offset=0,limit=1024*1024,encoding='utf-8'):
         p = self._p(path)
         offset = max(0, int(offset))
@@ -30,8 +47,6 @@ class FilesystemProvider:
             raise ValueError('file_read_requires_positive_byte_limit')
         # Hash the same open file as the returned bytes, and reject concurrent
         # modification or replacement instead of certifying mismatched data.
-        def signature(st):
-            return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
         with p.open('rb') as stream:
             before = os.fstat(stream.fileno())
             size = before.st_size
@@ -66,17 +81,7 @@ class FilesystemProvider:
                         data = data[:65536]
             stream.seek(0)
             digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-            after = os.fstat(stream.fileno())
-            try:
-                current = p.stat()
-            except FileNotFoundError as error:
-                raise RuntimeError('local_file_changed_during_read') from error
-            # Windows path stat and handle fstat can expose different ctime
-            # values (creation time versus change time). Compare ctime only
-            # across observations of the same handle; the path still must
-            # identify the same file, size and modification timestamp.
-            if signature(before) != signature(after) or signature(before)[:4] != signature(current)[:4]:
-                raise RuntimeError('local_file_changed_during_read')
+            self._confirm_file_version(p, stream, before)
         end = offset + len(data)
         common = {'path': str(p), 'size': size, 'offset': offset, 'bytes': len(data),
                   'sha256': digest, 'page_sha256': hashlib.sha256(data).hexdigest(),
@@ -84,6 +89,8 @@ class FilesystemProvider:
         if encoding == 'base64':
             return {**common, 'binary': True, 'text': None, 'hex': None, 'encoding': 'base64',
                     'content': base64.b64encode(data).decode('ascii')}
+        if text is not None and len(data) > limit:
+            common['boundary_base64'] = base64.b64encode(data).decode('ascii')
         return {**common, 'binary': text is None, 'text': text, 'hex': data.hex() if text is None else None}
 
     def read_many(self, paths, start_index=0, max_bytes_per_file=4096, encoding='utf-8'):
@@ -233,9 +240,20 @@ class FilesystemProvider:
                     except OSError: pass
         return {'ok':True,'root':str(root),'removed_zero_byte_files':removed_files,'removed_empty_directories':removed_dirs,'removed_count':len(removed_files)+len(removed_dirs)}
     def stat(self,path):
-        p=self._p(path); st=p.stat()
-        kind='dir' if p.is_dir() else 'file'
-        return {'path':str(p),'name':p.name,'kind':kind,'size':st.st_size,'mtime_ns':st.st_mtime_ns,'sha256':sha256_file(p) if p.is_file() else None,'mime':mimetypes.guess_type(p.name)[0] if p.is_file() else None}
+        p = self._p(path)
+        snapshot = p.stat()
+        kind = 'dir' if stat.S_ISDIR(snapshot.st_mode) else 'file'
+        digest = mime = None
+        if stat.S_ISREG(snapshot.st_mode):
+            with p.open('rb') as stream:
+                opened = os.fstat(stream.fileno())
+                if self._file_version(snapshot)[:4] != self._file_version(opened)[:4]:
+                    raise RuntimeError('local_file_changed_during_read')
+                digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+                self._confirm_file_version(p, stream, opened)
+            mime = mimetypes.guess_type(p.name)[0]
+        return {'path': str(p), 'name': p.name, 'kind': kind, 'size': snapshot.st_size,
+                'mtime_ns': snapshot.st_mtime_ns, 'sha256': digest, 'mime': mime}
     def tree(self,path,max_depth=4,max_entries=5000):
         max_depth=max(0,min(int(max_depth),64));max_entries=max(1,min(int(max_entries),50000))
         root=self._directory(path); out=[]; base_depth=len(root.parts)
@@ -281,10 +299,12 @@ class FilesystemProvider:
         try:self._p(p);return True
         except PathPolicyError:return False
     def hash(self,path,algorithm='sha256'):
-        p=self._p(path); h=hashlib.new(algorithm)
-        with open(p,'rb') as f:
-            for b in iter(lambda:f.read(1024*1024),b''):h.update(b)
-        return {'path':str(p),'algorithm':algorithm,'digest':h.hexdigest(),'size':p.stat().st_size}
+        p = self._p(path)
+        with p.open('rb') as stream:
+            before = os.fstat(stream.fileno())
+            digest = hashlib.file_digest(stream, algorithm).hexdigest()
+            self._confirm_file_version(p, stream, before)
+        return {'path': str(p), 'algorithm': algorithm, 'digest': digest, 'size': before.st_size}
     def archive(self,paths,destination,format='zip'):
         dest=self._p(destination,True); dest.parent.mkdir(parents=True,exist_ok=True)
         srcs=[self._p(x) for x in paths]

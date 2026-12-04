@@ -162,14 +162,27 @@ export function createChatContinuation(browser, options = {}) {
     };
     const move = (record, phase, duration = 0) => {
       Object.assign(record, { phase, updated: time, until: time + duration });
-      if (phase !== "authorization_required") delete record.authResumePhase;
+      if (phase !== "authorization_required") {
+        delete record.authResumePhase;
+        delete record.authResumeSurface;
+      }
       changed = true;
     };
-    const holdAuthorization = (record, resumePhase) => {
+    const holdAuthorization = (record, resumePhase, surface) => {
       record.authResumePhase = resumePhase;
+      record.authResumeSurface = surface;
       // Do not approve the provider or replay a submitted prompt. Reobserve
       // the same account and tab after the platform legitimately reconnects.
       move(record, "authorization_required", 24 * 60 * MINUTE);
+    };
+    const submit = async (record, tabId, sentPhase, duration, action, args) => {
+      const { phase: draftPhase, until: draftDeadline } = record;
+      move(record, sentPhase, duration);
+      await flush();
+      const reply = await request(tabId, record, action, args);
+      // Only a definitive refusal from the page proves that no click occurred.
+      // An interrupted transport leaves the durable submission fence in place.
+      if (reply?.applied === false) move(record, draftPhase, Math.max(0, draftDeadline - time));
     };
     for (const [id, record] of Object.entries(records)) {
       if (TERMINAL.has(record.phase) && time - record.updated > 30 * 24 * 60 * MINUTE) {
@@ -208,17 +221,22 @@ export function createChatContinuation(browser, options = {}) {
       if (record.phase === "authorization_required" && record.authResumePhase) {
         if (time > record.until) {
           delete record.authResumePhase;
+          delete record.authResumeSurface;
           changed = true;
           continue;
         }
         const resume = record.authResumePhase;
-        const isDestination = ["destination_draft", "destination_sent"].includes(resume);
+        const isDestination = record.authResumeSurface
+          ? record.authResumeSurface === "destination"
+          : ["destination_draft", "destination_sent"].includes(resume);
         const tab = isDestination ? dest : oldTab;
         if (!tab) continue;
         const current = await request(tab.id, record, "inspect", isDestination ? { destination: true } : { source: true });
         if (accountChanged(current, record)) { move(record, "account_changed"); continue; }
-        if (!current?.ready || current.account !== record.account || current.blocked || current.mode !== "chat") continue;
-        if (resume === "destination_sent") {
+        const destinationCanSelectChat = isDestination && resume === "destination_draft" && current?.mode === "work";
+        if (!current?.ready || current.account !== record.account || current.blocked
+            || (current.mode !== "chat" && !destinationCanSelectChat)) continue;
+        if (isDestination && resume === "destination_sent") {
           // A submitted message is a one-way fence, even after reauthorization.
           // It must still be the same witnessed chat; never send it twice.
           if (current.destinationWitness && current.chatId && parseChatPath(tab.url, origin) === current.chatId
@@ -226,12 +244,13 @@ export function createChatContinuation(browser, options = {}) {
             record.destChatId = current.chatId;
             move(record, "continued");
           }
-        } else if (resume === "destination_draft") {
+        } else if (isDestination && resume === "destination_draft") {
           if (current.home && !current.chatId && tab.url === markerUrl(origin, record.ticket)) {
             move(record, resume, 4 * MINUTE);
           } else move(record, "destination_unavailable");
-        } else if (current.chatId === record.chatId) {
-          move(record, resume, resume === "armed" ? 45 * MINUTE : 20 * MINUTE);
+        } else if (!isDestination && current.chatId === record.chatId) {
+          const minutes = { armed: 45, checkpoint_draft: 2, checkpoint_sent: 20, destination_draft: 4 };
+          move(record, resume, (minutes[resume] ?? 4) * MINUTE);
         }
         continue;
       }
@@ -240,7 +259,7 @@ export function createChatContinuation(browser, options = {}) {
           const current = await request(dest.id, record, "inspect", { destination: true });
           if (accountChanged(current, record)) { move(record, "account_changed"); continue; }
           if (current?.destinationWitness && current.chatId === record.destChatId
-              && current.blocked === "authorization_required") holdAuthorization(record, "destination_sent");
+              && current.blocked === "authorization_required") holdAuthorization(record, "destination_sent", "destination");
         }
         continue;
       }
@@ -261,26 +280,31 @@ export function createChatContinuation(browser, options = {}) {
       if (record.phase === "destination_sent") {
         const current = await request(dest?.id, record, "inspect", { destination: true });
         if (accountChanged(current, record)) { move(record, "account_changed"); continue; }
-        if (current?.destinationWitness && current.account === record.account && current.chatId && parseChatPath(dest.url, origin) === current.chatId) {
-          record.destChatId = current.chatId;
-          if (current.blocked === "authorization_required") holdAuthorization(record, "destination_sent");
-          else move(record, "continued");
+        if (current?.destinationWitness && current.chatId && parseChatPath(dest.url, origin) === current.chatId
+            && (!record.destChatId || record.destChatId === current.chatId)) {
+          if (current.blocked === "authorization_required") {
+            record.destChatId = current.chatId;
+            holdAuthorization(record, "destination_sent", "destination");
+          } else if (current.account === record.account) {
+            record.destChatId = current.chatId;
+            move(record, "continued");
+          }
         }
         continue;
       }
       if (!oldTab) continue;
       const old = await request(oldTab.id, record, "inspect", { source: true });
-      if ((!old?.ready && !old?.contextLimit) || old.mode !== "chat" || old.chatId !== record.chatId) continue;
+      if (old?.mode !== "chat" || old.chatId !== record.chatId) continue;
       if (accountChanged(old, record)) {
         move(record, "account_changed");
         continue;
       }
       if (old.blocked) {
-        if (old.blocked === "authorization_required") holdAuthorization(record, record.phase);
+        if (old.blocked === "authorization_required") holdAuthorization(record, record.phase, "source");
         else move(record, old.blocked);
         continue;
       }
-      if (old.account !== record.account) continue;
+      if ((!old.ready && !old.contextLimit) || old.account !== record.account) continue;
       if (record.phase === "armed" && old.contextLimit && !old.busy && old.turnId === record.turnId
           && old.anchorId === record.anchorId) {
         record.limitFallback = true;
@@ -306,9 +330,7 @@ export function createChatContinuation(browser, options = {}) {
           await flush();
           await request(oldTab.id, record, "draft_checkpoint", { text, source: true });
         } else if (old.ownedDraft === comparableDraft(text)) {
-          move(record, "checkpoint_sent", 20 * MINUTE);
-          await flush();
-          await request(oldTab.id, record, "send_checkpoint", { text, source: true });
+          await submit(record, oldTab.id, "checkpoint_sent", 20 * MINUTE, "send_checkpoint", { text, source: true });
         } else if (old.draftEmpty) {
           // A reload between saving the stage and setting the draft is safe to
           // retry. The actual submit is a separately fenced stage.
@@ -356,7 +378,7 @@ export function createChatContinuation(browser, options = {}) {
       const current = await request(dest?.id, record, "inspect", { destination: true });
       if (accountChanged(current, record)) { move(record, "account_changed"); continue; }
       if (current?.blocked) {
-        if (current.blocked === "authorization_required") holdAuthorization(record, "destination_draft");
+        if (current.blocked === "authorization_required") holdAuthorization(record, "destination_draft", "destination");
         else move(record, current.blocked);
         continue;
       }
@@ -372,9 +394,7 @@ export function createChatContinuation(browser, options = {}) {
       } else if (current.chipOnly) {
         await request(dest.id, record, "draft_destination", { text, destination: true });
       } else if (current.ownedDraft === expected) {
-        move(record, "destination_sent", 4 * MINUTE);
-        await flush();
-        await request(dest.id, record, "send_destination", { text, destination: true });
+        await submit(record, dest.id, "destination_sent", 4 * MINUTE, "send_destination", { text, destination: true });
       } else {
         move(record, "draft_changed");
       }

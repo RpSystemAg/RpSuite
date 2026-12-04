@@ -6,7 +6,7 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 2664,
-      "sha256": "df5cd232605ad3eba7d802de9f5c880df5be7bb46e8d78c4d17ab31997710dda"
+      "sha256": "cb586c66585bbf69d399493c426af56c6688ec2684b34b8eb4ba9bc1e8b7f935"
     },
     {
       "path": "CHANGELOG.md",
@@ -1750,8 +1750,8 @@
     },
     {
       "path": "lib/chat-continuation.js",
-      "bytes": 23443,
-      "sha256": "50b157cef5d9d1742083ea6764dcb2be43ede05d8069ea395e29a8dd541d66ec"
+      "bytes": 24656,
+      "sha256": "bb2917d857a4acd50ce84dcdb15d1d0c31e70b0e1a389d51917dcb557b75c187"
     },
     {
       "path": "lib/complete-runtime-registry.js",
@@ -2011,7 +2011,7 @@
     {
       "path": "manifest.json",
       "bytes": 1864,
-      "sha256": "d795972e89dc76c96352204a78be4e81010c15c68c71b0419214081f550ae9f5"
+      "sha256": "b5c5379f94fe971ba9de3886f5b914789e16a9538d8fddb5e27ca0197c03b900"
     },
     {
       "path": "page-runtime-main.js",
@@ -2055,11 +2055,11 @@
     "FILE-INTEGRITY.json"
   ],
   "name": "RpSuite Browser",
-  "release": "chat-account-continuity",
+  "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "ef33a6f698bd7b718fd409ed22112c0b926303a36740cda325f994302effbc88",
+  "tree_digest": "d1876e0932f0c05a642b6fda2f9580db4c967f8ffca2798c9effadfed6bb162e",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.28",
+  "version": "2.0.29",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }

@@ -44,6 +44,44 @@ class FileReadTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,'local_file_changed_during_read'):
                 self.fs.read(self.file,limit=1)
 
+    def test_hash_rejects_file_changed_between_digest_and_path_observation(self):
+        self.file.write_bytes(b'old')
+        original_stat = Path.stat
+
+        def changed(path, *args, **kwargs):
+            if path == self.file:
+                self.file.write_bytes(b'replacement bytes')
+            return original_stat(path, *args, **kwargs)
+
+        with patch.object(self.fs,'_p',return_value=self.file), patch.object(Path,'stat',changed):
+            with self.assertRaisesRegex(RuntimeError,'local_file_changed_during_read'):
+                self.fs.hash(self.file)
+
+    def test_stat_rejects_file_changed_before_digest(self):
+        self.file.write_bytes(b'old')
+        original_stat = Path.stat
+        observations = []
+
+        def changed(path, *args, **kwargs):
+            result = original_stat(path, *args, **kwargs)
+            if path == self.file and not observations:
+                observations.append(result)
+                self.file.write_bytes(b'replacement bytes')
+            return result
+
+        with patch.object(self.fs,'_p',return_value=self.file), patch.object(Path,'stat',changed):
+            with self.assertRaisesRegex(RuntimeError,'local_file_changed_during_read'):
+                self.fs.stat(self.file)
+
+    def test_utf16_boundary_retains_original_bytes(self):
+        original = '🙂X'.encode('utf-16-le')
+        self.file.write_bytes(original)
+        first = self.fs.read(self.file, limit=1, encoding='utf-16-le')
+        import base64
+        self.assertEqual(first['text'], '🙂')
+        self.assertEqual(first['next_offset'], 4)
+        self.assertEqual(base64.b64decode(first['boundary_base64'], validate=True), original[:4])
+
     def test_batch_keeps_other_results_when_file_changes(self):
         self.file.write_text('one')
         second=self.root/'second.txt'

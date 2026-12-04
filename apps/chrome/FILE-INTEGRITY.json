@@ -1,18 +1,18 @@
 {
   "component": "Estensione",
-  "delivery": "chat-account-continuity",
+  "delivery": "chat-handoff-predispatch-recovery",
   "files": {
     "BUILD-INFO.json": {
       "size": 2664,
-      "sha256": "df5cd232605ad3eba7d802de9f5c880df5be7bb46e8d78c4d17ab31997710dda"
+      "sha256": "cb586c66585bbf69d399493c426af56c6688ec2684b34b8eb4ba9bc1e8b7f935"
     },
     "CHANGELOG.md": {
       "size": 27755,
       "sha256": "368b0e59f7fbcf619501b90460375a251d6aff47430aa0c9373851e306f425ba"
     },
     "COMPONENT-MANIFEST.json": {
-      "size": 77210,
-      "sha256": "f24116a60d3eedcab1efcc258a7923ddb7f76a0d7f36e90d7c222c0ed9c68fc3"
+      "size": 77220,
+      "sha256": "25062d2b95c214dde9d78b0a6460945932311f15b901e6bc9d49ab075543bea8"
     },
     "THIRD-PARTY-LICENSES/PLAYWRIGHT-APACHE-2.0.txt": {
       "size": 11601,
@@ -1403,8 +1403,8 @@
       "sha256": "a2818bc685d43ce60694f7ca9d44e7fb5bb4882b695198afe35d246a5aadb610"
     },
     "lib/chat-continuation.js": {
-      "size": 23443,
-      "sha256": "50b157cef5d9d1742083ea6764dcb2be43ede05d8069ea395e29a8dd541d66ec"
+      "size": 24656,
+      "sha256": "bb2917d857a4acd50ce84dcdb15d1d0c31e70b0e1a389d51917dcb557b75c187"
     },
     "lib/complete-runtime-registry.js": {
       "size": 6996,
@@ -1612,7 +1612,7 @@
     },
     "manifest.json": {
       "size": 1864,
-      "sha256": "d795972e89dc76c96352204a78be4e81010c15c68c71b0419214081f550ae9f5"
+      "sha256": "b5c5379f94fe971ba9de3886f5b914789e16a9538d8fddb5e27ca0197c03b900"
     },
     "page-runtime-main.js": {
       "size": 640,

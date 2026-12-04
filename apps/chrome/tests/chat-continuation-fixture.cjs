@@ -26,8 +26,15 @@ function fixturePage(data) {
   let submissions = 0;
   let picked = "";
   let selectChat = 0;
+  let temporarySendRefusal = 0;
   profile.onkeydown = event => {
     if (event.key !== "ArrowDown") return;
+    if (!temporarySendRefusal && ((type === "pending" && editor.innerText.startsWith("RPSUITE-CHECKPOINT "))
+        || (type === "destination" && editor.innerText.includes("RPSUITE-RIPRESA ")))) {
+      temporarySendRefusal++;
+      send.disabled = true;
+      setTimeout(() => { send.disabled = !editor.innerText.trim(); }, 600);
+    }
     profile.setAttribute("aria-expanded", "true");
     profileMenu.hidden = false;
   };
@@ -130,7 +137,8 @@ function fixturePage(data) {
       user(userId, text.replace(/^RpConnector\s+/, ""), picked === connector);
     }
   });
-  window.fixture = () => ({ submissions, picked, selectChat, mode: document.querySelector("#chat").getAttribute("aria-pressed") });
+  window.fixture = () => ({ submissions, picked, selectChat, temporarySendRefusal,
+    mode: document.querySelector("#chat").getAttribute("aria-pressed") });
 }
 
 function respond(request, response) {
@@ -193,7 +201,7 @@ async function checkContinuation({ check, worker, url, wait }) {
       }),
     }))[0].result, id);
   }
-  await check("MV3 automatically opens fresh Chat, selects the exact installed app, and submits Unicode content once", async () => {
+  await check("MV3 recovers pre-dispatch refusals and submits Unicode content once to the exact app in Chat", async () => {
     const { chatId, id } = await begin("pending");
     const continuation = await until("continuation sent", async () => {
       const record = await get(chatId);
@@ -209,6 +217,8 @@ async function checkContinuation({ check, worker, url, wait }) {
     const old = await probe(id);
     const fresh = await probe(continuation.destTabId);
     assert.match(continuation.account, /^account:[a-f0-9]{64}$/);
+    assert.equal(old.temporarySendRefusal, 1);
+    assert.equal(fresh.temporarySendRefusal, 1);
     assert.equal(old.submissions, 1);
     assert.equal(fresh.selectChat, 1);
     assert.equal(fresh.mode, "true");

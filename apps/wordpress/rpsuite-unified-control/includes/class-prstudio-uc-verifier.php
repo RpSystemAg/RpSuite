@@ -9,6 +9,8 @@ final class PRSTUDIO_UC_Verifier {
 	private const LOCAL_READS = array(
 		'local.status', 'local.analysis.file', 'local.fs.read', 'local.fs.read_many',
 		'local.fs.stat', 'local.fs.hash', 'local.fs.list', 'local.fs.find',
+		'local.fs.search.start', 'local.fs.search.results', 'local.fs.search.list', 'local.fs.search.cancel',
+		'local.process.list', 'local.process.status', 'local.process.read',
 	);
 
 	public static function is_reusable_procedure( string $action, array $args ): bool {
@@ -279,37 +281,55 @@ final class PRSTUDIO_UC_Verifier {
 		$bytes = $result['bytes'] ?? null;
 		$size = $result['size'] ?? null;
 		$sha = $result['sha256'] ?? null;
-		if ( '' === self::text_value( $result['path'] ?? '' ) || ! is_int( $size ) || $size < 0
+		if ( '' === self::text_value( $result['path'] ?? '' ) || ! is_int( $size ) || $size < 0 || $limit < 1
 			|| ( $result['offset'] ?? null ) !== $offset || ! is_int( $bytes ) || $bytes < 0
-			|| $bytes > min( $limit, max( 0, $size - $offset ) )
+			|| $bytes > max( 0, $size - $offset )
 			|| ! is_string( $sha ) || ! preg_match( '/\A[a-f0-9]{64}\z/', $sha )
 			|| ! empty( $result['error'] ) || ! empty( $result['degraded'] ) ) { return false; }
 
 		$more = $offset + $bytes < $size;
 		if ( ( $result['truncated'] ?? null ) !== $more || ! array_key_exists( 'next_offset', $result )
 			|| ( $more && 0 === $bytes ) || $result['next_offset'] !== ( $more ? $offset + $bytes : null ) ) { return false; }
+		$text = $result['text'] ?? null;
+		$is_utf8 = in_array( strtolower( $encoding ), array( 'utf-8', 'utf8', 'utf_8' ), true );
+		$page_sha = $result['page_sha256'] ?? null;
+		$boundary_raw = null;
+		if ( $bytes > $limit ) {
+			// Local extends a short page by at most three bytes to finish the
+			// first character. Non-UTF-8 reads carry the original bytes because
+			// the JSON text is already transcoded to UTF-8.
+			if ( false !== ( $result['binary'] ?? null ) || $bytes > $limit + 3
+				|| ! is_string( $text ) || ! is_string( $page_sha ) ) { return false; }
+			if ( $is_utf8 ) {
+				if ( $bytes > 4 || 1 !== preg_match( '/\A.\z/us', $text ) ) { return false; }
+			} else {
+				$boundary = $result['boundary_base64'] ?? null;
+				if ( ! is_string( $boundary ) || strlen( $boundary ) !== 4 * (int) ceil( $bytes / 3 )
+					|| 1 !== preg_match( '/\A.?\z/us', $text ) ) { return false; }
+				$boundary_raw = base64_decode( $boundary, true );
+				if ( false === $boundary_raw || base64_encode( $boundary_raw ) !== $boundary ) { return false; }
+			}
+		}
 		if ( 'base64' === $encoding ) {
 			$encoded = $result['content'] ?? null;
-			$page_sha = $result['page_sha256'] ?? null;
 			if ( 'base64' !== ( $result['encoding'] ?? null ) || true !== ( $result['binary'] ?? null )
 				|| ! is_string( $encoded ) || strlen( $encoded ) !== 4 * (int) ceil( $bytes / 3 )
 				|| ! is_string( $page_sha ) ) { return false; }
 			$decoded = base64_decode( $encoded, true );
 			if ( false === $decoded || base64_encode( $decoded ) !== $encoded ) { return false; }
 			$raw = $decoded;
-			if ( ! hash_equals( $page_sha, hash( 'sha256', $raw ) ) ) { return false; }
 		} elseif ( true === ( $result['binary'] ?? null ) ) {
 			$hex = $result['hex'] ?? null;
 			if ( ! is_string( $hex ) || strlen( $hex ) !== 2 * $bytes
 				|| strlen( $hex ) !== strspn( $hex, '0123456789abcdef' ) ) { return false; }
 			$raw = hex2bin( $hex );
 		} else {
-			$text = $result['text'] ?? null;
 			if ( false !== ( $result['binary'] ?? null ) || ! is_string( $text ) ) { return false; }
-			if ( ! in_array( strtolower( $encoding ), array( 'utf-8', 'utf8', 'utf_8', 'ascii' ), true ) ) { return true; }
-			$raw = $text;
+			if ( null === $boundary_raw && ! $is_utf8 && 'ascii' !== strtolower( $encoding ) ) { return true; }
+			$raw = $boundary_raw ?? $text;
 		}
 		return is_string( $raw ) && strlen( $raw ) === $bytes
+			&& ( ! array_key_exists( 'page_sha256', $result ) || ( is_string( $page_sha ) && hash_equals( $page_sha, hash( 'sha256', $raw ) ) ) )
 			&& ( $offset > 0 || $more || hash_equals( $sha, hash( 'sha256', $raw ) ) );
 	}
 
@@ -443,6 +463,70 @@ final class PRSTUDIO_UC_Verifier {
 			};
 	}
 
+	private static function local_search_record_valid( $search ): bool {
+		return is_array( $search ) && 1 === preg_match( '/\A[a-f0-9]{40}\z/', self::text_value( $search['id'] ?? '' ) )
+			&& in_array( $search['state'] ?? '', array( 'queued', 'running', 'completed', 'expired', 'cancelled' ), true )
+			&& is_bool( $search['partial'] ?? null ) && is_int( $search['files_scanned'] ?? null ) && $search['files_scanned'] >= 0
+			&& is_int( $search['matches'] ?? null ) && $search['matches'] >= 0 && $search['matches'] <= 2000
+			&& is_int( $search['poll_after_ms'] ?? null ) && $search['poll_after_ms'] > 0;
+	}
+
+	private static function local_search_verified( string $action, array $result, array $args, string $task_id ): bool {
+		if ( 'local.fs.search.list' === $action ) {
+			$searches = $result['searches'] ?? null;
+			return is_array( $searches ) && array_is_list( $searches ) && count( $searches ) <= 16
+				&& count( $searches ) === count( array_filter( $searches, array( self::class, 'local_search_record_valid' ) ) );
+		}
+		$search = $result['search'] ?? null;
+		if ( ! self::local_search_record_valid( $search ) ) { return false; }
+		if ( 'local.fs.search.start' === $action ) {
+			$owner = self::text_value( $args['_prstudio_owner_hash'] ?? '' );
+			return 1 === preg_match( '/\A[a-f0-9]{64}\z/', $owner )
+				&& hash_equals( substr( hash( 'sha256', $owner . ':' . $task_id ), 0, 40 ), $search['id'] );
+		}
+		if ( ( $args['search_id'] ?? null ) !== $search['id'] ) { return false; }
+		$active = in_array( $search['state'], array( 'queued', 'running' ), true );
+		if ( 'local.fs.search.cancel' === $action ) { return ! $active; }
+		$offset = $args['offset'] ?? 0;
+		$limit = $args['limit'] ?? 32;
+		$rows = $result['results'] ?? null;
+		if ( ! is_int( $offset ) || $offset < 0 || ! is_int( $limit ) || $limit < 1 || $limit > 48
+			|| ! is_array( $rows ) || ! array_is_list( $rows ) || count( $rows ) > $limit
+			|| $offset + count( $rows ) > $search['matches'] || ! array_key_exists( 'next_offset', $result ) ) { return false; }
+		foreach ( $rows as $row ) {
+			if ( ! is_array( $row ) || ! is_string( $row['relative'] ?? null ) || '' === $row['relative'] ) { return false; }
+		}
+		$end = $offset + count( $rows );
+		return ( $active || $end === $search['matches'] || $end > $offset )
+			&& $result['next_offset'] === ( $active || $end < $search['matches'] ? $end : null );
+	}
+
+	private static function local_process_row_valid( $process ): bool {
+		return is_array( $process ) && '' !== self::text_value( $process['process_id'] ?? '' )
+			&& '' !== self::text_value( $process['status'] ?? '' ) && is_bool( $process['interactive_attached'] ?? null );
+	}
+
+	private static function local_process_verified( string $action, array $result, array $args ): bool {
+		if ( 'local.process.list' === $action ) {
+			return array_is_list( $result )
+				&& count( $result ) === count( array_filter( $result, array( self::class, 'local_process_row_valid' ) ) );
+		}
+		$process_id = self::text_value( $args['process_id'] ?? '' );
+		if ( '' === $process_id ) { return false; }
+		if ( 'local.process.status' === $action ) {
+			return self::local_process_row_valid( $result ) && $process_id === $result['process_id'];
+		}
+		$offset = max( 0, (int) ( $args['offset'] ?? 0 ) );
+		$limit = max( 1, min( 8388608, (int) ( $args['limit'] ?? 1048576 ) ) );
+		$bytes = $result['bytes'] ?? null;
+		$size = $result['total_bytes'] ?? null;
+		return ( $args['stream'] ?? 'stdout' ) === ( $result['stream'] ?? null ) && ( $result['offset'] ?? null ) === $offset
+			&& is_int( $size ) && $size >= 0 && is_int( $bytes ) && $bytes >= 0
+			&& $bytes <= min( $limit + 3, max( 0, $size - $offset ) ) && is_string( $result['text'] ?? null )
+			&& ( $result['next_offset'] ?? null ) === $offset + $bytes
+			&& ( $result['truncated'] ?? null ) === ( $offset + $bytes < $size );
+	}
+
 	private static function local_read_verification( array $task, array $result ): array {
 		$action = $task['action'];
 		$args = (array) ( $task['arguments'] ?? array() );
@@ -457,6 +541,8 @@ final class PRSTUDIO_UC_Verifier {
 			'local.fs.read' => self::local_file_page_verified( $result, $encoding, max( 0, (int) ( $args['offset'] ?? 0 ) ), $limit ),
 			'local.fs.read_many' => self::local_file_batch_verified( $result, $args, $encoding ),
 			'local.analysis.file' => self::local_analysis_verified( $result, $args ),
+			'local.fs.search.start', 'local.fs.search.results', 'local.fs.search.list', 'local.fs.search.cancel' => self::local_search_verified( $action, $result, $args, $task_id ),
+			'local.process.list', 'local.process.status', 'local.process.read' => self::local_process_verified( $action, $result, $args ),
 			default => self::local_file_metadata_verified( $action, $result, $args ),
 		};
 		return array( 'ok'=>$valid, 'blocking'=>false, 'verifier'=>'prstudio_uc_verifier', 'task_id'=>$task_id,
