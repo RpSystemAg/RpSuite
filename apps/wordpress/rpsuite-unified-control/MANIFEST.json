@@ -11,7 +11,7 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 23293,
-      "sha256": "1a7bb942e42dbc9d3393d6de67571a493c6dd919b8a47dbcfc11fbb05e9dbfca"
+      "sha256": "637389b17f4f3faa1e4738540df03a71b4c254322c26eec688115e87a56caa4a"
     },
     {
       "path": "CHANGELOG.md",
@@ -10345,8 +10345,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-verifier.php",
-      "bytes": 50926,
-      "sha256": "e9adce76dabaa58c486cf504a8c57777f7798e421231fef55d5a52a408e6a250"
+      "bytes": 51128,
+      "sha256": "7ba191a205ee567bb6b9a667a914f3078fb005ce6bd9391b8be7c1efa24c40a2"
     },
     {
       "path": "includes/class-prstudio-uc-wait-channel.php",
@@ -10496,7 +10496,7 @@
     {
       "path": "prstudio-unified-control.php",
       "bytes": 14773,
-      "sha256": "7cf5d87bb3274c20f7f0d149f1ee5e4e0268c4495710c91f86afebe06d1eed82"
+      "sha256": "10722d0541d13b83e9c0d2686cbff2b527bcde3460f290271e53e75717d39d9b"
     },
     {
       "path": "readme.txt",
@@ -11095,11 +11095,11 @@
     "MANIFEST.json"
   ],
   "name": "RpSuite WordPress Control",
-  "release": "local-file-search-and-process-receipts",
+  "release": "local-file-process-and-workflow-receipts",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "1347a343d08cf7db86d793ae1b145a297f1456cb95bdc4c7a2130256b68116f3",
+  "tree_digest": "9814661ad73c598d4d3f5a88f151b8fc7bd1fa47055cb8ce7b35b29d93bdc78d",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.45",
+  "version": "2.0.46",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }

@@ -24,12 +24,15 @@ final class PRSTUDIO_UC_Verifier {
 		$readback = (array) ( $receipt['readback'] ?? array() );
 		$kind = 'skill.register' === $action ? 'skill' : 'workflow';
 		$id = self::text_value( $result[$kind . '_id'] ?? '' );
+		$mutation_class = $receipt['mutation_class'] ?? null;
+		$valid_mutation_class = 'mutation' === $mutation_class || ( 'idempotent' === $mutation_class
+			&& in_array( $action, array( 'workflow.execute', 'workflow.resume' ), true ) );
 		$valid = self::is_reusable_procedure( $action, $args ) && '' !== $id && '' !== $task_id
 			&& true === ( $result['ok'] ?? false ) && $task_id === ( $receipt['task_id'] ?? null )
 			&& 'rpsuite.task-effect.v1' === ( $receipt['schema'] ?? null ) && 'confirmed' === ( $receipt['effect'] ?? null )
 			&& '' !== self::text_value( $receipt['operation_id'] ?? '' ) && is_int( $receipt['attempt'] ?? null ) && $receipt['attempt'] > 0
 			&& true === ( $receipt['verified'] ?? null ) && true === ( $receipt['do_not_replay'] ?? null )
-			&& false === ( $receipt['readback_required'] ?? null ) && 'mutation' === ( $receipt['mutation_class'] ?? null )
+			&& false === ( $receipt['readback_required'] ?? null ) && $valid_mutation_class
 			&& 'local_registry_readback' === ( $readback['method'] ?? null ) && $action === ( $readback['action'] ?? null ) && $id === ( $readback['id'] ?? null );
 		if ( str_ends_with( $action, '.register' ) ) {
 			$manifest = (array) ( $args['manifest'] ?? array() );
