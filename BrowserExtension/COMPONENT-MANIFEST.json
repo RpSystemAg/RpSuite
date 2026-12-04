@@ -6,7 +6,7 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 2664,
-      "sha256": "d5c042c996426cd02d62e0e5bb477393884b92a2052a87bf2913fe1763ba8cfe"
+      "sha256": "df5cd232605ad3eba7d802de9f5c880df5be7bb46e8d78c4d17ab31997710dda"
     },
     {
       "path": "CHANGELOG.md",
@@ -1745,13 +1745,13 @@
     },
     {
       "path": "lib/chat-continuation-page.js",
-      "bytes": 12694,
-      "sha256": "56771b9402474e2c696eb4f454d07d6ceb408179331d553076bb785988aadb0f"
+      "bytes": 15810,
+      "sha256": "a2818bc685d43ce60694f7ca9d44e7fb5bb4882b695198afe35d246a5aadb610"
     },
     {
       "path": "lib/chat-continuation.js",
-      "bytes": 22679,
-      "sha256": "bf37a18cda23f573cfd12fa621b8d2afa76b5cf3d7bf674dc19c8d14e72dff99"
+      "bytes": 23443,
+      "sha256": "50b157cef5d9d1742083ea6764dcb2be43ede05d8069ea395e29a8dd541d66ec"
     },
     {
       "path": "lib/complete-runtime-registry.js",
@@ -2011,7 +2011,7 @@
     {
       "path": "manifest.json",
       "bytes": 1864,
-      "sha256": "fa03a8e3ae530a14dc56673118578b14d6205d58c8599d6d53b1de58576dbe97"
+      "sha256": "d795972e89dc76c96352204a78be4e81010c15c68c71b0419214081f550ae9f5"
     },
     {
       "path": "page-runtime-main.js",
@@ -2055,11 +2055,11 @@
     "FILE-INTEGRITY.json"
   ],
   "name": "RpSuite Browser",
-  "release": "durable-chat-reconnect",
+  "release": "chat-account-continuity",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "e762d79e9a8072902db556acf4b15b3982e8f51ccc0dcfac98999c156fd7466f",
+  "tree_digest": "ef33a6f698bd7b718fd409ed22112c0b926303a36740cda325f994302effbc88",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.27",
+  "version": "2.0.28",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }

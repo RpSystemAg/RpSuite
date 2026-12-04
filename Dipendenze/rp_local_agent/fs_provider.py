@@ -1,5 +1,5 @@
 from __future__ import annotations
-import base64, fnmatch, hashlib, json, mimetypes, os, re, shutil, subprocess, tarfile, tempfile, uuid, zipfile
+import base64, fnmatch, hashlib, json, mimetypes, os, re, shutil, stat, subprocess, tarfile, tempfile, uuid, zipfile
 from pathlib import Path
 from typing import Iterable
 from .path_policy import RootPolicy, PathPolicyError
@@ -13,6 +13,15 @@ def file_write_bytes(data, binary=False):
 class FilesystemProvider:
     def __init__(self, policy: RootPolicy, db=None): self.policy=policy; self.db=db
     def _p(self,path,write=False): return self.policy.resolve(path,for_write=write)
+    def _directory(self, path):
+        root = self._p(path)
+        if not stat.S_ISDIR(root.stat().st_mode):
+            raise NotADirectoryError(root)
+        return root
+
+    @staticmethod
+    def _raise_walk_error(error):
+        raise error
     def read(self,path,offset=0,limit=1024*1024,encoding='utf-8'):
         p = self._p(path)
         offset = max(0, int(offset))
@@ -229,8 +238,8 @@ class FilesystemProvider:
         return {'path':str(p),'name':p.name,'kind':kind,'size':st.st_size,'mtime_ns':st.st_mtime_ns,'sha256':sha256_file(p) if p.is_file() else None,'mime':mimetypes.guess_type(p.name)[0] if p.is_file() else None}
     def tree(self,path,max_depth=4,max_entries=5000):
         max_depth=max(0,min(int(max_depth),64));max_entries=max(1,min(int(max_entries),50000))
-        root=self._p(path); out=[]; base_depth=len(root.parts)
-        for cur,dirs,files in os.walk(root,followlinks=False):
+        root=self._directory(path); out=[]; base_depth=len(root.parts)
+        for cur,dirs,files in os.walk(root,followlinks=False,onerror=self._raise_walk_error):
             cp=Path(cur); depth=len(cp.parts)-base_depth
             if depth>=max_depth: dirs[:]=[]
             for name in sorted(dirs+files):
@@ -242,9 +251,9 @@ class FilesystemProvider:
         return {'root':str(root),'entries':out,'truncated':False}
     def search(self,path,glob='*',content=None,max_results=1000,max_file_bytes=2*1024*1024,regex=False):
         max_results=max(1,min(int(max_results),10000));max_file_bytes=max(1,min(int(max_file_bytes),64*1024*1024))
-        root=self._p(path); out=[]
+        root=self._directory(path); out=[]
         rx=re.compile(content) if content and regex else None
-        for cur,dirs,files in os.walk(root,followlinks=False):
+        for cur,dirs,files in os.walk(root,followlinks=False,onerror=self._raise_walk_error):
             cp=Path(cur)
             # validate dirs before descending; reject symlink/reparse traversal.
             dirs[:]=[d for d in dirs if self._safe(cp/d)]
