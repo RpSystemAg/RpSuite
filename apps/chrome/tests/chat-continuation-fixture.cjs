@@ -18,10 +18,29 @@ function fixturePage(data) {
   const form = editor.closest("form");
   const send = form.querySelector('button[aria-label="Invia"]');
   const picker = document.querySelector("#picker");
+  const profile = document.querySelector("#fixture-profile");
+  const profileMenu = document.querySelector("#fixture-profile-menu");
+  const accountMenu = document.querySelector("#fixture-account-menu");
+  const currentAccount = document.querySelector("#fixture-account");
   const active = type !== "destination";
   let submissions = 0;
   let picked = "";
   let selectChat = 0;
+  profile.onkeydown = event => {
+    if (event.key !== "ArrowDown") return;
+    profile.setAttribute("aria-expanded", "true");
+    profileMenu.hidden = false;
+  };
+  currentAccount.onkeydown = event => {
+    if (event.key === "ArrowRight") accountMenu.hidden = false;
+  };
+  profileMenu.onkeydown = event => {
+    if (event.key !== "Escape") return;
+    profile.setAttribute("aria-expanded", "false");
+    profileMenu.hidden = true;
+    accountMenu.hidden = true;
+  };
+  accountMenu.onkeydown = event => { if (event.key === "Escape") accountMenu.hidden = true; };
 
   function user(id, text, withConnector) {
     const turn = document.createElement("div");
@@ -121,7 +140,15 @@ function respond(request, response) {
   const isDestination = type === "destination";
   response.setHeader("Content-Type", "text/html; charset=utf-8");
   response.end(`<!doctype html><meta charset="utf-8"><title>RpSuite isolated Chat fixture</title>
-<button type="button" aria-haspopup="menu" aria-label="Apri menu del profilo">Profilo di collaudo</button>
+<button id="fixture-profile" type="button" aria-haspopup="menu" aria-label="Apri menu del profilo"
+ aria-expanded="false" aria-controls="fixture-profile-menu">RP</button>
+<div role="menu" id="fixture-profile-menu" hidden>
+  <button type="button" role="menuitem" id="fixture-account" aria-haspopup="menu" aria-controls="fixture-account-menu">RP</button>
+</div>
+<div role="menu" id="fixture-account-menu" hidden>
+  <button type="button" role="menuitem">rp-fixture@example.test</button>
+  <button type="button" role="menuitem" aria-current="true">Personale</button>
+</div>
 <main>
 <div role="group" aria-label="Modalità composer">
 <button type="button" id="chat" aria-pressed="${!isDestination}">Chat</button>
@@ -181,6 +208,7 @@ async function checkContinuation({ check, worker, url, wait }) {
     });
     const old = await probe(id);
     const fresh = await probe(continuation.destTabId);
+    assert.match(continuation.account, /^account:[a-f0-9]{64}$/);
     assert.equal(old.submissions, 1);
     assert.equal(fresh.selectChat, 1);
     assert.equal(fresh.mode, "true");

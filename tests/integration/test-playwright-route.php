@@ -132,6 +132,21 @@ $batchResult = ['items'=>[['index'=>0,'ok'=>true,'file'=>$textPage],['index'=>1,
 check_playwright(PRSTUDIO_UC_Verifier::browser_result($batchTask, $batchResult)['ok'], 'ordered Local reads include an explicit per-file failure');
 $brokenBatch = array_replace($batchResult, ['items'=>array_reverse($batchResult['items'])]);
 check_playwright(!PRSTUDIO_UC_Verifier::browser_result($batchTask, $brokenBatch)['ok'], 'Local batch cannot swap results for different files');
+$documentTask = array_replace($fileTask, ['action'=>'local.analysis.file',
+    'arguments'=>['path'=>'c:\\test\\sample.docx','limit'=>4,'expected_sha256'=>str_repeat('a',64)]]);
+$documentPage = ['kind'=>'docx','size'=>1000,'sha256'=>str_repeat('a',64),
+    'offset'=>0,'text_offset'=>0,'text_chars'=>8,'text'=>'caff','next_offset'=>4,
+    'complete'=>false,'paragraph_count'=>1,'table_count'=>0];
+check_playwright(PRSTUDIO_UC_Verifier::browser_result($documentTask, $documentPage)['ok'], 'Local document keeps its original snapshot and cursor');
+check_playwright(!PRSTUDIO_UC_Verifier::browser_result($documentTask, array_replace($documentPage, ['next_offset'=>5]))['ok'], 'Local document cannot skip characters');
+check_playwright(!PRSTUDIO_UC_Verifier::browser_result($documentTask, array_replace($documentPage, ['sha256'=>str_repeat('b',64)]))['ok'], 'a document snapshot cannot change during continuation');
+$finalDoc = array_replace($documentPage, ['offset'=>4,'text_offset'=>4,'text'=>'è Ω!','next_offset'=>null,'complete'=>true]);
+$documentTask['arguments']['offset'] = 4;
+check_playwright(PRSTUDIO_UC_Verifier::browser_result($documentTask, $finalDoc)['ok'], 'document cursors count Unicode characters rather than bytes');
+$hashTask = array_replace($fileTask, ['action'=>'local.fs.hash','arguments'=>['path'=>'fixture.txt']]);
+$hashReceipt = ['path'=>'fixture.txt','algorithm'=>'sha256','digest'=>hash('sha256',$sample),'size'=>strlen($sample)];
+check_playwright(PRSTUDIO_UC_Verifier::browser_result($hashTask, $hashReceipt)['ok'], 'Local fingerprint uses its own authenticated receipt');
+check_playwright(!PRSTUDIO_UC_Verifier::browser_result($hashTask, array_replace($hashReceipt, ['digest'=>'1234']))['ok'], 'a partial fingerprint is unverified');
 $pending = PRSTUDIO_UC_Bridge::local_task_response(['task_uuid'=>'resume-original','action'=>'local.fs.write','status'=>'queued']);
 check_playwright($pending['next_action']['arguments']['read_only'] === true
     && $pending['next_action']['arguments']['args']['task_id'] === 'resume-original', 'poll the original Local task as a read after any operation');

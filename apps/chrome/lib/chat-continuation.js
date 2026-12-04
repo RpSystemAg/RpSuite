@@ -100,7 +100,10 @@ function safeIntents(value) {
 }
 
 function accountChanged(snapshot, record) {
-  return Boolean(snapshot?.account && snapshot.account !== record.account);
+  if (!snapshot?.account || snapshot.account === record.account) return false;
+  const observedKind = snapshot.account.split(":", 1)[0];
+  const expectedKind = String(record.account || "").split(":", 1)[0];
+  return observedKind === expectedKind || !snapshot.account.includes(":") && !String(record.account || "").includes(":");
 }
 
 function comparableDraft(text) {
@@ -136,6 +139,7 @@ export function createChatContinuation(browser, options = {}) {
     try {
       return await page(tabId, {
         action, ticket: record.ticket, chatId: record.chatId, account: record.account,
+        requireAccount: Boolean(record.account),
         turnId: record.turnId, anchorId: record.anchorId, inheritedTicket: record.inheritedTicket,
         checkpointText: extra.source ? checkpointPrompt(record.ticket) : undefined, ...extra,
       });
@@ -235,7 +239,8 @@ export function createChatContinuation(browser, options = {}) {
         if (record.phase === "continued" && dest && time - record.updated < 4 * MINUTE) {
           const current = await request(dest.id, record, "inspect", { destination: true });
           if (accountChanged(current, record)) { move(record, "account_changed"); continue; }
-          if (current?.destinationWitness && current.account === record.account && current.blocked === "authorization_required") holdAuthorization(record, "destination_sent");
+          if (current?.destinationWitness && current.chatId === record.destChatId
+              && current.blocked === "authorization_required") holdAuthorization(record, "destination_sent");
         }
         continue;
       }
@@ -275,6 +280,7 @@ export function createChatContinuation(browser, options = {}) {
         else move(record, old.blocked);
         continue;
       }
+      if (old.account !== record.account) continue;
       if (record.phase === "armed" && old.contextLimit && !old.busy && old.turnId === record.turnId
           && old.anchorId === record.anchorId) {
         record.limitFallback = true;
@@ -354,7 +360,7 @@ export function createChatContinuation(browser, options = {}) {
         else move(record, current.blocked);
         continue;
       }
-      if (!current?.ready || !current.home || current.busy) continue;
+      if (!current?.ready || current.account !== record.account || !current.home || current.busy) continue;
       if (current.mode === "work" && current.draftEmpty) {
         await request(dest.id, record, "select_chat", { destination: true });
       } else if (current.mode !== "chat") {
@@ -380,7 +386,7 @@ export function createChatContinuation(browser, options = {}) {
       const inherited = previousDestination.get(chatId);
       for (const tab of group) {
         const view = await request(tab.id, { chatId, inheritedTicket: inherited?.ticket }, "inspect");
-        if ((!view?.ready && !view?.contextLimit) || view.mode !== "chat" || !view.account || !view.turnId || !view.anchorId || view.blocked) continue;
+        if ((!view?.ready && !view?.contextLimit) || view.mode !== "chat" || !view.turnId || !view.anchorId || view.blocked) continue;
         const previous = observed.get(chatId);
         const busySince = view.busy ? (previous?.turnId === view.turnId && previous.busySince || time) : 0;
         observed.set(chatId, { turnId: view.turnId, at: time, busySince });
@@ -389,8 +395,11 @@ export function createChatContinuation(browser, options = {}) {
         if (!long || (!view.busy && !newTurn) || (view.controlTurn && !view.inherited)) continue;
         if (existing && (existing.turnId === view.turnId
             || (existing.anchorId === view.anchorId && ["continued", "authorization_required"].includes(existing.phase)))) continue;
+        const confirmed = view.account ? view : await request(tab.id, { chatId, inheritedTicket: inherited?.ticket }, "inspect", { requireAccount: true });
+        if (!confirmed?.account || confirmed.chatId !== chatId || confirmed.mode !== "chat"
+            || confirmed.turnId !== view.turnId || confirmed.anchorId !== view.anchorId || confirmed.blocked) continue;
         const record = records[chatId] = {
-          chatId, sourceTabId: tab.id, account: view.account, turnId: view.turnId, anchorId: view.anchorId,
+          chatId, sourceTabId: tab.id, account: confirmed.account, turnId: view.turnId, anchorId: view.anchorId,
           ticket: uuid().replaceAll("-", ""), inheritedTicket: view.inherited ? inherited?.ticket : undefined,
         };
         move(record, "armed", 45 * MINUTE);

@@ -201,6 +201,22 @@ test("credential-bearing or oversized mandates do not leave the old chat", async
   }
 });
 
+test("a missing or temporarily different kind of account signal waits for a verified match", async () => {
+  const h = harness({ account: "account:expected" });
+  await submitCheckpoint(h);
+  h.fresh.account = "";
+  await h.tick(4);
+  assert.equal(h.record.phase, "destination_draft");
+  h.fresh.account = "id:observable";
+  await h.tick(3);
+  assert.equal(h.record.phase, "destination_draft");
+  assert.equal(h.actions.includes("type_mention"), false);
+  h.fresh.account = "account:expected";
+  await h.tick(9);
+  assert.equal(h.record.phase, "continued");
+  assert.equal(h.actions.filter(action => action === "send_destination").length, 1);
+});
+
 test("when the site reports a hard context limit, the fresh chat opens with read-only recovery", async () => {
   const h = harness();
   await h.tick();

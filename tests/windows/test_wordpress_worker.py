@@ -335,6 +335,16 @@ class FederatedWorkerTest(unittest.TestCase):
                 self.assertEqual(len(bounded[rows]), 1)
                 self.assertTrue(bounded['truncated'])
 
+    def test_listing_missing_or_non_directory_cannot_return_an_empty_success(self):
+        self.target.write_text('fixture', encoding='utf-8')
+        missing = self.target.with_name('directory-does-not-exist')
+        for action in ('local.fs.list', 'local.fs.find'):
+            with self.subTest(action=action):
+                with self.assertRaises(NotADirectoryError):
+                    self.dispatcher.execute(action, {'path': str(self.target)})
+                with self.assertRaises(FileNotFoundError):
+                    self.dispatcher.execute(action, {'path': str(missing)})
+
     def test_search_resume_paging_and_owner_binding(self):
         root = self.target.parent / 'search-fixture'
         (root / 'nested').mkdir(parents=True)

@@ -1,6 +1,6 @@
 // chrome.scripting serializes this function into the isolated world. Keep all
 // DOM inspection and the final preconditions here, in the same JavaScript turn.
-export function inspectChatPage(origin, connectorId, request) {
+export async function inspectChatPage(origin, connectorId, request) {
   if (location.origin !== origin || window !== window.top) return null;
   const normalize = value => String(value ?? "").replace(/\s+/gu, " ").trim();
   const comparable = value => String(value ?? "").replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ")
@@ -17,11 +17,67 @@ export function inspectChatPage(origin, connectorId, request) {
   const profile = [...document.querySelectorAll('[data-testid="profile-button"],button[aria-haspopup="menu"]')]
     .find(node => visible(node) && (node.getAttribute("data-testid") === "profile-button"
       || /^(?:open profile menu|apri menu del profilo|profile menu|menu del profilo)$/i.test(label(node))));
-  const avatar = profile?.querySelector("img[src]");
-  const account = clickable(profile)
-    ? normalize(profile.getAttribute("data-account-id") || profile.getAttribute("title") || avatar?.alt
-      || profile.innerText || avatar?.getAttribute("src")?.split(/[?#]/, 1)[0] || label(profile))
-    : "";
+  const profileReady = clickable(profile);
+  const accountCacheKey = Symbol.for("rpsuite.chat-account-witness");
+  async function accountWitness() {
+    if (!profileReady) return "";
+    const encode = async (type, identity) => {
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity));
+      return type + ":" + Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    };
+    const accountId = profile.getAttribute("data-account-id");
+    if (accountId && /^[a-z\d][a-z\d_-]{7,127}$/i.test(accountId)) return encode("id", accountId);
+    if (!request.requireAccount && request.action === "inspect") return "";
+    const fresh = request.action !== "inspect";
+    const cached = window[accountCacheKey];
+    if (!fresh && cached?.profile === profile && Date.now() - cached.at < 5000) return cached.witness;
+    if (profile.getAttribute("aria-expanded") === "true"
+        || [...document.querySelectorAll('[role="menu"],[role="dialog"]')].some(visible)) return "";
+    const active = document.activeElement;
+    const key = (node, value) => node.dispatchEvent(new KeyboardEvent("keydown", {
+      key: value, code: value, bubbles: true, cancelable: true,
+    }));
+    const controlledMenu = controller => {
+      const id = controller?.getAttribute("aria-controls");
+      const menu = id && document.getElementById(id);
+      return menu?.getAttribute("role") === "menu" && visible(menu) ? menu : null;
+    };
+    const awaitMenu = async controller => {
+      for (let attempt = 0; attempt < 12; attempt++) {
+        const menu = controlledMenu(controller);
+        if (menu) return menu;
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      return null;
+    };
+    let panel, submenu;
+    try {
+      key(profile, "ArrowDown");
+      panel = await awaitMenu(profile);
+      const accountMenu = panel && [...panel.querySelectorAll('[role="menuitem"]')].find(visible);
+      if (accountMenu?.getAttribute("aria-haspopup") !== "menu") return "";
+      key(accountMenu, "ArrowRight");
+      submenu = await awaitMenu(accountMenu);
+      if (!submenu) return "";
+      const items = [...submenu.querySelectorAll('[role="menuitem"],[role="menuitemradio"]')].filter(visible);
+      const email = normalize(items[0]?.innerText).match(/[a-z\d.!#$%&'*+/=?^_`{|}~-]+@[a-z\d.-]+\.[a-z]{2,}/ig);
+      const workspaces = items.filter(item => item.getAttribute("aria-current") === "true" || item.getAttribute("aria-checked") === "true");
+      if (email?.length !== 1 || workspaces.length > 1 || !profile.isConnected || location.pathname !== path) return "";
+      const workspace = normalize(workspaces[0]?.innerText);
+      const witness = await encode("account", JSON.stringify([email[0].toLowerCase(), workspace]));
+      window[accountCacheKey] = { profile, at: Date.now(), witness };
+      return witness;
+    } finally {
+      if (visible(submenu)) key(submenu, "Escape");
+      if (visible(panel)) key(panel, "Escape");
+      if (active?.isConnected && (document.activeElement === profile
+          || panel?.contains(document.activeElement) || submenu?.contains(document.activeElement))) {
+        active.focus({ preventScroll: true });
+      }
+    }
+  }
+  const account = await accountWitness();
+  if (location.pathname !== path || (profileReady && !profile.isConnected)) return null;
   const modes = [...document.querySelectorAll('[role="group"][aria-label]')]
     .find(node => visible(node) && /^(?:modalità composer|composer mode)$/i.test(label(node)));
   const modeButton = name => [...modes?.querySelectorAll("button[aria-pressed]") ?? []]
@@ -38,7 +94,7 @@ export function inspectChatPage(origin, connectorId, request) {
         || /^(?:turn off|disable|disattiva)/i.test(label(node))));
   const scope = document.querySelector('[role="region"][aria-label="Conversazione"],[role="region"][aria-label="Conversation"]')
     || document.querySelector("main");
-  const ready = Boolean(editor && composer && account && !temporary
+  const ready = Boolean(visible(editor) && composer && profileReady && !temporary
     && !editor.matches('[aria-disabled="true"],[id="pending-home-input"]')
     && (home || scope));
   const busy = [...composer?.querySelectorAll("button") ?? []].some(node => visible(node)
@@ -54,7 +110,7 @@ export function inspectChatPage(origin, connectorId, request) {
     ...document.querySelectorAll('[role="dialog"] button')]
     .some(node => visible(node) && /^(?:autorizza|authorize|allow|collega|connect)(?: l[’']app)?\s+@?rpconnector(?:[.!])?$/i.test(label(node)))
     ? "authorization_required" : "";
-  const contextLimit = Boolean(account && !temporary && [...document.querySelectorAll('[role="alert"]')]
+  const contextLimit = Boolean(profileReady && !temporary && [...document.querySelectorAll('[role="alert"]')]
     .some(node => visible(node) && /(?:maximum length for (?:this|the) conversation|(?:this )?conversation (?:is|has become) too long|raggiunt[oa] (?:la )?lunghezza massima)/i.test(node.innerText)));
 
   const appPath = "app://" + connectorId;
@@ -169,7 +225,7 @@ export function inspectChatPage(origin, connectorId, request) {
     return document.execCommand("insertText", false, value);
   }
 
-  if (!ready || busy || blocked || pendingAttachment || account !== request.account) return { applied: false };
+  if (!ready || busy || blocked || pendingAttachment || !account || account !== request.account) return { applied: false };
   if (request.source) {
     if (chatId !== request.chatId || mode !== "chat" || turnId !== request.turnId || anchorId !== request.anchorId) return { applied: false };
     if (request.action === "draft_checkpoint" && draftEmpty) return { applied: insert(request.text) };

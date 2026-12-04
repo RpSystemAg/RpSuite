@@ -6,6 +6,10 @@ if ( ! defined( 'ABSPATH' ) && ! defined( 'PRSTUDIO_UC_TESTING' ) ) { exit; }
 final class PRSTUDIO_UC_Verifier {
 	private const STANDALONE_LIFECYCLE = array( 'local.playwright.launch'=>'launch', 'local.playwright.navigate'=>'navigate', 'local.playwright.close'=>'close' );
 	private const REUSABLE_PROCEDURE = array( 'skill.register', 'workflow.register', 'workflow.execute', 'workflow.resume' );
+	private const LOCAL_READS = array(
+		'local.status', 'local.analysis.file', 'local.fs.read', 'local.fs.read_many',
+		'local.fs.stat', 'local.fs.hash', 'local.fs.list', 'local.fs.find',
+	);
 
 	public static function is_reusable_procedure( string $action, array $args ): bool {
 		return true === ( $args['verified_procedure'] ?? false ) && in_array( $action, self::REUSABLE_PROCEDURE, true );
@@ -332,6 +336,113 @@ final class PRSTUDIO_UC_Verifier {
 		return true;
 	}
 
+	private static function local_analysis_verified( array $result, array $args ): bool {
+		$kind = $args['kind'] ?? 'auto';
+		if ( 'auto' === $kind ) {
+			$extension = strtolower( pathinfo( self::text_value( $args['path'] ?? '' ), PATHINFO_EXTENSION ) );
+			$kind = match ( $extension ) {
+				'pdf', 'docx', 'json' => $extension,
+				'xlsx', 'xlsm' => 'xlsx',
+				'csv', 'tsv' => 'csv',
+				default => 'text',
+			};
+		}
+		$size = $result['size'] ?? null;
+		$limit = $args['max_bytes'] ?? 8388608;
+		if ( $kind !== ( $result['kind'] ?? null ) || ! is_int( $size ) || $size < 0
+			|| ! is_int( $limit ) || $limit < 1 || $size > min( 33554432, $limit ) ) { return false; }
+		if ( 'text' === $kind ) {
+			return is_string( $result['preview'] ?? null ) && is_int( $result['lines'] ?? null )
+				&& is_int( $result['words'] ?? null ) && is_int( $result['characters'] ?? null );
+		}
+		if ( 'json' === $kind ) { return is_string( $result['shape']['type'] ?? null ); }
+		if ( 'csv' === $kind ) {
+			return is_int( $result['rows'] ?? null ) && is_int( $result['columns'] ?? null ) && $result['columns'] >= 0
+				&& is_array( $result['header'] ?? null ) && count( $result['header'] ) === $result['columns']
+				&& is_array( $result['column_summary'] ?? null ) && count( $result['column_summary'] ) === min( 500, $result['columns'] );
+		}
+		$sha = $result['sha256'] ?? '';
+		$offset = $args['offset'] ?? 0;
+		$next = $result['next_offset'] ?? null;
+		if ( ! in_array( $kind, array( 'pdf', 'docx', 'xlsx' ), true ) || ! self::local_digest_matches( $sha )
+			|| ( $args['expected_sha256'] ?? $sha ) !== $sha || ! is_int( $offset ) || $offset < 0
+			|| ( $result['offset'] ?? null ) !== $offset || ! array_key_exists( 'next_offset', $result )
+			|| ( $result['complete'] ?? null ) !== ( null === $next ) ) { return false; }
+
+		if ( 'xlsx' === $kind ) {
+			$rows = $result['rows'] ?? null;
+			$row_limit = $args['limit'] ?? 10;
+			$column = $args['column_start'] ?? 0;
+			$column_limit = $args['column_limit'] ?? 10;
+			if ( ! is_int( $row_limit ) || $row_limit < 1 || $row_limit > 50 || ! is_int( $column ) || $column < 0 || $column >= 16384
+				|| ! is_int( $column_limit ) || $column_limit < 1 || $column_limit > 50 ) { return false; }
+			$width = min( $column_limit, 16384 - $column );
+			$sheet = $result['sheet'] ?? null;
+			return is_string( $sheet ) && '' !== $sheet && ( $args['sheet'] ?? $sheet ) === $sheet
+				&& ( $result['column_start'] ?? null ) === $column && ( $result['column_count'] ?? null ) === $width
+				&& is_array( $rows ) && array_is_list( $rows ) && count( $rows ) <= $row_limit
+				&& ( null === $next || ( count( $rows ) === $row_limit && $next === $offset + count( $rows ) ) )
+				&& count( $rows ) === count( array_filter( $rows, static function ( $row ) use ( $width ) {
+					return is_array( $row ) && array_is_list( $row ) && count( $row ) === $width
+						&& count( $row ) === count( array_filter( $row, static fn( $cell ) => is_array( $cell )
+							&& is_string( $cell['type'] ?? null ) && array_key_exists( 'value', $cell ) ) );
+				} ) );
+		}
+		$pages = $result['page_count'] ?? null;
+		$text = $result['text'] ?? null;
+		$text_offset = 'docx' === $kind ? $offset : ( $args['text_offset'] ?? 0 );
+		if ( 'pdf' === $kind ) {
+			if ( ! is_int( $pages ) || $pages < 0 || $offset > $pages || ! array_key_exists( 'next_text_offset', $result ) ) { return false; }
+			if ( $offset === $pages ) { return 0 === $text_offset && '' === $text && null === $next && null === $result['next_text_offset']; }
+			if ( ( $result['page_number'] ?? null ) !== $offset + 1 ) { return false; }
+		}
+		$length = $result['text_chars'] ?? null;
+		$chars = is_string( $text ) && strlen( $text ) <= 24000 ? preg_match_all( '/./us', $text ) : false;
+		$text_limit = $args['limit'] ?? 6000;
+		if ( false === $chars || ! is_int( $length ) || ! is_int( $text_offset ) || $text_offset < 0
+			|| $text_offset > $length || ( $result['text_offset'] ?? null ) !== $text_offset || ! is_int( $text_limit )
+			|| $text_limit < 1 || $text_limit > 6000
+			|| $chars !== min( $text_limit, $length - $text_offset ) ) { return false; }
+		$text_end = $text_offset + $chars;
+		$next_text = $text_end < $length ? $text_end : null;
+		if ( 'docx' === $kind ) { return $next === $next_text; }
+		return $result['next_text_offset'] === $next_text
+			&& $next === ( null !== $next_text ? $offset : ( $offset + 1 < $pages ? $offset + 1 : null ) );
+	}
+
+	private static function local_digest_matches( $value, ?int $length = 64 ): bool {
+		return is_string( $value ) && ( null === $length ? strlen( $value ) <= 256 : strlen( $value ) === $length )
+			&& 1 === preg_match( '/\A(?:[a-f0-9]{2})+\z/', $value );
+	}
+
+	private static function local_file_metadata_verified( string $action, array $result, array $args ): bool {
+		if ( in_array( $action, array( 'local.fs.list', 'local.fs.find' ), true ) ) {
+			$list = 'local.fs.list' === $action;
+			$entries = $result[$list ? 'entries' : 'results'] ?? null;
+			if ( ! is_bool( $result['truncated'] ?? null ) || ! is_array( $entries ) || ! array_is_list( $entries )
+				|| ( $list && '' === self::text_value( $result['root'] ?? '' ) )
+				|| count( $entries ) > ( $list ? 50000 : 10000 ) ) { return false; }
+			foreach ( $entries as $entry ) {
+				if ( ! is_array( $entry ) || '' === self::text_value( $entry['path'] ?? '' )
+					|| ( $list && ! in_array( $entry['kind'] ?? '', array( 'file', 'dir' ), true ) )
+					|| ( ! $list && '' === self::text_value( $entry['relative'] ?? '' ) ) ) { return false; }
+			}
+			return true;
+		}
+		if ( '' === self::text_value( $result['path'] ?? '' ) || ! is_int( $result['size'] ?? null ) || $result['size'] < 0 ) { return false; }
+		if ( 'local.fs.hash' === $action ) {
+			$algorithm = $args['algorithm'] ?? 'sha256';
+			return is_string( $algorithm ) && ( $result['algorithm'] ?? null ) === $algorithm
+				&& self::local_digest_matches( $result['digest'] ?? null, 'sha256' === strtolower( $algorithm ) ? 64 : null );
+		}
+		return is_int( $result['mtime_ns'] ?? null ) && is_string( $result['name'] ?? null )
+			&& match ( $result['kind'] ?? '' ) {
+				'file' => self::local_digest_matches( $result['sha256'] ?? null ),
+				'dir' => array_key_exists( 'sha256', $result ) && null === $result['sha256'],
+				default => false,
+			};
+	}
+
 	private static function local_read_verification( array $task, array $result ): array {
 		$action = $task['action'];
 		$args = (array) ( $task['arguments'] ?? array() );
@@ -339,15 +450,15 @@ final class PRSTUDIO_UC_Verifier {
 		$encoding = self::text_value( $args['encoding'] ?? 'utf-8' );
 		$valid = '' !== $task_id && '' !== self::text_value( $task['device_uuid'] ?? '' )
 			&& empty( $result['degraded'] ) && empty( $result['error'] ) && false !== ( $result['ok'] ?? true );
-		if ( $valid && 'local.status' === $action ) {
-			$valid = true === ( $result['ok'] ?? false ) && in_array( $result['platform'] ?? '', array( 'nt', 'posix' ), true )
-				&& is_array( $result['tools'] ?? null ) && is_array( $result['browser'] ?? null );
-		} elseif ( $valid && 'local.fs.read' === $action ) {
-			$limit = max( 0, min( 'base64' === $encoding ? 32768 : 16777216, (int) ( $args['max_bytes'] ?? $args['limit'] ?? 1048576 ) ) );
-			$valid = self::local_file_page_verified( $result, $encoding, max( 0, (int) ( $args['offset'] ?? 0 ) ), $limit );
-		} elseif ( $valid ) {
-			$valid = self::local_file_batch_verified( $result, $args, $encoding );
-		}
+		$limit = max( 0, min( 'base64' === $encoding ? 32768 : 16777216, (int) ( $args['max_bytes'] ?? $args['limit'] ?? 1048576 ) ) );
+		$valid = $valid && match ( $action ) {
+			'local.status' => true === ( $result['ok'] ?? false ) && in_array( $result['platform'] ?? '', array( 'nt', 'posix' ), true )
+				&& is_array( $result['tools'] ?? null ) && is_array( $result['browser'] ?? null ),
+			'local.fs.read' => self::local_file_page_verified( $result, $encoding, max( 0, (int) ( $args['offset'] ?? 0 ) ), $limit ),
+			'local.fs.read_many' => self::local_file_batch_verified( $result, $args, $encoding ),
+			'local.analysis.file' => self::local_analysis_verified( $result, $args ),
+			default => self::local_file_metadata_verified( $action, $result, $args ),
+		};
 		return array( 'ok'=>$valid, 'blocking'=>false, 'verifier'=>'prstudio_uc_verifier', 'task_id'=>$task_id,
 			'action'=>$action, 'step_type'=>'local_read', 'evidence_hash'=>hash( 'sha256', PRSTUDIO_UC_Idempotency::canonical_json( $result ) ),
 			'effect_verified'=>null, 'verification_strength'=>$valid ? 'authenticated_local_read_receipt' : '',
@@ -358,7 +469,7 @@ final class PRSTUDIO_UC_Verifier {
 		if ( in_array( $task['action'] ?? '', array( 'playwright_flow', 'browser_batch' ), true ) ) {
 			return self::browser_flow_verification( $task, $result );
 		}
-		if ( in_array( $task['action'] ?? '', array( 'local.status', 'local.fs.read', 'local.fs.read_many' ), true ) ) {
+		if ( in_array( $task['action'] ?? '', self::LOCAL_READS, true ) ) {
 			return self::local_read_verification( $task, $result );
 		}
 		if ( 'local.playwright.observe' === ( $task['action'] ?? '' ) ) {

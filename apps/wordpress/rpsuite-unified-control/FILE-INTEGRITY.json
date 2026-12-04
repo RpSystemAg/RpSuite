@@ -11,7 +11,7 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 23293,
-      "sha256": "cf10648c1166781e4c482db326c958d098a5441f9d26e399ad159b23e16a6e10"
+      "sha256": "58eab22c0ac96886cd0257860f8e04f4ecac6077553c9d86c62b6c5c5c155273"
     },
     {
       "path": "CHANGELOG.md",
@@ -10345,8 +10345,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-verifier.php",
-      "bytes": 39048,
-      "sha256": "698cc6036fa7528682dd8e7f0f3579a3ee076800bf24a506a730f78a4ecb3c33"
+      "bytes": 45572,
+      "sha256": "588f9b6807de6e9bcdad6f7afd9b9a78e1c5142109c3dd07e31ed596e1871299"
     },
     {
       "path": "includes/class-prstudio-uc-wait-channel.php",
@@ -10496,7 +10496,7 @@
     {
       "path": "prstudio-unified-control.php",
       "bytes": 14773,
-      "sha256": "5408a30be965706d1c8334d035df7b8254ac323c141c6c388bc2068d88dc9063"
+      "sha256": "0d68e4d276bdae6cda3b4a679f6bca4f47733104fd2e8be8a720b44d56c6377f"
     },
     {
       "path": "readme.txt",
@@ -11095,11 +11095,11 @@
     "MANIFEST.json"
   ],
   "name": "RpSuite WordPress Control",
-  "release": "compact-routes-document-readers-security",
+  "release": "verified-local-document-delivery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "8f5eefa89de824d6bb0ff1a460ac4061cda517f79a403e9864da72248f8caf55",
+  "tree_digest": "ed5a52659ebfa8974e0b9b166c3a0f47378db0ebf287a7900523583fe0e7dfd6",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.43",
+  "version": "2.0.44",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }
