@@ -233,6 +233,38 @@ class OutboundWorker:
             observed = None
         return {'method': 'sha256', 'expected_sha256': expected, 'observed_sha256': observed}
 
+    def _process_start_readback(self, result):
+        fields = ('process_id', 'pid', 'started_at', 'status', 'interactive_attached')
+        process_id = result.get('process_id')
+        if not process_id or not isinstance(result.get('pid'), int) or result['pid'] <= 0:
+            return None, None
+        observed = self.dispatcher.execute('local.process.status', {'process_id': process_id})
+        if any(result.get(key) != observed.get(key) for key in fields[:3]):
+            return None, None
+        if observed.get('status') not in ('running', 'completed', 'crashed'):
+            return None, None
+        # A registered launch is a terminal task even while the child is running.
+        # Keep the command line and process log paths in the Local registry.
+        state = {key: observed[key] for key in fields}
+        return {'ok': True, 'terminal': True, **state}, {'method': 'local_process_registry', **state}
+
+    def _archive_read_page(self, args):
+        # Bound both the stored list length and its serialized size.
+        limit = max(1, min(int(args.get('max_entries', 10000)), 128))
+        result = self.dispatcher.execute('local.archive.inspect', {**args, 'max_entries': limit})
+        budget = 49152
+        entries = result['entries']
+        for index, entry in enumerate(entries):
+            budget -= len(json.dumps(entry, ensure_ascii=False).encode('utf-8')) + 1
+            if budget < 0:
+                if index == 0:
+                    raise ValueError('archive_entry_metadata_budget_exceeded')
+                result.update(entries=entries[:index], truncated=True, next_offset=result['offset'] + index)
+                break
+        if result['truncated']:
+            result['next_arguments'] = {'archive': args['archive'], 'offset': result['next_offset'], 'max_entries': limit}
+        return result
+
     def _procedure_readback(self, action, args, result):
         if result.get('ok') is not True:
             return None
@@ -419,6 +451,7 @@ class OutboundWorker:
         token, fence = claim['lease_token'], claim['fence_version']
         mutation_started = False
         read_only = mutation_class == 'read_only'
+        process_start = action == 'local.process.start'
         try:
             self.supervisor.mark_running(operation_id, token, fence)
             renewal = LeaseHeartbeat(
@@ -445,8 +478,21 @@ class OutboundWorker:
                     ceiling = 32768 if args.get('encoding') == 'base64' else 24576
                     requested = int(args.get('max_bytes', args.get('limit', 1024 * 1024)))
                     result = self.dispatcher.execute(action, {**args, 'max_bytes': min(requested, ceiling)})
+                elif action == 'local.process.read':
+                    # Invalid UTF-8 can occupy three bytes per replacement character.
+                    # Keep the observed text under both WordPress scalar budgets.
+                    limit = min(int(args.get('limit', 1024 * 1024)), 16384)
+                    result = self.dispatcher.execute(action, {**args, 'limit': limit})
+                    result['next_arguments'] = {'process_id': args['process_id'], 'stream': result['stream'],
+                                                'offset': result['next_offset'], 'limit': max(1, limit)}
+                elif action == 'local.archive.inspect':
+                    result = self._archive_read_page(args)
                 else:
                     result = self.dispatcher.execute(action, args)
+                if process_start:
+                    result, readback = self._process_start_readback(result)
+                    if not result:
+                        raise RuntimeError('local_process_start_readback_mismatch')
                 if browser_execution_rejected(result) or browser_execution_incomplete(result):
                     raise RuntimeError('local_dispatcher_result_not_successful')
                 if action == 'local.playwright.observe':
@@ -455,16 +501,15 @@ class OutboundWorker:
                     readback = self.dispatcher.browser.standalone_lifecycle_readback(action.rsplit('.', 1)[1], args, result)
                 elif procedure:
                     readback = self._procedure_readback(action, args, result)
-                else:
+                elif not process_start:
                     readback = self._write_readback(action, args)
             finally:
                 renewal.stop()
-            verified = read_only or bool(readback and (
-                procedure or action in BROWSER_LIFECYCLE_ACTIONS or readback['expected_sha256'] == readback['observed_sha256']
-            ))
+            task_bound = procedure or process_start or action in BROWSER_LIFECYCLE_ACTIONS
+            verified = read_only or bool(readback and (task_bound or readback['expected_sha256'] == readback['observed_sha256']))
             effect = None if read_only else self._effect_receipt(
                 {**op, 'fence_version': fence}, 'confirmed' if verified else 'reported', readback,
-                task_id=tid if procedure or action in BROWSER_LIFECYCLE_ACTIONS else None,
+                task_id=tid if task_bound else None,
             )
             self.supervisor.complete(
                 operation_id, token, fence, result, verified=verified,
