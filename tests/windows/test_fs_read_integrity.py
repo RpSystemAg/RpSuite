@@ -34,6 +34,16 @@ class FileReadTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.fs.read(self.file,limit=0)
 
+    def test_returned_cursor_cannot_follow_a_replaced_snapshot(self):
+        self.file.write_bytes(b'old-page')
+        first = self.fs.read(self.file, limit=4)
+        cursor = dict(first['next_arguments'])
+        cursor['limit'] = cursor.pop('max_bytes')
+        self.assertEqual(self.fs.read(**cursor)['text'], 'page')
+        self.file.write_bytes(b'new-page')
+        with self.assertRaisesRegex(RuntimeError, 'local_file_changed_during_read'):
+            self.fs.read(**cursor)
+
     def test_change_during_read_rejected_instead_of_wrong_hash(self):
         self.file.write_bytes(b'old')
         digest=hashlib.file_digest

@@ -293,6 +293,13 @@ final class PRSTUDIO_UC_Verifier {
 		$more = $offset + $bytes < $size;
 		if ( ( $result['truncated'] ?? null ) !== $more || ! array_key_exists( 'next_offset', $result )
 			|| ( $more && 0 === $bytes ) || $result['next_offset'] !== ( $more ? $offset + $bytes : null ) ) { return false; }
+		if ( array_key_exists( 'next_arguments', $result ) ) {
+			$next = $result['next_arguments'];
+			if ( ! $more || ! is_array( $next ) || ( $next['path'] ?? null ) !== $result['path']
+				|| ( $next['offset'] ?? null ) !== $result['next_offset'] || ( $next['expected_sha256'] ?? null ) !== $sha
+				|| ( $next['encoding'] ?? null ) !== $encoding || ! is_int( $next['max_bytes'] ?? null )
+				|| $next['max_bytes'] < 1 || $next['max_bytes'] > $limit ) { return false; }
+		}
 		$text = $result['text'] ?? null;
 		$is_utf8 = in_array( strtolower( $encoding ), array( 'utf-8', 'utf8', 'utf_8' ), true );
 		$page_sha = $result['page_sha256'] ?? null;
@@ -541,7 +548,9 @@ final class PRSTUDIO_UC_Verifier {
 		$valid = $valid && match ( $action ) {
 			'local.status' => true === ( $result['ok'] ?? false ) && in_array( $result['platform'] ?? '', array( 'nt', 'posix' ), true )
 				&& is_array( $result['tools'] ?? null ) && is_array( $result['browser'] ?? null ),
-			'local.fs.read' => self::local_file_page_verified( $result, $encoding, max( 0, (int) ( $args['offset'] ?? 0 ) ), $limit ),
+			'local.fs.read' => ( ! isset( $args['expected_sha256'] ) || ( is_string( $args['expected_sha256'] )
+				&& strtolower( $args['expected_sha256'] ) === ( $result['sha256'] ?? null ) ) )
+				&& self::local_file_page_verified( $result, $encoding, max( 0, (int) ( $args['offset'] ?? 0 ) ), $limit ),
 			'local.fs.read_many' => self::local_file_batch_verified( $result, $args, $encoding ),
 			'local.analysis.file' => self::local_analysis_verified( $result, $args ),
 			'local.fs.search.start', 'local.fs.search.results', 'local.fs.search.list', 'local.fs.search.cancel' => self::local_search_verified( $action, $result, $args, $task_id ),

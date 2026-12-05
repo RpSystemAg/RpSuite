@@ -439,6 +439,12 @@ class OutboundWorker:
                     result = self.dispatcher.workflow_executor.execute(
                         args['workflow_id'], args.get('arguments'), args.get('objective_id'), allowed_opcodes=PROCEDURE_READS,
                     )
+                elif action == 'local.fs.read':
+                    # The WordPress MCP wrapper has its own JSON budget. Keep
+                    # the native byte cursor, even for heavily JSON-escaped text.
+                    ceiling = 32768 if args.get('encoding') == 'base64' else 24576
+                    requested = int(args.get('max_bytes', args.get('limit', 1024 * 1024)))
+                    result = self.dispatcher.execute(action, {**args, 'max_bytes': min(requested, ceiling)})
                 else:
                     result = self.dispatcher.execute(action, args)
                 if browser_execution_rejected(result) or browser_execution_incomplete(result):

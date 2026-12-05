@@ -1,6 +1,6 @@
 # RpSuite Local per Windows
 
-La build `3.1.0.83-rebuilt.30` usa il launcher e l’agente del repository, Python 3.15.2, Playwright 1.65.2 e il Native Host compilabile dai sorgenti. Il campo `release_version` di `/health` e `local.status` identifica la build in esecuzione.
+La build `3.1.0.83-rebuilt.31` usa il launcher e l’agente del repository, Python 3.15.2, Playwright 1.65.2 e il Native Host compilabile dai sorgenti. Il campo `release_version` di `/health` e `local.status` identifica la build in esecuzione.
 
 L’installer copia i file in `%LOCALAPPDATA%\Programs\RpSuite Local` e registra il Native Host per Chrome e Edge per l’utente corrente. Dal menu Start apri **RpSuite Local**. Il pulsante per Chrome copia negli appunti il percorso della cartella `BrowserExtension`. Da `chrome://extensions`, abilita **Modalità sviluppatore** e usa **Carica estensione non pacchettizzata** con quella cartella.
 
@@ -25,6 +25,10 @@ Le operazioni desktop UI Automation e le richieste con `shell_name: powershell` 
 ## Rapporti di crawl
 
 Per salvare il rapporto di `browser.crawl.links`, usa `prstudio_command` con `operation_kind` impostato su `tool`, `domain` ed `entity` su `browser` e `export_json: true` dentro `args`, insieme a `url` e ai limiti di scansione. Il browser salva i file nella propria cartella Download, sotto `RpSuite-Crawl`, e restituisce percorsi, byte e SHA-256. Se `concatenate_in_order` è vero, ricomponi il JSON concatenando i byte dei file nell’ordine restituito. `inline_complete` indica se il risultato integrale rientra nella risposta MCP. `partial`, `edges_truncated` e `discovered_truncated` indicano i limiti della scansione.
+
+## Letture di file via connettore
+
+Per `local.fs.read`, riusa `next_arguments` per la pagina successiva. Il cursore comprende `expected_sha256` e il Local interrompe la lettura se il file è cambiato. Ogni pagina espone il proprio hash e il numero effettivo di byte. Le pagine via WordPress sono limitate a 24 KiB di testo o 32 KiB di dati binari in Base64.
 
 ## Ricompilare
 

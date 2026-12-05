@@ -5,6 +5,7 @@ const {spawn}=require('node:child_process');
 const crawlFixture = require('./crawl-recovery-fixture.cjs');
 const chatFixture = require('./chat-continuation-fixture.cjs');
 const chatOnly = process.env.RPSUITE_TEST_CHAT_CONTINUATION === 'only';
+const pixelOnly = process.env.RPSUITE_TEST_PIXEL_GRID === 'only';
 const ext=process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(__dirname,'..');
 const scratch=path.resolve(process.env.RPSUITE_TEST_WORK || 'work/e2e');fs.mkdirSync(scratch,{recursive:true});
 const fixture=path.join(scratch,'extension');fs.cpSync(ext,fixture,{recursive:true});
@@ -120,7 +121,29 @@ let tabId=await worker.evaluate(async id=>{await testEngine.registerOwnedTab(id)
 const call=(action,args={})=>worker.evaluate(async ({tabId,action,args})=>testEngine.runDomAction(tabId,action,args),{tabId,action,args});
 const check=async(name,fn)=>{try {await fn();results.push({name,status:'passed'});console.log('PASS',name)}catch(e){results.push({name,status:'failed',error:String(e.stack||e)});console.error('FAIL',name,e.message)}};
 if (chatOnly) await chatFixture.checkContinuation({check, worker, url, wait});
-if (!chatOnly && process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
+if (pixelOnly) await check('offscreen region delivers exact visible pixels and dimensions', async () => {
+  await call('dom_snapshot', {selector:'h1'});
+  await page.evaluate(() => {
+    document.documentElement.style.cssText = 'background:#fff;margin:0';
+    document.body.style.cssText = 'margin:0;height:1500px';
+    document.body.innerHTML = '<div style="position:absolute;top:800px;left:40px;width:160px;height:128px;background:linear-gradient(90deg, rgb(19,81,143) 0 50%, rgb(181,57,23) 50% 100%)"></div>';
+  });
+  const observed = await worker.evaluate(async id => {
+    const screenshot = await testEngine.captureScreenshot(id, true, false, {
+      format:'png', region:{x:40,y:800,width:160,height:128}, scale:1,
+    });
+    const blob = await (await fetch(screenshot.dataUrl)).blob();
+    const image = await createImageBitmap(blob);
+    const canvas = new OffscreenCanvas(image.width, image.height);
+    const bitmap = canvas.getContext('2d');
+    bitmap.drawImage(image, 0, 0);
+    return {screenshot, colors:[20,140].map(x => Array.from(bitmap.getImageData(x,64,1,1).data))};
+  }, tabId);
+  assert.deepEqual([observed.screenshot.width, observed.screenshot.height], [160,128]);
+  assert.deepEqual(observed.colors, [[19,81,143,255],[181,57,23,255]]);
+  fs.writeFileSync(path.join(scratch,'pixel-grid.png'), Buffer.from(observed.screenshot.dataUrl.split(',')[1], 'base64'));
+});
+if (!chatOnly && !pixelOnly && process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
 await check('a slow ensure_page emits a navigation timeout and removes the provisional tab', async () => {
   const result = await worker.evaluate(async ({url, slowUrl}) => {
     const warm = await testEngine.executeStep({taskId:'initial-window',arguments:{_prstudio_lane_id:'initial-window'}}, {type:'open_tab',url});

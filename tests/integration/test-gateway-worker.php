@@ -73,6 +73,17 @@ $seed = [
     'args'=>['operation'=>'browser_open', 'args'=>['url'=>'https://fixture.invalid/']],
 ];
 $cancelledId = 'job_' . str_repeat('f', 24);
+$readback = ['result'=>['readback_only'=>true,'has_more'=>true,'encoding'=>'json_utf8',
+    'result_ref'=>'rb_'.str_repeat('c',32),'offset'=>0,'next_offset'=>4,'total_bytes'=>10,'json_page'=>'{"a"']];
+$firstPage = rpsg_job_view(array_replace($seed,['status'=>'execution_result_unverified','result'=>$readback]));
+expect_gateway($firstPage['verified'] !== true && $firstPage['result']['result']['offset'] === 0
+    && $firstPage['next_action']['arguments']['args']['offset'] === 4 && $firstPage['do_not_repeat_mutation'],
+    'gateway exposes the first stored page and its owner-bound readback without certifying a write');
+$readback['result']['next_offset'] = 5;
+expect_gateway(rpsg_result_readback_action($readback) === null, 'gateway does not advertise an inconsistent byte cursor');
+expect_gateway(rpsg_retry_delay(['retry_after'=>'100']) === 100
+    && rpsg_retry_delay(['retry_after'=>'1200']) === 300 && rpsg_retry_delay(['retry_after'=>'invalid']) === 5,
+    'retry delay follows bounded upstream Retry-After headers');
 $competitorId = 'job_' . str_repeat('9', 24);
 $cancelled = array_replace($seed, ['job_id'=>$cancelledId,'fingerprint'=>str_repeat('f',64)]);
 $competitor = array_replace($seed, ['job_id'=>$competitorId,'fingerprint'=>str_repeat('9',64)]);

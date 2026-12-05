@@ -1631,8 +1631,8 @@ final class PRSTUDIO_UC_Command_Compiler {
             }else return self::invalid_ir('command_operation_kind_conflict',$envelope);
         }
         if(count($kinds)>1&&!$declared)return self::invalid_ir('command_operation_ownership_ambiguous',$envelope,array('candidates'=>$kinds));
-        $local_read_tool = 'tool' === $declared && in_array($raw, self::EXACT_LOCAL_READS, true);
-        if($declared&&!isset($kinds[$declared])&&!isset($registry['routes'][$raw])&&!$local_read_tool)return self::invalid_ir('command_operation_kind_conflict',$envelope);
+        $local_tool = 'tool' === $declared && (in_array($raw, self::EXACT_LOCAL_READS, true) || 'local.fs.write' === $raw);
+        if($declared&&!isset($kinds[$declared])&&!isset($registry['routes'][$raw])&&!$local_tool)return self::invalid_ir('command_operation_kind_conflict',$envelope);
         $resolved=self::compile_resolved($envelope);
         if(!empty($resolved['compiled'])&&!empty($envelope['operation'])&&!empty($envelope['intent'])){
             $claim=$envelope;unset($claim['operation'],$claim['operation_kind']);$claimed=self::compile_resolved($claim);
@@ -1866,6 +1866,14 @@ final class PRSTUDIO_UC_Command_Compiler {
         $local_owner = in_array( $local_domain, array( 'local', 'local_core', 'local_process_state' ), true );
         if ( in_array( $local_status_operation, self::EXACT_LOCAL_READS, true ) ) {
             return self::structured_local_core_route( $local_status_operation, $args, $targets, true, 'structured_exact_local_read' );
+        }
+        if ( 'local.fs.write' === $local_status_operation ) {
+            if ( ! empty( $envelope['read_only'] ) ) {
+                return self::invalid_ir( 'read_only_intent_cannot_escalate_to_mutation', $envelope );
+            }
+            $route = self::structured_local_core_route( 'local.fs.write', $args, $targets, false, 'structured_exact_local_write' );
+            $route['mutation'] = true;
+            return $route;
         }
         if ( $local_owner && 'filesystem' === $local_entity && 'read_many' === $local_status_operation ) {
             return self::structured_local_core_route( 'local.fs.read_many', $args, $targets, true, 'structured_local_filesystem_read' );

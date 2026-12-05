@@ -2620,6 +2620,9 @@ final class PRSTUDIO_UC_MCP_V5 {
     private static function needs_wordpress_work(array $compiled, array $args): bool {
         if (self::compiled_route_read_only($compiled)) return false;
         if (!empty($args['work_id'])) return true;
+        // The authorized PC write has its own durable task and SHA-256
+        // receipt. Only an explicit work binding makes it part of a site work.
+        if ('local_core' === ($compiled['executor_lane'] ?? '') && 'local.fs.write' === ($compiled['action'] ?? '')) return false;
         if ('structured_local_registry_owner' === ($compiled['route_match'] ?? '')
             && PRSTUDIO_UC_Verifier::is_reusable_procedure((string)($compiled['action'] ?? ''),(array)($compiled['arguments'] ?? array()))) return false;
         // Isolated browser navigation retains effect and idempotency admission.

@@ -27,6 +27,13 @@ foreach (array('launch','navigate','observe','click','fill','press','close') as 
 }
 $bad = PRSTUDIO_UC_Command_Compiler::compile($request + array('operation'=>'evaluate'));
 check_playwright(empty($bad['compiled']) && ($bad['error'] ?? null) === 'local_playwright_operation_unknown', 'unknown operation does not fall through to browser or shell');
+$writeRoute = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>'local.fs.write','operation_kind'=>'tool',
+    'args'=>['path'=>'fixture.txt','data'=>'test']]);
+check_playwright(($writeRoute['action'] ?? '') === 'local.fs.write' && $writeRoute['executor_lane'] === 'local_core'
+    && $writeRoute['mutation'] === true && $writeRoute['read_only'] === false, 'exact Local file write resolves with its mutation guard');
+check_playwright(!PRSTUDIO_UC_Control_Plane_V2::admit('read', $writeRoute)['allowed'], 'read scope cannot dispatch a Local write');
+check_playwright(!$work->invoke(null, $writeRoute, []) && $work->invoke(null, $writeRoute, ['work_id'=>'work_fixture']),
+    'standalone PC write keeps its own durable task unless explicitly attached to a site work');
 
 $script = '$PSVersionTable.PSVersion.ToString()';
 $shell = ['domain'=>'local','entity'=>'shell','operation'=>'run'];

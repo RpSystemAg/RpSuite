@@ -790,6 +790,7 @@ function rpsg_http_loopback_candidates(): array {
 function rpsg_curl_http_post(string $url, string $body, array $headers, int $timeout, ?string $resolveIp = null): array {
     $ch = curl_init($url);
     if ($ch === false) { return ['ok'=>false,'status'=>0,'body'=>'','error'=>'curl_init','curl_errno'=>0,'transport'=>$resolveIp === null ? 'public' : 'loopback']; }
+    $retryAfter = '';
     $options = [
         CURLOPT_POST => true,
         CURLOPT_POSTFIELDS => $body,
@@ -799,6 +800,11 @@ function rpsg_curl_http_post(string $url, string $body, array $headers, int $tim
         CURLOPT_TIMEOUT => $timeout,
         CURLOPT_CONNECTTIMEOUT => 3,
         CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_HEADERFUNCTION => static function ($handle, string $line) use (&$retryAfter): int {
+            if (stripos($line, 'HTTP/') === 0) $retryAfter = '';
+            elseif (stripos($line, 'Retry-After:') === 0) $retryAfter = trim(substr($line, 12, 128));
+            return strlen($line);
+        },
     ];
     if ($resolveIp !== null) {
         $parts = parse_url($url);
@@ -824,6 +830,7 @@ function rpsg_curl_http_post(string $url, string $body, array $headers, int $tim
     return [
         'ok' => is_string($resp) && $status > 0,
         'status' => $status,
+        'retry_after' => $retryAfter,
         'body' => is_string($resp) ? $resp : '',
         'error' => $err,
         'curl_errno' => $errno,
@@ -937,12 +944,15 @@ function rpsg_stream_http_post(string $url, string $body, array $headers, int $t
     $resp = @file_get_contents($requestUrl, false, $ctx);
     $warning = error_get_last();
     $status = 0;
+    $retryAfter = '';
     foreach ((array)($http_response_header ?? []) as $line) {
-        if (preg_match('#^HTTP/\S+\s+(\d{3})#', (string)$line, $m)) { $status = (int)$m[1]; break; }
+        if (preg_match('#^HTTP/\S+\s+(\d{3})#', (string)$line, $m)) { $status = (int)$m[1]; $retryAfter = ''; }
+        elseif (stripos($line, 'Retry-After:') === 0) $retryAfter = trim(substr($line, 12, 128));
     }
     return [
         'ok' => is_string($resp) && $status > 0,
         'status' => $status,
+        'retry_after' => $retryAfter,
         'body' => is_string($resp) ? $resp : '',
         'error' => is_string($resp) ? '' : (is_array($warning) ? (string)($warning['message'] ?? 'stream_request_failed') : 'stream_request_failed'),
         'transport' => $resolveIp === null ? 'public_stream' : 'loopback_stream',
@@ -1518,6 +1528,10 @@ function rpsg_job_view(array $job): array {
     if($executed===false){$view['effect']['mutated']=false;$view['effect']['committed']=false;}
     if(empty($view['target']['ids'])&&!empty($context['targets']))$view['target']['ids']=$context['targets'];
     if(!empty($result['error']))$view['error']=$result['error'];
+    if ($terminal && is_array($result)) {
+        $readback = rpsg_result_readback_action($result);
+        if ($readback !== null) $view['next_action'] = $readback;
+    }
     if (($result['error']['code'] ?? '') === 'prstudio_active_work_requires_verification') {
         $workId = (string)($result['work_id'] ?? $result['error']['details']['work_id'] ?? '');
         if (rpsg_is_work_handle($workId)) {
@@ -1796,6 +1810,25 @@ function rpsg_job_backend_step(array $job): ?array {
     return $next;
 }
 
+function rpsg_result_readback_action(array $result): ?array {
+    $page = $result['result'] ?? null;
+    if (!is_array($page) || true !== ($page['readback_only'] ?? false) || true !== ($page['has_more'] ?? false)
+        || 'json_utf8' !== ($page['encoding'] ?? null) || !is_string($page['json_page'] ?? null)
+        || !preg_match('/^rb_[a-f0-9]{32}$/D', (string)($page['result_ref'] ?? ''))
+        || !is_int($page['offset'] ?? null) || $page['offset'] < 0 || !is_int($page['next_offset'] ?? null)
+        || $page['next_offset'] <= $page['offset'] || $page['next_offset'] !== $page['offset'] + strlen($page['json_page'])
+        || !is_int($page['total_bytes'] ?? null) || $page['next_offset'] >= $page['total_bytes']) return null;
+    return ['tool'=>'prstudio_command','arguments'=>['entity'=>'result','operation'=>'read','read_only'=>true,
+        'args'=>['result_ref'=>$page['result_ref'],'offset'=>$page['next_offset']]]];
+}
+
+function rpsg_retry_delay(array $response): int {
+    $value = trim((string)($response['retry_after'] ?? ''));
+    $date = $value === '' || ctype_digit($value) ? false : strtotime($value);
+    $seconds = ctype_digit($value) ? (int)$value : ($date === false ? 5 : $date - time());
+    return max(1, min(300, $seconds));
+}
+
 function rpsg_run_worker(array $state,string $jobId): array {
     ignore_user_abort(true);
     @set_time_limit(0);
@@ -1808,7 +1841,10 @@ function rpsg_run_worker(array $state,string $jobId): array {
     try {
         $nextAction = rpsg_job_backend_step($job);
         $effect = $effectId === '' ? null : rpsg_with_state(static fn(array &$s) => $s['effects'][$effectId] ?? null, false);
-        $uncertain = ($job['effect'] ?? 'write') !== 'read'
+        $safeRepeat = $nextAction !== null && (($job['effect'] ?? 'write') === 'read'
+            || $nextAction['tool'] === 'prstudio_job'
+            || ($nextAction['tool'] === 'prstudio_command' && true === ($nextAction['arguments']['read_only'] ?? false)));
+        $uncertain = !$safeRepeat && ($job['effect'] ?? 'write') !== 'read'
             && (($job['status'] ?? '') === 'running' || ($effect['state'] ?? '') === 'UNKNOWN');
         if ($nextAction === null || $uncertain) {
             $reason = $uncertain ? 'dispatch_effect_unknown' : 'missing_or_invalid_upstream_continuation';
@@ -1848,7 +1884,8 @@ function rpsg_run_worker(array $state,string $jobId): array {
         rpsg_telemetry('wordpress.backend',['job_id'=>$jobId,'duration_ms'=>$duration,'status'=>(int)$resp['status'],'backend'=>'wordpress']);
         if($success){
             $structured=rpsg_rpc_structured_result($decoded);
-            if(rpsg_result_is_nonterminal($structured)){
+            $readback = rpsg_result_readback_action($structured);
+            if ($readback === null && rpsg_result_is_nonterminal($structured)) {
                 // HTTP success is transport success, not proof that the objective is finished.
                 // Keep the durable job alive while WordPress/Browser/Local reports continuation,
                 // context-only preflight or any explicit non-terminal state.
@@ -1871,6 +1908,23 @@ function rpsg_run_worker(array $state,string $jobId): array {
             if($effectId!==''){rpsg_effect_state($effectId,$outcome==='completed'?'COMMITTED':($outcome==='failed'?'FAILED':'UNKNOWN'));}
             if ($outcome === 'completed') { rpsg_store_job_image($jobId, $decoded); }
             $done=rpsg_update_job($jobId,['status'=>$outcome,'result'=>$structured,'error'=>$outcome==='completed'?null:['class'=>$outcome,'readback_required'=>$outcome==='execution_result_unverified'],'next_action'=>null,'poll_after_ms'=>0]);return rpsg_job_view($done??$job);
+        }
+        $http = (int)($resp['status'] ?? 0);
+        $transient = in_array($http, [0,408,425,429], true) || $http >= 500
+            || ($http >= 200 && $http < 300 && !is_array($decoded));
+        if ($transient && $safeRepeat) {
+            // Repeat only the existing read step. Retain the last receipt and
+            // the exact original child handle even if WordPress is unavailable.
+            $delay = rpsg_retry_delay($resp);
+            $retry = rpsg_update_job($jobId, ['status'=>'waiting','not_before'=>time()+$delay,'poll_after_ms'=>$delay*1000,
+                'error'=>['code'=>'wordpress_status_temporarily_unavailable','http_status'=>$http,'retryable'=>true]]);
+            return rpsg_job_view($retry ?? $job);
+        }
+        if ($transient && $effectId !== '') {
+            rpsg_effect_state($effectId, 'UNKNOWN', ['reason'=>'response_lost_or_backend_failure']);
+            $unverified = rpsg_update_job($jobId, ['status'=>'execution_result_unverified','next_action'=>null,'poll_after_ms'=>0,
+                'error'=>['code'=>'wordpress_dispatch_outcome_unknown','http_status'=>$http,'readback_required'=>true]]);
+            return rpsg_job_view($unverified ?? $job);
         }
         if((int)$resp['status']>=400&&(int)$resp['status']<500&&is_array($decoded)){if($effectId!==''){rpsg_effect_state($effectId,'FAILED');}$failed=rpsg_update_job($jobId,['status'=>'failed','error'=>['class'=>'wordpress_application_error','http_status'=>(int)$resp['status'],'rpc'=>$decoded],'next_action'=>null]);return rpsg_job_view($failed??$job);}
         if($effectId!==''){rpsg_effect_state($effectId,'UNKNOWN',['reason'=>'response_lost_or_backend_failure']);}

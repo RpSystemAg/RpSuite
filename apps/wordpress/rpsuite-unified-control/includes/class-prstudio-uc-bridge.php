@@ -363,6 +363,9 @@ final class PRSTUDIO_UC_Bridge {
                 // OAuth-derived owner on every operation that receives it as session_id.
                 $result['local_browser_ref'] = $result['session_id'];
             }
+        } elseif ( 'local.fs.write' === $action ) {
+            $verified = $verified && class_exists( 'PRSTUDIO_UC_Verifier' )
+                && PRSTUDIO_UC_Verifier::local_write_receipt( $task, $result, (array) ( $verification['receipt'] ?? array() ) )['ok'];
         } else {
             $verified = $verified && ( $read_only || true === ( $result['verified'] ?? false ) );
         }
