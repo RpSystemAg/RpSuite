@@ -1,5 +1,6 @@
 from __future__ import annotations
-import base64, fnmatch, hashlib, json, mimetypes, os, re, shutil, stat, subprocess, tarfile, tempfile, uuid, zipfile
+import base64, fnmatch, hashlib, json, mimetypes, os, re, shutil, stat, subprocess, sys, tarfile, tempfile, uuid, zipfile
+from itertools import islice
 from pathlib import Path
 from typing import Iterable
 from .path_policy import RootPolicy, PathPolicyError
@@ -499,7 +500,7 @@ class FilesystemProvider:
         if not n or n.startswith('/') or n.startswith('//') or re.match(r'^[A-Za-z]:',n): raise PathPolicyError('absolute_archive_member')
         if any(part in ('','..') for part in n.split('/')): raise PathPolicyError('archive_traversal')
         return n
-    def _seven_list(self,archive,max_entries=10000):
+    def _seven_list(self,archive,max_entries=10000,*,offset=0):
         seven=self._seven_zip()
         if not seven: raise RuntimeError('7zip_tool_unavailable')
         r=subprocess.run([seven,'l','-slt',str(archive)],capture_output=True,text=True,timeout=120)
@@ -513,24 +514,39 @@ class FilesystemProvider:
             path=item.get('path')
             # -slt includes an archive-level block; only keep member blocks.
             if path and Path(path).name!=Path(str(archive)).name and item.get('type') is None:
+                if offset:
+                    offset -= 1
+                    continue
                 out.append(item)
             if len(out)>=max_entries: break
         return out
-    def inspect_archive(self,archive,max_entries=10000):
-        a=self._p(archive); out=[]
-        if zipfile.is_zipfile(a):
-            with zipfile.ZipFile(a) as z:
-                members = z.infolist()
-                for i in members[:max_entries]: out.append({'path':i.filename,'size':i.file_size,'compressed_size':i.compress_size,'dir':i.is_dir()})
-            return {'format':'zip','entries':out,'truncated':len(members)>max_entries}
-        if tarfile.is_tarfile(a):
-            with tarfile.open(a) as t:
-                members=t.getmembers(); out=[{'path':m.name,'size':m.size,'dir':m.isdir(),'link':m.issym() or m.islnk()} for m in members[:max_entries]]
-            return {'format':'tar','entries':out,'truncated':len(members)>max_entries}
-        seven=self._seven_zip()
-        if seven:
-            out=self._seven_list(a,max_entries)
-            for item in out:
-                self._validate_archive_member(item.get('path',''))
-            return {'format':'7z-compatible','entries':out,'truncated':len(out)>=max_entries,'tool':seven}
-        raise ValueError('unsupported_archive_no_7zip_tool')
+    def inspect_archive(self, archive, max_entries=10000, *, offset=0):
+        path = self._p(archive)
+        offset = min(max(0, int(offset)), sys.maxsize - 10001)
+        limit = max(1, min(int(max_entries), 10000))
+        end = offset + limit + 1
+        tool = None
+        if zipfile.is_zipfile(path):
+            kind = 'zip'
+            with zipfile.ZipFile(path) as file:
+                rows = [{'path':entry.filename, 'size':entry.file_size, 'compressed_size':entry.compress_size,
+                         'dir':entry.is_dir()} for entry in file.infolist()[offset:end]]
+        elif tarfile.is_tarfile(path):
+            kind = 'tar'
+            with tarfile.open(path) as file:
+                rows = [{'path':entry.name, 'size':entry.size, 'dir':entry.isdir(), 'link':entry.issym() or entry.islnk()}
+                        for entry in islice(file, offset, end)]
+        else:
+            kind = '7z-compatible'
+            tool = self._seven_zip()
+            if not tool:
+                raise ValueError('unsupported_archive_no_7zip_tool')
+            rows = self._seven_list(path, limit + 1, offset=offset)
+            for entry in rows:
+                self._validate_archive_member(entry.get('path', ''))
+        more = len(rows) > limit
+        result = {'format':kind, 'entries':rows[:limit], 'offset':offset, 'truncated':more,
+                  'next_offset':offset + limit if more else None}
+        if tool:
+            result['tool'] = tool
+        return result

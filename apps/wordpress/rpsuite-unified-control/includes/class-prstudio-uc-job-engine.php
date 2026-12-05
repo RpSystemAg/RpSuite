@@ -108,15 +108,17 @@ final class PRSTUDIO_UC_Job_Engine {
 		}
 		$action = (string) ( $task['action'] ?? '' );
 		$local_write = 'localfswrite' === str_replace( array( '.', '-', '_' ), '', strtolower( $action ) );
+		$process_start = 'local.process.start' === $action;
 		$browser_lifecycle = PRSTUDIO_UC_Verifier::is_standalone_lifecycle( $action );
 		$procedure = PRSTUDIO_UC_Verifier::is_reusable_procedure( $action, (array) ( $task['arguments'] ?? array() ) );
-		if ( $local_write || $browser_lifecycle || $procedure || null !== $receipt ) {
+		if ( $local_write || $process_start || $browser_lifecycle || $procedure || null !== $receipt ) {
 			$verification = match ( true ) {
 				$browser_lifecycle => PRSTUDIO_UC_Verifier::standalone_lifecycle_receipt( $task, $result, $receipt ?? array() ),
 				$procedure => PRSTUDIO_UC_Verifier::reusable_procedure_receipt( $task, $result, $receipt ?? array() ),
+				$process_start => PRSTUDIO_UC_Verifier::local_process_start_receipt( $task, $result, $receipt ?? array() ),
 				default => PRSTUDIO_UC_Verifier::local_write_receipt( $task, $result, $receipt ?? array() ),
 			};
-			if ( ( ! $local_write && ! $browser_lifecycle && ! $procedure ) || empty( $verification['ok'] ) ) {
+			if ( ( ! $local_write && ! $process_start && ! $browser_lifecycle && ! $procedure ) || empty( $verification['ok'] ) ) {
 				return self::fail_browser_task( $task_uuid, $lease_token, array(
 					'code'=>'local_effect_unverified', 'message'=>'L’effetto del task richiede una rilettura separata.',
 					'mutation_effect'=>'unknown', 'retryable'=>false, 'do_not_replay'=>true,

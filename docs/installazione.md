@@ -4,27 +4,23 @@ RpSuite è composto da un plugin WordPress, un gateway HTTPS con OAuth, un agent
 
 ## 1. Preparare gli artefatti
 
-Per partire dal repository, clona `RpSystemAg/RpSuite` con un account abilitato. Il plugin richiede WordPress 6.5 o successivo e PHP 8.3 o successivo, come dichiarato nell'header. WooCommerce serve per le operazioni di commercio. Per compilazione e controlli locali servono Python 3.12+, Node.js 24 e PHP 8.3+.
+Per installare su Windows, scarica lo ZIP del ramo predefinito `RpConnectorSystem` con un account abilitato ed estrai l'intera cartella. Usa `Setup.exe` con gli altri quattro elementi nello stesso percorso. Il plugin richiede WordPress 6.5 o successivo e PHP 8.3 o successivo. WooCommerce serve per le operazioni di commercio.
+
+Per compilare o controllare i sorgenti, clona il ramo `main`. Servono Python 3.12+, Node.js 24 e PHP 8.3+.
 
 ```console
-git clone https://github.com/RpSystemAg/RpSuite.git
+git clone --branch main https://github.com/RpSystemAg/RpSuite.git
 cd RpSuite
 python tools/check.py
 python tools/release.py --output dist
 ```
 
-Questo genera lo ZIP del plugin, lo ZIP Chrome e `SHA256SUMS.txt`. Per produrre il payload Windows è necessaria una base Windows approvata con runtime, launcher e Native Host. Il programma di build ne valida il manifest e gli hash prima di integrare il codice del repository.
-
-```console
-python tools/release.py --output dist --windows-base "percorso/al/payload-windows-verificato.zip"
-```
-
-La procedura con Inno Setup e i requisiti di firma sono nella [guida di rilascio](sviluppo-e-rilascio.md#windows-e-firma). Usa l'installer verificato della build coordinata per l'installazione Windows.
+`tools/release.py` genera lo ZIP WordPress, lo ZIP Chrome e `SHA256SUMS.txt`. Per ricostruire il pacchetto Windows dai sorgenti usa `tools/build_windows_rebuilt.py` secondo la [guida di rilascio](sviluppo-e-rilascio.md#windows-e-firma).
 
 ## 2. Installare WordPress e il gateway
 
 1. Prima di un aggiornamento live, acquisisci un backup dei file e dello stato interessato e prova il ripristino tramite l'hosting. Controlla log e code in corso. Il rollback deve poter ripristinare soltanto il componente coinvolto, preservando ordini e sessioni.
-2. In WordPress apri **Plugin → Aggiungi plugin → Carica plugin** e seleziona `RpSuite-WordPress-<versione>.zip`. Alla prima installazione attiva **RpSuite Unified Control Plane**. Per un aggiornamento usa la sostituzione in-place della cartella `rpsuite-unified-control`, quando esposta dal pannello o dal canale hosting già autorizzato. [Gestione plugin di WordPress](https://wordpress.org/documentation/article/manage-plugins/)
+2. In WordPress apri **Plugin → Aggiungi plugin → Carica plugin** e seleziona `RpSuite-WordPress.zip`. Alla prima installazione attiva **RpSuite Unified Control Plane**. Per un aggiornamento usa la sostituzione in-place della cartella `rpsuite-unified-control`, quando esposta dal pannello o dal canale hosting già autorizzato. [Gestione plugin di WordPress](https://wordpress.org/documentation/article/manage-plugins/)
 3. Verifica l'endpoint HTTPS effettivo del gateway e il collegamento con WordPress. Il codice sorgente del gateway è in [`standalone-gateway`](../apps/wordpress/rpsuite-unified-control/standalone-gateway/), nella cartella del plugin. Quando l'hosting pubblica una copia o una configurazione separata, aggiornala attraverso quel canale conservando endpoint OAuth, identità dell'installazione, stato privato e credenziali esistenti.
 
 ## 3. Installare Windows e Chrome

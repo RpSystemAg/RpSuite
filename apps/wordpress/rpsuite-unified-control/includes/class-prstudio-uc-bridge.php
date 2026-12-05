@@ -366,6 +366,9 @@ final class PRSTUDIO_UC_Bridge {
         } elseif ( 'local.fs.write' === $action ) {
             $verified = $verified && class_exists( 'PRSTUDIO_UC_Verifier' )
                 && PRSTUDIO_UC_Verifier::local_write_receipt( $task, $result, (array) ( $verification['receipt'] ?? array() ) )['ok'];
+        } elseif ( 'local.process.start' === $action ) {
+            $verified = $verified && 'rpsuite_local_process_readback' === ( $verification['verifier'] ?? '' )
+                && PRSTUDIO_UC_Verifier::local_process_start_receipt( $task, $result, (array) ( $verification['receipt'] ?? array() ) )['ok'];
         } else {
             $verified = $verified && ( $read_only || true === ( $result['verified'] ?? false ) );
         }

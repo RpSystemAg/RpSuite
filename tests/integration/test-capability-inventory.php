@@ -89,6 +89,16 @@ foreach ($public as $name => $tool) {
             === json_encode($tools[$name][$field], JSON_THROW_ON_ERROR), "Gateway contract drift in $name.$field");
     }
 }
+$online = PRSTUDIO_UC_MCP_V5::advertised_tools_for_test();
+$fallback = PRSTUDIO_UC_MCP_HTTP::tool_page((array)$public, $online['nextCursor']);
+$tool_names = static fn(array $page): array => array_column($page['tools'], 'name');
+demand($online['nextCursor'] !== '' && !isset($fallback['code']) && $fallback['nextCursor'] === '',
+    'Packaged MCP catalog accepts the live continuation inside the same byte budget');
+demand(array_merge($tool_names($online), $tool_names($fallback)) === PRSTUDIO_UC_MCP_HTTP::PUBLIC_TOOL_ORDER,
+    'MCP catalog failover delivers every public tool exactly once');
+demand(!isset($fallback['tools'][0]['outputSchema']) &&
+    PRSTUDIO_UC_MCP_HTTP::tool_page((array)$public, ['malformed'])['code'] === 'tools_cursor_invalid',
+    'Packaged catalog preserves the bounded wire shape and rejects a malformed cursor');
 
 $manual = PRSTUDIO_UC_MCP_V5::tool_manual(['tool'=>'prstudio_command']);
 $wire = PRSTUDIO_UC_Memory::redact($manual + ['session_token'=>'private-fixture']);

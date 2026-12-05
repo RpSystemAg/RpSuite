@@ -102,7 +102,7 @@ class Dispatcher:
         if opcode=='local.fs.watch.poll':return self.fs.watch_poll(a['watch_id'],int(a.get('max_events',2000)),int(a.get('max_entries',20000)))
         if opcode=='local.fs.watch.list':return {'watches':self.fs.watch_list()}
         if opcode=='local.fs.watch.stop':return self.fs.watch_stop(a['watch_id'])
-        if opcode=='local.archive.inspect':return self.fs.inspect_archive(a['archive'],int(a.get('max_entries',10000)))
+        if opcode=='local.archive.inspect':return self.fs.inspect_archive(a['archive'],int(a.get('max_entries',10000)),offset=int(a.get('offset',0)))
         if opcode in ('shell.exec','local.shell.exec','local.process.exec'):
             cmd,shell=self._shell_command(a);return self.proc.exec(cmd,a.get('cwd'),float(a.get('timeout',60)),shell,a.get('env'))
         if opcode in ('shell.start','local.process.start','process.spawn'):

@@ -168,15 +168,18 @@ class ProcessProvider:
         if not r:raise KeyError(id)
         d=dict(r);pid=int(d.get('pid') or 0);meta=self._meta(d.get('metadata'))
         with self._lock:live=self._live.get(id)
+        attached = False
         if live:
             rc=live[0].poll()
+            attached = live[0].stdin is not None and rc is None
             if rc is not None:d['status']='completed' if rc==0 else 'crashed'
         elif d['status'] in ('running','adopted','waiting_input') and pid:
             if not self._pid_alive(pid):
                 self.db.connect().execute("UPDATE processes SET status='crashed',ended_at=? WHERE process_id=?",(utc_ts(),id));d['status']='crashed'
             elif not self._identity_matches(pid,meta):
                 self.db.connect().execute("UPDATE processes SET status='pid_reused',ended_at=? WHERE process_id=?",(utc_ts(),id));d['status']='pid_reused'
-        d['interactive_attached']=live is not None;return d
+        d['interactive_attached'] = attached
+        return d
     def list(self):
         # A completed child may still have a watcher updating SQLite and holding
         # output handles. Reap that watcher before returning a terminal status.

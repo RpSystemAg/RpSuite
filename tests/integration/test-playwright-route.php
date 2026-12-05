@@ -34,6 +34,15 @@ check_playwright(($writeRoute['action'] ?? '') === 'local.fs.write' && $writeRou
 check_playwright(!PRSTUDIO_UC_Control_Plane_V2::admit('read', $writeRoute)['allowed'], 'read scope cannot dispatch a Local write');
 check_playwright(!$work->invoke(null, $writeRoute, []) && $work->invoke(null, $writeRoute, ['work_id'=>'work_fixture']),
     'standalone PC write keeps its own durable task unless explicitly attached to a site work');
+$launchRequest = ['operation'=>'local.process.start','operation_kind'=>'tool','args'=>['argv'=>['fixture.exe','--arg']]];
+$launchRoute = PRSTUDIO_UC_Command_Compiler::compile($launchRequest);
+check_playwright(($launchRoute['action'] ?? '') === 'local.process.start' && $launchRoute['read_only'] === false
+    && $launchRoute['arguments']['command'] === ['fixture.exe','--arg'] && !$work->invoke(null, $launchRoute, []),
+    'exact managed process launch has its own durable Local action');
+check_playwright(!PRSTUDIO_UC_Control_Plane_V2::admit('read', $launchRoute)['allowed']
+    && empty(PRSTUDIO_UC_Command_Compiler::compile($launchRequest + ['read_only'=>true])['compiled'])
+    && $work->invoke(null, $launchRoute, ['work_id'=>'work_fixture']),
+    'managed process launch requires write access and honors explicit site work binding');
 
 $script = '$PSVersionTable.PSVersion.ToString()';
 $shell = ['domain'=>'local','entity'=>'shell','operation'=>'run'];
@@ -189,6 +198,25 @@ $outputTask = array_replace($statusTask,['action'=>'local.process.read','argumen
 $output = ['stream'=>'stdout','offset'=>2,'bytes'=>4,'text'=>$character,'next_offset'=>6,'total_bytes'=>7,'truncated'=>true];
 check_playwright(PRSTUDIO_UC_Verifier::browser_result($outputTask, $output)['ok'], 'Local stream pages retain their actual byte progress');
 check_playwright(!PRSTUDIO_UC_Verifier::browser_result($outputTask, array_replace($output,['next_offset'=>7]))['ok'], 'a Local process cursor cannot skip output bytes');
+$launchTask = array_replace($statusTask,['action'=>'local.process.start','arguments'=>[]]);
+$newProcess = ['process_id'=>'777e4567-e89b-12d3-a456-426614174000','pid'=>401,'started_at'=>time(),
+    'status'=>'running','interactive_attached'=>false];
+$launchResult = ['ok'=>true,'terminal'=>true] + $newProcess;
+$launchReceipt = ['schema'=>'rpsuite.task-effect.v1','task_id'=>$launchTask['task_uuid'],'operation_id'=>'process-launch',
+    'attempt'=>1,'mutation_class'=>'mutation','effect'=>'confirmed','verified'=>true,'do_not_replay'=>true,
+    'readback_required'=>false,'readback'=>['method'=>'local_process_registry']+$newProcess];
+check_playwright(PRSTUDIO_UC_Verifier::local_process_start_receipt($launchTask,$launchResult,$launchReceipt)['ok'],
+    'a terminal process-launch receipt can refer to a still-running child');
+check_playwright(!PRSTUDIO_UC_Verifier::local_process_start_receipt($launchTask,$launchResult,
+    array_replace($launchReceipt,['task_id'=>'different-task']))['ok'], 'managed process readback belongs to the exact queued task');
+check_playwright(!PRSTUDIO_UC_Verifier::local_process_start_receipt($launchTask,array_replace($launchResult,['pid'=>402]),$launchReceipt)['ok'],
+    'managed process readback rejects a different child PID');
+$archiveTask = array_replace($statusTask,['action'=>'local.archive.inspect','arguments'=>['archive'=>'fixture.zip','max_entries'=>2]]);
+$archiveResult = ['format'=>'zip','offset'=>0,'entries'=>[['path'=>'caffè.txt','size'=>3,'dir'=>false]],'truncated'=>true,
+    'next_offset'=>1,'next_arguments'=>['archive'=>'fixture.zip','max_entries'=>2,'offset'=>1]];
+check_playwright(PRSTUDIO_UC_Verifier::browser_result($archiveTask,$archiveResult)['ok'], 'archive metadata retains its typed continuation');
+check_playwright(!PRSTUDIO_UC_Verifier::browser_result($archiveTask,array_replace($archiveResult,
+    ['next_arguments'=>['archive'=>'different.zip','max_entries'=>2,'offset'=>1]]))['ok'], 'an archive continuation cannot substitute another path');
 $workflowResult = ['ok'=>true,'workflow_id'=>'workspace-hash','objective_id'=>'execution-1',
     'results'=>[['steps'=>[$hashReceipt]]]];
 foreach (['workflow.execute','workflow.resume'] as $workflowAction) {

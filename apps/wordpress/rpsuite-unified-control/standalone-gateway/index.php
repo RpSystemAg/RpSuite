@@ -1115,30 +1115,30 @@ function rpsg_tool_definitions(): array {
  * still knows its exact public control-plane tools. These metadata are local
  * and do not authorize execution or invent capabilities.
  */
-function rpsg_local_tool_list_fallback(): ?array {
+function rpsg_local_tool_list_fallback($cursor): array {
     // Decode the wire catalog as objects so an empty properties or schema
     // object stays a JSON object in the MCP response.
     $raw = @file_get_contents(__DIR__ . '/public-tools.json');
     $catalog = is_string($raw) ? json_decode($raw) : null;
-    if (!$catalog instanceof stdClass) return null;
-    $tools = array_values(get_object_vars($catalog));
-    if(count($tools)<4) return null;
-    $names=array_column($tools,'name');
-    if(!in_array('prstudio_command',$names,true)
-       ||!in_array('prstudio_recover',$names,true)
-       ||count(array_unique($names))!==count($names))return null;
-    foreach($tools as $tool) {
-        if (!($tool instanceof stdClass) || !is_string($tool->name ?? null)
-            || !(($tool->inputSchema ?? null) instanceof stdClass)) return null;
+    $failure = ['code'=>'tools_catalog_unavailable', 'message'=>'Packaged tool catalog unavailable.', 'status'=>503];
+    if (!$catalog instanceof stdClass) return $failure;
+    $named = get_object_vars($catalog);
+    foreach ($named as $name=>$tool) {
+        if (!($tool instanceof stdClass) || ($tool->name ?? null) !== $name
+            || !(($tool->inputSchema ?? null) instanceof stdClass)) return $failure;
     }
-    return [
-      'tools'=>$tools,
+    $page = PRSTUDIO_UC_MCP_HTTP::tool_page($named, $cursor);
+    if (isset($page['code'])) return $page;
+    $result = [
+      'tools'=>$page['tools'],
       '_meta'=>[
           'rpsuite.catalog_source'=>'packaged_local_fallback',
           'rpsuite.wordpress_backend_available'=>false,
           'rpsuite.gateway_operations_only'=>true,
       ],
     ];
+    if ($page['nextCursor'] !== '') $result['nextCursor'] = $page['nextCursor'];
+    return $result;
 }
 
 function rpsg_tool_result(array $payload, bool $error = false): array {
@@ -2033,9 +2033,12 @@ function rpsg_handle_mcp(array $state): never {
         // Preserve MCP discovery and job recovery when WordPress is offline.
         // This is a local list only; backend capabilities remain unavailable
         // until independently confirmed by the WordPress executor.
-        $fallback=rpsg_local_tool_list_fallback();
-        if(is_array($fallback)) rpsg_json(rpsg_rpc_result($id,$fallback + $cacheHints),200);
-        rpsg_json(rpsg_rpc_error($id,-32000,'Tool catalog unavailable: local tool definitions missing or invalid; no execution attempted.'),503);
+        $fallback=rpsg_local_tool_list_fallback($preParams['cursor'] ?? '');
+        if (isset($fallback['code'])) {
+            $error_code = $fallback['status'] === 400 ? -32602 : -32000;
+            rpsg_json(rpsg_rpc_error($id, $error_code, $fallback['message'], ['code'=>$fallback['code']]), $fallback['status']);
+        }
+        rpsg_json(rpsg_rpc_result($id,$fallback + $cacheHints),200);
     }
     if ($method === 'ping') { if ($protocol === '2026-07-28') { rpsg_json(rpsg_rpc_error($id, -32601, 'Method not found: ping'), 404); } rpsg_json(rpsg_rpc_result($id, [])); }
     if ($method !== 'tools/call') { rpsg_json(rpsg_rpc_error($id, -32601, 'Method not found'), $protocol === '2026-07-28' ? 404 : 200); }

@@ -288,8 +288,7 @@ final class PRSTUDIO_UC_MCP_V5 {
         }
         if ( 'prompts/get' === $method ) { return self::rpc_error( $id, -32602, 'Unknown prompt.' ); }
         if ( 'tools/list' === $method ) {
-            $cursor = sanitize_text_field( (string) ( $params['cursor'] ?? '' ) );
-            $budgeted = self::tools_within_budget( $cursor );
+            $budgeted = self::tools_within_budget( $params['cursor'] ?? '' );
             if ( is_wp_error( $budgeted ) ) {
                 return self::rpc_error( $id, -32602, $budgeted->get_error_message(), array( 'code'=>$budgeted->get_error_code() ) );
             }
@@ -2620,9 +2619,10 @@ final class PRSTUDIO_UC_MCP_V5 {
     private static function needs_wordpress_work(array $compiled, array $args): bool {
         if (self::compiled_route_read_only($compiled)) return false;
         if (!empty($args['work_id'])) return true;
-        // The authorized PC write has its own durable task and SHA-256
-        // receipt. Only an explicit work binding makes it part of a site work.
-        if ('local_core' === ($compiled['executor_lane'] ?? '') && 'local.fs.write' === ($compiled['action'] ?? '')) return false;
+        // These authorized PC operations carry their own durable effect receipt.
+        // An explicit work ID still binds them to the caller's site work.
+        if ('local_core' === ($compiled['executor_lane'] ?? '')
+            && in_array($compiled['action'] ?? '', array('local.fs.write','local.process.start'), true)) return false;
         if ('structured_local_registry_owner' === ($compiled['route_match'] ?? '')
             && PRSTUDIO_UC_Verifier::is_reusable_procedure((string)($compiled['action'] ?? ''),(array)($compiled['arguments'] ?? array()))) return false;
         // Isolated browser navigation retains effect and idempotency admission.
@@ -4136,21 +4136,11 @@ final class PRSTUDIO_UC_MCP_V5 {
      * tools expose lifecycle and explicit contract introspection. Internal
      * executors stay private and are selected by model-authored exact IR.
      */
-    private const SURFACE_ESSENTIAL = array(
-        'prstudio_command',
-        'prstudio_job',
-        'prstudio_cancel',
-        'prstudio_recover',
-        'prstudio_health',
-        'prstudio_capability_search',
-        'prstudio_capability_describe',
-        'prstudio_workflow',
-        'prstudio_tool_manual',
-    );
+    private const SURFACE_ESSENTIAL = PRSTUDIO_UC_MCP_HTTP::PUBLIC_TOOL_ORDER;
     /** Internal approximate page budget; this is a suite policy, not a
      * documented universal limit of ChatGPT. Every input schema is retained
-     * and a signed cursor continues discovery without changing execution. */
-    private const TOOLS_LIST_TOKEN_BUDGET = 5000;
+     * and a catalog-bound cursor continues discovery across both ingress paths. */
+    private const TOOLS_LIST_TOKEN_BUDGET = PRSTUDIO_UC_MCP_HTTP::TOOL_PAGE_TOKEN_BUDGET;
 
     /**
      * Bytes per token, measured rather than guessed.
@@ -4169,60 +4159,7 @@ final class PRSTUDIO_UC_MCP_V5 {
      * fails if this ever starts under-counting, which is the direction that
      * breaks LAW 9 silently.
      */
-    public const TOKEN_BYTES_RATIO = 4.47;
-
-    /** Approximate a token count from encoded bytes. Deliberately conservative. */
-    private static function approx_tokens( int $bytes ): int { return (int) ceil( $bytes / self::TOKEN_BYTES_RATIO ); }
-
-    /**
-     * Bytes this complete descriptor contributes to the tools/list payload.
-     *
-     * `outputSchema`, annotations, OAuth declarations and `_meta` are part of
-     * the descriptor ChatGPT receives just as much as name/inputSchema.  The
-     * old projection counted only those three fields and could therefore call
-     * an 18k-token page a 5k-token page.  Budget the wire object itself so any
-     * future descriptor field is covered automatically.
-     */
-    private static function surface_bytes( array $tool ): int {
-        $encoded = json_encode( $tool, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
-        return false === $encoded ? 0 : strlen( $encoded );
-    }
-
-    /** Deterministic order shared by every tools/list page. */
-    private static function ordered_surface_tools(): array {
-        $all = self::tools();
-        $by_name = array();
-        foreach ( $all as $tool ) { $by_name[ (string) ( $tool['name'] ?? '' ) ] = $tool; }
-        $ordered = array();
-        foreach ( self::SURFACE_ESSENTIAL as $name ) {
-            if ( ! isset($by_name[$name]) ) { continue; }
-            $descriptor=$by_name[$name];
-            // MCP outputSchema is optional. Full result contracts remain available
-            // through tool_manual; preserve exact input schemas across bounded pages.
-            unset($descriptor['outputSchema']);
-            $ordered[]=$descriptor;
-        }
-        return $ordered;
-    }
-
-    private static function tools_cursor_encode( int $offset, string $catalog_hash ): string {
-        $raw = (string) json_encode( array( 'offset'=>$offset, 'catalog'=>$catalog_hash ), JSON_UNESCAPED_SLASHES );
-        return rtrim( strtr( base64_encode( $raw ), '+/', '-_' ), '=' );
-    }
-
-    private static function tools_cursor_decode( string $cursor, string $catalog_hash ) {
-        if ( '' === $cursor || ! preg_match( '/^[A-Za-z0-9_-]{8,512}$/', $cursor ) ) {
-            return new WP_Error( 'tools_cursor_invalid', 'tools/list cursor is invalid.', array( 'status'=>400 ) );
-        }
-        $padding = ( 4 - strlen( $cursor ) % 4 ) % 4;
-        $raw = base64_decode( strtr( $cursor, '-_', '+/' ) . str_repeat( '=', $padding ), true );
-        $decoded = false !== $raw ? json_decode( $raw, true ) : null;
-        if ( ! is_array( $decoded ) || ! is_int( $decoded['offset'] ?? null ) || (int) $decoded['offset'] < 0
-            || ! hash_equals( $catalog_hash, (string) ( $decoded['catalog'] ?? '' ) ) ) {
-            return new WP_Error( 'tools_cursor_stale', 'tools/list cursor is invalid or belongs to a previous catalog.', array( 'status'=>400 ) );
-        }
-        return (int) $decoded['offset'];
-    }
+    public const TOKEN_BYTES_RATIO = PRSTUDIO_UC_MCP_HTTP::TOKEN_BYTES_RATIO;
 
     /**
      * Return one bounded tools/list page. `nextCursor` reaches every tool, so the
@@ -4230,54 +4167,9 @@ final class PRSTUDIO_UC_MCP_V5 {
      *
      * @return array{tools:array<int,array>,withheld:int,bytes:int,tokens:int,offset:int,total:int,nextCursor:string}|WP_Error
      */
-    private static function tools_within_budget( string $cursor = '' ) {
-        $ordered = self::ordered_surface_tools();
-        $catalog_hash = hash( 'sha256', (string) json_encode( array_map(
-            static fn( array $tool ): array => array(
-                'name'=>$tool['name'] ?? '', 'description'=>$tool['description'] ?? '',
-                'inputSchema'=>$tool['inputSchema'] ?? array(), 'outputSchema'=>$tool['outputSchema'] ?? array(),
-                'annotations'=>$tool['annotations'] ?? array(),
-            ),
-            $ordered
-        ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) );
-        $offset = 0;
-        if ( '' !== $cursor ) {
-            $offset = self::tools_cursor_decode( $cursor, $catalog_hash );
-            if ( is_wp_error( $offset ) ) { return $offset; }
-        }
-        if ( $offset > count( $ordered ) ) {
-            return new WP_Error( 'tools_cursor_range', 'tools/list cursor is outside the current catalog.', array( 'status'=>400 ) );
-        }
-
-        // One opening byte plus one comma/closing byte per selected element.
-        // For a non-empty JSON array this exactly equals sum(element bytes)+n+1.
-        $selected = array();
-        $bytes = 1;
-        $budget_bytes = (int) floor( self::TOOLS_LIST_TOKEN_BUDGET * self::TOKEN_BYTES_RATIO );
-        $next_offset = $offset;
-        for ( $i = $offset, $count = count( $ordered ); $i < $count; $i++ ) {
-            $tool = $ordered[ $i ];
-            $cost = self::surface_bytes( $tool ) + 1;
-            if ( ( $bytes + $cost ) > $budget_bytes ) {
-                if ( ! $selected ) {
-                    return new WP_Error( 'tool_descriptor_over_budget', 'A single tool descriptor exceeds the tools/list page budget: ' . (string) ( $tool['name'] ?? '' ), array( 'status'=>500 ) );
-                }
-                break;
-            }
-            $selected[] = $tool;
-            $bytes += $cost;
-            $next_offset = $i + 1;
-        }
-        $next_cursor = $next_offset < count( $ordered ) ? self::tools_cursor_encode( $next_offset, $catalog_hash ) : '';
-        return array(
-            'tools' => $selected,
-            'withheld' => max( 0, count( $ordered ) - $next_offset ),
-            'bytes' => $bytes,
-            'tokens' => self::approx_tokens( $bytes ),
-            'offset' => $offset,
-            'total' => count( $ordered ),
-            'nextCursor' => $next_cursor,
-        );
+    private static function tools_within_budget( $cursor = '' ) {
+        $page = PRSTUDIO_UC_MCP_HTTP::tool_page( array_column( self::tools(), null, 'name' ), $cursor );
+        return isset( $page['code'] ) ? new WP_Error( $page['code'], $page['message'], array( 'status'=>$page['status'] ) ) : $page;
     }
 
     /** Test accessors for the surface budget. The law is enforced above; these only observe it. */

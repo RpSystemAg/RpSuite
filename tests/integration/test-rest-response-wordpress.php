@@ -35,6 +35,10 @@ add_action('rest_api_init', static function () use ($route): void {
             }
             $headers = ['X-WP-Total'=>'5','X-WP-TotalPages'=>'3','ETag'=>'"fixture-v1"',
                 'Set-Cookie'=>'fixture=discard','Authorization'=>'Bearer discard'];
+            if ($request->has_param('offset')) {
+                $ids = array_slice(range(1,5), (int)$request->get_param('offset'), (int)($request->get_param('per_page') ?? 2));
+                return new WP_REST_Response(array_map(static fn($id)=>['id'=>$id],$ids),200,$headers);
+            }
             if ($page < 3) {
                 $headers['Link'] = '<' . add_query_arg('page', $page+1, rest_url(ltrim($route,'/'))) . '>; rel="next"';
             }
@@ -62,8 +66,19 @@ foreach ($callers as $name=>$call) {
     }
     demand_rest_response($ids === [1,2,3,4,5] && $page['pagination']['has_more'] === false,
         "$name reads the complete collection across three pages");
-    demand_rest_response(!isset($call('GET',['offset'=>2])['pagination']['next_query']),
-        "$name avoids a misleading page hint when offset overrides it");
+    $segment = $call('GET',['page'=>2,'offset'=>1,'per_page'=>2,'_fields'=>'id']);
+    demand_rest_response(array_column($segment['data'],'id') === [2,3]
+        && ($segment['pagination']['offset'] ?? null) === 1
+        && ($segment['pagination']['has_more'] ?? null) === true
+        && ($segment['pagination']['next_query'] ?? null) === ['offset'=>3,'per_page'=>2,'_fields'=>'id'],
+        "$name advances an offset query using the actual slice and preserves its filters");
+    $tail = $call('GET',$segment['pagination']['next_query']);
+    demand_rest_response(array_column($tail['data'],'id') === [4,5]
+        && ($tail['pagination']['has_more'] ?? null) === false
+        && !isset($tail['pagination']['next_query']), "$name recognizes the end of the offset collection");
+    $empty = $call('GET',['offset'=>1,'per_page'=>0]);
+    demand_rest_response(array_key_exists('has_more',$empty['pagination']) && $empty['pagination']['has_more'] === null
+        && !isset($empty['pagination']['next_query']), "$name never repeats a cursor when the current slice makes zero progress");
     demand_rest_response(!isset($call('GET',['_wpnonce'=>'fixture-placeholder'])['pagination']['next_query']),
         "$name does not copy an authentication query parameter into a continuation");
     demand_rest_response(!isset($call('GET',['external_link'=>true])['pagination']),

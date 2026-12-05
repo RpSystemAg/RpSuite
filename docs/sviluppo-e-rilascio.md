@@ -32,15 +32,15 @@ Per la sequenza `launch`, `navigate`, `observe`, `close`, mantieni lo stesso age
 
 ## Windows e firma
 
-I sorgenti del launcher sono in `apps/windows/launcher`. Il progetto richiede Windows, .NET SDK, le reference assemblies .NET Framework 4.8 e il ripristino del pacchetto NuGet indicato nel progetto. La ricetta Inno Setup è in `apps/windows/install/RpSuite-Setup.iss`.
+I sorgenti del launcher e del Native Host sono in `apps/windows/launcher` e `apps/windows/native-host`. La distribuzione attuale usa `tools/build_windows_rebuilt.py` e `apps/windows/install/RpSuite-Rebuilt.iss`. Prepara il compilatore Roslyn per .NET Framework 4.8, Inno Setup, l'archivio Python embeddable e le wheel previste dalla build. I passaggi riproducibili sono nel [workflow Windows](../.github/workflows/check.yml) e nella [guida a Local](windows-ricostruito.md).
 
-Il Native Host R76 disponibile per questa base è un binario verificato nella distribuzione Windows. La sorgente del Native Host deve ancora essere recuperata per una build interamente da sorgente. Per produrre la distribuzione Windows a partire dalla base verificabile:
+Il percorso `--windows-base` conserva la possibilità di integrare i pacchetti WordPress e Chrome nel payload storico già verificato:
 
 ```console
 python tools/release.py --output dist --windows-base artefatto-windows.zip
 ```
 
-Questo usa il runtime, il launcher e il Native Host della base, verifica gli hash prima dell'uso, integra i sorgenti Windows e i pacchetti WordPress e Chrome e rigenera il manifest del payload. Per una modifica al launcher, compila il progetto, sostituisci il binario nel payload con provenienza verificata e rigenera il manifest prima della compilazione dell'installer. La firma e la verifica preventiva dell'installer restano passaggi di rilascio.
+Questa modalità verifica gli hash della base e rigenera il suo manifest dopo l'integrazione. Per la distribuzione corrente verifica gli hash e la firma Authenticode dell'installer prodotto prima di aggiornare gli artefatti di rilascio.
 
 ## Rilascio coordinato
 

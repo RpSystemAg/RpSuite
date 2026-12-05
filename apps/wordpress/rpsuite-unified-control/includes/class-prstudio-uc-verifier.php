@@ -7,7 +7,7 @@ final class PRSTUDIO_UC_Verifier {
 	private const STANDALONE_LIFECYCLE = array( 'local.playwright.launch'=>'launch', 'local.playwright.navigate'=>'navigate', 'local.playwright.close'=>'close' );
 	private const REUSABLE_PROCEDURE = array( 'skill.register', 'workflow.register', 'workflow.execute', 'workflow.resume' );
 	private const LOCAL_READS = array(
-		'local.status', 'local.analysis.file', 'local.fs.read', 'local.fs.read_many',
+		'local.status', 'local.analysis.file', 'local.archive.inspect', 'local.fs.read', 'local.fs.read_many',
 		'local.fs.stat', 'local.fs.hash', 'local.fs.list', 'local.fs.find',
 		'local.fs.search.start', 'local.fs.search.results', 'local.fs.search.list', 'local.fs.search.cancel',
 		'local.process.list', 'local.process.status', 'local.process.read',
@@ -131,6 +131,29 @@ final class PRSTUDIO_UC_Verifier {
 			'reason'=>$valid ? '' : 'local_write_readback_mismatch', 'receipt'=>$receipt,
 			'verified_gmt'=>$valid ? gmdate( 'c' ) : null,
 		);
+	}
+
+	public static function local_process_start_receipt( array $task, array $result, array $receipt ): array {
+		$task_id = self::text_value( $task['task_uuid'] ?? '' );
+		$process_id = self::text_value( $result['process_id'] ?? '' );
+		$readback = (array) ( $receipt['readback'] ?? array() );
+		$valid = 'local.process.start' === ( $task['action'] ?? '' ) && '' !== $task_id
+			&& '' !== self::text_value( $task['device_uuid'] ?? '' ) && $task_id === ( $receipt['task_id'] ?? null )
+			&& 'rpsuite.task-effect.v1' === ( $receipt['schema'] ?? '' ) && 'confirmed' === ( $receipt['effect'] ?? '' )
+			&& 'mutation' === ( $receipt['mutation_class'] ?? '' ) && '' !== self::text_value( $receipt['operation_id'] ?? '' )
+			&& is_int( $receipt['attempt'] ?? null ) && $receipt['attempt'] > 0
+			&& true === ( $receipt['verified'] ?? null ) && true === ( $receipt['do_not_replay'] ?? null )
+			&& false === ( $receipt['readback_required'] ?? null ) && 'local_process_registry' === ( $readback['method'] ?? '' )
+			&& true === ( $result['ok'] ?? false ) && true === ( $result['terminal'] ?? false )
+			&& 1 === preg_match( '/\A[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\z/', $process_id )
+			&& is_int( $result['pid'] ?? null ) && $result['pid'] > 0 && is_int( $result['started_at'] ?? null ) && $result['started_at'] > 0
+			&& in_array( $result['status'] ?? '', array( 'running', 'completed', 'crashed' ), true )
+			&& is_bool( $result['interactive_attached'] ?? null );
+		foreach ( array( 'process_id', 'pid', 'started_at', 'status', 'interactive_attached' ) as $field ) {
+			$valid = $valid && ( $result[$field] ?? null ) === ( $readback[$field] ?? null );
+		}
+		return array( 'ok'=>$valid, 'effect_verified'=>$valid, 'verifier'=>'rpsuite_local_process_readback',
+			'task_id'=>$task_id, 'reason'=>$valid ? '' : 'local_process_start_readback_mismatch', 'receipt'=>$receipt );
 	}
 
 	private static function boolean_flag( $value ): ?bool {
@@ -516,6 +539,26 @@ final class PRSTUDIO_UC_Verifier {
 			&& '' !== self::text_value( $process['status'] ?? '' ) && is_bool( $process['interactive_attached'] ?? null );
 	}
 
+	private static function local_archive_verified( array $result, array $args ): bool {
+		$format = $result['format'] ?? '';
+		$offset = max( 0, (int) ( $args['offset'] ?? 0 ) );
+		$limit = max( 1, min( 128, (int) ( $args['max_entries'] ?? 10000 ) ) );
+		$rows = $result['entries'] ?? null;
+		$truncated = $result['truncated'] ?? null;
+		if ( ! in_array( $format, array( 'zip', 'tar', '7z-compatible' ), true ) || ( $result['offset'] ?? null ) !== $offset
+			|| ! is_array( $rows ) || ! array_is_list( $rows ) || count( $rows ) > $limit || ! is_bool( $truncated ) ) { return false; }
+		foreach ( $rows as $row ) {
+			if ( ! is_array( $row ) || '' === self::text_value( $row['path'] ?? '' ) ) { return false; }
+			if ( '7z-compatible' !== $format && ( ! is_int( $row['size'] ?? null ) || $row['size'] < 0
+				|| ! is_bool( $row['dir'] ?? null ) ) ) { return false; }
+		}
+		if ( ! $truncated ) { return array_key_exists( 'next_offset', $result ) && null === $result['next_offset']; }
+		$next = $result['next_arguments'] ?? array();
+		return count( $rows ) > 0 && ( $result['next_offset'] ?? null ) === $offset + count( $rows )
+			&& is_array( $next ) && ( $next['offset'] ?? null ) === $result['next_offset']
+			&& ( $next['archive'] ?? null ) === ( $args['archive'] ?? '' ) && ( $next['max_entries'] ?? null ) === $limit;
+	}
+
 	private static function local_process_verified( string $action, array $result, array $args ): bool {
 		if ( 'local.process.list' === $action ) {
 			return array_is_list( $result )
@@ -530,9 +573,16 @@ final class PRSTUDIO_UC_Verifier {
 		$limit = max( 1, min( 8388608, (int) ( $args['limit'] ?? 1048576 ) ) );
 		$bytes = $result['bytes'] ?? null;
 		$size = $result['total_bytes'] ?? null;
+		$text = $result['text'] ?? null;
+		$next = $result['next_arguments'] ?? null;
+		$continuation_valid = null === $next || ( is_array( $next ) && ( $next['process_id'] ?? '' ) === $process_id
+			&& ( $next['offset'] ?? null ) === ( $result['next_offset'] ?? '' )
+			&& ( $next['stream'] ?? null ) === ( $result['stream'] ?? '' )
+			&& ( $next['limit'] ?? null ) === min( 16384, $limit ) );
 		return ( $args['stream'] ?? 'stdout' ) === ( $result['stream'] ?? null ) && ( $result['offset'] ?? null ) === $offset
 			&& is_int( $size ) && $size >= 0 && is_int( $bytes ) && $bytes >= 0
-			&& $bytes <= min( $limit + 3, max( 0, $size - $offset ) ) && is_string( $result['text'] ?? null )
+			&& $bytes <= min( $limit + 3, max( 0, $size - $offset ) ) && is_string( $text )
+			&& strlen( $text ) <= 65536 && ! str_starts_with( $text, 'data:image/' ) && $continuation_valid
 			&& ( $result['next_offset'] ?? null ) === $offset + $bytes
 			&& ( $result['truncated'] ?? null ) === ( $offset + $bytes < $size );
 	}
@@ -553,6 +603,7 @@ final class PRSTUDIO_UC_Verifier {
 				&& self::local_file_page_verified( $result, $encoding, max( 0, (int) ( $args['offset'] ?? 0 ) ), $limit ),
 			'local.fs.read_many' => self::local_file_batch_verified( $result, $args, $encoding ),
 			'local.analysis.file' => self::local_analysis_verified( $result, $args ),
+			'local.archive.inspect' => self::local_archive_verified( $result, $args ),
 			'local.fs.search.start', 'local.fs.search.results', 'local.fs.search.list', 'local.fs.search.cancel' => self::local_search_verified( $action, $result, $args, $task_id ),
 			'local.process.list', 'local.process.status', 'local.process.read' => self::local_process_verified( $action, $result, $args ),
 			default => self::local_file_metadata_verified( $action, $result, $args ),

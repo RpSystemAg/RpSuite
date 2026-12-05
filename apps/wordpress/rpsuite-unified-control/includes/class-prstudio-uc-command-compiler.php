@@ -1631,7 +1631,8 @@ final class PRSTUDIO_UC_Command_Compiler {
             }else return self::invalid_ir('command_operation_kind_conflict',$envelope);
         }
         if(count($kinds)>1&&!$declared)return self::invalid_ir('command_operation_ownership_ambiguous',$envelope,array('candidates'=>$kinds));
-        $local_tool = 'tool' === $declared && (in_array($raw, self::EXACT_LOCAL_READS, true) || 'local.fs.write' === $raw);
+        $local_tool = 'tool' === $declared && (in_array($raw, self::EXACT_LOCAL_READS, true)
+            || in_array($raw, array('local.fs.write', 'local.process.start'), true));
         if($declared&&!isset($kinds[$declared])&&!isset($registry['routes'][$raw])&&!$local_tool)return self::invalid_ir('command_operation_kind_conflict',$envelope);
         $resolved=self::compile_resolved($envelope);
         if(!empty($resolved['compiled'])&&!empty($envelope['operation'])&&!empty($envelope['intent'])){
@@ -1963,8 +1964,9 @@ final class PRSTUDIO_UC_Command_Compiler {
             }
             return self::invalid_ir('desktop_operation_not_supported',$envelope);
         }
-        if ( $local_owner && in_array( $local_entity, array( 'process', 'shell', 'terminal', 'command', 'local_core', 'local' ), true ) ) {
-            $op = self::segment( (string) ( $envelope['operation'] ?? '' ) );
+        $exact_process_start = 'local.process.start' === $local_status_operation;
+        if ( $exact_process_start || ( $local_owner && in_array( $local_entity, array( 'process', 'shell', 'terminal', 'command', 'local_core', 'local' ), true ) ) ) {
+            $op = $exact_process_start ? 'start' : self::segment( (string) ( $envelope['operation'] ?? '' ) );
             $local_args = $args;
 
             // `wp prstudio agency ...` is a WordPress-host WP-CLI command, not a
@@ -2059,6 +2061,9 @@ final class PRSTUDIO_UC_Command_Compiler {
                 return self::structured_local_core_route( 'local.process.terminate', $local_args, $targets, false, 'structured_local_process_terminate_owner' );
             }
             if ( in_array( $op, array( 'start', 'launch', 'spawn' ), true ) ) {
+                if ( ! empty( $envelope['read_only'] ) ) {
+                    return self::invalid_ir( 'read_only_intent_cannot_escalate_to_mutation', $envelope );
+                }
                 if ( ! isset( $local_args['cwd'] ) ) { $local_args['cwd'] = '.'; }
                 return self::structured_local_core_route( 'local.process.start', $local_args, $targets, false, 'structured_local_process_start_owner' );
             }

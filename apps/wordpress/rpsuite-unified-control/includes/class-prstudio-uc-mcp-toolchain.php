@@ -378,7 +378,17 @@ final class PRSTUDIO_UC_MCP_Toolchain {
                 $pdo=new PDO('sqlite:'.$db,null,null,array(PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_TIMEOUT=>1,$flag=>$readonly));
                 $pdo->exec('PRAGMA trusted_schema=OFF');
                 $stmt=$pdo->prepare($sql);
-                $stmt->execute($params);
+                foreach ($params as $index=>$value) {
+                    // SQLite uses an integer storage class for booleans. PDO
+                    // has no real-number parameter type; use SQL CAST for those.
+                    $type = match (true) {
+                        is_int($value), is_bool($value) => PDO::PARAM_INT,
+                        $value === null => PDO::PARAM_NULL,
+                        default => PDO::PARAM_STR,
+                    };
+                    $stmt->bindValue($index + 1, is_bool($value) ? (int)$value : $value, $type);
+                }
+                $stmt->execute();
                 while(count($rows)<$limit&&false!==($row=$stmt->fetch(PDO::FETCH_ASSOC))){
                     if(!self::bounded_sql_result_row($row,$budget))return $budget_error();
                     $rows[]=$row;

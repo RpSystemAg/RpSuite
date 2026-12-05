@@ -6,6 +6,8 @@ const crawlFixture = require('./crawl-recovery-fixture.cjs');
 const chatFixture = require('./chat-continuation-fixture.cjs');
 const chatOnly = process.env.RPSUITE_TEST_CHAT_CONTINUATION === 'only';
 const pixelOnly = process.env.RPSUITE_TEST_PIXEL_GRID === 'only';
+const transferOnly = process.env.RPSUITE_TEST_DOWNLOAD_BYTES === 'only';
+const transferBytes = transferOnly ? Buffer.from(Array.from({length:1024*1024},(_,i)=>(i * 13 + (i >> 7)) & 255)) : null;
 const ext=process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(__dirname,'..');
 const scratch=path.resolve(process.env.RPSUITE_TEST_WORK || 'work/e2e');fs.mkdirSync(scratch,{recursive:true});
 const fixture=path.join(scratch,'extension');fs.cpSync(ext,fixture,{recursive:true});
@@ -34,7 +36,28 @@ const pageHtml=`<!doctype html><title>CDP fixture</title><style>body{font:16px s
 <div id="shadow"></div><iframe src="/frame"></iframe><button id="deep">Deep</button>
 <script>window.clicks=0;document.querySelector('#counter').onclick=()=>{document.querySelector('#count').textContent=++window.clicks};
 document.querySelector('#shadow').attachShadow({mode:'open'}).innerHTML='<button id="shadow-button">Shadow control</button>';</script>`;
-const server=chatOnly ? http.createServer(chatFixture.respond) : http.createServer((req,res)=>{if(crawlFixture.respond(req,res))return;if(req.url==='/fixture-slow-deadline'){setTimeout(()=>{if(!res.destroyed){res.setHeader('Content-Type','text/html');res.end(pageHtml)}},2200);return}if(req.url==='/slow-next'){setTimeout(()=>{res.setHeader('Content-Type','text/html');res.end(pageHtml)},600);return}if(req.url==='/redirect'){res.writeHead(302,{Location:'/redirected'});res.end();return}if(req.url==='/slow-download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=slow.txt','Content-Length':1048576,'Accept-Ranges':'bytes'});res.write(Buffer.alloc(1024));const timer=setInterval(()=>res.write(Buffer.alloc(1024)),100);res.on('close',()=>clearInterval(timer));return}if(req.url==='/download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=fixture.txt','Content-Length':13});return res.end('fixture bytes')}res.setHeader('Content-Type','text/html');res.end(req.url==='/oopif'?'<button id="oopif-button" onclick="this.textContent=\'OOPIF done\'">OOPIF control</button>':req.url==='/frame'?'<button id="frame-button">Frame control</button>':pageHtml)});
+function sendTransfer(req,res) {
+  if (!transferBytes) {
+    res.writeHead(404);
+    return res.end();
+  }
+  const range = /^bytes=(\d+)-$/.exec(req.headers.range || '');
+  let offset = range ? Number(range[1]) : 0;
+  const headers = {'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=fixture.bin',
+    'Content-Length':transferBytes.length-offset,'Accept-Ranges':'bytes',ETag:'"rpsuite-review33"'};
+  if (range) headers['Content-Range'] = `bytes ${offset}-${transferBytes.length-1}/${transferBytes.length}`;
+  res.writeHead(range ? 206 : 200,headers);
+  const send = () => {
+    const end = Math.min(transferBytes.length,offset+8192);
+    res.write(transferBytes.subarray(offset,end));
+    offset=end;
+    if (offset >= transferBytes.length) res.end();
+  };
+  const timer = setInterval(send,30);
+  res.on('close',()=>clearInterval(timer));
+  send();
+}
+const server=chatOnly ? http.createServer(chatFixture.respond) : http.createServer((req,res)=>{if(req.url==='/transfer-artifact')return sendTransfer(req,res);if(crawlFixture.respond(req,res))return;if(req.url==='/fixture-slow-deadline'){setTimeout(()=>{if(!res.destroyed){res.setHeader('Content-Type','text/html');res.end(pageHtml)}},2200);return}if(req.url==='/slow-next'){setTimeout(()=>{res.setHeader('Content-Type','text/html');res.end(pageHtml)},600);return}if(req.url==='/redirect'){res.writeHead(302,{Location:'/redirected'});res.end();return}if(req.url==='/slow-download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=slow.txt','Content-Length':1048576,'Accept-Ranges':'bytes'});res.write(Buffer.alloc(1024));const timer=setInterval(()=>res.write(Buffer.alloc(1024)),100);res.on('close',()=>clearInterval(timer));return}if(req.url==='/download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=fixture.txt','Content-Length':13});return res.end('fixture bytes')}res.setHeader('Content-Type','text/html');res.end(req.url==='/oopif'?'<button id="oopif-button" onclick="this.textContent=\'OOPIF done\'">OOPIF control</button>':req.url==='/frame'?'<button id="frame-button">Frame control</button>':pageHtml)});
 const results=[];
 let cleanupTestBrowser=async()=>{};
 (async()=>{
@@ -47,7 +70,12 @@ if (chatOnly) {
   manifest.content_scripts = [{ js:['chat-continuation-watch.js'], matches:['http://127.0.0.1/*'], run_at:'document_idle' }];
   fs.writeFileSync(path.join(fixture,'manifest.json'),JSON.stringify(manifest));
 }
-const profile=path.join(scratch,'raw-profile-'+Date.now());fs.mkdirSync(path.join(profile,'Default'),{recursive:true});fs.writeFileSync(path.join(profile,'Default','Preferences'),JSON.stringify({extensions:{ui:{developer_mode:true}}}));
+const profile=path.join(scratch,'raw-profile-'+Date.now());fs.mkdirSync(path.join(profile,'Default'),{recursive:true});
+const downloadDir=path.join(scratch,'downloads');
+fs.mkdirSync(downloadDir,{recursive:true});
+fs.writeFileSync(path.join(profile,'Default','Preferences'),JSON.stringify({
+  extensions:{ui:{developer_mode:true}}, download:{default_directory:downloadDir,prompt_for_download:false},
+}));
 const browserProcess=spawn(process.env.RPSUITE_TEST_BROWSER_EXE || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',['--headless=new','--enable-unsafe-extension-debugging','--site-per-process','--no-first-run','--no-sandbox','--disable-component-update','--disable-background-networking',`--user-data-dir=${profile}`,'--remote-debugging-port=0',...(process.env.RPSUITE_TEST_LOAD_EXTENSION_API==='1'?[]:[`--disable-extensions-except=${fixture}`,`--load-extension=${fixture}`]),'about:blank'],{windowsHide:true,stdio:['ignore','ignore','pipe']});
 cleanupTestBrowser=async()=>{browserProcess.kill()};
 browserProcess.stderr.on('data',chunk=>fs.appendFileSync(path.join(scratch,'browser-stderr.log'),chunk));browserProcess.on('error',e=>console.error('Launch',e));
@@ -98,7 +126,8 @@ if(!target){
  throw Error('Extension worker missing');
 }
 let {sessionId}=await send('Target.attachToTarget',{targetId:target.targetId,flatten:true});
-await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:path.join(scratch,'downloads')});
+// Let the native profile honor the extension-provided filename in the transfer fixture.
+if (!transferOnly) await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:downloadDir});
 await send('Runtime.enable',{},sessionId);await send('Runtime.runIfWaitingForDebugger',{},sessionId);
 for(let i=0;i<100&&!contexts.some(c=>c.sessionId===sessionId);i++)await wait(100);
 console.log('Worker contexts',contexts);
@@ -120,6 +149,7 @@ console.log('Fixture created',page.id);
 let tabId=await worker.evaluate(async id=>{await testEngine.registerOwnedTab(id);return id},page.id);
 const call=(action,args={})=>worker.evaluate(async ({tabId,action,args})=>testEngine.runDomAction(tabId,action,args),{tabId,action,args});
 const check=async(name,fn)=>{try {await fn();results.push({name,status:'passed'});console.log('PASS',name)}catch(e){results.push({name,status:'failed',error:String(e.stack||e)});console.error('FAIL',name,e.message)}};
+const profile=(family,operation,args={})=>worker.evaluate(async ({family,operation,args})=>globalThis.__RPSUITE_EXECUTE_ACTION__({action:'prstudio_command',arguments:{domain:'browser',operation:family,facet:operation,args}}),{family,operation,args});
 if (chatOnly) await chatFixture.checkContinuation({check, worker, url, wait});
 if (pixelOnly) await check('offscreen region delivers exact visible pixels and dimensions', async () => {
   await call('dom_snapshot', {selector:'h1'});
@@ -143,7 +173,35 @@ if (pixelOnly) await check('offscreen region delivers exact visible pixels and d
   assert.deepEqual(observed.colors, [[19,81,143,255],[181,57,23,255]]);
   fs.writeFileSync(path.join(scratch,'pixel-grid.png'), Buffer.from(observed.screenshot.dataUrl.split(',')[1], 'base64'));
 });
-if (!chatOnly && !pixelOnly && process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
+if (transferOnly) await check('pause and resume preserve complete binary download and its original handle',async()=>{
+  const r=await profile('downloads','start',{url:url+'transfer-artifact',filename:'risultato-è-β.bin'});
+  const id=r.result.download_id;
+  assert.equal(r.verified,true);
+  let item;
+  for(let i=0;i<35;i++) {
+    item=(await profile('downloads','status',{id})).result.item;
+    if(item.bytesReceived>0)break;
+    await wait(50);
+  }
+  assert.equal(item.state,'in_progress');
+  assert.ok(item.bytesReceived>0);
+  const paused=await profile('downloads','pause',{id});
+  assert.equal(paused.result.item.paused,true);
+  await wait(150);
+  const resumed=await profile('downloads','resume',{id});
+  assert.equal(resumed.result.item.paused,false);
+  for(let i=0;i<100;i++) {
+    item=(await profile('downloads','status',{id})).result.item;
+    if(item.state==='complete')break;
+    await wait(100);
+  }
+  assert.equal(item.id,id);
+  assert.equal(item.state,'complete');
+  assert.ok(path.resolve(item.filename).startsWith(path.resolve(scratch,'downloads')+path.sep));
+  assert.equal(path.basename(item.filename),'risultato-è-β.bin');
+  assert.deepEqual(fs.readFileSync(item.filename),transferBytes);
+});
+if (!chatOnly && !pixelOnly && !transferOnly && process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
 await check('a slow ensure_page emits a navigation timeout and removes the provisional tab', async () => {
   const result = await worker.evaluate(async ({url, slowUrl}) => {
     const warm = await testEngine.executeStep({taskId:'initial-window',arguments:{_prstudio_lane_id:'initial-window'}}, {type:'open_tab',url});
@@ -350,7 +408,6 @@ await check('legacy runtime ref and missing target fail closed',async()=>{await 
 await check('disabled fill never changes locked input',async()=>{await assert.rejects(call('fill',{selector:'#disabled',value:'overwrite'}));assert.equal(await page.locator('#disabled').inputValue(),'locked')});
 await check('same-document SPA replacement rebinds unique persistent ref',async()=>{const s=await call('page_snapshot',{includeInteractive:true,maxItems:100});const row=s.interactive.find(e=>e.accessibleName==='Increment');assert.ok(row);await page.evaluate(()=>{const old=document.querySelector('#counter'),b=old.cloneNode(true);old.replaceWith(b)});const located=await call('locate',{targetRef:row.targetRef});assert.equal(located.element.targetRef,row.targetRef);assert.equal(located.match.strategy,'cdp_semantic_rebind')});
 await check('ambiguous SPA replacement fails closed',async()=>{const s=await call('page_snapshot',{includeInteractive:true,maxItems:100});const row=s.interactive.find(e=>e.accessibleName==='Increment');await page.evaluate(()=>{const b=document.querySelector('#counter');b.replaceWith(b.cloneNode(true),b.cloneNode(true))});await assert.rejects(call('locate',{targetRef:row.targetRef}))});
-const profile=(family,operation,args={})=>worker.evaluate(async ({family,operation,args})=>globalThis.__RPSUITE_EXECUTE_ACTION__({action:'prstudio_command',arguments:{domain:'browser',operation:family,facet:operation,args}}),{family,operation,args});
 await check('Chrome keeps the required APIs and limits host access to HTTP(S)',async()=>{const live=await worker.evaluate(()=>({manifest:chrome.runtime.getManifest(),apis:{history:!!chrome.history,bookmarks:!!chrome.bookmarks,downloads:!!chrome.downloads,debugger:!!chrome.debugger,nativeMessaging:typeof chrome.runtime.connectNative==='function',tabGroups:!!chrome.tabGroups,notifications:!!chrome.notifications}}));for(const p of ['debugger','history','bookmarks','downloads','notifications','nativeMessaging','tabGroups'])assert.ok(live.manifest.permissions.includes(p));assert.deepEqual(live.manifest.host_permissions,['http://*/*','https://*/*']);assert.ok(live.manifest.background.service_worker);assert.ok(Object.values(live.apis).every(Boolean))});
 await check('profile history add/search/visits/delete through resident command bridge',async()=>{const target=url+'history-only';let r=await profile('history','add',{url:target});assert.equal(r.verified,true);assert.equal(r.applicationAccepted,true);r=await profile('history','search',{text:target,limit:10});assert.ok(r.result.items.some(i=>i.url===target));r=await profile('history','visits',{url:target});assert.ok(r.result.visits.length);r=await profile('history','delete_url',{url:target});assert.equal(r.verified,true);r=await profile('history','visits',{url:target});assert.equal(r.result.visits.length,0)});
 await check('bookmarks create/get/search/update/move/remove with readback',async()=>{const roots=(await profile('bookmarks','children',{parentId:'0'})).result.nodes;const parentId=roots.find(n=>!n.unmodifiable).id;const first=(await profile('bookmarks','create',{parentId,title:'RpSuite fixture folder'})).result.node;const second=(await profile('bookmarks','create',{parentId,title:'RpSuite destination'})).result.node;let bookmark;try{let r=await profile('bookmarks','create',{parentId:first.id,title:'RpSuite fixture link',url});assert.equal(r.verified,true);bookmark=r.result.node;assert.equal((await profile('bookmarks','get',{id:bookmark.id})).result.nodes[0].url,url);r=await profile('bookmarks','update',{id:bookmark.id,title:'RpSuite changed title'});assert.equal(r.verified,true);assert.ok((await profile('bookmarks','search',{query:'RpSuite changed title'})).result.nodes.some(n=>n.id===bookmark.id));r=await profile('bookmarks','move',{id:bookmark.id,parentId:second.id});assert.equal(r.verified,true);r=await profile('bookmarks','remove',{id:bookmark.id});assert.equal(r.verified,true);bookmark=null;}finally{if(bookmark)await profile('bookmarks','remove',{id:bookmark.id}).catch(()=>{});for(const folder of [first,second])assert.equal((await profile('bookmarks','remove',{id:folder.id})).verified,true)}});

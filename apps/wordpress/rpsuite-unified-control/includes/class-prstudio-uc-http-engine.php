@@ -67,22 +67,38 @@ final class PRSTUDIO_UC_HTTP_Engine {
         if ($method === 'GET' && $status >= 200 && $status < 300) {
             $total = isset($safe['x-wp-total']) ? (int)$safe['x-wp-total'] : null;
             $pages = isset($safe['x-wp-totalpages']) ? (int)$safe['x-wp-totalpages'] : null;
-            $page = self::unsigned_header($query['page'] ?? 1);
-            $link = is_string($headers['link'] ?? null) ? $headers['link'] : '';
-            $next = self::next_rest_page($link, $route);
-            if ($page !== null && $page > 0 && ($pages !== null || $total !== null || $next !== null)) {
-                $has_more = $pages !== null ? $page < $pages : ($next !== null && $next > $page ? true : null);
-                $metadata['pagination'] = array('page'=>$page,'total'=>$total,'total_pages'=>$pages,'has_more'=>$has_more);
-                if ($has_more && $page < PHP_INT_MAX) {
-                    // Follow the current route with the caller's exact filters.
-                    // WordPress offset overrides page, so offset requests need a caller decision.
-                    $private_keys = array('_wpnonce','nonce','access_token','refresh_token','oauth_token',
-                        'consumer_key','consumer_secret','authorization','password','api_key');
-                    if (!array_key_exists('offset', $query) && !array_intersect($private_keys, array_map('strtolower', array_keys($query)))) {
-                        $query['page'] = $pages === null ? $next : $page + 1;
-                        $metadata['pagination']['next_query'] = $query;
+            $next_query = null;
+            if (array_key_exists('offset', $query)) {
+                $offset = self::unsigned_header($query['offset']);
+                $rows = method_exists($response, 'get_data') ? $response->get_data() : null;
+                if ($offset !== null && $total !== null && is_array($rows) && array_is_list($rows)) {
+                    $remaining = max(0, $total - $offset);
+                    $consumed = count($rows);
+                    $has_more = $consumed === 0 && $remaining > 0 ? null : $consumed < $remaining;
+                    $metadata['pagination'] = array('offset'=>$offset,'total'=>$total,'total_pages'=>$pages,'has_more'=>$has_more);
+                    if ($has_more === true) {
+                        $next_query = $query;
+                        unset($next_query['page']);
+                        $next_query['offset'] = $offset + $consumed;
                     }
                 }
+            } else {
+                $page = self::unsigned_header($query['page'] ?? 1);
+                $link = is_string($headers['link'] ?? null) ? $headers['link'] : '';
+                $next = self::next_rest_page($link, $route);
+                if ($page !== null && $page > 0 && ($pages !== null || $total !== null || $next !== null)) {
+                    $has_more = $pages !== null ? $page < $pages : ($next !== null && $next > $page ? true : null);
+                    $metadata['pagination'] = array('page'=>$page,'total'=>$total,'total_pages'=>$pages,'has_more'=>$has_more);
+                    if ($has_more && $page < PHP_INT_MAX) {
+                        $next_query = $query;
+                        $next_query['page'] = $pages === null ? $next : $page + 1;
+                    }
+                }
+            }
+            $private_keys = array('_wpnonce','nonce','access_token','refresh_token','oauth_token',
+                'consumer_key','consumer_secret','authorization','password','api_key');
+            if ($next_query !== null && !array_intersect($private_keys, array_map('strtolower', array_keys($next_query)))) {
+                $metadata['pagination']['next_query'] = $next_query;
             }
         }
         if ($safe) $metadata['headers'] = $safe;

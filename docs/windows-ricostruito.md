@@ -1,6 +1,6 @@
 # RpSuite Local per Windows
 
-La build `3.1.0.83-rebuilt.32` usa il launcher e l’agente del repository, Python 3.15.2, Playwright 1.65.2 e il Native Host compilabile dai sorgenti. Il campo `release_version` di `/health` e `local.status` identifica la build in esecuzione.
+La build `3.1.0.83-rebuilt.33` usa il launcher e l’agente del repository, Python 3.15.2, Playwright 1.65.2 e il Native Host compilabile dai sorgenti. Il campo `release_version` di `/health` e `local.status` identifica la build in esecuzione.
 
 L’installer copia i file in `%LOCALAPPDATA%\Programs\RpSuite Local` e registra il Native Host per Chrome e Edge per l’utente corrente. Dal menu Start apri **RpSuite Local**. Il pulsante per Chrome copia negli appunti il percorso della cartella `BrowserExtension`. Da `chrome://extensions`, abilita **Modalità sviluppatore** e usa **Carica estensione non pacchettizzata** con quella cartella.
 
@@ -21,6 +21,8 @@ Il passaggio usa il compositore del sito e la connessione già associata a RpCon
 Se il registro punta già a una distribuzione `RpConnectorSystem` valida, il setup conserva quel collegamento. Per la paginazione dello snapshot DOM autonomo riusa `next_arguments`, incluso `expected_fingerprint`. Se ricevi `snapshot_changed`, riparti dalla prima pagina. L’osservazione Playwright prova a consegnare il PNG tramite l’archivio privato di WordPress. Il risultato indica `local_file` quando il trasferimento fallisce o l’immagine supera il limite di 6 MiB.
 
 Le operazioni desktop UI Automation e le richieste con `shell_name: powershell` usano il motore Windows PowerShell 5.1 caricato da `RpSuite-Local.exe` nella propria sessione. L’installazione usa la libreria già presente in Windows. Per una sessione in più passaggi, apri un processo gestito con `shell_name: powershell`, invia i comandi attraverso lo stesso identificativo di processo e leggi i flussi di uscita con il relativo offset.
+
+La ricevuta di `local.process.start` conferma l'avvio e restituisce il `process_id`. Usa `local.process.status` per verificare lo stato del figlio. Per leggere tutto il flusso di uscita, segui `next_arguments` di `local.process.read` finché hai raggiunto il termine del flusso. In un processo ancora in esecuzione possono aggiungersi altri byte allo stesso offset. Anche `local.archive.inspect` espone `next_arguments` per continuare l'elenco dei file di un archivio.
 
 ## Rapporti di crawl
 
