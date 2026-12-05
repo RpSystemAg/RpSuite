@@ -75,7 +75,8 @@ class Dispatcher:
             return self.workflow_executor.execute(a['workflow_id'],a.get('arguments'),a.get('objective_id'))
         if opcode=='subtask.list':return {'subtasks':self.registry.list_subtasks(a['objective_id'])}
         if opcode=='local.fs.read':
-            return self.fs.read(a['path'], a.get('offset', 0), a.get('max_bytes', a.get('limit', 1024*1024)), a.get('encoding', 'utf-8'))
+            return self.fs.read(a['path'], a.get('offset', 0), a.get('max_bytes', a.get('limit', 1024*1024)),
+                                a.get('encoding', 'utf-8'), a.get('expected_sha256'))
         if opcode == 'local.fs.read_many':
             return self.fs.read_many(a.get('paths'), a.get('start_index', 0), a.get('max_bytes_per_file', 4096), a.get('encoding', 'utf-8'))
         if opcode in SEARCH_ACTIONS:

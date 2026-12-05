@@ -39,19 +39,24 @@ class FilesystemProvider:
         if original != self._file_version(after) or original[:4] != self._file_version(current)[:4]:
             raise RuntimeError('local_file_changed_during_read')
 
-    def read(self,path,offset=0,limit=1024*1024,encoding='utf-8'):
+    def read(self,path,offset=0,limit=1024*1024,encoding='utf-8',expected_sha256=None):
         p = self._p(path)
         offset = max(0, int(offset))
         limit = min(int(limit), 16 * 1024 * 1024)
+        if encoding == 'base64':
+            limit = min(limit, 32768)
         if limit <= 0:
             raise ValueError('file_read_requires_positive_byte_limit')
+        if expected_sha256 is not None and (not isinstance(expected_sha256, str)
+                or not re.fullmatch(r'[0-9a-fA-F]{64}', expected_sha256)):
+            raise ValueError('file_snapshot_sha256_invalid')
         # Hash the same open file as the returned bytes, and reject concurrent
         # modification or replacement instead of certifying mismatched data.
         with p.open('rb') as stream:
             before = os.fstat(stream.fileno())
             size = before.st_size
             stream.seek(offset)
-            data = stream.read(min(limit, 32768) if encoding == 'base64' else limit)
+            data = stream.read(limit)
             text = None
             if encoding != 'base64':
                 try:
@@ -82,10 +87,15 @@ class FilesystemProvider:
             stream.seek(0)
             digest = hashlib.file_digest(stream, 'sha256').hexdigest()
             self._confirm_file_version(p, stream, before)
+        if expected_sha256 is not None and digest != expected_sha256.lower():
+            raise RuntimeError('local_file_changed_during_read')
         end = offset + len(data)
         common = {'path': str(p), 'size': size, 'offset': offset, 'bytes': len(data),
                   'sha256': digest, 'page_sha256': hashlib.sha256(data).hexdigest(),
                   'truncated': end < size, 'next_offset': end if data and end < size else None}
+        if common['next_offset'] is not None:
+            common['next_arguments'] = {'path': str(p), 'offset': end, 'max_bytes': limit,
+                                        'encoding': encoding, 'expected_sha256': digest}
         if encoding == 'base64':
             return {**common, 'binary': True, 'text': None, 'hex': None, 'encoding': 'base64',
                     'content': base64.b64encode(data).decode('ascii')}
