@@ -1,6 +1,6 @@
 # RpSuite Local per Windows
 
-La build `3.1.0.83-rebuilt.31` usa il launcher e l’agente del repository, Python 3.15.2, Playwright 1.65.2 e il Native Host compilabile dai sorgenti. Il campo `release_version` di `/health` e `local.status` identifica la build in esecuzione.
+La build `3.1.0.83-rebuilt.32` usa il launcher e l’agente del repository, Python 3.15.2, Playwright 1.65.2 e il Native Host compilabile dai sorgenti. Il campo `release_version` di `/health` e `local.status` identifica la build in esecuzione.
 
 L’installer copia i file in `%LOCALAPPDATA%\Programs\RpSuite Local` e registra il Native Host per Chrome e Edge per l’utente corrente. Dal menu Start apri **RpSuite Local**. Il pulsante per Chrome copia negli appunti il percorso della cartella `BrowserExtension`. Da `chrome://extensions`, abilita **Modalità sviluppatore** e usa **Carica estensione non pacchettizzata** con quella cartella.
 

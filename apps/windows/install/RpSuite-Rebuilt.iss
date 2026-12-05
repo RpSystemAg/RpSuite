@@ -5,7 +5,7 @@
 [Setup]
 AppId={{396781E3-2868-4A5D-ABDA-A3BE86726DB2}
 AppName=RpSuite Local
-AppVersion=3.1.0.83-rebuilt.31
+AppVersion=3.1.0.83-rebuilt.32
 AppPublisher=RpSuite
 DefaultDirName={%LOCALAPPDATA}\Programs\RpSuite Local
 DefaultGroupName=RpSuite
@@ -16,7 +16,7 @@ SolidCompression=yes
 Compression=lzma2
 WizardStyle=modern
 SetupIconFile={#PayloadDir}\RpSuite.ico
-OutputBaseFilename=RpSuite-Setup-3.1.0.83-rebuilt.31
+OutputBaseFilename=RpSuite-Setup-3.1.0.83-rebuilt.32
 UninstallDisplayIcon={app}\RpSuite-Local.exe
 VersionInfoVersion=3.1.0.83
 CloseApplications=no

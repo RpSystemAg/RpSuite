@@ -11,7 +11,7 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 23293,
-      "sha256": "ee2848bd7a553d65aef3ab7a36b4b65cde7be50e3f640714490763834d27f1ad"
+      "sha256": "9757d49f6e3eb0f72e271f42d5099d0b7c021183b04d3b5cf281cfcc0929c8f4"
     },
     {
       "path": "CHANGELOG.md",
@@ -10496,7 +10496,7 @@
     {
       "path": "prstudio-unified-control.php",
       "bytes": 14773,
-      "sha256": "9f2534df550e28a18f968569945e0772c977edb7024d83a4315238816753e67a"
+      "sha256": "96e6a33044dc153b0f6a93e3dd0b50fcc254a9b401cb988e7cf62ae016a431c5"
     },
     {
       "path": "readme.txt",
@@ -11070,8 +11070,8 @@
     },
     {
       "path": "standalone-gateway/index.php",
-      "bytes": 151748,
-      "sha256": "7222023fd10088e81cfcadb449102a95613c2a6170a93594a859fb177527f27b"
+      "bytes": 151790,
+      "sha256": "6b0e4f36815264e4c8300f600e286ffc88feacd9ded5bedec6926682fb777ebe"
     },
     {
       "path": "standalone-gateway/mcp-http.php",
@@ -11098,8 +11098,8 @@
   "release": "gateway-poll-recovery-and-native-file-snapshots",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "95d5a429b382275a836c4633166a46d46e027e33fcbf2f4381ab59d74e28fc2f",
+  "tree_digest": "69fe9a294e1a3243fadfd3c0ad64f7f716dc4175d058ab3487697d533bdde4ab",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.47",
+  "version": "2.0.48",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }

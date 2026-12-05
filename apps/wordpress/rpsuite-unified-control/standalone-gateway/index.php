@@ -1824,8 +1824,9 @@ function rpsg_result_readback_action(array $result): ?array {
 
 function rpsg_retry_delay(array $response): int {
     $value = trim((string)($response['retry_after'] ?? ''));
-    $date = $value === '' || ctype_digit($value) ? false : strtotime($value);
-    $seconds = ctype_digit($value) ? (int)$value : ($date === false ? 5 : $date - time());
+    $isSeconds = preg_match('/\A[0-9]+\z/', $value) === 1;
+    $date = $value === '' || $isSeconds ? false : strtotime($value);
+    $seconds = $isSeconds ? (int)$value : ($date === false ? 5 : $date - time());
     return max(1, min(300, $seconds));
 }
 
