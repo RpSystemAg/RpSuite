@@ -1672,7 +1672,8 @@ function rpsg_cancel_job(string $jobId): array {
     return is_array($job) ? rpsg_job_view($job) : ['ok'=>false,'error'=>'job_not_found','job_id'=>$jobId,'terminal'=>true];
 }
 
-function rpsg_backend_budget_take(): bool {
+/** Reserve a backend slot, or return the earliest Unix time to try again. */
+function rpsg_backend_retry_at(): int {
     $now=time(); $bucket=intdiv($now,60);
     $ok=rpsg_with_state(static function(array &$s) use($bucket) {
         $b=is_array($s['backend_budget']['wordpress']??null)?$s['backend_budget']['wordpress']:['bucket'=>$bucket,'count'=>0];
@@ -1680,7 +1681,8 @@ function rpsg_backend_budget_take(): bool {
         if((int)$b['count']>=12){$s['backend_budget']['wordpress']=$b;return false;}
         $b['count']=(int)$b['count']+1;$s['backend_budget']['wordpress']=$b;return true;
     },true);
-    return $ok===true;
+    if ($ok === true) return 0;
+    return $ok === false ? ($bucket + 1) * 60 : $now + 5;
 }
 
 function rpsg_circuit_allow(): bool {
@@ -1856,7 +1858,13 @@ function rpsg_run_worker(array $state,string $jobId): array {
             ]) ?? $job);
         }
         // Reserve backend budget before claiming a half-open circuit probe.
-        if(!rpsg_backend_budget_take()){return rpsg_job_view(rpsg_update_job($jobId,['status'=>'waiting','not_before'=>time()+5,'poll_after_ms'=>5000,'error'=>['class'=>'backend_budget_exhausted']])??$job);}
+        $retry_at = rpsg_backend_retry_at();
+        if ($retry_at !== 0) {
+            return rpsg_job_view(rpsg_update_job($jobId, [
+                'status'=>'waiting', 'not_before'=>$retry_at, 'poll_after_ms'=>max(500, ($retry_at - time()) * 1000),
+                'error'=>['class'=>'backend_budget_exhausted','retryable'=>true,'retry_at'=>$retry_at],
+            ]) ?? $job);
+        }
         if(!rpsg_circuit_allow()){return rpsg_job_view(rpsg_update_job($jobId,['status'=>'waiting','not_before'=>time()+60,'poll_after_ms'=>60000,'error'=>['class'=>'wordpress_circuit_open']])??$job);}
         $upstreamTool = $nextAction['tool'];
         $args = $nextAction['arguments'];
@@ -2136,7 +2144,7 @@ function rpsg_handle_mcp(array $state): never {
             // as durable workers. If admission is denied, fall through to the durable
             // job lane; no WordPress request is emitted and no command is lost.
             $directUpstreamAttempted = false;
-            if (rpsg_backend_budget_take() && rpsg_circuit_allow()) {
+            if (rpsg_backend_retry_at() === 0 && rpsg_circuit_allow()) {
                 $directUpstreamAttempted = true;
                 $upstream = rpsg_proxy($state, $raw, $protocol, null, rpsg_owner_binding($state, $clientId));
                 $decoded = json_decode((string)($upstream['body'] ?? ''), true);

@@ -206,3 +206,14 @@ foreach (['failed', 'dead_letter', 'execution_result_unverified'] as $status) {
 $rpcError = ['code'=>-32603, 'message'=>'Internal error'];
 $task = rpsg_task_result_from_job(['status'=>'failed', 'error'=>$rpcError], true);
 expect_gateway($task['status'] === 'failed' && $task['error'] === $rpcError, 'MCP task preserves a JSON-RPC failure');
+
+if (time() % 60 === 59) usleep(1100000);
+$bucket = intdiv(time(), 60);
+rpsg_with_state(static function (array &$value) use ($bucket) {
+    $value['backend_budget']['wordpress'] = ['bucket'=>$bucket, 'count'=>12];
+}, true);
+$waiting = rpsg_run_worker($state, $competitorId);
+expect_gateway($waiting['status'] === 'waiting' && $waiting['job_id'] === $competitorId && $waiting['site_calls'] === 0
+    && $waiting['not_before'] === ($bucket + 1) * 60 && $waiting['error']['retry_at'] === $waiting['not_before']
+    && $waiting['error']['retryable'] === true && !rpsg_acquire_job_lease($competitorId),
+    'backend saturation keeps the original unexecuted job until the next admission window');
