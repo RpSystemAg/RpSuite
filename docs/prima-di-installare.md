@@ -4,7 +4,7 @@
 
 ## Windows e Chrome
 
-Il setup corrente installa Local nel profilo Windows. La sua procedura di aggiornamento gestisce una precedente installazione nello stesso percorso. Una registrazione Native Messaging attiva che punta a `C:\Program Files\RpSuite` richiede una procedura di upgrade dedicata. Mantieni l'installazione in uso finché quella procedura ha superato un collaudo con pairing, stato, profilo Chrome e rollback.
+`Setup.exe` installa e aggiorna Local nel profilo Windows. Se hai già RpSuite in `C:\Program Files\RpSuite`, usa `Dipendenze/Aggiorna-RpSuite-ProgramFiles.exe` dalla distribuzione approvata. Il setup di aggiornamento cerca l'installazione registrata in quel percorso e conserva il file di configurazione e la registrazione Native Messaging esistente. Prima di procedere controlla i job, prepara il rollback e verifica la firma Authenticode dell'eseguibile.
 
 Per un PC nuovo, usa un installer con firma Authenticode valida e verifica gli hash prima di avviarlo. Estrai tutti i file nello stesso percorso. Carica o ricarica l'estensione nel profilo Chrome previsto e verifica versione e connessione tramite l'API di salute di Local.
 
