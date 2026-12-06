@@ -15,6 +15,16 @@ try {
         $natives += (Join-Path $root 'native-host\rpsuite-browser-native-host-r76.exe')
     }
     $ownedPaths = @($launcher) + $natives + $python
+    function Get-RpSuiteSha256([string]$path) {
+        $stream = [IO.File]::OpenRead($path)
+        try {
+            $hasher = [Security.Cryptography.SHA256]::Create()
+            try { [BitConverter]::ToString($hasher.ComputeHash($stream)).Replace('-', '') }
+            finally { $hasher.Dispose() }
+        } finally {
+            $stream.Dispose()
+        }
+    }
     function Get-Owned {
         @(Get-CimInstance Win32_Process | Where-Object {
             $_.ExecutablePath -and $ownedPaths -contains $_.ExecutablePath
@@ -46,7 +56,7 @@ try {
         $buildName = 'BUILD-INFO.json'
         $buildPath = Join-Path $root $buildName
         $buildRecord = $manifest.files.PSObject.Properties[$buildName].Value
-        if (!$buildRecord -or (Get-FileHash -LiteralPath $buildPath -Algorithm SHA256).Hash -ne $buildRecord.sha256) {
+        if (!$buildRecord -or (Get-RpSuiteSha256 $buildPath) -ne $buildRecord.sha256) {
             throw 'Legacy build metadata does not match the installation manifest.'
         }
         $version = [string](Get-Content -LiteralPath $buildPath -Raw | ConvertFrom-Json).installer_version
@@ -58,7 +68,7 @@ try {
         foreach ($name in @('RpSuite-Local.exe', 'rp_local_agent/main.py')) {
             $record = $manifest.files.PSObject.Properties[$name].Value
             $path = Join-Path $root $name
-            if (!$record -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $record.sha256) {
+            if (!$record -or (Get-RpSuiteSha256 $path) -ne $record.sha256) {
                 throw "Legacy installation file does not match its manifest: $name"
             }
         }
