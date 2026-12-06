@@ -19,6 +19,7 @@ WINDOWS = ROOT / "apps/windows"
 VERSION = "3.1.0.83-rebuilt.33"
 PLAYWRIGHT_VERSION = "1.65.2"
 PYTHON_HASH = "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62"
+DISTRIBUTION_REPOSITORY_FILES = (".gitattributes", ".github/dependabot.yml", ".github/workflows/distribution.yml")
 
 
 def run(*command):
@@ -148,6 +149,7 @@ def build_portable(destination, payload, installer, release):
     if subprocess.check_output([*git, "status", "--porcelain", "--untracked-files=all"]).strip():
         raise ValueError("Commit the source changes before packaging a portable release")
     paths = subprocess.check_output([*git, "ls-files", "-z"]).decode("utf-8").split("\0")
+    source_commit = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
     destination, payload, installer, release = map(
         windows_extended_path, (destination, payload, installer, release))
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -168,6 +170,12 @@ def build_portable(destination, payload, installer, release):
         revision = VERSION.split("-", 1)[1]
         write_archive(dependencies / f"RpSuite-sorgenti-{revision}.zip",
                       {f"RpSuite/{name}": (ROOT / name).read_bytes() for name in paths if name})
+        shutil.copyfile(ROOT / "docs/prima-di-installare.md", dependencies / "INSTALLAZIONE.md")
+        (dependencies / "RELEASE-SOURCE.txt").write_text(source_commit + "\n", encoding="ascii", newline="\n")
+        for name in DISTRIBUTION_REPOSITORY_FILES:
+            target = staged / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / name, target)
         files = {file.relative_to(staged).as_posix(): digest(file.read_bytes())
                  for file in staged.rglob("*") if file.is_file()}
         (dependencies / "SHA256SUMS.txt").write_text(

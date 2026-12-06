@@ -32,7 +32,7 @@ Per la sequenza `launch`, `navigate`, `observe`, `close`, mantieni lo stesso age
 
 ## Windows e firma
 
-I sorgenti del launcher e del Native Host sono in `apps/windows/launcher` e `apps/windows/native-host`. La distribuzione attuale usa `tools/build_windows_rebuilt.py` e `apps/windows/install/RpSuite-Rebuilt.iss`. Prepara il compilatore Roslyn per .NET Framework 4.8, Inno Setup, l'archivio Python embeddable e le wheel previste dalla build. I passaggi riproducibili sono nel [workflow Windows](../.github/workflows/check.yml) e nella [guida a Local](windows-ricostruito.md).
+I sorgenti del launcher e del Native Host sono in `apps/windows/launcher` e `apps/windows/native-host`. La distribuzione attuale usa `tools/build_windows_rebuilt.py` e `apps/windows/install/RpSuite-Rebuilt.iss`. Prepara il compilatore Roslyn per .NET Framework 4.8, Inno Setup, l'archivio Python embeddable e le wheel previste dalla build. Segui la [guida a Local](windows-ricostruito.md) per compilare. Il [workflow di distribuzione](../.github/workflows/distribution.yml) legge il commit da `Dipendenze/RELEASE-SOURCE.txt` e collauda quel pacchetto contro i sorgenti corrispondenti.
 
 Il percorso `--windows-base` conserva la possibilità di integrare i pacchetti WordPress e Chrome nel payload storico già verificato:
 

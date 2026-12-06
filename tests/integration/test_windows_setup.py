@@ -30,7 +30,17 @@ def registrations():
 
 def verify_delivery(delivery):
     source = Path(__file__).resolve().parents[2]
-    archive, = (delivery / "Dipendenze").glob("RpSuite-sorgenti-*.zip")
+    sys.path.insert(0, str(source / "tools"))
+    from build_windows_rebuilt import DISTRIBUTION_REPOSITORY_FILES, VERSION
+    from release import load_component
+
+    dependencies = delivery / "Dipendenze"
+    commit = subprocess.check_output(["git", "-C", source, "rev-parse", "HEAD"], text=True).strip()
+    assert (dependencies / "RELEASE-SOURCE.txt").read_text(encoding="ascii").strip() == commit
+    assert (dependencies / "INSTALLAZIONE.md").read_bytes() == (source / "docs/prima-di-installare.md").read_bytes()
+    for name in DISTRIBUTION_REPOSITORY_FILES:
+        assert (delivery / name).read_bytes() == (source / name).read_bytes(), name
+    archive, = dependencies.glob("RpSuite-sorgenti-*.zip")
     tracked = subprocess.check_output(["git", "-C", source, "ls-files", "-z"]).decode().split("\0")[:-1]
     with ZipFile(archive) as bundle:
         assert len(bundle.namelist()) == len(tracked)
@@ -47,7 +57,40 @@ def verify_delivery(delivery):
     actual = {p.relative_to(delivery).as_posix() for p in delivery.rglob("*")
               if p.is_file() and ".git" not in p.relative_to(delivery).parts and p != sums}
     assert actual == listed
+
+    wordpress, _ = load_component(source / "apps/wordpress/rpsuite-unified-control", "MANIFEST.json")
+    check_component_archive(delivery / "RpSuite-WordPress.zip", "rpsuite-unified-control", wordpress)
+
+    chrome, _ = load_component(source / "apps/chrome", "COMPONENT-MANIFEST.json", is_chrome=True)
+    chrome_archive, = dependencies.glob("RpSuite-Chrome-*.zip")
+    check_component_archive(chrome_archive, "BrowserExtension", chrome)
+    browser = delivery / "BrowserExtension"
+    assert {file.relative_to(browser).as_posix() for file in browser.rglob("*") if file.is_file()} == set(chrome)
+    for name, expected in chrome.items():
+        assert (browser / name).read_bytes() == expected, name
+
+    agent_source = source / "apps/windows/agent/rp_local_agent"
+    agent_delivery = dependencies / "rp_local_agent"
+    agent_files = {file.relative_to(agent_source).as_posix() for file in agent_source.rglob("*")
+                   if file.is_file() and "__pycache__" not in file.parts and file.suffix != ".pyc"}
+    assert {file.relative_to(agent_delivery).as_posix() for file in agent_delivery.rglob("*") if file.is_file()} == agent_files
+    for name in sorted(agent_files):
+        expected = (agent_source / name).read_bytes()
+        if name == "__init__.py":
+            expected = expected.replace(b"\r\n", b"\n")
+            assert expected.count(b"__release__ = __version__") == 1
+            expected = expected.replace(b"__release__ = __version__", f"__release__ = {VERSION!r}".encode("ascii"))
+        assert (agent_delivery / name).read_bytes() == expected, name
     print(f"Delivery verified: {len(tracked)} source files, {len(listed)} distribution hashes", flush=True)
+    print(f"Components match source {commit}: {len(wordpress)} WordPress, {len(chrome)} Chrome, {len(agent_files)} Local files", flush=True)
+
+
+def check_component_archive(path, prefix, files):
+    with ZipFile(path) as archive:
+        expected_names = {f"{prefix}/{name}" for name in files}
+        assert len(archive.namelist()) == len(expected_names) and set(archive.namelist()) == expected_names, path
+        for name, expected in files.items():
+            assert archive.read(f"{prefix}/{name}") == expected, (path, name)
 
 
 def check_payload(install, delivery):

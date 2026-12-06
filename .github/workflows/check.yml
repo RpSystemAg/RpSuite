@@ -2,7 +2,9 @@ name: Suite checks
 
 on:
   push:
+    branches: [main]
   pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -25,22 +27,5 @@ jobs:
           "$RUNNER_TEMP/rpsuite-verify/bin/python" tools/check.py
       - name: Verify component packages
         run: python3 tools/release.py --output dist
-
-  windows-install:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: windows-2025
-    timeout-minutes: 15
-    steps:
-      - name: Preserve the exact distribution bytes on checkout
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Check out the distributed installer
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: RpConnectorSystem
-          path: delivery
-          persist-credentials: false
-      - name: Install, verify and uninstall in a fresh user profile
-        run: python -B tests/integration/test_windows_setup.py delivery
+      - name: Audit production dependencies of the Playwright driver
+        run: npm audit --omit=dev --package-lock-only --ignore-scripts --prefix tools/playwright-driver --audit-level=high

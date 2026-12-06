@@ -4,7 +4,7 @@ RpSuite è composto da un plugin WordPress, un gateway HTTPS con OAuth, un agent
 
 ## 1. Preparare gli artefatti
 
-Per installare su Windows, scarica lo ZIP del ramo predefinito `RpConnectorSystem` con un account abilitato ed estrai l'intera cartella. Usa `Setup.exe` con gli altri quattro elementi nello stesso percorso. Il plugin richiede WordPress 6.5 o successivo e PHP 8.3 o successivo. WooCommerce serve per le operazioni di commercio.
+Per installare su Windows, scarica lo ZIP del ramo predefinito `RpConnectorSystem` ed estrai l'intera cartella. Leggi `Dipendenze/INSTALLAZIONE.md` prima di eseguire `Setup.exe`. Il plugin richiede WordPress 6.5 o successivo e PHP 8.3 o successivo. WooCommerce serve per le operazioni di commercio.
 
 Per compilare o controllare i sorgenti, clona il ramo `main`. Servono Python 3.12+, Node.js 24 e PHP 8.3+.
 
