@@ -20,7 +20,7 @@
     "json5": "2.2.3",
     "mime": "4.1.0",
     "minimatch": "11.0.10",
-    "open": "11.0.0",
+    "open": "11.0.4",
     "pngjs": "7.0.0",
     "progress": "2.0.3",
     "proxy-from-env": "2.1.0",
