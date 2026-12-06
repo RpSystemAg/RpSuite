@@ -1,0 +1,38 @@
+name: Distribution checks
+
+on:
+  push:
+    branches: [RpConnectorSystem]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-install:
+    if: github.ref == 'refs/heads/RpConnectorSystem'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Preserve distributed file bytes
+        run: git config --global core.autocrlf false
+      - name: Check out the distribution under test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: delivery
+          persist-credentials: false
+      - name: Read and validate the source commit
+        id: source
+        shell: pwsh
+        run: |
+          $commit = (Get-Content -LiteralPath 'delivery/Dipendenze/RELEASE-SOURCE.txt' -Raw).Trim()
+          if ($commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid source commit.' }
+          "sha=$commit" >> $env:GITHUB_OUTPUT
+      - name: Check out the exact source commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          path: source
+          persist-credentials: false
+      - name: Verify the payload and exercise install, upgrade and uninstall
+        run: python -B source/tests/integration/test_windows_setup.py delivery
