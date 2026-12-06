@@ -16,7 +16,7 @@ from test_windows_setup import check_payload, registrations
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
-from build_windows_rebuilt import VERSION, compile_installers
+from build_windows_rebuilt import VERSION, compile_installer
 
 KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{2AFB069B-1D23-599C-B3AF-ED4F3C5498D6}_is1"
 FLAGS = ("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")
@@ -135,7 +135,7 @@ def main():
         scratch = Path(temporary)
         payload = scratch / "payload"
         copy_payload(delivery, payload)
-        compile_installers(iscc, payload, scratch)
+        compile_installer(iscc, payload, scratch, legacy_upgrade=True)
         setup = scratch / f"RpSuite-Upgrade-ProgramFiles-{VERSION}.exe"
         test_upgrade(delivery, setup, payload, scratch)
     print("Program Files fixture passed: update-only guard, wrong root, damaged baseline, running-agent upgrade, reinstallation and retained identity")

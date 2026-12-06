@@ -186,13 +186,14 @@ def build_portable(destination, payload, installer, legacy_installer, release):
         staged.rename(destination)
 
 
-def compile_installers(iscc, payload, output, sign_command=None):
+def compile_installer(iscc, payload, output, *, legacy_upgrade=False, sign_command=None):
     common = [iscc, "/Qp", f"/DPayloadDir={payload}", f"/O{output}"]
     if sign_command:
         common.extend(("/DSignedRelease=1", f"/SRpSuiteSign={sign_command}"))
+    if legacy_upgrade:
+        common.append("/DLegacyUpgrade=1")
     script = WINDOWS / "install/RpSuite-Rebuilt.iss"
     run(*common, script)
-    run(*common, "/DLegacyUpgrade=1", script)
 
 
 def main():
@@ -228,7 +229,8 @@ def main():
         })
         (payload / "FILE-INTEGRITY.json").write_text(
             json.dumps({"version": VERSION, "files": records}, indent=2) + "\n", encoding="utf-8")
-        compile_installers(args.iscc, payload, args.output, args.sign_command)
+        compile_installer(args.iscc, payload, args.output, sign_command=args.sign_command)
+        compile_installer(args.iscc, payload, args.output, legacy_upgrade=True, sign_command=args.sign_command)
         if args.portable:
             build_portable(args.portable, payload, args.output / f"RpSuite-Setup-{VERSION}.exe",
                            args.output / f"RpSuite-Upgrade-ProgramFiles-{VERSION}.exe", release)

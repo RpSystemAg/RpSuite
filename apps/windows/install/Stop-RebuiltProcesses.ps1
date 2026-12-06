@@ -134,6 +134,6 @@ try {
     Write-Output 'RpSuite update preflight: installed processes stopped, DLL writable.'
     exit 0
 } catch {
-    Write-Error $_.Exception.Message -ErrorAction Continue
+    [Console]::Error.WriteLine($_.Exception.Message)
     exit 1
 }
