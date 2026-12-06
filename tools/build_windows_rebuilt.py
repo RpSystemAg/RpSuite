@@ -166,6 +166,7 @@ def build_portable(destination, payload, installer, legacy_installer, release):
             shutil.copytree(payload / name, dependencies / name)
         for name in ("McpLink.py", "RpSuite.ico"):
             shutil.copyfile(payload / name, dependencies / name)
+        shutil.copyfile(payload / "LICENSE", dependencies / "LICENSE")
         chrome_archive, = release.glob("RpSuite-Chrome-*.zip")
         shutil.copyfile(chrome_archive, dependencies / chrome_archive.name)
         revision = VERSION.split("-", 1)[1]
@@ -218,6 +219,7 @@ def main():
                                 encoding="utf-8", newline="\n")
         for name in ("McpLink.py", "RpSuite.ico"):
             shutil.copyfile(WINDOWS / "install" / name, payload / name)
+        shutil.copyfile(ROOT / "LICENSE", payload / "LICENSE")
         bundle_python(args.python_zip, args.wheels, payload)
         compile_binaries(args.csc, payload)
         records = integrity_records({
