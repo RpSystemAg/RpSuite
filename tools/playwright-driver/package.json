@@ -3,7 +3,7 @@
   "version": "1.65.1-rp.1",
   "private": true,
   "dependencies": {
-    "@modelcontextprotocol/sdk": "1.32.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "chokidar": "4.0.3",
     "colors": "1.4.0",
     "commander": "15.0.0",
