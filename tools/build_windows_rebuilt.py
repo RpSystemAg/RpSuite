@@ -139,7 +139,7 @@ def windows_extended_path(path):
     return Path(prefix + raw)
 
 
-def build_portable(destination, payload, installer, release):
+def build_portable(destination, payload, installer, legacy_installer, release):
     """Assemble the five-item Desktop distribution from this exact Windows build."""
     if destination.exists() or destination.is_relative_to(ROOT):
         raise ValueError("Portable output must be a new directory outside the checkout")
@@ -150,14 +150,15 @@ def build_portable(destination, payload, installer, release):
         raise ValueError("Commit the source changes before packaging a portable release")
     paths = subprocess.check_output([*git, "ls-files", "-z"]).decode("utf-8").split("\0")
     source_commit = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
-    destination, payload, installer, release = map(
-        windows_extended_path, (destination, payload, installer, release))
+    destination, payload, installer, legacy_installer, release = map(
+        windows_extended_path, (destination, payload, installer, legacy_installer, release))
     destination.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=destination.parent) as temporary:
         staged = Path(temporary) / "RpConnectorSystem"
         dependencies = staged / "Dipendenze"
         dependencies.mkdir(parents=True)
         shutil.copyfile(installer, staged / "Setup.exe")
+        shutil.copyfile(legacy_installer, dependencies / "Aggiorna-RpSuite-ProgramFiles.exe")
         shutil.copyfile(payload / "RpSuite-Local.exe", staged / "RpSuite-Local.exe")
         shutil.copyfile(payload / "Resources/RpSuite-WordPress.zip", staged / "RpSuite-WordPress.zip")
         shutil.copytree(payload / "BrowserExtension", staged / "BrowserExtension")
@@ -165,6 +166,7 @@ def build_portable(destination, payload, installer, release):
             shutil.copytree(payload / name, dependencies / name)
         for name in ("McpLink.py", "RpSuite.ico"):
             shutil.copyfile(payload / name, dependencies / name)
+        shutil.copyfile(payload / "LICENSE", dependencies / "LICENSE")
         chrome_archive, = release.glob("RpSuite-Chrome-*.zip")
         shutil.copyfile(chrome_archive, dependencies / chrome_archive.name)
         revision = VERSION.split("-", 1)[1]
@@ -184,12 +186,23 @@ def build_portable(destination, payload, installer, release):
         staged.rename(destination)
 
 
+def compile_installer(iscc, payload, output, *, legacy_upgrade=False, sign_command=None):
+    common = [iscc, "/Qp", f"/DPayloadDir={payload}", f"/O{output}"]
+    if sign_command:
+        common.extend(("/DSignedRelease=1", f"/SRpSuiteSign={sign_command}"))
+    if legacy_upgrade:
+        common.append("/DLegacyUpgrade=1")
+    script = WINDOWS / "install/RpSuite-Rebuilt.iss"
+    run(*common, script)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for option in ("csc", "iscc", "python-zip", "wheels", "output", "staging"):
         parser.add_argument("--" + option, type=lambda s: Path(s).resolve(), required=True)
     parser.add_argument("--portable", type=lambda s: Path(s).resolve(),
                         help="Also create the five-item Desktop distribution from a clean Git checkout")
+    parser.add_argument("--sign-command", help="Inno Setup Sign Tool command with a $f file placeholder")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     args.staging.mkdir(parents=True, exist_ok=True)
@@ -207,6 +220,7 @@ def main():
                                 encoding="utf-8", newline="\n")
         for name in ("McpLink.py", "RpSuite.ico"):
             shutil.copyfile(WINDOWS / "install" / name, payload / name)
+        shutil.copyfile(ROOT / "LICENSE", payload / "LICENSE")
         bundle_python(args.python_zip, args.wheels, payload)
         compile_binaries(args.csc, payload)
         records = integrity_records({
@@ -215,10 +229,11 @@ def main():
         })
         (payload / "FILE-INTEGRITY.json").write_text(
             json.dumps({"version": VERSION, "files": records}, indent=2) + "\n", encoding="utf-8")
-        run(args.iscc, "/Qp", f"/DPayloadDir={payload}", f"/O{args.output}",
-            WINDOWS / "install/RpSuite-Rebuilt.iss")
+        compile_installer(args.iscc, payload, args.output, sign_command=args.sign_command)
+        compile_installer(args.iscc, payload, args.output, legacy_upgrade=True, sign_command=args.sign_command)
         if args.portable:
-            build_portable(args.portable, payload, args.output / f"RpSuite-Setup-{VERSION}.exe", release)
+            build_portable(args.portable, payload, args.output / f"RpSuite-Setup-{VERSION}.exe",
+                           args.output / f"RpSuite-Upgrade-ProgramFiles-{VERSION}.exe", release)
 
 
 if __name__ == "__main__":

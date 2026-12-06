@@ -11,8 +11,12 @@
       "sha256": "368b0e59f7fbcf619501b90460375a251d6aff47430aa0c9373851e306f425ba"
     },
     "COMPONENT-MANIFEST.json": {
-      "size": 77220,
-      "sha256": "25062d2b95c214dde9d78b0a6460945932311f15b901e6bc9d49ab075543bea8"
+      "size": 77362,
+      "sha256": "55970a36b38bdd96990c5044e29c88f406431d0f59709df88a1b65f74589ee3b"
+    },
+    "LICENSE": {
+      "size": 1077,
+      "sha256": "c193c1f0b3bd35e3c3e793e8f81c8cfc4944965e002ab0a6b606ec691bf97605"
     },
     "THIRD-PARTY-LICENSES/PLAYWRIGHT-APACHE-2.0.txt": {
       "size": 11601,

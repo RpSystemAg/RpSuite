@@ -29,3 +29,31 @@ jobs:
         run: python3 tools/release.py --output dist
       - name: Audit production dependencies of the Playwright driver
         run: npm audit --omit=dev --package-lock-only --ignore-scripts --prefix tools/playwright-driver --audit-level=high
+
+  windows-program-files:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check out the previously verified distribution fixture
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 9bc7ecb0ae49d82e6ca8419aa292af9b8bdb33a3
+          path: delivery
+          persist-credentials: false
+      - name: Verify the upstream compiler package
+        shell: pwsh
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $setup
+          if ((Get-FileHash $setup).Hash.ToLowerInvariant() -ne 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c') { throw 'Inno Setup SHA-256 mismatch.' }
+          if ((Get-AuthenticodeSignature $setup).Status -ne 'Valid') { throw 'Inno Setup signature verification failed.' }
+          $dir = Join-Path $env:RUNNER_TEMP 'RpSuite-Inno-6.7.4'
+          $result = Start-Process $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',("/DIR=$dir")) -WindowStyle Hidden -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Inno Setup failed ($($result.ExitCode))." }
+          "RPSUITE_ISCC=$dir\ISCC.exe" >> $env:GITHUB_ENV
+      - name: Compile and exercise the Program Files upgrade
+        run: python -B tests/integration/test_program_files_upgrade.py delivery "$env:RPSUITE_ISCC"

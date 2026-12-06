@@ -2,6 +2,10 @@
 
 RpSuite collega ChatGPT, WordPress e WooCommerce a un agente Windows e a un'estensione Chrome tramite MCP. Da una chat autorizzata puoi leggere catalogo e metadati, avviare operazioni WordPress, navigare con Playwright, acquisire osservazioni e seguire i task fino al risultato verificato.
 
+## Licenze
+
+Il codice originale di RpSuite Local, dell'estensione Chrome, dei connettori e degli strumenti di build è distribuito con [licenza MIT](LICENSE). Il plugin WordPress RpSuite Unified Control Plane, incluso il gateway distribuito con il plugin, mantiene la propria [licenza GPL-2.0-or-later](apps/wordpress/rpsuite-unified-control/LICENSE.txt). Le dipendenze e gli altri materiali di terze parti mantengono le licenze e le attribuzioni dei rispettivi autori. L'estensione include le [note sulle dipendenze distribuite](apps/chrome/THIRD-PARTY-NOTICES.md).
+
 **Per installare o aggiornare**, parti dalla [guida d'installazione](docs/installazione.md). Per compilare e collaudare i sorgenti, usa la [guida di sviluppo e rilascio](docs/sviluppo-e-rilascio.md).
 
 ## Cosa fa ogni componente

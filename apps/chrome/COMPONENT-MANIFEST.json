@@ -1,7 +1,7 @@
 {
   "algorithm": "SHA-256",
   "component": "browser_agent",
-  "file_count": 409,
+  "file_count": 410,
   "files": [
     {
       "path": "BUILD-INFO.json",
@@ -12,6 +12,11 @@
       "path": "CHANGELOG.md",
       "bytes": 27755,
       "sha256": "368b0e59f7fbcf619501b90460375a251d6aff47430aa0c9373851e306f425ba"
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 1077,
+      "sha256": "c193c1f0b3bd35e3c3e793e8f81c8cfc4944965e002ab0a6b606ec691bf97605"
     },
     {
       "path": "THIRD-PARTY-LICENSES/PLAYWRIGHT-APACHE-2.0.txt",
@@ -2058,7 +2063,7 @@
   "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "d1876e0932f0c05a642b6fda2f9580db4c967f8ffca2798c9effadfed6bb162e",
+  "tree_digest": "ffe0357a0d67c0b4854dbd13b6e457208c2c1c6319e4e0eb8c359660e3d0645e",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.29",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
