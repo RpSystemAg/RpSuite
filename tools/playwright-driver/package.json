@@ -36,7 +36,7 @@
     "zod-to-json-schema": "3.25.2"
   },
   "devDependencies": {
-    "esbuild": "0.28.1"
+    "esbuild": "0.28.2"
   },
   "overrides": {
     "@hono/node-server": "2.1.6",
