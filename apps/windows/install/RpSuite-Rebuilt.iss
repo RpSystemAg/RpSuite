@@ -139,6 +139,7 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ExitCode: Integer;
   Parameters: String;
+  PowerShell: String;
 begin
   Result := '';
 #ifdef LegacyUpgrade
@@ -160,10 +161,15 @@ begin
     ExpandConstant('{app}') + '"';
 #ifdef LegacyUpgrade
   Parameters := Parameters + ' -LegacyUpgrade';
+  PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+#else
+  PowerShell := ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe');
 #endif
-  if not ExecAndLogOutput(ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe'),
-    Parameters, '', SW_SHOWNORMAL, ewWaitUntilTerminated, ExitCode, nil) then
+  if not ExecAndLogOutput(PowerShell, Parameters, '', SW_HIDE, ewWaitUntilTerminated, ExitCode, nil) then
+  begin
+    Log('RpSuite upgrade: could not launch the preflight process. ' + SysErrorMessage(ExitCode));
     Result := 'Impossibile avviare il controllo dei processi RpSuite.'
+  end
   else if ExitCode <> 0 then
     Result := 'RpSuite Local non si e'' arrestato correttamente. Nessun file sostituito.';
   if Result <> '' then Log(Result);
