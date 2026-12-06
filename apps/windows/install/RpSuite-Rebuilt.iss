@@ -69,11 +69,19 @@ var
   ExpectedPath: String;
 begin
   ExpectedPath := ExpandConstant('{commonpf64}\RpSuite');
-  Result := IsAdminInstallMode and
-    (CompareText(ExpandConstant('{app}'), ExpectedPath) = 0) and
-    RegQueryStringValue(HKLM64, LegacyUninstallKey, 'InstallLocation', InstallPath) and
-    (CompareText(RemoveBackslashUnlessRoot(InstallPath), ExpectedPath) = 0) and
-    FileExists(ExpandConstant('{app}\FILE-INTEGRITY.json'));
+  Result := False;
+  if not IsAdminInstallMode then
+    Log('RpSuite upgrade: administrative install mode required.')
+  else if CompareText(ExpandConstant('{app}'), ExpectedPath) <> 0 then
+    Log('RpSuite upgrade: destination differs from the Program Files installation.')
+  else if not RegQueryStringValue(HKLM64, LegacyUninstallKey, 'InstallLocation', InstallPath) then
+    Log('RpSuite upgrade: machine-wide RpSuite registration was not found.')
+  else if CompareText(RemoveBackslashUnlessRoot(InstallPath), ExpectedPath) <> 0 then
+    Log('RpSuite upgrade: the recorded install location differs from the Program Files installation.')
+  else if not FileExists(ExpandConstant('{app}\FILE-INTEGRITY.json')) then
+    Log('RpSuite upgrade: the existing installation manifest was not found.')
+  else
+    Result := True;
 end;
 #else
 const
@@ -158,6 +166,7 @@ begin
     Result := 'Impossibile avviare il controllo dei processi RpSuite.'
   else if ExitCode <> 0 then
     Result := 'RpSuite Local non si e'' arrestato correttamente. Nessun file sostituito.';
+  if Result <> '' then Log(Result);
 end;
 
 #ifndef LegacyUpgrade

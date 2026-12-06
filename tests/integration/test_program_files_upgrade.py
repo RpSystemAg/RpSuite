@@ -48,7 +48,19 @@ def test_upgrade(delivery, setup, payload, scratch):
     state = Path(os.environ["LOCALAPPDATA"]) / "RpSuite/M11-Isolated/state"
     assert not install.exists() and not state.exists()
     assert not any(value for _, _, value in registrations())
-    assert subprocess.run([setup, *FLAGS], timeout=60).returncode != 0
+
+    def run_setup(label, *args, error=None):
+        log = scratch / f"setup-{label}.log"
+        result = subprocess.run([setup, *FLAGS, f"/LOG={log}", *args], timeout=180)
+        if error is None and result.returncode == 0:
+            return
+        output = log.read_text(encoding="utf-8-sig", errors="replace") if log.is_file() else ""
+        if error is not None and result.returncode != 0 and error in output:
+            return
+        print("\n".join(output.splitlines()[-60:]), flush=True)
+        raise AssertionError(f"Unexpected setup outcome for {label}: exit {result.returncode}")
+
+    run_setup("missing", error="registration was not found")
     assert not install.exists(), "An update-only installer created a new machine-wide installation"
 
     shutil.copytree(payload, install)
@@ -73,10 +85,10 @@ def test_upgrade(delivery, setup, payload, scratch):
     config_bytes = config.read_bytes()
     build_bytes = build.read_bytes()
     wrong = scratch / "wrong-installation"
-    assert subprocess.run([setup, *FLAGS, f"/DIR={wrong}"], timeout=60).returncode != 0
+    run_setup("wrong-directory", f"/DIR={wrong}", error="destination differs")
     assert not wrong.exists()
     build.write_bytes(b'{"installer_version":"3.1.0.84"}')
-    assert subprocess.run([setup, *FLAGS], timeout=60).returncode != 0
+    run_setup("tampered-build", error="Legacy build metadata does not match")
     build.write_bytes(build_bytes)
     assert config.read_bytes() == config_bytes and list(registrations()) == before_registrations
 
@@ -98,10 +110,10 @@ def test_upgrade(delivery, setup, payload, scratch):
                 sleep(0.5)
         secret = state / "native-host-secret.txt"
         identity = sha256(secret.read_bytes()).digest()
-        subprocess.run([setup, *FLAGS], check=True, timeout=180)
+        run_setup("upgrade")
         assert proc.wait(timeout=25) == 0
         check_payload(install, delivery)
-        subprocess.run([setup, *FLAGS], check=True, timeout=180)
+        run_setup("reinstall")
         check_payload(install, delivery)
         assert config.read_bytes() == config_bytes
         assert sha256(secret.read_bytes()).digest() == identity
