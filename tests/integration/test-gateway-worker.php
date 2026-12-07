@@ -81,6 +81,10 @@ expect_gateway($firstPage['verified'] !== true && $firstPage['result']['result']
     'gateway exposes the first stored page and its owner-bound readback without certifying a write');
 $readback['result']['next_offset'] = 5;
 expect_gateway(rpsg_result_readback_action($readback) === null, 'gateway does not advertise an inconsistent byte cursor');
+foreach (['twin.sync','sentinel.scan'] as $name) {
+    expect_gateway(rpsg_job_effect(['operation'=>$name,'operation_kind'=>'capability']) === 'write',
+        "Gateway requires write admission for $name");
+}
 expect_gateway(rpsg_retry_delay(['retry_after'=>'100']) === 100
     && rpsg_retry_delay(['retry_after'=>'1200']) === 300 && rpsg_retry_delay(['retry_after'=>'invalid']) === 5,
     'retry delay follows bounded upstream Retry-After headers');

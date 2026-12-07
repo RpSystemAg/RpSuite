@@ -45681,10 +45681,12 @@
         "executor_lane": "wordpress_native",
         "id": "sentinel.scan",
         "kind": "capability",
-        "mutation": false,
+        "mutation": true,
         "opcode": 1733357209,
-        "read_only": true,
-        "route_cost": 2
+        "read_only": false,
+        "route_cost": 2,
+        "site_effect": "read",
+        "runtime_effect": "write"
       },
       "seo.autopilot.control": {
         "destructive": false,
@@ -46201,10 +46203,12 @@
         "executor_lane": "wordpress_native",
         "id": "twin.sync",
         "kind": "capability",
-        "mutation": false,
+        "mutation": true,
         "opcode": 2093600365,
-        "read_only": true,
-        "route_cost": 2
+        "read_only": false,
+        "route_cost": 2,
+        "site_effect": "read",
+        "runtime_effect": "write"
       }
     },
     "tool": {

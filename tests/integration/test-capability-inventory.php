@@ -223,6 +223,19 @@ foreach ($expected as $id=>$contract) {
         $route = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$id,'operation_kind'=>'capability','args'=>$arguments]);
     }
     demand(!empty($route['compiled']) && $route['intent'] === $id, "Capability $id did not compile to its exact operation");
+    if (($contract['source']['kind'] ?? null) === 'native' && $route['executor_lane'] === 'wordpress_native') {
+        $inDomain = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$id,'operation_kind'=>'capability',
+            'domain'=>$contract['domain'],'args'=>$route['arguments']]);
+        demand(!empty($inDomain['compiled']) && $inDomain['intent'] === $id
+            && $inDomain['executor_lane'] === $route['executor_lane'] && $inDomain['read_only'] === $route['read_only'],
+            "Published domain did not preserve the exact native route for $id");
+    }
+}
+foreach (['twin.sync','sentinel.scan'] as $name) {
+    $route = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$name,'operation_kind'=>'capability','domain'=>'operations']);
+    demand(!empty($route['compiled']) && $route['mutation'] && !$route['read_only']
+        && !PRSTUDIO_UC_Capability_Registry::describe($name)['read_only'],
+        "Stateful maintenance must be advertised and routed as a mutation: $name");
 }
 foreach ($manifest['shards'] as $shard) {
     $file = "$directory/" . $shard['path'] . '.gz';

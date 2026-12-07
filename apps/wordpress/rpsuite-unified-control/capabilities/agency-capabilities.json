@@ -50,7 +50,7 @@
       "executor": "PRSTUDIO_UC_Agency_Capabilities::twin_sync",
       "gsc_required": false,
       "id": "twin.sync",
-      "idempotent": true,
+      "idempotent": false,
       "input_schema": {
         "additionalProperties": false,
         "properties": {
@@ -74,7 +74,7 @@
         "additionalProperties": true,
         "type": "object"
       },
-      "read_only": true,
+      "read_only": false,
       "risk_level": "low",
       "rollback_capability": "",
       "snapshot_policy": "none",
@@ -83,7 +83,7 @@
       },
       "verification_policy": "count_and_provenance",
       "version": "2.0.0",
-      "write": false
+      "write": true
     },
     {
       "browser_required": false,
@@ -344,7 +344,7 @@
       "executor": "PRSTUDIO_UC_Agency_Capabilities::sentinel_scan",
       "gsc_required": false,
       "id": "sentinel.scan",
-      "idempotent": true,
+      "idempotent": false,
       "input_schema": {
         "additionalProperties": false,
         "properties": {
@@ -364,7 +364,7 @@
         "additionalProperties": true,
         "type": "object"
       },
-      "read_only": true,
+      "read_only": false,
       "risk_level": "low",
       "rollback_capability": "",
       "snapshot_policy": "none",
@@ -373,7 +373,7 @@
       },
       "verification_policy": "signature_diff",
       "version": "2.0.0",
-      "write": false
+      "write": true
     },
     {
       "browser_required": false,

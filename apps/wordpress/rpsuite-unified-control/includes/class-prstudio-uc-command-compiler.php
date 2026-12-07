@@ -1693,6 +1693,18 @@ final class PRSTUDIO_UC_Command_Compiler {
                 if(str_starts_with($intent,$prefix)){$allowed=$domains;break;}
             }
         }
+        // For a canonical native WordPress capability, discovery owns the
+        // semantic domain. This never changes the selected executor or effect.
+        if ($domain && !$allowed && 'wordpress_native' === $lane
+            && 'capability' === $declared && ($resolved['route_match'] ?? '') === 'explicit_operation_kind_capability'
+            && $raw === $intent && isset($registry['exact']['capability'][$intent])
+            && class_exists('PRSTUDIO_UC_Capability_Registry')) {
+            $known = PRSTUDIO_UC_Capability_Registry::get($intent);
+            if (($known['id'] ?? '') === $intent && ($known['source']['kind'] ?? '') === 'native'
+                && self::segment((string)($known['domain'] ?? '')) === $domain) {
+                $allowed[] = $domain;
+            }
+        }
         // The unified metadata catalog contains exact capability IDs with
         // logical domains that sometimes differ from their internal
         // execution lane. Only aliases audited against the real backend owner

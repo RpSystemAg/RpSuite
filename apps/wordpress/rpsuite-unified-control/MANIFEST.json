@@ -1355,8 +1355,8 @@
     },
     {
       "path": "capabilities/agency-capabilities.json",
-      "bytes": 142949,
-      "sha256": "14c0feb33d6b67b5c811b0e9b4c87f82c3901a747698fbf8dfeee72983432aed"
+      "bytes": 142951,
+      "sha256": "a7d500940a01a6808f24527f56872f1b8e3f179b6f183d721c836239c6e7f0c5"
     },
     {
       "path": "capabilities/capability-registry.json",
@@ -1375,13 +1375,13 @@
     },
     {
       "path": "capabilities/lookup-offsets.json.gz",
-      "bytes": 35133,
-      "sha256": "3601c7ef9d1684ffbbb4e39c061e16c19368234308f5afddde7d135ea97eeb41"
+      "bytes": 35595,
+      "sha256": "562add2126fbebb633b26f92a05b201a628a756c37b5bed738675de14dcd07c4"
     },
     {
       "path": "capabilities/lookup-records.jsonl",
-      "bytes": 2849694,
-      "sha256": "96553c0facc89a39cc2c9926c9ee933009b0b8e91ec915b886f786f06381a01c"
+      "bytes": 2849696,
+      "sha256": "f812c61a865d08dc960d2748ed91fa157895f63eb5ecac12263aaf26a42fef49"
     },
     {
       "path": "connector/action-catalog.json",
@@ -1460,13 +1460,13 @@
     },
     {
       "path": "contract/command-routes-compact.json",
-      "bytes": 407499,
-      "sha256": "0bff56dd6699d4b85d13c80ff49084b5fb035dae880dbae143e36325736dbe58"
+      "bytes": 407591,
+      "sha256": "5a5be7f0654198eb219e779dbd8bb6f8b11fb298adc82c66c8176b2edda0322f"
     },
     {
       "path": "contract/command-routes.json.gz",
-      "bytes": 450708,
-      "sha256": "cfe55e650ce92f0429a72c62bbe22e3af498730269ffb1934c28b995ada6161b"
+      "bytes": 459066,
+      "sha256": "8cbb837cefd2eb6cb3e184f3c454685369d278ba55b6f22d6b44179975e1c95a"
     },
     {
       "path": "contract/command-routes.php",
@@ -4100,8 +4100,8 @@
     },
     {
       "path": "contract/rpsuite-runtime-index.json",
-      "bytes": 4700157,
-      "sha256": "ad298137ce0e840ba12556919970853865dba1ae9dfaf40ea587db6c822f1352"
+      "bytes": 4700289,
+      "sha256": "d89b70c31c853ef6daf6580f8caac33677b40acfdf82c30abe44585449c02d20"
     },
     {
       "path": "contract/rpsuite-self-manifest.json",
@@ -9880,8 +9880,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-command-compiler.php",
-      "bytes": 208609,
-      "sha256": "086792e09219246e2a4848e379573a3a10c69d3255b84ca75cf1c9b269f3b87d"
+      "bytes": 209420,
+      "sha256": "0fe6d1c6871d84438ef233e247f5069ecbdfc49a08850de9f1d63e5fa1e14ee1"
     },
     {
       "path": "includes/class-prstudio-uc-commerce-engine.php",
@@ -11098,7 +11098,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "6345d339220b615beb425754e3872a89f53ac907511491cae0a9c8a8d869a179",
+  "tree_digest": "bdf8d05df583016f683bcb7820e23d66b9cf0ad2a5525804bda4147cabd3bb50",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.49",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
