@@ -13,6 +13,18 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:19.0-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
+        env:
+          POSTGRES_USER: rpsuite_fixture
+          POSTGRES_PASSWORD: disposable-fixture
+          POSTGRES_DB: rpsuite_fixture
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U rpsuite_fixture -d rpsuite_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -27,6 +39,22 @@ jobs:
           "$RUNNER_TEMP/rpsuite-verify/bin/python" tools/check.py
       - name: Verify component packages
         run: python3 tools/release.py --output dist
+      - name: Verify the native PostgreSQL read path
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+          DATABASE_URI: postgresql://rpsuite_fixture:disposable-fixture@127.0.0.1:${{ job.services.postgres.ports[5432] }}/rpsuite_fixture
+        run: |
+          if ! php -r 'exit(in_array("pgsql", PDO::getAvailableDrivers(), true) ? 0 : 1);'; then
+            php_version="$(php -r 'echo PHP_MAJOR_VERSION, ".", PHP_MINOR_VERSION;')"
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends "php${php_version}-pgsql"
+          fi
+          docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U rpsuite_fixture -d rpsuite_fixture <<'SQL'
+          CREATE TABLE audit_products (id integer PRIMARY KEY, title text NOT NULL);
+          INSERT INTO audit_products VALUES (1, 'Prodotto A'), (2, 'Prodotto β'), (3, 'Prodotto C');
+          SQL
+          php -v | head -n 1
+          php tests/integration/test-postgres-budget.php apps/wordpress/rpsuite-unified-control
       - name: Audit production dependencies of the Playwright driver
         run: npm audit --omit=dev --package-lock-only --ignore-scripts --prefix tools/playwright-driver --audit-level=high
 

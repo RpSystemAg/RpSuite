@@ -7,10 +7,13 @@ function fixture() {
   const source=fs.readFileSync(new URL('../service-worker.js',import.meta.url),'utf8');
   const from=source.indexOf('async function registerAdoptedTab(tabId, meta = {}) {');
   const to=source.indexOf('\nasync function adoptUserTabs(',from);
+  const closeFrom=source.indexOf('async function closeOwnedAgentTab(');
+  const closeTo=source.indexOf('\nasync function ',closeFrom+1);
   assert.ok(from>=0 && to>from, 'must test the real M11 service worker source');
+  assert.ok(closeFrom>=0 && closeTo>closeFrom, 'must test the real close path');
   const registry={};
   const live=new Map([[17,{id:17,windowId:2,url:'https://fixture.test/orders',title:'Personal'}]]);
-  let grants=0, writes=0;
+  let grants=0, writes=0, removals=0, cleanups=0;
   const grantFn=async id=>{
     grants++;
     if(!allowGrant)throw Error('browser_existing_tab_consent_required');
@@ -20,11 +23,18 @@ function fixture() {
   let allowGrant=false;
   const sandbox={
     console,Date,URL,crypto,
-    chrome:{tabs:{get:async id=>live.get(id)||null}},
+    chrome:{tabs:{get:async id=>live.get(id)||null,remove:async id=>{removals++;live.delete(id);}}},
     getTabRegistry:async()=>({...registry}),
     saveTabRegistry:async rows=>{writes++;for(const k of Object.keys(registry))delete registry[k];Object.assign(registry,rows);},
     installHumanInteractionProbe:async()=>{},
-    codedError:(code,message)=>Object.assign(Error(message),{code}),
+    codedError:(code,message,details)=>Object.assign(Error(message),{code,details}),
+    assertOwnedTab:async id=>registry[id],
+    cleanupTaskRuntime:async()=>{cleanups++;},
+    getActiveTask:async()=>null,
+    intentionalTabCloses:new Set(),
+    promiseWithTimeout:async result=>result,
+    unregisterOwnedTab:async id=>{delete registry[id];},
+    clearTabAffinityForTab:async()=>{},
     isRestrictedLocalUrl:()=>false,
     consumeRpBrowserExistingTabConsent:grantFn,
     // The real bridge checks that native Chrome consent remains bound to the
@@ -37,9 +47,10 @@ function fixture() {
     },
   };
   vm.createContext(sandbox);
-  vm.runInContext(source.slice(from,to)+'\n;globalThis.adopt=registerAdoptedTab',sandbox);
-  return {adopt:sandbox.adopt,registry,live,consent:()=>{allowGrant=true;},
-    get writes(){return writes;},get grants(){return grants;}};
+  vm.runInContext(source.slice(from,to)+'\n'+source.slice(closeFrom,closeTo)
+    +'\n;globalThis.adopt=registerAdoptedTab;globalThis.close=(id)=>closeOwnedAgentTab(null,id)',sandbox);
+  return {adopt:sandbox.adopt,close:sandbox.close,registry,live,consent:()=>{allowGrant=true;},
+    get writes(){return writes;},get grants(){return grants;},get removals(){return removals;},get cleanups(){return cleanups;}};
 }
 
 test('M11 P0: resident bridge must not auto-claim a personal tab without Chrome consent',async()=>{
@@ -73,4 +84,25 @@ test('M11 P0: mismatch of lane cannot steal consented tab',async()=>{
   await f.adopt(17,{laneId:'lane-A'});
   await assert.rejects(f.adopt(17,{laneId:'lane-B'}),error=>error.code==='tab_lane_conflict');
   assert.equal(f.registry[17].laneId,'lane-A');
+});
+
+test('closing a tab rejects a personal tab that the user authorized for automation',async()=>{
+  const f=fixture();
+  f.consent();
+  await f.adopt(17,{laneId:'lane-A'});
+  await assert.rejects(f.close(17),error=>error.code==='agent_tab_close_requires_created_tab' && error.details.executed===false);
+  assert.equal(f.removals,0);
+  assert.equal(f.cleanups,0);
+  assert.equal(f.live.has(17),true);
+  assert.equal(f.registry[17].laneId,'lane-A');
+});
+
+test('closing an Agent-created tab removes it and verifies its absence',async()=>{
+  const f=fixture();
+  f.registry[17]={tabId:17,ownershipNonce:'fixture-agent-owned',adoptedExternal:false};
+  const result=await f.close(17);
+  assert.equal(result.verifiedAbsent,true);
+  assert.equal(f.removals,1);
+  assert.equal(f.live.has(17),false);
+  assert.equal(f.registry[17],undefined);
 });

@@ -457,7 +457,8 @@ final class PRSTUDIO_UC_MCP_Toolchain {
             $pdo->exec('SET TRANSACTION READ ONLY');
             $pdo->exec("SET LOCAL statement_timeout = '{$timeoutMs}ms'");
             $pdo->exec("SET LOCAL lock_timeout = '500ms'");
-            $options = PHP_VERSION_ID >= 80500 ? [PDO::ATTR_PREFETCH=>0] : [];
+            // PDO_PGSQL lazy fetching treats an empty result as an error before PHP 8.5.6 (GH-21683).
+            $options = PHP_VERSION_ID >= 80506 ? [PDO::ATTR_PREFETCH=>0] : [];
             $stmt = $pdo->prepare($statement, $options);
             $stmt->execute(array_values($params));
             $truncated = false;

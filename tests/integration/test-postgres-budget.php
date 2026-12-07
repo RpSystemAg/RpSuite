@@ -23,6 +23,9 @@ expect_budget(is_array($mode) && ($mode['rows'][0]['mode'] ?? '') === 'on', 'Pos
 $plan = $query(['sql'=>'EXPLAIN SELECT id FROM audit_products']);
 expect_budget(is_array($plan) && $plan['count'] > 0, 'PostgreSQL EXPLAIN remains usable');
 $empty = $query(['sql'=>'SELECT id FROM audit_products WHERE id < 0']);
+if ($empty instanceof WP_Error) {
+    throw new RuntimeException('PostgreSQL empty page returned ' . $empty->code . ' on PHP ' . PHP_VERSION);
+}
 expect_budget(is_array($empty) && $empty['rows'] === [] && !$empty['truncated'], 'PostgreSQL empty page is valid');
 $write = $query(['sql'=>"UPDATE audit_products SET title = 'changed'"]);
 expect_budget($write instanceof WP_Error && $write->code === 'toolchain_postgres_query_denied', 'PostgreSQL write request is denied');

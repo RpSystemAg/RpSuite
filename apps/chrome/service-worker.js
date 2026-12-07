@@ -3982,6 +3982,11 @@ async function locateAcrossRuntimeFrames(tabId, action, args, timeoutMs) {
 async function closeOwnedAgentTab(state, tabId, reason = "close_tab") {
   const id = Number(tabId || 0);
   const record = await assertOwnedTab(id);
+  if (record.adoptedExternal === true) {
+    throw codedError("agent_tab_close_requires_created_tab", "La chiusura è riservata alle schede create dal Browser Agent.", {
+      tabId: id, preDispatch: true, executed: false, mutated: false,
+    });
+  }
 
   // Stop CDP/runtime resources while the target still exists. A debugger
   // detach caused by closing the target must never race the close receipt.
