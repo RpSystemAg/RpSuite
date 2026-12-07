@@ -1474,7 +1474,7 @@ final class PRSTUDIO_UC_MCP_V5 {
             ? array( 'prstudio.read' )
             : array( 'prstudio.read', 'prstudio.write' );
         $security = array( array( 'type'=>'oauth2', 'scopes'=>$scopes ) );
-        self::$manual[$name]=array('title'=>$title,'guidance'=>trim($description),'annotations'=>$annotations,'input_schema'=>$input,'output_schema'=>$output_schema);
+        self::$manual[$name]=array('title'=>$title,'guidance'=>trim($description));
         $tool=array(
             'name'=>$name,
             'title'=>$title,
@@ -1507,6 +1507,7 @@ final class PRSTUDIO_UC_MCP_V5 {
             return array('found'=>false,'tool'=>$name,'did_you_mean'=>array_slice($near,0,8));
         }
         $entry=self::$manual[$name];
+        $definition=self::$tools_by_name[$name];
         $direct = in_array($name,self::SURFACE_ESSENTIAL,true);
         $replacement = array('prstudio_introspect'=>'prstudio_capability_search','prstudio_submit'=>'prstudio_command')[$name] ?? null;
         $manual = array(
@@ -1516,9 +1517,9 @@ final class PRSTUDIO_UC_MCP_V5 {
             'direct_public_tool'=>$direct,
             'title'=>(string)$entry['title'],
             'guidance'=>(string)$entry['guidance'],
-            'annotations'=>(array)$entry['annotations'],
-            'input_schema'=>$entry['input_schema'],
-            'output_schema'=>$entry['output_schema'],
+            'annotations'=>$definition['annotations'],
+            'input_schema'=>$definition['inputSchema'],
+            'output_schema'=>$definition['outputSchema'],
         );
         if ($replacement !== null) {
             $manual['guidance'] = 'Legacy compatibility tool. Read the contract of ' . $replacement . ' for the supported public call.';

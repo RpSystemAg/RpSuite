@@ -1,18 +1,77 @@
 import hashlib
+import hmac
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import time
 import unittest
+from urllib.request import Request, urlopen
+from uuid import uuid4
 
+from rp_local_agent.api import Api
 from rp_local_agent.db import Database
 from rp_local_agent.dispatcher import Dispatcher
 from rp_local_agent.fs_provider import FilesystemProvider
 from rp_local_agent.path_policy import RootPolicy
 from rp_local_agent.registry_provider import SkillWorkflowRegistry
 from rp_local_agent.supervisor import DurableObjectiveSupervisor
+from rp_local_agent.task_store import LocalTaskStore
 from rp_local_agent.workflow_executor import WorkflowExecutor, WorkflowExecutionError
 
 
 class WorkflowReceiptTests(unittest.TestCase):
+    def test_signed_local_http_registry_returns_verified_retries(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'sample.txt'
+            source.write_bytes(b'local HTTP workflow evidence')
+            db = Database(root / 'state.sqlite3')
+            supervisor = DurableObjectiveSupervisor(db)
+            registry = SkillWorkflowRegistry(db)
+            dispatcher = Dispatcher(FilesystemProvider(RootPolicy((root,))), None, None, None, registry)
+            dispatcher.workflow_executor = WorkflowExecutor(registry, supervisor, dispatcher)
+            tasks = LocalTaskStore(db)
+            credential = tasks.pair_device(tasks.issue_pairing_code(), 'isolated HTTP fixture', {'localTaskExecutor':True})['session_token']
+            api = Api('127.0.0.1', 0, tasks, None, dispatcher, supervisor, None, None, None)
+            try:
+                port = api.start().server_address[1]
+                route = '/agent/execute'
+
+                def execute(opcode, arguments, objective_id, key):
+                    body = json.dumps({'opcode':opcode, 'arguments':arguments, 'objective_id':objective_id,
+                                       'idempotency_key':key}).encode()
+                    timestamp, nonce = str(int(time())), uuid4().hex
+                    canonical = '\n'.join(('POST',route,timestamp,nonce,hashlib.sha256(body).hexdigest())).encode()
+                    signature = hmac.new(hashlib.sha256(credential.encode()).digest(), canonical, 'sha256').hexdigest()
+                    request = Request(f'http://127.0.0.1:{port}{route}', data=body, headers={
+                        'Content-Type':'application/json', 'X-RP-Session-Token':credential,
+                        'X-RP-Timestamp':timestamp, 'X-RP-Nonce':nonce, 'X-RP-Signature':signature,
+                    })
+                    with urlopen(request, timeout=5) as response:
+                        result = json.load(response)
+                    self.assertTrue(result['ok'], result)
+                    return result
+
+                manifest = {'id':'first', 'version':'1', 'steps':[
+                    {'opcode':'local.fs.hash', 'arguments':{'path':str(source)}},
+                ]}
+                args = {'workflow_id':manifest['id']}
+                execute('workflow.register', {'manifest':manifest}, 'registry', 'register')
+                plan = execute('workflow.plan', args, 'registry', 'plan')['result']
+                self.assertEqual(len(plan['subtasks']), 1)
+                objective = plan['objective_id']
+                result = execute('workflow.execute', args, objective, 'execute')['result']
+                self.assertEqual(result['results'][0]['steps'][0]['digest'], hashlib.sha256(source.read_bytes()).hexdigest())
+                retry = execute('workflow.execute', args, objective, 'execute')
+                self.assertTrue(retry['deduplicated'])
+                self.assertFalse(retry['delivery_attempted'])
+                self.assertEqual(retry['result'], result)
+                self.assertEqual(execute('workflow.delete', args, 'registry', 'delete')['result']['deleted'], 1)
+                self.assertIsNone(registry.get('workflow', manifest['id']))
+            finally:
+                api.stop()
+                db.close_all()
+
     def test_dispatch_and_resume_match_original_workflow_and_arguments(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

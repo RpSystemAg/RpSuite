@@ -86,6 +86,10 @@ foreach (PRSTUDIO_UC_MCP_V5::tools() as $tool) {
     foreach (['inputSchema','outputSchema'] as $field) {
         demand(($tool[$field]['type'] ?? null) === 'object', "Invalid $field root for $name");
     }
+    $manual_entry = PRSTUDIO_UC_MCP_V5::tool_manual(['tool'=>$name]);
+    foreach (['inputSchema'=>'input_schema', 'outputSchema'=>'output_schema', 'annotations'=>'annotations'] as $field=>$manual_field) {
+        demand($tool[$field] === $manual_entry[$manual_field], "Manual contract differs from callable tool $name.$field");
+    }
     $tools[$name] = $tool;
 }
 $public = json_decode(file_get_contents("$root/standalone-gateway/public-tools.json"), false, 512, JSON_THROW_ON_ERROR);

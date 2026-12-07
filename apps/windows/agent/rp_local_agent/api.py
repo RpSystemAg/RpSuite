@@ -2,6 +2,7 @@ from __future__ import annotations
 from . import __release__, __version__
 import hashlib,hmac,json,secrets,threading,time,urllib.parse,uuid
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from .registry_provider import REGISTRY_EFFECT_ACTIONS
 from .supervisor import IdempotencyConflict,LeaseError
 
 def browser_execution_rejected(result):
@@ -377,6 +378,7 @@ refreshStatus();setInterval(refreshStatus,5000);
                             args={**args,'objective_id':oid}
                         mc=api.dispatcher.mutation_class(opcode)
                         direct_mutation = mc != 'read_only' and not is_workflow
+                        registry_effect = opcode in REGISTRY_EFFECT_ACTIONS
                         # The durable signature binds the principal, while the dispatcher
                         # receives only the original authorized operation arguments.
                         scoped_args={'request_device_id':owner,'arguments':args}
@@ -432,8 +434,10 @@ refreshStatus();setInterval(refreshStatus,5000);
                                     'delivery_attempted':True,'result':result,
                                     'uncertain':direct_mutation,'do_not_replay':mc!='read_only',
                                     'readback_required_before_retry':direct_mutation})
-                            api.supervisor.complete(op['operation_id'],cl['lease_token'],cl['fence_version'],result,verified=mc=='read_only')
-                            if direct_mutation:
+                            readback = api.dispatcher.registry.effect_readback(opcode, args, result) if registry_effect else None
+                            verified = mc == 'read_only' or readback is not None
+                            api.supervisor.complete(op['operation_id'],cl['lease_token'],cl['fence_version'],result,verified=verified)
+                            if not verified and (direct_mutation or registry_effect):
                                 return self._json(200, {
                                     'ok': False, 'status': 'execution_result_unverified', 'terminal': False,
                                     'operation_id': op['operation_id'], 'result': result,
