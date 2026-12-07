@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { build } = require('esbuild');
+const { hardenUtils } = require('./harden-bundles.cjs');
 
 async function main() {
   const output = path.resolve(process.argv[2]);
@@ -50,7 +51,7 @@ async function main() {
     [...packages.keys()].sort().map(id => '- ' + id).join('\n') + '\n\n' + notices.join('\n\n') + '\n';
   const staged = output + '.rpsuite.cjs';
   try {
-    fs.writeFileSync(staged, result.outputFiles[0].contents, { flag: 'wx' });
+    fs.writeFileSync(staged, hardenUtils(result.outputFiles[0].text), { flag: 'wx' });
     const replacement = require(staged);
     if (Object.keys(original).sort().join('\n') !== Object.keys(replacement).sort().join('\n')) {
       throw new Error('The rebuilt Playwright driver changed its exported interface');

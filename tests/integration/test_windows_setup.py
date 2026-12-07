@@ -132,8 +132,10 @@ def verify_playwright_on_long_path(install, delivery):
             assert len(str(native)) - 4 >= 260
             script = """
 import sys
+import json
 from tempfile import TemporaryDirectory
 from pathlib import Path
+from zipfile import ZipFile
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, sys.argv[1])
 from rp_local_agent.browser_provider import BrowserProvider
@@ -155,6 +157,28 @@ with TemporaryDirectory() as state:
             field.fill("caffè 測試")
             assert field.input_value() == "caffè 測試"
             assert page.screenshot(type="jpeg").startswith(bytes((255, 216)))
+            trace = Path(state) / "trace.zip"
+            context = page.context
+            context.tracing.start(snapshots=True)
+            image = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0l"
+                     "EQVR42mP8/x8AAwMCAO+jf5sAAAAASUVORK5CYII=")
+            fixture = ('<link rel="stylesheet" href="data:text/plain,rpsuite_trace_fixture">'
+                       f'<img alt="Fixture" src="{image}"><input aria-label="Termine" value="Pronto">')
+            page.route("https://rpsuite.invalid/fixture",
+                       lambda route: route.fulfill(content_type="text/html", body=fixture))
+            page.goto("https://rpsuite.invalid/fixture")
+            assert page.get_by_role("textbox").input_value() == "Pronto"
+            context.tracing.stop(path=trace)
+            with ZipFile(trace) as archive:
+                snapshots = [
+                    record["snapshot"]["html"]
+                    for name in archive.namelist() if name.endswith(".trace")
+                    for line in archive.read(name).splitlines()
+                    if (record := json.loads(line)).get("type") == "frame-snapshot"
+                ]
+            snapshot_html = json.dumps(snapshots)
+            assert image in snapshot_html
+            assert "data:text/plain,rpsuite_trace_fixture" not in snapshot_html
         finally:
             browser.close()
 """
@@ -171,7 +195,7 @@ with TemporaryDirectory() as state:
         finally:
             if target.is_dir():
                 shutil.rmtree(target)
-    print("Portable Playwright passed real Chromium input and JPEG capture over MAX_PATH", flush=True)
+    print("Portable Playwright passed Chromium input, JPEG and trace URL policy over MAX_PATH", flush=True)
 
 
 def main():
