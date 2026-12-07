@@ -4,10 +4,9 @@ const { createHash } = require('node:crypto');
 // Quote a value in JavaScript source, including characters significant in HTML.
 function serializeScriptValue(value) {
   const serialized = JSON.stringify(value);
-  return typeof serialized === 'string'
-    ? serialized.replace(/[<>&/\u2028\u2029]/g, character =>
-        '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0'))
-    : serialized;
+  if (serialized === undefined) return undefined;
+  return serialized.replace(/[<>&/\u2028\u2029]/g, character =>
+    '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0'));
 }
 
 function replaceOnce(source, before, after) {
