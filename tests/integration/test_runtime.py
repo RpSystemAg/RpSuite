@@ -9,8 +9,10 @@ sys.path.insert(0, str(Path(sys.argv[1]).resolve()))
 from rp_local_agent.browser_provider import BrowserProvider
 from rp_local_agent.db import Database
 from rp_local_agent.dispatcher import Dispatcher
+from rp_local_agent.registry_provider import SkillWorkflowRegistry
 from rp_local_agent.supervisor import DurableObjectiveSupervisor
 from rp_local_agent.worker import OutboundWorker
+from rp_local_agent.workflow_executor import WorkflowExecutor
 
 
 class Transport:
@@ -55,7 +57,11 @@ with TemporaryDirectory(dir=Path(__file__).resolve().parent) as directory:
     db = Database(root / 'agent.sqlite3')
     browser = BrowserProvider(root)
     transport = Transport()
-    worker = OutboundWorker(transport, None, Dispatcher(None, None, browser, None), DurableObjectiveSupervisor(db))
+    registry = SkillWorkflowRegistry(db)
+    supervisor = DurableObjectiveSupervisor(db)
+    dispatcher = Dispatcher(None, None, browser, None, registry)
+    dispatcher.workflow_executor = WorkflowExecutor(registry, supervisor, dispatcher)
+    worker = OutboundWorker(transport, None, dispatcher, supervisor)
     try:
         launch = task('launch')
         worker._handle(launch)
@@ -127,7 +133,10 @@ with TemporaryDirectory(dir=Path(__file__).resolve().parent) as directory:
         worker._handle(close)
         assert transport.completions[close['task_uuid']]['receipt']['readback']['present'] is False
         assert not browser._standalone_owners
-        for original in (launch, navigation, observation, close):
+        registry.register_workflow({'id':'read-fixture','version':'1','steps':[{'opcode':'local.fs.hash'}]})
+        plan = {**task('launch', workflow_id='read-fixture'), 'action':'workflow.plan'}
+        worker._handle(plan)
+        for original in (launch, navigation, observation, close, plan):
             reply = transport.completions[original['task_uuid']]
             print(json.dumps({'task': original, 'result': reply['result'], 'receipt': reply['receipt']}))
     finally:

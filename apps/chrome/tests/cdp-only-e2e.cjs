@@ -8,6 +8,30 @@ const chatOnly = process.env.RPSUITE_TEST_CHAT_CONTINUATION === 'only';
 const pixelOnly = process.env.RPSUITE_TEST_PIXEL_GRID === 'only';
 const transferOnly = process.env.RPSUITE_TEST_DOWNLOAD_BYTES === 'only';
 const transferBytes = transferOnly ? Buffer.from(Array.from({length:1024*1024},(_,i)=>(i * 13 + (i >> 7)) & 255)) : null;
+const baselineUploads = [];
+let rejectBaselineWidth = 0;
+function serveBaselineArtifact(req, res) {
+  if (req.url !== '/artifact/screenshot') return false;
+  res.setHeader('Content-Type', 'application/json');
+  if (req.method === 'GET') {
+    res.end(JSON.stringify({writable:true, headroom_ok:true, max_artifact_bytes:8000000}));
+    return true;
+  }
+  const chunks = [];
+  req.on('data', chunk => chunks.push(chunk));
+  req.on('end', () => {
+    const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    const bytes = Buffer.from(body.image.split(',')[1], 'base64');
+    assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+    const width = bytes.readUInt32BE(16);
+    const height = bytes.readUInt32BE(20);
+    const sha256 = require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+    baselineUploads.push({width,height,sha256});
+    if (width === rejectBaselineWidth) res.statusCode = 503;
+    res.end(JSON.stringify({artifact_id:sha256.slice(0,32), width, height, sha256, bytes:bytes.length}));
+  });
+  return true;
+}
 const ext=process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(__dirname,'..');
 const scratch=path.resolve(process.env.RPSUITE_TEST_WORK || 'work/e2e');fs.mkdirSync(scratch,{recursive:true});
 const fixture=path.join(scratch,'extension');fs.cpSync(ext,fixture,{recursive:true});
@@ -57,7 +81,7 @@ function sendTransfer(req,res) {
   res.on('close',()=>clearInterval(timer));
   send();
 }
-const server=chatOnly ? http.createServer(chatFixture.respond) : http.createServer((req,res)=>{if(req.url==='/transfer-artifact')return sendTransfer(req,res);if(crawlFixture.respond(req,res))return;if(req.url==='/fixture-slow-deadline'){setTimeout(()=>{if(!res.destroyed){res.setHeader('Content-Type','text/html');res.end(pageHtml)}},2200);return}if(req.url==='/slow-next'){setTimeout(()=>{res.setHeader('Content-Type','text/html');res.end(pageHtml)},600);return}if(req.url==='/redirect'){res.writeHead(302,{Location:'/redirected'});res.end();return}if(req.url==='/slow-download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=slow.txt','Content-Length':1048576,'Accept-Ranges':'bytes'});res.write(Buffer.alloc(1024));const timer=setInterval(()=>res.write(Buffer.alloc(1024)),100);res.on('close',()=>clearInterval(timer));return}if(req.url==='/download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=fixture.txt','Content-Length':13});return res.end('fixture bytes')}res.setHeader('Content-Type','text/html');res.end(req.url==='/oopif'?'<button id="oopif-button" onclick="this.textContent=\'OOPIF done\'">OOPIF control</button>':req.url==='/frame'?'<button id="frame-button">Frame control</button>':pageHtml)});
+const server=chatOnly ? http.createServer(chatFixture.respond) : http.createServer((req,res)=>{if(serveBaselineArtifact(req,res))return;if(req.url==='/transfer-artifact')return sendTransfer(req,res);if(crawlFixture.respond(req,res))return;if(req.url==='/fixture-slow-deadline'){setTimeout(()=>{if(!res.destroyed){res.setHeader('Content-Type','text/html');res.end(pageHtml)}},2200);return}if(req.url==='/slow-next'){setTimeout(()=>{res.setHeader('Content-Type','text/html');res.end(pageHtml)},600);return}if(req.url==='/redirect'){res.writeHead(302,{Location:'/redirected'});res.end();return}if(req.url==='/slow-download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=slow.txt','Content-Length':1048576,'Accept-Ranges':'bytes'});res.write(Buffer.alloc(1024));const timer=setInterval(()=>res.write(Buffer.alloc(1024)),100);res.on('close',()=>clearInterval(timer));return}if(req.url==='/download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=fixture.txt','Content-Length':13});return res.end('fixture bytes')}res.setHeader('Content-Type','text/html');res.end(req.url==='/oopif'?'<button id="oopif-button" onclick="this.textContent=\'OOPIF done\'">OOPIF control</button>':req.url==='/frame'?'<button id="frame-button">Frame control</button>':pageHtml)});
 const results=[];
 let cleanupTestBrowser=async()=>{};
 (async()=>{
@@ -275,6 +299,35 @@ if (process.env.RPSUITE_TEST_OBSERVATION_RECOVERY === '1') {
   });
 }
 const step=(type,args={})=>worker.evaluate(async({tabId,type,args})=>testEngine.executeStep({tabId,arguments:{}},{type,tabId,...args}),{tabId,type,args});
+await check('baseline audit delivers every viewport and reports a rejected receipt as partial', async () => {
+  const viewports = [{width:800,height:640},{width:640,height:480}];
+  const args = {url, viewports, visual_stability:false};
+  await worker.evaluate(async origin => {
+    await chrome.storage.local.set({prstudioConfig:{apiBase:origin, siteUrl:origin, deviceKey:'fixture'}});
+  }, new URL(url).origin);
+  try {
+    const auditReadOnly = args => worker.evaluate(({tabId,args}) => testEngine.executeStep(
+      {tabId,arguments:{read_only:true}}, {type:'contract_action',action:'playwright_baseline_audit',tabId,args}
+    ), {tabId,args});
+    const audit = await auditReadOnly(args);
+    assert.deepEqual(baselineUploads.map(({width,height}) => ({width,height})), viewports);
+    assert.deepEqual(audit.results.map(row => row.artifact.sha256), baselineUploads.map(row => row.sha256));
+    assert.equal(audit.verified, true);
+    assert.equal(audit.viewportRestored, true);
+    await assert.rejects(auditReadOnly({...args,probe_wishlist:true}), /richiesta read-only/);
+    await assert.rejects(auditReadOnly({...args,journey_mode:'home_to_checkout'}), /richiesta read-only/);
+
+    rejectBaselineWidth = viewports[1].width;
+    const partial = await auditReadOnly(args);
+    assert.equal(partial.results[0].artifact.persisted, true);
+    assert.equal(partial.results[1].artifact.persisted, false);
+    assert.equal(partial.verified, false);
+    assert.equal(partial.viewportRestored, true);
+  } finally {
+    rejectBaselineWidth = 0;
+    await worker.evaluate(() => chrome.storage.local.remove('prstudioConfig'));
+  }
+});
 if (process.env.RPSUITE_TEST_VISUAL_JPEG === '1') {
   await check('captures actual JPEG pixels for the MCP transport fixture', async () => {
     const image = await worker.evaluate(id => testEngine.captureScreenshot(id, false, false, {

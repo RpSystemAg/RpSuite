@@ -78,6 +78,20 @@ class FederatedWorkerTest(unittest.TestCase):
         ).fetchone()
         return self.supervisor.get_operation(row[0])
 
+    def test_workflow_plan_returns_task_bound_readback(self):
+        registry = SkillWorkflowRegistry(self.db)
+        self.dispatcher.registry = registry
+        self.dispatcher.workflow_executor = WorkflowExecutor(registry, self.supervisor, self.dispatcher)
+        registry.register_workflow({'id':'plan-fixture','version':'1','steps':[{'opcode':'local.fs.hash'}]})
+        task = {**self.task, 'action':'workflow.plan', 'arguments':{'workflow_id':'plan-fixture'}}
+        self.worker._handle(task)
+        self.assertEqual(self.wp.failures, [])
+        _, _, plan, receipt = self.wp.completions[0]
+        self.assertEqual(receipt['task_id'], task['task_uuid'])
+        self.assertEqual(receipt['readback']['objective_id'], plan['objective_id'])
+        self.assertEqual(receipt['readback']['subtasks'], plan['subtasks'])
+        self.assertEqual([row['status'] for row in registry.list_subtasks(plan['objective_id'])], ['planned'])
+
     def test_verified_procedure_persists_and_reuses_across_worker_restart(self):
         def bind_worker():
             self.dispatcher.registry = SkillWorkflowRegistry(self.db)
