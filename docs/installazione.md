@@ -25,13 +25,21 @@ python tools/release.py --output dist
 
 ## 3. Installare Windows e Chrome
 
-1. Esegui l'installer Windows corrispondente alla build verificata. L'installer registra il Native Messaging Host e fornisce la cartella `BrowserExtension` nell'installazione. Avvia Local e verifica la salute su `http://127.0.0.1:19487/health`.
+1. Alla prima installazione usa `Setup.exe`. Se RpSuite è già in `C:\Program Files\RpSuite`, usa `Dipendenze/Aggiorna-RpSuite-ProgramFiles.exe`. L'installer fornisce la cartella `BrowserExtension` e predispone il Native Messaging Host. Avvia Local e verifica la salute su `http://127.0.0.1:19487/health`.
 2. Nel profilo Chrome scelto, apri `chrome://extensions`. Per la prima installazione da sorgente abilita **Modalità sviluppatore** e usa **Carica estensione non pacchettizzata** sulla cartella `BrowserExtension`. Per un aggiornamento usa **Ricarica** sulla stessa estensione e verifica in Local che sia connesso il nuovo worker. [Caricamento di un'estensione in Chrome](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world)
 3. Alla prima configurazione, usa il flusso di pairing del plugin WordPress con Local. Durante un aggiornamento conserva il pairing esistente e verifica il collegamento con il sito previsto. Playwright autonomo può operare in un contesto dedicato. Chrome serve per operare sulle schede del profilo autorizzato.
 
 ## 4. Collegare ChatGPT
 
-RpConnector e RpSuite Personal sono plugin privati. Aprili con l'account e il workspace che hanno accesso ai plugin, completa **Connetti** quando richiesto e verifica `@RpConnector` nella chat operativa. Gli aggiornamenti applicano le skill agli stessi ID e preservano il collegamento OAuth. [Integrazione RpSuite con ChatGPT](../integrations/chatgpt/) · [Gestire gli account collegati in ChatGPT](https://help.openai.com/en/articles/20001494-connecting-and-managing-app-accounts-in-chatgpt)
+Se hai già un RpConnector collegato, aprilo in **Personalizza → Plugin** con l'account che ha accesso, completa **Connetti** quando richiesto e seleziona il plugin con `@RpConnector` nella chat web. Gli aggiornamenti del plugin esistente preservano il suo ID e il collegamento OAuth.
+
+Per una nuova connessione nella chat web:
+
+1. Installa e attiva il plugin WordPress sul tuo sito e identifica l'endpoint MCP pubblico del gateway. Su un'installazione standard, il percorso è `/wp-json/prstudio-unified/v1/mcp` sul tuo dominio HTTPS.
+2. In ChatGPT web apri **Plugin → Aggiungi → Aggiungi server MCP personalizzato**. Inserisci l'endpoint del tuo sito, scegli OAuth e usa la registrazione dinamica del client (DCR) quando offerta dal gateway.
+3. Crea e installa il plugin. Completa l'autorizzazione sul tuo WordPress, apri una nuova chat web, selezionalo con `@` e prova una lettura con `prstudio_health`.
+
+OpenAI documenta il supporto MCP completo su Business ed Enterprise/Edu con i permessi previsti. Su Pro le nuove connessioni personalizzate hanno accesso di lettura e recupero. Lo ZIP del repository contiene il sorgente portatile e può essere importato da un client compatibile. Le voci contrassegnate **Solo Desktop** richiedono un ambiente di esecuzione locale. [Connessione di server MCP personalizzati](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) · [Integrazione RpSuite con ChatGPT](../integrations/chatgpt/)
 
 ## 5. Verificare l'installazione
 
