@@ -227,12 +227,12 @@ foreach (['workflow.execute','workflow.resume'] as $workflowAction) {
         'attempt'=>1,'mutation_class'=>'idempotent','effect'=>'confirmed','verified'=>true,'do_not_replay'=>true,
         'readback_required'=>false,'readback'=>['method'=>'local_registry_readback','action'=>$workflowAction,
             'id'=>'workspace-hash','objective_id'=>'execution-1','completed_steps'=>1]];
-    check_playwright(PRSTUDIO_UC_Verifier::reusable_procedure_receipt($workflowTask,$workflowResult,$workflowReceipt)['ok'],
+    check_playwright(PRSTUDIO_UC_Verifier::local_registry_effect_receipt($workflowTask,$workflowResult,$workflowReceipt)['ok'],
         $workflowAction . ' accepts the Local idempotent class with persisted readback');
-    check_playwright(!PRSTUDIO_UC_Verifier::reusable_procedure_receipt($workflowTask,$workflowResult,
+    check_playwright(!PRSTUDIO_UC_Verifier::local_registry_effect_receipt($workflowTask,$workflowResult,
         array_replace($workflowReceipt,['mutation_class'=>'read_only']))['ok'], $workflowAction . ' rejects a read-only receipt');
     $workflowReceipt['readback']['objective_id'] = 'other-execution';
-    check_playwright(!PRSTUDIO_UC_Verifier::reusable_procedure_receipt($workflowTask,$workflowResult,$workflowReceipt)['ok'],
+    check_playwright(!PRSTUDIO_UC_Verifier::local_registry_effect_receipt($workflowTask,$workflowResult,$workflowReceipt)['ok'],
         $workflowAction . ' remains fenced to the original objective');
 }
 $pending = PRSTUDIO_UC_Bridge::local_task_response(['task_uuid'=>'resume-original','action'=>'local.fs.write','status'=>'queued']);

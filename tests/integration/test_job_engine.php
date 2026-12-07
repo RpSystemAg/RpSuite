@@ -57,6 +57,22 @@ foreach (file($argv[3], FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line)
             $result = PRSTUDIO_UC_Job_Engine::complete_browser_task(...$arguments);
             expect_result(($result['status'] ?? null) === 'failed' && !empty($result['error']['readback_required']), 'navigation mismatch remains unverified');
         }
+        if (str_ends_with($task['action'], '.delete')) {
+            PRSTUDIO_UC_Store::$task = $base + $task;
+            $arguments[4] = $proof['receipt'];
+            $arguments[4]['readback']['present'] = true;
+            $result = PRSTUDIO_UC_Job_Engine::complete_browser_task(...$arguments);
+            expect_result($result['status'] === 'failed' && !empty($result['error']['readback_required']), 'registry delete requires confirmed absence');
+        }
+        if (PRSTUDIO_UC_Verifier::is_local_registry_effect($task['action'])) {
+            $stored = $base + $task;
+            $stored['status'] = 'completed';
+            $stored['result'] = $proof['result'] + ['verified'=>true];
+            $stored['verification'] = ['ok'=>true, 'receipt'=>$proof['receipt']];
+            $stored['verification']['receipt']['readback']['id'] = 'another registry item';
+            $public = PRSTUDIO_UC_Bridge::local_task_response($stored);
+            expect_result($public['_control_outcome']['verified'] === false, 'public bridge rejects a mismatched persisted registry receipt for '.$task['action']);
+        }
     } else {
         expect_result(($result['verification']['screenshot_delivery'] ?? '') === 'local_file', 'local image is not declared delivered to ChatGPT');
         $arguments[2]['session_id'] = 'other-session';

@@ -9,6 +9,8 @@ sys.path.insert(0, str(Path(sys.argv[1]).resolve()))
 from rp_local_agent.browser_provider import BrowserProvider
 from rp_local_agent.db import Database
 from rp_local_agent.dispatcher import Dispatcher
+from rp_local_agent.fs_provider import FilesystemProvider
+from rp_local_agent.path_policy import RootPolicy
 from rp_local_agent.registry_provider import SkillWorkflowRegistry
 from rp_local_agent.supervisor import DurableObjectiveSupervisor
 from rp_local_agent.worker import OutboundWorker
@@ -59,7 +61,7 @@ with TemporaryDirectory(dir=Path(__file__).resolve().parent) as directory:
     transport = Transport()
     registry = SkillWorkflowRegistry(db)
     supervisor = DurableObjectiveSupervisor(db)
-    dispatcher = Dispatcher(None, None, browser, None, registry)
+    dispatcher = Dispatcher(FilesystemProvider(RootPolicy((root,))), None, browser, None, registry)
     dispatcher.workflow_executor = WorkflowExecutor(registry, supervisor, dispatcher)
     worker = OutboundWorker(transport, None, dispatcher, supervisor)
     try:
@@ -133,10 +135,32 @@ with TemporaryDirectory(dir=Path(__file__).resolve().parent) as directory:
         worker._handle(close)
         assert transport.completions[close['task_uuid']]['receipt']['readback']['present'] is False
         assert not browser._standalone_owners
-        registry.register_workflow({'id':'read-fixture','version':'1','steps':[{'opcode':'local.fs.hash'}]})
-        plan = {**task('launch', workflow_id='read-fixture'), 'action':'workflow.plan'}
-        worker._handle(plan)
-        for original in (launch, navigation, observation, close, plan):
+        source = root / 'sample.txt'
+        source.write_bytes(b'Independent readback')
+        steps = [{'opcode':'local.fs.hash','arguments':{'path':str(source)}}]
+        manifest = {'id':'read-fixture','version':'1','steps':steps}
+        skill = {**manifest, 'id':'skill-fixture','capability_requirements':['local.fs.hash'],
+                 'success_criteria':['matching hash'],'failure_criteria':['missing hash'],'validation':{}}
+        registry_tasks = []
+
+        def registry_task(action, **arguments):
+            original = {**task('launch', **arguments), 'action':action}
+            worker._handle(original)
+            assert original['task_uuid'] not in transport.failures, transport.failures
+            registry_tasks.append(original)
+            return transport.completions[original['task_uuid']]['result']
+
+        registry_task('skill.register', manifest=skill)
+        registry_task('workflow.register', manifest=manifest)
+        plan = registry_task('workflow.plan', workflow_id=manifest['id'])
+        identity = {'workflow_id':manifest['id'],'objective_id':plan['objective_id']}
+        result = registry_task('workflow.execute', **identity)
+        assert result['results'][0]['steps'][0]['digest'] == hashlib.sha256(source.read_bytes()).hexdigest()
+        assert registry_task('workflow.resume', **identity) == result
+        assert registry_task('workflow.delete', workflow_id=manifest['id'])['deleted'] == 1
+        assert registry_task('skill.delete', skill_id=skill['id'])['deleted'] == 1
+        assert registry_task('skill.delete', skill_id=skill['id'])['deleted'] == 0
+        for original in (launch, navigation, observation, close, *registry_tasks):
             reply = transport.completions[original['task_uuid']]
             print(json.dumps({'task': original, 'result': reply['result'], 'receipt': reply['receipt']}))
     finally:

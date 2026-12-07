@@ -369,6 +369,11 @@ final class PRSTUDIO_UC_Bridge {
         } elseif ( 'local.process.start' === $action ) {
             $verified = $verified && 'rpsuite_local_process_readback' === ( $verification['verifier'] ?? '' )
                 && PRSTUDIO_UC_Verifier::local_process_start_receipt( $task, $result, (array) ( $verification['receipt'] ?? array() ) )['ok'];
+        } elseif ( class_exists( 'PRSTUDIO_UC_Verifier' ) && PRSTUDIO_UC_Verifier::is_local_registry_effect( $action ) ) {
+            $verified = $verified && PRSTUDIO_UC_Verifier::local_registry_effect_receipt( $task, $result, (array) ( $verification['receipt'] ?? array() ) )['ok'];
+        } elseif ( 'workflow.plan' === $action ) {
+            $verified = $verified && class_exists( 'PRSTUDIO_UC_Verifier' )
+                && PRSTUDIO_UC_Verifier::workflow_plan_receipt( $task, $result, (array) ( $verification['receipt'] ?? array() ) )['ok'];
         } else {
             $verified = $verified && ( $read_only || true === ( $result['verified'] ?? false ) );
         }
