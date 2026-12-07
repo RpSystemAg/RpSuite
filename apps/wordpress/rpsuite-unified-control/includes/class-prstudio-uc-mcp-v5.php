@@ -1494,10 +1494,11 @@ final class PRSTUDIO_UC_MCP_V5 {
         }
         $entry=self::$manual[$name];
         $direct = in_array($name,self::SURFACE_ESSENTIAL,true);
+        $replacement = array('prstudio_introspect'=>'prstudio_capability_search','prstudio_submit'=>'prstudio_command')[$name] ?? null;
         $manual = array(
             'found'=>true,
             'tool'=>$name,
-            'public_entry'=>$direct ? $name : 'prstudio_command',
+            'public_entry'=>$direct ? $name : ($replacement ?? 'prstudio_command'),
             'direct_public_tool'=>$direct,
             'title'=>(string)$entry['title'],
             'guidance'=>(string)$entry['guidance'],
@@ -1505,7 +1506,9 @@ final class PRSTUDIO_UC_MCP_V5 {
             'input_schema'=>$entry['input_schema'],
             'output_schema'=>$entry['output_schema'],
         );
-        if (!$direct) {
+        if ($replacement !== null) {
+            $manual['guidance'] = 'Legacy compatibility tool. Read the contract of ' . $replacement . ' for the supported public call.';
+        } elseif (!$direct) {
             $manual['command_binding'] = array('operation'=>$name,'operation_kind'=>'tool','parameter_location'=>'args');
         }
         return $manual;

@@ -9,6 +9,11 @@ function is_wp_error($value): bool { return $value instanceof WP_Error; }
 function demand(bool $ok, string $message): void {
     if (!$ok) { throw new RuntimeException($message); }
 }
+function wp_json_encode($value, $flags = 0) { return json_encode($value, $flags); }
+function wp_salt($scheme): string { return 'isolated-readback-test-' . $scheme; }
+function get_transient($key) { return $GLOBALS['test_readbacks'][$key] ?? false; }
+function set_transient($key, $value, $expires): bool { $GLOBALS['test_readbacks'][$key] = $value; return true; }
+function delete_transient($key): void { unset($GLOBALS['test_readbacks'][$key]); }
 
 $root = $argv[1];
 require $root . '/includes/class-prstudio-uc-capability-registry.php';
@@ -68,6 +73,8 @@ demand(PRSTUDIO_UC_Capability_Registry::get('missing.inventory.fixture') === nul
 printf("PASS %d capabilities, %d pages, %d executor methods\n", count($seen), $pages, count($executors));
 
 require_once $root . '/includes/class-prstudio-uc-mcp-v5.php';
+require_once $root . '/includes/class-prstudio-uc-command-compiler.php';
+require_once $root . '/includes/class-prstudio-uc-enterprise-workflows.php';
 require_once $root . '/includes/class-prstudio-uc-memory.php';
 function sanitize_key($value): string {
     return preg_replace('/[^a-z0-9_-]/', '', strtolower((string)$value));
@@ -135,12 +142,49 @@ $browserManual = PRSTUDIO_UC_MCP_V5::tool_manual(['tool'=>'browser_screenshot'])
 demand(!$browserManual['direct_public_tool'] && $browserManual['public_entry'] === 'prstudio_command'
     && $browserManual['command_binding']['operation'] === 'browser_screenshot',
     'Internal browser tools still need their exact command binding');
+foreach (['browser_baseline_audit'=>true, 'browser_visual_baseline_create'=>false] as $name=>$readOnly) {
+    $route = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$name,'operation_kind'=>'tool']);
+    demand(($route['tool'] ?? null) === $name && $route['executor_lane'] === 'browser' && $route['read_only'] === $readOnly,
+        "Published browser binding must resolve to $name with its original effect");
+}
+foreach (['prstudio_introspect'=>'prstudio_capability_search', 'prstudio_submit'=>'prstudio_command'] as $name=>$publicTool) {
+    $entry = PRSTUDIO_UC_MCP_V5::tool_manual(['tool'=>$name]);
+    demand($entry['public_entry'] === $publicTool && !isset($entry['command_binding']),
+        "Manual must not advertise an executable binding for internal compatibility tool $name");
+}
 $wire = PRSTUDIO_UC_Memory::redact($manual + ['session_token'=>'private-fixture']);
 $encoded = json_decode(json_encode($wire, JSON_THROW_ON_ERROR), false, 512, JSON_THROW_ON_ERROR);
 demand(is_object($encoded->input_schema->properties->args->properties),
     'Transport redaction converted JSON Schema properties into a list');
 demand($encoded->session_token === '[REDACTED]', 'Transport change exposed a sensitive key');
 echo "PASS sanitized tool manual preserves JSON object schemas and redacts sensitive fields\n";
+
+$cleanResult = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'clean_result');
+$readPage = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'read_result_page');
+$owner = ['client_id'=>'readback-fixture'];
+$response = ['rows'=>array_fill(0, 400, ['label'=>str_repeat('È🍐β', 70)])];
+$page = $cleanResult->invoke(null, $response, $owner);
+demand(!empty($page['result']['has_more']), 'Large response must use explicit readback pages');
+$ref = $page['result']['result_ref'];
+$hash = $page['result']['sha256'];
+$otherOwner = $readPage->invoke(null, ['result_ref'=>$ref], ['client_id'=>'other-fixture']);
+demand(($otherOwner['error']['code'] ?? null) === 'result_readback_unavailable', 'Readback crossed the OAuth owner boundary');
+$assembled = '';
+do {
+    $item = $page['result'];
+    demand($item['result_ref'] === $ref && $item['sha256'] === $hash
+        && $item['offset'] === strlen($assembled) && preg_match('//u', $item['json_page']) === 1,
+        'Result page drifted, skipped data or broke UTF-8');
+    $assembled .= $item['json_page'];
+    if (!$item['has_more']) break;
+    $next = $page['next_action'];
+    demand($next['tool'] === 'prstudio_command' && $next['arguments']['read_only']
+        && $next['arguments']['args']['offset'] === strlen($assembled), 'Next action must read the exact next page');
+    $page = $readPage->invoke(null, $next['arguments']['args'], $owner);
+} while (strlen($assembled) < $item['total_bytes']);
+demand($item['complete'] && hash('sha256', $assembled) === $hash
+    && json_decode($assembled, true, 512, JSON_THROW_ON_ERROR) === $response, 'Paged MCP result lost data');
+echo "PASS complete UTF-8 result readback with verified hash and OAuth owner isolation\n";
 
 $directory = "$root/runtime/workflows";
 function load_workflow_document(string $path): array {
@@ -150,6 +194,36 @@ $manifest = load_workflow_document("$directory/manifest.json.gz");
 $index = load_workflow_document("$directory/index.json.gz")['items'];
 $workflows = [];
 $phaseCount = 0;
+$fixtures = ['id'=>1,'path'=>'fixture.txt','search'=>'fixture','replace'=>'updated',
+    'content'=>'fixture content','plugin'=>'fixture/plugin.php','stylesheet'=>'fixture-theme'];
+foreach ($expected as $id=>$contract) {
+    $route = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$id,'operation_kind'=>'capability']);
+    $localRegistry = ($contract['executor'] ?? '') === 'PRSTUDIO_UC_Local_Capabilities::execute';
+    if ($localRegistry) {
+        demand(!empty($route['compiled']) && $route['executor_lane'] === 'local_core'
+            && $route['action'] === substr($id, strlen('local.')) && $route['read_only'] === $contract['read_only'],
+            "Advertised Local capability must resolve to the original action: $id");
+        $inDomain = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$id,'operation_kind'=>'capability','domain'=>'local']);
+        $wrongDomain = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$id,'operation_kind'=>'capability','domain'=>'browser']);
+        $readRequest = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$id,'operation_kind'=>'capability','read_only'=>true]);
+        demand(($inDomain['action'] ?? null) === $route['action'] && empty($wrongDomain['compiled'])
+            && !empty($readRequest['compiled']) === $contract['read_only'],
+            "Local domain and read-only protections must remain in force for $id");
+        continue;
+    }
+    if (empty($route['compiled'])) {
+        demand(in_array($route['error'] ?? null, ['mutation_target_required','filesystem_arguments_required'], true),
+            "Advertised capability is not routable: $id");
+        $arguments = [];
+        foreach ($route['missing_fields'] as $alternatives) {
+            $field = explode('|', $alternatives)[0];
+            demand(isset($fixtures[$field]), "No safe compile-only fixture for $field");
+            $arguments[$field] = $fixtures[$field];
+        }
+        $route = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$id,'operation_kind'=>'capability','args'=>$arguments]);
+    }
+    demand(!empty($route['compiled']) && $route['intent'] === $id, "Capability $id did not compile to its exact operation");
+}
 foreach ($manifest['shards'] as $shard) {
     $file = "$directory/" . $shard['path'] . '.gz';
     demand(hash_file('sha256', $file) === $shard['runtime_gzip_sha256'], "Changed shard $file");
@@ -160,6 +234,8 @@ foreach ($manifest['shards'] as $shard) {
     foreach ($items as $id => $workflow) {
         demand(isset($index[$id]) && !isset($workflows[$id]) && $id === $workflow['id'], "Invalid workflow $id");
         demand(basename($shard['path']) === $index[$id]['shard'], "Wrong shard for $id");
+        $route = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$id,'operation_kind'=>'workflow','dry_run'=>true]);
+        demand(!empty($route['compiled']) && $route['workflow_id'] === $id, "Cannot select exact workflow $id");
         $workflows[$id] = true;
         demand(count($workflow['phases']) === $index[$id]['phase_count'], "Phase count mismatch $id");
         $phases = [];

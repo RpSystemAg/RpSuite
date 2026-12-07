@@ -1790,8 +1790,17 @@ function rpsg_dispatch_worker(array $state,string $jobId): bool {
     rpsg_update_job($jobId,['dispatch_count'=>(int)((rpsg_get_job($jobId)['dispatch_count']??0)+1)]);return true;
 }
 
+function rpsg_legacy_job_reader($next) {
+    if (!is_array($next) || ($next['tool'] ?? '') !== 'prstudio_job_get') return $next;
+    $jobId = $next['arguments']['job_id'] ?? null;
+    if (!is_string($jobId) || !preg_match('/\A[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\z/D', $jobId)) {
+        return $next; // The normal continuation validator rejects invalid legacy readers.
+    }
+    return ['tool'=>'prstudio_job', 'arguments'=>['job_id'=>$jobId]];
+}
+
 function rpsg_job_backend_step(array $job): ?array {
-    $next = $job['next_action'] ?? null;
+    $next = rpsg_legacy_job_reader($job['next_action'] ?? null);
     $calls = $job['site_calls'] ?? null;
     $selfPoll = ($next['tool'] ?? '') === 'prstudio_job'
         && ($next['arguments']['job_id'] ?? '') === ($job['job_id'] ?? null);
@@ -1899,7 +1908,7 @@ function rpsg_run_worker(array $state,string $jobId): array {
                 // Keep the durable job alive while WordPress/Browser/Local reports continuation,
                 // context-only preflight or any explicit non-terminal state.
                 $poll=max(500,min(60000,(int)($structured['poll_after_ms']??2000)));
-                $next=is_array($structured['next_action']??null)?$structured['next_action']:null;
+                $next=rpsg_legacy_job_reader(is_array($structured['next_action']??null)?$structured['next_action']:null);
                 $nextTool=is_array($next)?(string)($next['tool']??''):'';
                 $nextArgs=is_array($next)?($next['arguments']??null):null;
                 if(!in_array($nextTool,['prstudio_command','prstudio_job','prstudio_recover'],true)||!is_array($nextArgs)
@@ -1907,6 +1916,7 @@ function rpsg_run_worker(array $state,string $jobId): array {
                     if($effectId!=='')rpsg_effect_state($effectId,'UNKNOWN',['reason'=>'missing_or_invalid_upstream_continuation']);
                     return rpsg_job_view(rpsg_update_job($jobId,['status'=>'execution_result_unverified','result'=>$structured,'error'=>['class'=>'missing_or_invalid_upstream_continuation','readback_required'=>$effectId!==''],'next_action'=>null,'poll_after_ms'=>0])??$job);
                 }
+                $structured['next_action'] = $next;
                 $waiting=rpsg_update_job($jobId,[
                     'status'=>'waiting','result'=>$structured,'error'=>null,'not_before'=>time()+max(1,(int)ceil($poll/1000)),
                     'next_action'=>$next,'poll_after_ms'=>$poll,

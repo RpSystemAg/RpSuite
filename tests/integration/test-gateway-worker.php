@@ -168,6 +168,14 @@ $job = rpsg_update_job($jobId, ['status'=>'waiting','not_before'=>0,'site_calls'
 expect_gateway(rpsg_job_backend_step($job) === null, 'a dispatched mutation without continuation cannot select its original command');
 $continuation = ['tool'=>'prstudio_command','arguments'=>['entity'=>'local','operation'=>'task_status','read_only'=>true,'args'=>['task_id'=>'original-task']]];
 expect_gateway(rpsg_job_backend_step(array_replace($job, ['next_action'=>$continuation])) === $continuation, 'valid continuation keeps the exact original task reader');
+$legacyId = '12345678-1234-4234-8234-123456789abc';
+$legacy = ['tool'=>'prstudio_job_get','arguments'=>['job_id'=>$legacyId,'wait_seconds'=>10]];
+expect_gateway(rpsg_job_backend_step(array_replace($job, ['next_action'=>$legacy]))
+    === ['tool'=>'prstudio_job','arguments'=>['job_id'=>$legacyId]],
+    'legacy WordPress receipt keeps the exact job handle through the supported public reader');
+$legacy['arguments']['job_id'] = $jobId;
+expect_gateway(rpsg_job_backend_step(array_replace($job, ['next_action'=>$legacy])) === null,
+    'legacy WordPress reader cannot poll a gateway job or replay a write');
 $redirectContinuation = ['tool'=>'prstudio_recover','arguments'=>['operation'=>'finalize_redirect','work_id'=>'work_fixture']];
 expect_gateway(rpsg_job_backend_step(array_replace($job, ['next_action'=>$redirectContinuation])) === $redirectContinuation
     && rpsg_public_call_requires_write('prstudio_recover', $redirectContinuation['arguments'], []),

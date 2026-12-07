@@ -9880,8 +9880,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-command-compiler.php",
-      "bytes": 208095,
-      "sha256": "537cc2692cbf74d5a5af0e0ecf88b9f73eaa14c49de8ba65437ccea4af30d76c"
+      "bytes": 208609,
+      "sha256": "086792e09219246e2a4848e379573a3a10c69d3255b84ca75cf1c9b269f3b87d"
     },
     {
       "path": "includes/class-prstudio-uc-commerce-engine.php",
@@ -10080,8 +10080,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-local-capabilities.php",
-      "bytes": 1991,
-      "sha256": "3efeaba00d5fa283ad7426ee49ab6760b4cb0cbf24afa1e671b104c1cfb2c8ce"
+      "bytes": 2126,
+      "sha256": "a65271959865d9e8a58249d368fa737781bacee8e63b935109c11b71e2d24db7"
     },
     {
       "path": "includes/class-prstudio-uc-local-recovery-entrypoint.php",
@@ -10105,8 +10105,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-mcp-v5.php",
-      "bytes": 403271,
-      "sha256": "ed1e0ab3f23634b426110a25303f8368f0c6a1fe90a72212ee30350cd353782f"
+      "bytes": 403608,
+      "sha256": "32b67b5f376667f610729491d4ea067309052c7006de3f331d86898c58f4847a"
     },
     {
       "path": "includes/class-prstudio-uc-memory.php",
@@ -11070,8 +11070,8 @@
     },
     {
       "path": "standalone-gateway/index.php",
-      "bytes": 152338,
-      "sha256": "149017744f5f8fffeb4ba34a154729fdb06d1c9330946f400f98a5886935a906"
+      "bytes": 152905,
+      "sha256": "4dfa8fd1f539531ed8d41cba17678717a4179094f15a4af169fb1021eb7dc62e"
     },
     {
       "path": "standalone-gateway/mcp-http.php",
@@ -11098,7 +11098,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "26ff244b28fc14a03730d11d6f9665f3f5eb08b7db289f3077cc56bf9e828a62",
+  "tree_digest": "6345d339220b615beb425754e3872a89f53ac907511491cae0a9c8a8d869a179",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.49",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
