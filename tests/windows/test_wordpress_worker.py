@@ -92,6 +92,48 @@ class FederatedWorkerTest(unittest.TestCase):
         self.assertEqual(receipt['readback']['subtasks'], plan['subtasks'])
         self.assertEqual([row['status'] for row in registry.list_subtasks(plan['objective_id'])], ['planned'])
 
+    def test_generic_registry_effects_survive_lost_delivery(self):
+        registry = SkillWorkflowRegistry(self.db)
+        self.dispatcher.registry = registry
+        self.dispatcher.workflow_executor = WorkflowExecutor(registry, self.supervisor, self.dispatcher)
+        self.target.write_bytes(b'local proof')
+        steps = [{'opcode': 'local.fs.hash', 'arguments': {'path': str(self.target)}}]
+        workflow = {'id': 'generic-workflow', 'version': '1', 'steps': steps}
+        skill = {**workflow, 'id': 'generic-skill', 'capability_requirements': ['local.fs.hash'],
+                 'success_criteria': ['hashed file'], 'failure_criteria': ['missing file'], 'validation': {}}
+
+        def dispatch(action, args, suffix=''):
+            task = {**self.task, 'task_uuid': action + suffix, 'action': action, 'arguments': args}
+            self.worker._handle(task)
+            self.assertEqual(self.wp.failures, [])
+            task_id, _, result, receipt = self.wp.completions[-1]
+            self.assertEqual(task_id, task['task_uuid'])
+            self.assertEqual(receipt['task_id'], task_id)
+            self.assertTrue(receipt['verified'])
+            return result, receipt['readback']
+
+        for kind, manifest in [('skill', skill), ('workflow', workflow)]:
+            _, evidence = dispatch(f'{kind}.register', {'manifest': manifest})
+            self.assertEqual(evidence['id'], manifest['id'])
+            self.assertEqual(registry.get(kind, manifest['id'])['manifest'], manifest)
+        result, evidence = dispatch('workflow.execute', {'workflow_id': workflow['id']})
+        self.assertEqual(evidence['completed_steps'], 1)
+        resumed, _ = dispatch('workflow.resume', {'workflow_id': workflow['id'], 'objective_id': result['objective_id']})
+        self.assertEqual(resumed, result)
+
+        for kind, manifest in [('skill', skill), ('workflow', workflow)]:
+            args = {f'{kind}_id': manifest['id']}
+            action = f'{kind}.delete'
+            self.wp.lose_completion = True
+            self.worker._handle({**self.task, 'task_uuid': action, 'action': action, 'arguments': args})
+            self.assertIsNone(registry.get(kind, manifest['id']))
+            self.wp.lose_completion = False
+            result, evidence = dispatch(action, args)
+            self.assertEqual(result['deleted'], 1)
+            self.assertFalse(evidence['present'])
+            result, _ = dispatch(action, args, '-new-task')
+            self.assertEqual(result['deleted'], 0)
+
     def test_verified_procedure_persists_and_reuses_across_worker_restart(self):
         def bind_worker():
             self.dispatcher.registry = SkillWorkflowRegistry(self.db)

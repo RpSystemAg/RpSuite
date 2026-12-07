@@ -6,6 +6,7 @@ if ( ! defined( 'ABSPATH' ) && ! defined( 'PRSTUDIO_UC_TESTING' ) ) { exit; }
 final class PRSTUDIO_UC_Verifier {
 	private const STANDALONE_LIFECYCLE = array( 'local.playwright.launch'=>'launch', 'local.playwright.navigate'=>'navigate', 'local.playwright.close'=>'close' );
 	private const REUSABLE_PROCEDURE = array( 'skill.register', 'workflow.register', 'workflow.execute', 'workflow.resume' );
+	private const LOCAL_REGISTRY_EFFECTS = array( 'skill.register', 'skill.delete', 'workflow.register', 'workflow.delete', 'workflow.execute', 'workflow.resume' );
 	private const LOCAL_READS = array(
 		'local.status', 'local.analysis.file', 'local.archive.inspect', 'local.fs.read', 'local.fs.read_many',
 		'local.fs.stat', 'local.fs.hash', 'local.fs.list', 'local.fs.find',
@@ -17,24 +18,33 @@ final class PRSTUDIO_UC_Verifier {
 		return true === ( $args['verified_procedure'] ?? false ) && in_array( $action, self::REUSABLE_PROCEDURE, true );
 	}
 
-	public static function reusable_procedure_receipt( array $task, array $result, array $receipt ): array {
+	public static function is_local_registry_effect( string $action ): bool {
+		return in_array( $action, self::LOCAL_REGISTRY_EFFECTS, true );
+	}
+
+	public static function local_registry_effect_receipt( array $task, array $result, array $receipt ): array {
 		$action = self::text_value( $task['action'] ?? '' );
 		$args = (array) ( $task['arguments'] ?? array() );
 		$task_id = self::text_value( $task['task_uuid'] ?? '' );
 		$readback = (array) ( $receipt['readback'] ?? array() );
-		$kind = 'skill.register' === $action ? 'skill' : 'workflow';
-		$id = self::text_value( $result[$kind . '_id'] ?? '' );
+		$kind = str_starts_with( $action, 'skill.' ) ? 'skill' : 'workflow';
+		$delete = str_ends_with( $action, '.delete' );
+		$id = self::text_value( ( $delete ? $args : $result )[$kind . '_id'] ?? '' );
 		$mutation_class = $receipt['mutation_class'] ?? null;
 		$valid_mutation_class = 'mutation' === $mutation_class || ( 'idempotent' === $mutation_class
 			&& in_array( $action, array( 'workflow.execute', 'workflow.resume' ), true ) );
-		$valid = self::is_reusable_procedure( $action, $args ) && '' !== $id && '' !== $task_id
+		$valid = self::is_local_registry_effect( $action ) && '' !== $id && '' !== $task_id
 			&& true === ( $result['ok'] ?? false ) && $task_id === ( $receipt['task_id'] ?? null )
 			&& 'rpsuite.task-effect.v1' === ( $receipt['schema'] ?? null ) && 'confirmed' === ( $receipt['effect'] ?? null )
 			&& '' !== self::text_value( $receipt['operation_id'] ?? '' ) && is_int( $receipt['attempt'] ?? null ) && $receipt['attempt'] > 0
 			&& true === ( $receipt['verified'] ?? null ) && true === ( $receipt['do_not_replay'] ?? null )
 			&& false === ( $receipt['readback_required'] ?? null ) && $valid_mutation_class
 			&& 'local_registry_readback' === ( $readback['method'] ?? null ) && $action === ( $readback['action'] ?? null ) && $id === ( $readback['id'] ?? null );
-		if ( str_ends_with( $action, '.register' ) ) {
+		if ( $delete ) {
+			$deleted = $result['deleted'] ?? null;
+			$valid = $valid && in_array( $deleted, array( 0, 1 ), true ) && $deleted === ( $readback['deleted'] ?? null )
+				&& false === ( $readback['present'] ?? null );
+		} elseif ( str_ends_with( $action, '.register' ) ) {
 			$manifest = (array) ( $args['manifest'] ?? array() );
 			$version = trim( self::text_value( $manifest['version'] ?? '' ) );
 			$valid = $valid && $id === trim( self::text_value( $manifest[$kind . '_id'] ?? $manifest['id'] ?? '' ) )

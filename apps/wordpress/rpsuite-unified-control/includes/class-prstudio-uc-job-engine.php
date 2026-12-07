@@ -110,13 +110,13 @@ final class PRSTUDIO_UC_Job_Engine {
 		$local_write = 'localfswrite' === str_replace( array( '.', '-', '_' ), '', strtolower( $action ) );
 		$process_start = 'local.process.start' === $action;
 		$browser_lifecycle = PRSTUDIO_UC_Verifier::is_standalone_lifecycle( $action );
-		$procedure = PRSTUDIO_UC_Verifier::is_reusable_procedure( $action, (array) ( $task['arguments'] ?? array() ) );
+		$registry_effect = PRSTUDIO_UC_Verifier::is_local_registry_effect( $action );
 		$workflow_plan = 'workflow.plan' === $action;
-		$requires_receipt = $local_write || $process_start || $browser_lifecycle || $procedure || $workflow_plan;
+		$requires_receipt = $local_write || $process_start || $browser_lifecycle || $registry_effect || $workflow_plan;
 		if ( $requires_receipt || null !== $receipt ) {
 			$verification = match ( true ) {
 				$browser_lifecycle => PRSTUDIO_UC_Verifier::standalone_lifecycle_receipt( $task, $result, $receipt ?? array() ),
-				$procedure => PRSTUDIO_UC_Verifier::reusable_procedure_receipt( $task, $result, $receipt ?? array() ),
+				$registry_effect => PRSTUDIO_UC_Verifier::local_registry_effect_receipt( $task, $result, $receipt ?? array() ),
 				$workflow_plan => PRSTUDIO_UC_Verifier::workflow_plan_receipt( $task, $result, $receipt ?? array() ),
 				$process_start => PRSTUDIO_UC_Verifier::local_process_start_receipt( $task, $result, $receipt ?? array() ),
 				default => PRSTUDIO_UC_Verifier::local_write_receipt( $task, $result, $receipt ?? array() ),
@@ -128,7 +128,7 @@ final class PRSTUDIO_UC_Job_Engine {
 					'readback_required'=>true, 'receipt'=>$receipt ?? array(),
 				), $device_uuid );
 			}
-			if ( $procedure || $workflow_plan ) $result['verified'] = true;
+			if ( $registry_effect || $workflow_plan ) $result['verified'] = true;
 		} else {
 			$verification = PRSTUDIO_UC_Verifier::browser_result( $task, $result );
 		}
