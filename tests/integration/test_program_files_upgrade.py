@@ -1,4 +1,5 @@
 """Exercise the machine-wide setup against a legacy-shaped Windows fixture."""
+import ast
 from hashlib import sha256
 import json
 import os
@@ -28,6 +29,15 @@ def manifest(directory):
             for file in directory.rglob("*") if file.is_file()}
 
 
+def portable_release(delivery):
+    module = ast.parse((delivery / "Dipendenze/rp_local_agent/__init__.py").read_bytes())
+    release, = (node.value for node in module.body if isinstance(node, ast.Assign)
+                and any(isinstance(target, ast.Name) and target.id == "__release__" for target in node.targets))
+    value = ast.literal_eval(release)
+    assert isinstance(value, str) and value, value
+    return value
+
+
 def copy_payload(delivery, payload):
     dependencies = delivery / "Dipendenze"
     shutil.copytree(delivery / "BrowserExtension", payload / "BrowserExtension")
@@ -38,7 +48,8 @@ def copy_payload(delivery, payload):
     shutil.copyfile(delivery / "RpSuite-Local.exe", payload / "RpSuite-Local.exe")
     (payload / "Resources").mkdir()
     shutil.copyfile(delivery / "RpSuite-WordPress.zip", payload / "Resources/RpSuite-WordPress.zip")
-    (payload / "FILE-INTEGRITY.json").write_text(json.dumps({"version": VERSION, "files": manifest(payload)}), encoding="utf-8")
+    (payload / "FILE-INTEGRITY.json").write_text(
+        json.dumps({"version": portable_release(delivery), "files": manifest(payload)}), encoding="utf-8")
 
 
 def test_upgrade(delivery, setup, payload, scratch):
@@ -127,7 +138,7 @@ def test_upgrade(delivery, setup, payload, scratch):
             assert Path(winreg.QueryValueEx(key, "InstallLocation")[0]) == install
         assert len(list(install.glob("unins*.exe"))) == 1
         proc = subprocess.Popen([python, "-B", "-c", command], env=env, cwd=install)
-        assert wait_for_health(proc)["release_version"] == VERSION
+        assert wait_for_health(proc)["release_version"] == portable_release(delivery)
         subprocess.run([sys.executable, Path(__file__).with_name("test_rebuilt_native_host.py"), install],
                        check=True, timeout=75)
         assert sha256(secret.read_bytes()).digest() == identity
