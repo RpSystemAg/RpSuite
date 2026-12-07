@@ -4291,26 +4291,36 @@ async function executeStep(state, step) {
       if (!target) throw codedError("history_entry_missing", `Nessuna navigazione ${step.direction} disponibile.`);
       const expectedUrl = validateNavigationUrl(target.url);
       let loaded = null;
+      let actual = null;
+      const requestedTimeout = Number(step.timeoutMs || step.timeout_ms || 15000);
+      const deadline = Date.now() + (Number.isFinite(requestedTimeout) ? Math.max(250, Math.min(45000, requestedTimeout)) : 15000);
       try {
         await cdp(tabId, "Page.navigateToHistoryEntry", { entryId: target.id });
-        const requestedTimeout = Number(step.timeoutMs || step.timeout_ms || 15000);
-        const deadline = Date.now() + (Number.isFinite(requestedTimeout) ? Math.max(250, Math.min(45000, requestedTimeout)) : 15000);
-        do {
+      } catch { /* Chrome may have already dispatched the navigation. */ }
+      while (Date.now() < deadline) {
+        throwIfTaskAborted();
+        actual = await chrome.tabs.get(tabId).catch(() => null);
+        if (!actual) break;
+        // History navigation can swap renderer targets. Wait for the committed
+        // URL before querying CDP, and retry only the observation.
+        if (!actual.pendingUrl && urlMatches(String(actual.url || ""), expectedUrl)) {
+          const position = await promiseWithTimeout(
+            cdp(tabId, "Page.getNavigationHistory", {}), Math.max(1, deadline - Date.now()),
+            () => codedError("CDP_TIMEOUT", "History readback exceeded the navigation deadline."),
+          ).catch(() => null);
           throwIfTaskAborted();
-          const [position, tab] = await Promise.all([
-            cdp(tabId, "Page.getNavigationHistory", {}),
-            chrome.tabs.get(tabId),
-          ]);
-          const current = position.entries?.[Number(position.currentIndex)];
-          if (current?.id === target.id && !tab.pendingUrl && urlMatches(String(tab.url || ""), expectedUrl)) {
-            loaded = tab;
+          const current = position?.entries?.[Number(position.currentIndex)];
+          if (current?.id === target.id) {
+            const confirmed = await chrome.tabs.get(tabId).catch(() => null);
+            if (confirmed && !confirmed.pendingUrl && urlMatches(String(confirmed.url || ""), expectedUrl)) loaded = confirmed;
             break;
           }
-          await abortableSleep(100, taskAbortController?.signal);
-        } while (Date.now() < deadline);
-      } catch { /* An interrupted history command may have committed. */ }
+        }
+        await abortableSleep(Math.min(100, Math.max(0, deadline - Date.now())), taskAbortController?.signal);
+      }
       if (!loaded) {
-        const actual = await chrome.tabs.get(tabId).catch(() => null);
+        throwIfTaskAborted();
+        actual = await chrome.tabs.get(tabId).catch(() => null);
         throw codedError("navigation_effect_unverified", "History entry was not confirmed. Read the current tab before retrying.", {
           tabId, requestedUrl: expectedUrl, actualUrl: String(actual?.url || ""), expectedHistoryEntryId: target.id,
           readback_required_before_retry: true, do_not_repeat_mutation: true,

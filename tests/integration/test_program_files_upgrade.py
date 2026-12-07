@@ -96,18 +96,23 @@ def test_upgrade(delivery, setup, payload, scratch):
                RPSUITE_ALLOWED_ROOT=str(state.parent / "workspace"))
     python = install / "runtime/windows-x64-3.15.2/python.exe"
     command = "import os,sys;sys.path.insert(0,os.getcwd());from rp_local_agent.main import run;raise SystemExit(run())"
-    proc = subprocess.Popen([python, "-B", "-c", command], env=env, cwd=install)
-    try:
+
+    def wait_for_health(process):
         until = monotonic() + 40
         while True:
             try:
                 with urlopen("http://127.0.0.1:19487/health", timeout=3) as response:
-                    assert json.load(response)["component"] == "rp_local_agent"
-                break
+                    health = json.load(response)
+                    assert health["component"] == "rp_local_agent"
+                    return health
             except URLError:
-                if proc.poll() is not None or monotonic() >= until:
+                if process.poll() is not None or monotonic() >= until:
                     raise
                 sleep(0.5)
+
+    proc = subprocess.Popen([python, "-B", "-c", command], env=env, cwd=install)
+    try:
+        wait_for_health(proc)
         secret = state / "native-host-secret.txt"
         identity = sha256(secret.read_bytes()).digest()
         run_setup("upgrade")
@@ -121,6 +126,11 @@ def test_upgrade(delivery, setup, payload, scratch):
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, KEY, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
             assert Path(winreg.QueryValueEx(key, "InstallLocation")[0]) == install
         assert len(list(install.glob("unins*.exe"))) == 1
+        proc = subprocess.Popen([python, "-B", "-c", command], env=env, cwd=install)
+        assert wait_for_health(proc)["release_version"] == VERSION
+        subprocess.run([sys.executable, Path(__file__).with_name("test_rebuilt_native_host.py"), install],
+                       check=True, timeout=75)
+        assert sha256(secret.read_bytes()).digest() == identity
     finally:
         if proc.poll() is None:
             (state / "controller-stop.request").touch()

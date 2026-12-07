@@ -1,5 +1,6 @@
 <?php
 if ( ! defined( 'ABSPATH' ) && ! defined( 'PRSTUDIO_UC_TESTING' ) ) { exit; }
+require_once __DIR__ . '/class-prstudio-uc-local-capabilities.php';
 
 /**
  * RpSuite 2.0.0 Single Execution Plane Command Compiler.
@@ -50,11 +51,24 @@ final class PRSTUDIO_UC_Command_Compiler {
     private static function runtime_routes(): array {
         if ( null !== self::$compact_routes ) { return self::$compact_routes; }
         $path = self::root() . 'contract/command-routes-compact.json';
-        if ( ! is_file( $path ) ) { return self::warm(); }
-        $raw = file_get_contents( $path, false, null, 0, 2097153 );
-        $data = is_string($raw) && strlen($raw) <= 2097152 ? json_decode($raw,true) : null;
-        if ( ! is_array($data) || ! isset($data['routes'], $data['exact']['capability'], $data['exact']['tool'], $data['counts'], $data['command_routes_hash']) ) {
-            throw new RuntimeException('compact_command_routes_invalid');
+        if ( is_file( $path ) ) {
+            $raw = file_get_contents( $path, false, null, 0, 2097153 );
+            $data = is_string($raw) && strlen($raw) <= 2097152 ? json_decode($raw,true) : null;
+            if ( ! is_array($data) || ! isset($data['routes'], $data['exact']['capability'], $data['exact']['tool'], $data['counts'], $data['command_routes_hash']) ) {
+                throw new RuntimeException('compact_command_routes_invalid');
+            }
+        } else {
+            $data = self::warm();
+        }
+        // The public manual names the typed tools. Their existing opcodes are
+        // stored under canonical dotted routes in the prepared index.
+        foreach (array('browser_baseline_audit'=>'browser.baseline.audit',
+                      'browser_visual_baseline_create'=>'browser.visual_baseline.create') as $tool=>$route) {
+            $definition = $data['routes'][$route] ?? null;
+            if (!isset($data['exact']['tool'][$tool]) && ($definition['id'] ?? null) === $tool
+                && ($definition['kind'] ?? '') === 'tool' && ($definition['executor_lane'] ?? '') === 'browser') {
+                $data['exact']['tool'][$tool] = $definition;
+            }
         }
         return self::$compact_routes = $data;
     }
@@ -1633,7 +1647,9 @@ final class PRSTUDIO_UC_Command_Compiler {
         if(count($kinds)>1&&!$declared)return self::invalid_ir('command_operation_ownership_ambiguous',$envelope,array('candidates'=>$kinds));
         $local_tool = 'tool' === $declared && (in_array($raw, self::EXACT_LOCAL_READS, true)
             || in_array($raw, array('local.fs.write', 'local.process.start'), true));
-        if($declared&&!isset($kinds[$declared])&&!isset($registry['routes'][$raw])&&!$local_tool)return self::invalid_ir('command_operation_kind_conflict',$envelope);
+        $local_registry = in_array($declared, array('tool','capability'), true)
+            && '' !== PRSTUDIO_UC_Local_Capabilities::action_for($raw);
+        if($declared&&!isset($kinds[$declared])&&!isset($registry['routes'][$raw])&&!$local_tool&&!$local_registry)return self::invalid_ir('command_operation_kind_conflict',$envelope);
         $resolved=self::compile_resolved($envelope);
         if(!empty($resolved['compiled'])&&!empty($envelope['operation'])&&!empty($envelope['intent'])){
             $claim=$envelope;unset($claim['operation'],$claim['operation_kind']);$claimed=self::compile_resolved($claim);
@@ -1675,6 +1691,18 @@ final class PRSTUDIO_UC_Command_Compiler {
             );
             foreach($exactDomains as $prefix=>$domains){
                 if(str_starts_with($intent,$prefix)){$allowed=$domains;break;}
+            }
+        }
+        // For a canonical native WordPress capability, discovery owns the
+        // semantic domain. This never changes the selected executor or effect.
+        if ($domain && !$allowed && 'wordpress_native' === $lane
+            && 'capability' === $declared && ($resolved['route_match'] ?? '') === 'explicit_operation_kind_capability'
+            && $raw === $intent && isset($registry['exact']['capability'][$intent])
+            && class_exists('PRSTUDIO_UC_Capability_Registry')) {
+            $known = PRSTUDIO_UC_Capability_Registry::get($intent);
+            if (($known['id'] ?? '') === $intent && ($known['source']['kind'] ?? '') === 'native'
+                && self::segment((string)($known['domain'] ?? '')) === $domain) {
+                $allowed[] = $domain;
             }
         }
         // The unified metadata catalog contains exact capability IDs with
@@ -1901,31 +1929,23 @@ final class PRSTUDIO_UC_Command_Compiler {
         // opcodes but the WordPress bridge previously exposed none of them.
         // Route typed requests to the existing Local executor, never PHP stubs.
         // Exact operation identifiers also work without an entity alias.
-        $registry_routes = array(
-            'skill'=>array('list'=>'skill.list','get'=>'skill.get','match'=>'skill.match','register'=>'skill.register','delete'=>'skill.delete'),
-            'workflow'=>array('list'=>'workflow.list','get'=>'workflow.get','register'=>'workflow.register','delete'=>'workflow.delete','plan'=>'workflow.plan','execute'=>'workflow.execute','run'=>'workflow.execute','resume'=>'workflow.resume'),
-            'subtask'=>array('list'=>'subtask.list'),
-        );
-        $registry_action = '';
         $raw_registry_operation = strtolower(trim((string)($envelope['operation']??'')));
-        if ($local_owner && isset($registry_routes[$local_entity])) {
-            $registry_action = $registry_routes[$local_entity][self::segment($raw_registry_operation)] ?? '';
+        $registry_action = PRSTUDIO_UC_Local_Capabilities::action_for($raw_registry_operation);
+        if ('' === $registry_action && $local_owner && in_array($local_entity, array('skill','workflow','subtask'), true)) {
+            $verb = self::segment($raw_registry_operation);
+            if ('workflow' === $local_entity && 'run' === $verb) $verb = 'execute';
+            $registry_action = PRSTUDIO_UC_Local_Capabilities::action_for('local.' . $local_entity . '.' . $verb);
         }
         if ('' === $registry_action && in_array($local_domain, array('local','local_core'), true)) {
-            foreach($registry_routes as $registry_group) {
-                if (in_array($raw_registry_operation, $registry_group, true)) { $registry_action = $raw_registry_operation; break; }
-            }
-            if (str_starts_with($raw_registry_operation,'local.')) {
-                $without_local = substr($raw_registry_operation,6);
-                foreach($registry_routes as $registry_group) {
-                    if(in_array($without_local,$registry_group,true)) { $registry_action = $without_local; break; }
-                }
-            }
+            $registry_action = PRSTUDIO_UC_Local_Capabilities::action_for('local.' . $raw_registry_operation);
         }
         if ('' !== $registry_action) {
             if (!isset($args['skill_id']) && in_array($registry_action,array('skill.get','skill.delete'),true) && count($targets)===1) $args['skill_id']=(string)$targets[0];
             if (!isset($args['workflow_id']) && in_array($registry_action,array('workflow.get','workflow.delete','workflow.plan','workflow.execute','workflow.resume'),true) && count($targets)===1) $args['workflow_id']=(string)$targets[0];
             $registry_read_only=in_array($registry_action,array('skill.list','skill.get','skill.match','workflow.list','workflow.get','subtask.list'),true);
+            if (!$registry_read_only && !empty($envelope['read_only'])) {
+                return self::invalid_ir('read_only_intent_cannot_escalate_to_mutation', $envelope);
+            }
             return self::structured_local_core_route($registry_action,$args,$targets,$registry_read_only,'structured_local_registry_owner');
         }
         // Desktop observation -> exact window binding -> one UI action -> re-observe.
