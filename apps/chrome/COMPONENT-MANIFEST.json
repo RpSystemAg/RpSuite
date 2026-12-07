@@ -2035,8 +2035,8 @@
     },
     {
       "path": "service-worker.js",
-      "bytes": 766774,
-      "sha256": "6bca31585218fe0ea498e745f87a73a424291e365245214c0c22ba41df0e6bc2"
+      "bytes": 767030,
+      "sha256": "e9f68fb29a28436d3c78ee231f27ea19f4c8a86c853543e4d01698a682dfa0f5"
     },
     {
       "path": "sidepanel.css",
@@ -2063,7 +2063,7 @@
   "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "ffe0357a0d67c0b4854dbd13b6e457208c2c1c6319e4e0eb8c359660e3d0645e",
+  "tree_digest": "f9aefbfcbd1b11e190fdd3ffb92e774f275bf44fd3013c140be7283c950ef847",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.29",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
