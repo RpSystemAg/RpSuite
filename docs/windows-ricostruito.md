@@ -1,6 +1,6 @@
 # RpSuite Local per Windows
 
-La build `3.1.0.83-rebuilt.35` usa il launcher e l’agente del repository, Python 3.15.2, Playwright 1.65.3 e il Native Host compilabile dai sorgenti. Il campo `release_version` di `/health` e `local.status` identifica la build in esecuzione.
+La build `3.1.0.83-rebuilt.36` usa il launcher e l’agente del repository, Python 3.15.2, Playwright 1.65.3 e il Native Host compilabile dai sorgenti. Il campo `release_version` di `/health` e `local.status` identifica la build in esecuzione.
 
 L’installer copia i file in `%LOCALAPPDATA%\Programs\RpSuite Local` e registra il Native Host per Chrome e Edge per l’utente corrente. Dal menu Start apri **RpSuite Local**. Il pulsante per Chrome copia negli appunti il percorso della cartella `BrowserExtension`. Da `chrome://extensions`, abilita **Modalità sviluppatore** e usa **Carica estensione non pacchettizzata** con quella cartella.
 
@@ -52,7 +52,7 @@ Per una distribuzione firmata, passa `--sign-command` con il comando Sign Tool d
 
 Il driver Playwright usa il pacchetto Python 1.65.3 e ricompila la libreria di utilità con le dipendenze del lockfile npm. Il build verifica le esportazioni del modulo e aggiorna le notifiche di licenza e gli hash dei file modificati nel RECORD di Playwright. L'avvio usa percorsi Win32 estesi per i moduli nativi inclusi e indica a Windows il percorso esatto dell'eseguibile Node.js. Il collaudo copia il runtime in un percorso lungo con caratteri accentati e usa Chromium per digitare testo e acquisire un'immagine.
 
-Il build applica correzioni mirate al bundle Playwright Core verificato e alle dipendenze JavaScript. Le tracce conservano le risorse HTTP, HTTPS, blob e le immagini raster inline. Il launcher Electron Windows passa gli argomenti direttamente all'eseguibile. Il parser INI rifiuta i segmenti riservati dei percorsi di configurazione. Il collaudo Chromium verifica anche gli URL salvati nello snapshot di una traccia.
+Il build applica correzioni mirate al bundle Playwright Core verificato e alle dipendenze JavaScript. Le tracce conservano le risorse HTTP, HTTPS, blob e le immagini raster inline. Il launcher Electron Windows passa gli argomenti direttamente all'eseguibile. Il parser INI rifiuta i segmenti riservati e applica le opzioni annidate a nuovi oggetti, preservando gli array. Il collaudo Chromium verifica anche gli URL salvati nello snapshot di una traccia.
 
 ## Connessione OAuth e ripresa (rebuilt.24)
 

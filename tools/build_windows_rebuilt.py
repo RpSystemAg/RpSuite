@@ -17,7 +17,7 @@ from check_delivery_layout import verify_layout
 
 
 WINDOWS = ROOT / "apps/windows"
-VERSION = "3.1.0.83-rebuilt.35"
+VERSION = "3.1.0.83-rebuilt.36"
 PLAYWRIGHT_VERSION = "1.65.3"
 PYTHON_HASH = "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62"
 DISTRIBUTION_REPOSITORY_FILES = (
@@ -95,6 +95,7 @@ def bundle_python(archive, wheels, payload):
     run(node, ROOT / "tools/playwright-driver/build.cjs", driver)
     run(node, ROOT / "tools/playwright-driver/harden-bundles.cjs", core)
     run(node, "--check", core)
+    run(node, ROOT / "tests/integration/test_playwright_ini.cjs", core)
     patched_launchers = patch_playwright_windows_launch(playwright)
     update_driver_record(runtime, core, driver, driver.with_suffix(".js.LICENSE"), *patched_launchers)
     run(runtime / "python.exe", "-B", "-c", "import playwright.sync_api, greenlet, pypdf, openpyxl, defusedxml")

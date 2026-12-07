@@ -41,13 +41,47 @@ function hardenCore(source) {
   ].join('\n'));
 
   source = replaceOnce(source,
-    'function setNestedValue(obj, dotPath, value2) {\n  const parts = dotPath.split(".");',
-    'function setNestedValue(obj, dotPath, value2) {\n  const parts = dotPath.split(".");\n'
-    + '  if (parts.some((part) => part === "__proto__" || part === "prototype" || part === "constructor"))\n'
-    + '    return;');
-  source = replaceOnce(source,
+    'function iniEntriesToConfig(entries) {\n  const config = {};',
+    'function iniEntriesToConfig(entries) {\n  let config = {};');
+  source = replaceOnce(source, '    setNestedValue(config, targetPath, value2);',
+    '    config = withIniValue(config, targetPath, value2);');
+  source = replaceOnce(source, [
+    'function setNestedValue(obj, dotPath, value2) {',
+    '  const parts = dotPath.split(".");',
+    '  let current = obj;',
+    '  for (let i = 0; i < parts.length - 1; i++) {',
+    '    const part = parts[i];',
     '    if (!(part in current) || typeof current[part] !== "object" || current[part] === null)',
-    '    if (!Object.hasOwn(current, part) || typeof current[part] !== "object" || current[part] === null)');
+    '      current[part] = {};',
+    '    current = current[part];',
+    '  }',
+    '  current[parts[parts.length - 1]] = value2;',
+    '}',
+  ].join('\n'), [
+    'function withIniValue(obj, dotPath, value2) {',
+    '  const parts = dotPath.split(".");',
+    '  if (parts.some(part => part === "__proto__" || part === "prototype" || part === "constructor"))',
+    '    return obj;',
+    '  const parents = [];',
+    '  let current = obj;',
+    '  for (const part of parts) {',
+    '    const descriptor = Object.getOwnPropertyDescriptor(current, part);',
+    '    if (descriptor && !Object.hasOwn(descriptor, "value"))',
+    '      throw new TypeError("INI entries must be data properties");',
+    '    const copy = Object.defineProperties(Array.isArray(current) ? [] : {}, Object.getOwnPropertyDescriptors(current));',
+    '    parents.push({ copy, part, descriptor });',
+    '    const child = descriptor?.value;',
+    '    current = child !== null && typeof child === "object" ? child : {};',
+    '  }',
+    '  let result = value2;',
+    '  for (const { copy, part, descriptor } of parents.reverse()) {',
+    '    const attributes = descriptor ?? { writable: true, enumerable: true, configurable: true };',
+    '    Object.defineProperty(copy, part, { ...attributes, value: result });',
+    '    result = copy;',
+    '  }',
+    '  return result;',
+    '}',
+  ].join('\n'));
 
   // Launch the real Electron executable with structured arguments on Windows.
   source = replaceOnce(source, [
