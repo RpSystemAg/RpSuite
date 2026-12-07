@@ -1,6 +1,15 @@
 const fs = require('node:fs');
 const { createHash } = require('node:crypto');
 
+// Quote a value in JavaScript source, including characters significant in HTML.
+function serializeScriptValue(value) {
+  const serialized = JSON.stringify(value);
+  return typeof serialized === 'string'
+    ? serialized.replace(/[<>&/\u2028\u2029]/g, character =>
+        '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0'))
+    : serialized;
+}
+
 function replaceOnce(source, before, after) {
   const index = source.indexOf(before);
   if (index === -1 || source.indexOf(before, index + before.length) !== -1) {
@@ -83,6 +92,19 @@ function hardenCore(source) {
     '}',
   ].join('\n'));
 
+  // Keep data literals safe in the generated initialization and WebView scripts.
+  const scriptArguments = [
+    'JSON.stringify(this._browserContext._browser.options.name)',
+    'JSON.stringify(this._context.guid)',
+    'JSON.stringify(kCoverageTakeName)}, ${this._sessionId()}',
+    '.addBinding(${JSON.stringify(name)}, ${!!noGlobal})',
+    '.removeBinding(${JSON.stringify(name)})',
+    'document.write(${JSON.stringify(content)})',
+  ];
+  for (const argument of scriptArguments) {
+    source = replaceOnce(source, argument, argument.replace('JSON.stringify(', 'serializeScriptValue('));
+  }
+
   // Launch the real Electron executable with structured arguments on Windows.
   source = replaceOnce(source, [
     '        let shell = false;',
@@ -97,10 +119,13 @@ function hardenCore(source) {
     String.raw`  return str.replace(/"/g, '\\"');`,
     '}',
     '',
-  ].join('\n'), '');
+  ].join('\n'), serializeScriptValue.toString() + '\n');
 }
 
 function hardenUtils(source) {
+  source = replaceOnce(source,
+    'function esc(str) {\n  return JSON.stringify(str);\n}',
+    serializeScriptValue.toString() + '\nfunction esc(str) {\n  return serializeScriptValue(str);\n}');
   source = replaceOnce(source,
     'functionName.indexOf("." + methodName) != functionName.length - methodName.length - 1',
     '!functionName.endsWith("." + methodName)');

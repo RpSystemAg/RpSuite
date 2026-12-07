@@ -52,7 +52,7 @@ Per una distribuzione firmata, passa `--sign-command` con il comando Sign Tool d
 
 Il driver Playwright usa il pacchetto Python 1.65.3 e ricompila la libreria di utilità con le dipendenze del lockfile npm. Il build verifica le esportazioni del modulo e aggiorna le notifiche di licenza e gli hash dei file modificati nel RECORD di Playwright. L'avvio usa percorsi Win32 estesi per i moduli nativi inclusi e indica a Windows il percorso esatto dell'eseguibile Node.js. Il collaudo copia il runtime in un percorso lungo con caratteri accentati e usa Chromium per digitare testo e acquisire un'immagine.
 
-Il build applica correzioni mirate al bundle Playwright Core verificato e alle dipendenze JavaScript. Le tracce conservano le risorse HTTP, HTTPS, blob e le immagini raster inline. Il launcher Electron Windows passa gli argomenti direttamente all'eseguibile. Il parser INI rifiuta i segmenti riservati e applica le opzioni annidate a nuovi oggetti, preservando gli array. Il collaudo Chromium verifica anche gli URL salvati nello snapshot di una traccia.
+Il build applica correzioni mirate al bundle Playwright Core verificato e alle dipendenze JavaScript. Le tracce conservano le risorse HTTP, HTTPS, blob e le immagini raster inline. Il launcher Electron Windows passa gli argomenti direttamente all'eseguibile. Il parser INI rifiuta i segmenti riservati e applica le opzioni annidate a nuovi oggetti, preservando gli array. I valori usati negli script browser e nel codice generato da Zod vengono codificati come dati, inclusi i caratteri significativi per HTML e i separatori Unicode. I collaudi verificano le opzioni INI, la validazione Zod, il binding browser e gli URL salvati nello snapshot di una traccia.
 
 ## Connessione OAuth e ripresa (rebuilt.24)
 

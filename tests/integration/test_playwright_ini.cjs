@@ -4,7 +4,16 @@ const os = require('node:os');
 const path = require('node:path');
 
 async function main() {
-  const { tools } = require(path.resolve(process.argv[2]));
+  const core = path.resolve(process.argv[2]);
+  const { tools } = require(core);
+  const { z } = require(path.join(path.dirname(core), 'utilsBundle.js'));
+  const label = 'Campo "<>&/\u2028\u2029"';
+  const schema = z.object({ [label]: z.string() });
+  const payload = { [label]: 'valore' };
+  assert.deepEqual(schema.parse(payload), payload);
+  const compiled = z.compile(schema);
+  assert.notEqual(compiled, schema);
+  assert.deepEqual(compiled.parse(payload), payload);
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rpsuite-ini-'));
   try {
     const configPath = path.join(folder, 'browser.ini');
@@ -22,7 +31,7 @@ async function main() {
     assert.ok(Array.isArray(config.browser.launchOptions.args));
     assert.deepEqual(config.browser.launchOptions.args.slice(0, 2), ['--first', '--updated']);
     assert.equal(Object.hasOwn(config, 'constructor'), false);
-    console.log('Playwright MCP INI preserves nested options and arrays');
+    console.log('Playwright MCP INI and generated Zod validation preserve data');
   } finally {
     await fs.rm(folder, { recursive: true, force: true });
   }

@@ -168,6 +168,10 @@ with TemporaryDirectory() as state:
                        lambda route: route.fulfill(content_type="text/html", body=fixture))
             page.goto("https://rpsuite.invalid/fixture")
             assert page.get_by_role("textbox").input_value() == "Pronto"
+            binding_name = 'Campo "<>&/\\u2028\\u2029"'
+            context.expose_binding(binding_name, lambda source: "binding con Unicode")
+            page.reload()
+            assert page.evaluate("(name) => window[name]()", binding_name) == "binding con Unicode"
             context.tracing.stop(path=trace)
             with ZipFile(trace) as archive:
                 snapshots = [
