@@ -269,6 +269,12 @@ class WorkflowExecutor:
         result['canonical_run_id']=oid
         return result
 
+    def plan(self, workflow_id, arguments=None, objective_id=None):
+        if not self.registry.get('workflow', workflow_id):
+            raise KeyError('workflow_not_found')
+        objective = self.supervisor.create_objective(objective_id, correlation_id='workflow:'+workflow_id)
+        return self.registry.plan_workflow(objective['objective_id'], workflow_id, arguments)
+
     def execute(self, workflow_id, arguments=None, objective_id=None, *, allowed_opcodes=None):
         wf=self.registry.get('workflow',workflow_id)
         if not wf: raise KeyError('workflow_not_found')

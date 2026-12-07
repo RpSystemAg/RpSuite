@@ -66,7 +66,9 @@ class Dispatcher:
         if opcode=='workflow.list':return {'workflows':self.registry.list('workflow')}
         if opcode=='workflow.get':return self.registry.get('workflow',a['workflow_id'])
         if opcode=='workflow.delete':return self.registry.delete('workflow',a['workflow_id'])
-        if opcode=='workflow.plan':return self.registry.plan_workflow(a['objective_id'],a['workflow_id'],a.get('arguments'))
+        if opcode=='workflow.plan':
+            if not self.workflow_executor:raise RuntimeError('workflow_executor_unavailable')
+            return self.workflow_executor.plan(a['workflow_id'],a.get('arguments'),a.get('objective_id'))
         if opcode=='workflow.canonical.execute':
             if not self.workflow_executor:raise RuntimeError('workflow_executor_unavailable')
             return self.workflow_executor.execute_canonical(a.get('scope_id'),a.get('request_id'),a.get('workflow_id'),a.get('arguments'))

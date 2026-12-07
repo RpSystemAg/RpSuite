@@ -30,9 +30,14 @@ class WorkflowReceiptTests(unittest.TestCase):
                         ],
                     }})
                 request = {'workflow_id': 'first', 'arguments': {'path': str(source)}}
-                run = dispatcher.execute('workflow.execute', request)
+                plan = dispatcher.execute('workflow.plan', request)
+                self.assertEqual(plan['count'], 1)
+                identity = {'workflow_id': 'first', 'objective_id': plan['objective_id']}
+                self.assertEqual(dispatcher.execute('workflow.plan', {**request, **identity})['subtasks'], plan['subtasks'])
+                pending = dispatcher.execute('subtask.list', identity)['subtasks']
+                self.assertEqual([row['status'] for row in pending], ['planned'])
+                run = dispatcher.execute('workflow.execute', {**request, **identity})
                 self.assertEqual(run['results'][0]['steps'][0]['digest'], hashlib.sha256(source.read_bytes()).hexdigest())
-                identity = {'workflow_id': 'first', 'objective_id': run['objective_id']}
                 resumed = dispatcher.execute('workflow.resume', identity)
                 self.assertEqual(resumed['results'], run['results'])
                 for conflict in ({'workflow_id': 'other'}, {'arguments': {'path': 'changed'}}):

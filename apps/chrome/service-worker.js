@@ -4206,7 +4206,10 @@ async function executeStep(state, step) {
   const localStatusRead = step.type === "local_studio" && step.operation === "status"
     && (step.payload == null || (typeof step.payload === "object" && !Array.isArray(step.payload) && Object.keys(step.payload).length === 0));
   const localPageRead = step.type === "local_studio" && STUDIO_PAGE_OPERATIONS.has(step.operation);
-  if ((guardArgs.read_only === true || guardArgs.readOnly === true) && !safeReads.has(step.type) && !localStatusRead && !localPageRead) throw codedError("read_only_intent_cannot_escalate_to_mutation", "La richiesta read-only non può eseguire questo passo browser.", { tabId: Number(step.tabId || state?.tabId || 0), executed: false, mutated: false, stepType: step.type });
+  const currentPageBaseline = step.type === "contract_action" && step.action === "playwright_baseline_audit"
+    && String(step.args?.journey_mode || "").trim() !== "home_to_checkout"
+    && step.args?.discover_journey !== true && step.args?.probe_wishlist !== true;
+  if ((guardArgs.read_only === true || guardArgs.readOnly === true) && !safeReads.has(step.type) && !localStatusRead && !localPageRead && !currentPageBaseline) throw codedError("read_only_intent_cannot_escalate_to_mutation", "La richiesta read-only non può eseguire questo passo browser.", { tabId: Number(step.tabId || state?.tabId || 0), executed: false, mutated: false, stepType: step.type });
   const executionMode = stateExecutionMode(state);
   if (executionMode === VISUAL_STRICT_MODE) assertVisualStrictOperation(step?.type);
   switch (step.type) {
@@ -11675,7 +11678,10 @@ async function executeKnownContractAction(state, step) {
           const captured = size
             ? await captureVerifiedResponsiveScreenshot(tabId, expectedViewport, { deadlineAt: Date.now() + SCREENSHOT_CAPTURE_TIMEOUT_MS })
             : { image: await captureScreenshot(tabId,false,false,{visualStrict:true,deadlineAt:Date.now()+SCREENSHOT_CAPTURE_TIMEOUT_MS}), exact:true, degraded:false };
-          let artifact=null; try { artifact=await storeScreenshotArtifact(captured.image,state,results.length,{deadlineAt:Date.now()+SCREENSHOT_UPLOAD_TIMEOUT_MS}); } finally { releaseScreenshotBuffer(captured.image); }
+          let artifact = null;
+          try {
+            artifact = await storeScreenshotArtifact(captured.image, state, null, { deadlineAt: Date.now() + SCREENSHOT_UPLOAD_TIMEOUT_MS });
+          } finally { releaseScreenshotBuffer(captured.image); }
           const perf=perfRows?.[0]?.result||{};
           const row={ pageKind:page.kind, label:size?.label||size?.name||(size?`${size.width}x${size.height}`:"current"), viewport, artifact, url:String(perf.url||currentUrl), title:String(perf.title||current?.title||""), screenshot:{width:captured.image.width,height:captured.image.height,exact:Boolean(captured.exact),degraded:Boolean(captured.degraded),exactError:captured.exactError||null}, performanceEntries:{navigation:perf.navigation||null,paints:perf.paints||[],resourceSummary:perf.resourceSummary||null}, cdpMetrics:Object.fromEntries((cdpMetrics.metrics||[]).map((item)=>[item.name,item.value])), page:snapshot?{url:snapshot.url,title:snapshot.title,width:snapshot.page?.width,height:snapshot.page?.height}:null, accessibilityIssues:accessibility?.issues||[], visualDefects:defects?.issues||[], visualDefectCount:Number(defects?.issueCount||0), readOnly:true };
           results.push(row); pageDefects.push(...(defects?.issues||[]));
@@ -11690,7 +11696,9 @@ async function executeKnownContractAction(state, step) {
     }
     if (operationError && restoreError) throw codedError("BASELINE_OPERATION_AND_CLEANUP_FAILED","Baseline e ripristino viewport sono falliti.",{operation:serializeError(operationError),cleanup:serializeError(restoreError)});
     if (restoreError) throw restoreError; if (operationError) throw operationError;
-    return { tabId, action, readOnly:true, journeyMode:journeyEnabled?journeyMode:null, pagePlan, pageSummaries, profilerUsed:false, semanticFallbackUsed:false, requestedUrl, actualUrl:results?.[0]?.url||actualUrl, results, count:results.length, viewportRestored:emulated, verified:results.every((row)=>row.viewport?.matched!==false), modelVisibleCallBudget:Number(args.model_visible_call_budget||3), batching:{singleBrowserTask:true,pages:pagePlan.length,viewports:matrix.length,captures:results.length} };
+    const verified = results.length > 0 && results.every((row) => row.viewport?.matched === true
+      && row.screenshot.exact && !row.screenshot.degraded && row.artifact?.verified === true);
+    return { tabId, action, readOnly:true, journeyMode:journeyEnabled?journeyMode:null, pagePlan, pageSummaries, profilerUsed:false, semanticFallbackUsed:false, requestedUrl, actualUrl:results?.[0]?.url||actualUrl, results, count:results.length, viewportRestored:emulated, verified, degraded:!verified, modelVisibleCallBudget:Number(args.model_visible_call_budget||3), batching:{singleBrowserTask:true,pages:pagePlan.length,viewports:matrix.length,captures:results.length} };
   }
 
   if (action === "playwright_lighthouse_audit") {

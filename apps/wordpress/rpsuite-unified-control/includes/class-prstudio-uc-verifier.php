@@ -54,6 +54,29 @@ final class PRSTUDIO_UC_Verifier {
 		return isset( self::STANDALONE_LIFECYCLE[$action] );
 	}
 
+	public static function workflow_plan_receipt( array $task, array $result, array $receipt ): array {
+		$args = (array) ( $task['arguments'] ?? array() );
+		$task_id = self::text_value( $task['task_uuid'] ?? '' );
+		$workflow_id = self::text_value( $result['workflow_id'] ?? '' );
+		$objective_id = self::text_value( $result['objective_id'] ?? '' );
+		$subtasks = $result['subtasks'] ?? null;
+		$readback = (array) ( $receipt['readback'] ?? array() );
+		$valid = 'workflow.plan' === ( $task['action'] ?? '' ) && '' !== $task_id
+			&& true === ( $result['ok'] ?? false ) && '' !== $workflow_id && $workflow_id === ( $args['workflow_id'] ?? null )
+			&& '' !== $objective_id && ( empty( $args['objective_id'] ) || $objective_id === $args['objective_id'] )
+			&& is_array( $subtasks ) && array_is_list( $subtasks ) && ! empty( $subtasks )
+			&& count( $subtasks ) === ( $result['count'] ?? null )
+			&& $task_id === ( $receipt['task_id'] ?? null ) && 'rpsuite.task-effect.v1' === ( $receipt['schema'] ?? null )
+			&& 'mutation' === ( $receipt['mutation_class'] ?? null ) && 'confirmed' === ( $receipt['effect'] ?? null )
+			&& '' !== self::text_value( $receipt['operation_id'] ?? '' ) && is_int( $receipt['attempt'] ?? null ) && $receipt['attempt'] > 0
+			&& true === ( $receipt['verified'] ?? false ) && true === ( $receipt['do_not_replay'] ?? false )
+			&& false === ( $receipt['readback_required'] ?? null ) && 'local_workflow_plan_readback' === ( $readback['method'] ?? null )
+			&& $workflow_id === ( $readback['workflow_id'] ?? null ) && $objective_id === ( $readback['objective_id'] ?? null )
+			&& $subtasks === ( $readback['subtasks'] ?? null );
+		return array( 'ok'=>$valid, 'effect_verified'=>$valid, 'verifier'=>'rpsuite_local_workflow_plan_readback',
+			'task_id'=>$task_id, 'reason'=>$valid ? '' : 'local_workflow_plan_readback_mismatch', 'receipt'=>$receipt );
+	}
+
 	private static function standalone_url_parts( $url ): ?array {
 		$parts = is_string( $url ) ? parse_url( $url ) : false;
 		if ( ! is_array( $parts ) || 'https' !== ( $parts['scheme'] ?? '' ) || empty( $parts['host'] ) || isset( $parts['user'] ) || isset( $parts['pass'] ) ) { return null; }
