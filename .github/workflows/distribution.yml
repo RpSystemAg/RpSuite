@@ -3,14 +3,45 @@ name: Distribution checks
 on:
   push:
     branches: [RpConnectorSystem]
+  pull_request:
+    branches: [RpConnectorSystem]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  distribution-layout:
+    if: github.ref == 'refs/heads/RpConnectorSystem' || github.base_ref == 'RpConnectorSystem'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the distribution under test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: delivery
+          persist-credentials: false
+      - name: Validate the source commit against main
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          commit=$(tr -d '\r\n' < delivery/Dipendenze/RELEASE-SOURCE.txt)
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          relation=$(gh api "repos/$GITHUB_REPOSITORY/compare/$commit...main?per_page=1" --jq .status)
+          [[ "$relation" == ahead || "$relation" == identical ]]
+          echo "sha=$commit" >> "$GITHUB_OUTPUT"
+      - name: Check out the exact source commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          path: source
+          persist-credentials: false
+      - name: Check root layout and portable ChatGPT archive
+        run: python3 -B source/tools/check_delivery_layout.py delivery
   windows-install:
     if: github.ref == 'refs/heads/RpConnectorSystem'
+    needs: distribution-layout
     runs-on: windows-2025
     timeout-minutes: 15
     steps:

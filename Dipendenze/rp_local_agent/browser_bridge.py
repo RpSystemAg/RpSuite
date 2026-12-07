@@ -437,7 +437,9 @@ class BrowserBridgeSession:
 
     @property
     def ready(self) -> bool:
-        return bool(self.extension_ws and not self.extension_ws.closed and self._extension_ready.is_set())
+        # The hello handler sends its ACK and commits readiness under this lock.
+        with self._lock:
+            return bool(self.extension_ws and not self.extension_ws.closed and self._extension_ready.is_set())
 
     def public_status(self) -> dict[str, Any]:
         with self._lock:
