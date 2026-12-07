@@ -142,6 +142,38 @@ def test_upgrade(delivery, setup, payload, scratch):
         subprocess.run([sys.executable, Path(__file__).with_name("test_rebuilt_native_host.py"), install],
                        check=True, timeout=75)
         assert sha256(secret.read_bytes()).digest() == identity
+
+        # Model the incomplete machine-wide install with a live agent and a
+        # browser registration whose manifest was removed by an earlier teardown.
+        winreg.DeleteKeyEx(winreg.HKEY_LOCAL_MACHINE, KEY, winreg.KEY_WOW64_64KEY, 0)
+        (install / "FILE-INTEGRITY.json").unlink()
+        (install / "rp_local_agent/main.py").unlink()
+        native.unlink()
+        for file in install.glob("unins*"):
+            file.unlink()
+        executable = native.with_name("RpSuite-NativeHost.exe")
+        original_native = executable.read_bytes()
+        try:
+            executable.write_bytes(b"invalid fixture")
+            run_setup("unrecognized-repair", error="remaining RpSuite binaries do not match")
+            assert proc.poll() is None
+            assert not native.exists()
+        finally:
+            executable.write_bytes(original_native)
+
+        run_setup("repair")
+        assert proc.wait(timeout=25) == 0
+        check_payload(install, delivery)
+        assert config.read_bytes() == config_bytes
+        assert sha256(secret.read_bytes()).digest() == identity
+        assert list(registrations()) == before_registrations
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, KEY, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+            assert Path(winreg.QueryValueEx(key, "InstallLocation")[0]) == install
+        proc = subprocess.Popen([python, "-B", "-c", command], env=env, cwd=install)
+        assert wait_for_health(proc)["release_version"] == portable_release(delivery)
+        subprocess.run([sys.executable, Path(__file__).with_name("test_rebuilt_native_host.py"), install],
+                       check=True, timeout=75)
+        print("Verified repair of an incomplete Program Files installation with retained identity", flush=True)
     finally:
         if proc.poll() is None:
             (state / "controller-stop.request").touch()
