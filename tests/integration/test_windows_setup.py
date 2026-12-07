@@ -32,8 +32,10 @@ def verify_delivery(delivery):
     source = Path(__file__).resolve().parents[2]
     sys.path.insert(0, str(source / "tools"))
     from build_windows_rebuilt import DISTRIBUTION_REPOSITORY_FILES, VERSION
+    from check_delivery_layout import verify_layout
     from release import load_component
 
+    verify_layout(delivery)
     dependencies = delivery / "Dipendenze"
     commit = subprocess.check_output(["git", "-C", source, "rev-parse", "HEAD"], text=True).strip()
     assert (dependencies / "RELEASE-SOURCE.txt").read_text(encoding="ascii").strip() == commit

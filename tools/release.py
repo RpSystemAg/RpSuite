@@ -1,4 +1,4 @@
-"""Build matching WordPress, Chrome and optional Windows release archives."""
+"""Build matching WordPress, Chrome, ChatGPT and optional Windows archives."""
 import argparse
 import base64
 from hashlib import sha256
@@ -9,6 +9,7 @@ from tempfile import NamedTemporaryFile
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
+CHATGPT_ARCHIVE = 'RpConnector-ChatGPT.zip'
 WINDOWS_BASE_MANIFEST_SHA256 = '56385e69a0384a171c30853e3f3117753305ca997aa13fb1a6e6e2e3fde2c501'
 
 
@@ -69,6 +70,29 @@ def load_component(root, manifest_name, is_chrome=False):
 
 def integrity_records(files):
     return {name: {'size': len(data), 'sha256': digest(data)} for name, data in sorted(files.items())}
+
+
+def chatgpt_files():
+    root = ROOT / 'integrations/chatgpt'
+    connector = root / 'rpconnector'
+    manifest = json.loads((connector / 'plugin.json').read_bytes())
+    manifest['name'] = 'rpconnector'
+    manifest['license'] = 'MIT'
+    manifest['repository'] = 'https://github.com/RpSystemAg/RpSuite'
+    openai = manifest['extensions']['com.openai']
+    del openai['apps']
+    description = 'Collega WordPress, WooCommerce, Browser e RpSuite Local tramite il gateway MCP OAuth.'
+    manifest['description'] = description
+    openai['interface'].update(shortDescription='Controlla la tua RpSuite', longDescription=description)
+    mcp = json.loads((connector / 'mcp.json').read_bytes())
+    files = {'plugin.json': encode(manifest), 'mcp.json': encode(mcp)}
+    for package in (connector, root / 'rpsuite-personal'):
+        for skill in sorted(package.glob('skills/*/SKILL.md')):
+            path = skill.relative_to(package).as_posix()
+            if path in files:
+                raise ValueError(f'Duplicate ChatGPT skill {path}')
+            files[path] = skill.read_bytes()
+    return files
 
 
 def write_archive(target, files):
@@ -151,9 +175,11 @@ def main():
                 raise ValueError(f'Stale release manifest: {(root / manifest).relative_to(ROOT)}')
     wp_archive = options.output / f'RpSuite-WordPress-{wp_version}.zip'
     chrome_archive = options.output / f'RpSuite-Chrome-{chrome_version}.zip'
+    chatgpt_archive = options.output / CHATGPT_ARCHIVE
     write_archive(wp_archive, {'rpsuite-unified-control/' + name: value for name, value in wp.items()})
     write_archive(chrome_archive, {'BrowserExtension/' + name: value for name, value in chrome.items()})
-    output = [wp_archive, chrome_archive]
+    write_archive(chatgpt_archive, chatgpt_files())
+    output = [wp_archive, chrome_archive, chatgpt_archive]
     if options.windows_base:
         files, version = windows_files(options.windows_base, chrome, wp_archive.read_bytes())
         target = options.output / f'RpSuite-Local-{version}-Payload.zip'

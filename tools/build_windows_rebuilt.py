@@ -12,7 +12,8 @@ import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-from release import ROOT, digest, integrity_records, write_archive
+from release import CHATGPT_ARCHIVE, ROOT, digest, integrity_records, write_archive
+from check_delivery_layout import verify_layout
 
 
 WINDOWS = ROOT / "apps/windows"
@@ -161,6 +162,9 @@ def build_portable(destination, payload, installer, legacy_installer, release):
         shutil.copyfile(legacy_installer, dependencies / "Aggiorna-RpSuite-ProgramFiles.exe")
         shutil.copyfile(payload / "RpSuite-Local.exe", staged / "RpSuite-Local.exe")
         shutil.copyfile(payload / "Resources/RpSuite-WordPress.zip", staged / "RpSuite-WordPress.zip")
+        shutil.copyfile(release / CHATGPT_ARCHIVE, staged / CHATGPT_ARCHIVE)
+        shutil.copyfile(ROOT / "docs/prima-di-installare.md", staged / "README.md")
+        shutil.copyfile(ROOT / "LICENSE", staged / "LICENSE")
         shutil.copytree(payload / "BrowserExtension", staged / "BrowserExtension")
         for name in ("native-host", "rp_local_agent", "runtime"):
             shutil.copytree(payload / name, dependencies / name)
@@ -183,6 +187,7 @@ def build_portable(destination, payload, installer, legacy_installer, release):
         (dependencies / "SHA256SUMS.txt").write_text(
             "".join(f"{value}  {name}\n" for name, value in sorted(files.items())),
             encoding="utf-8", newline="\n")
+        verify_layout(staged)
         staged.rename(destination)
 
 

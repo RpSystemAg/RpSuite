@@ -4,7 +4,7 @@ RpSuite è composto da un plugin WordPress, un gateway HTTPS con OAuth, un agent
 
 ## 1. Preparare gli artefatti
 
-I sorgenti sono nel ramo predefinito `main`. I [pacchetti di distribuzione](https://github.com/RpSystemAg/RpSuite/tree/RpConnectorSystem) sono nel ramo `RpConnectorSystem`. Per Windows, verifica che il pacchetto approvato contenga l'installer firmato adatto alla tua installazione e leggi `Dipendenze/INSTALLAZIONE.md`. Il plugin richiede WordPress 6.5 o successivo e PHP 8.3 o successivo. WooCommerce serve per le operazioni di commercio.
+La [cartella di distribuzione](https://github.com/RpSystemAg/RpSuite/tree/RpConnectorSystem) è nel ramo `RpConnectorSystem`. I sorgenti sono in `main`. Per Windows, identifica l'installer adatto alla tua installazione e verifica hash e stato della firma Authenticode. Il plugin richiede WordPress 6.5 o successivo e PHP 8.3 o successivo. WooCommerce serve per le operazioni di commercio.
 
 Per compilare o controllare i sorgenti, clona il ramo `main`. Servono Python 3.12+, Node.js 24 e PHP 8.3+.
 
@@ -15,7 +15,7 @@ python tools/check.py
 python tools/release.py --output dist
 ```
 
-`tools/release.py` genera lo ZIP WordPress, lo ZIP Chrome e `SHA256SUMS.txt`. Per ricostruire il pacchetto Windows dai sorgenti usa `tools/build_windows_rebuilt.py` secondo la [guida di rilascio](sviluppo-e-rilascio.md#windows-e-firma).
+`tools/release.py` genera gli ZIP WordPress, Chrome e ChatGPT, con `SHA256SUMS.txt`. Per ricostruire il pacchetto Windows dai sorgenti usa `tools/build_windows_rebuilt.py` secondo la [guida di rilascio](sviluppo-e-rilascio.md#windows-e-firma).
 
 ## 2. Installare WordPress e il gateway
 
