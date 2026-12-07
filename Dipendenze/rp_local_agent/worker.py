@@ -285,6 +285,21 @@ class OutboundWorker:
         return {'method': 'local_registry_readback', 'action': action, 'id': identifier,
                 'objective_id': objective, 'completed_steps': len(rows)}
 
+    def _workflow_plan_readback(self, args, result):
+        objective_id = result.get('objective_id')
+        workflow_id = args['workflow_id']
+        if (result.get('ok') is not True or not objective_id or result.get('workflow_id') != workflow_id
+                or (args.get('objective_id') and objective_id != args['objective_id'])):
+            return None
+        rows = self.dispatcher.registry.list_subtasks(objective_id)
+        subtasks = [row['subtask_id'] for row in rows]
+        if (not subtasks or subtasks != result.get('subtasks') or len(subtasks) != result.get('count')
+                or any(row['workflow_id'] != workflow_id or
+                       row['arguments'].get('workflow_arguments') != (args.get('arguments') or {}) for row in rows)):
+            return None
+        return {'method':'local_workflow_plan_readback','workflow_id':workflow_id,
+                'objective_id':objective_id,'subtasks':subtasks}
+
     def _validate_reusable_procedure(self, action, args):
         kind, operation = action.split('.')
         registry = self.dispatcher.registry
@@ -452,6 +467,7 @@ class OutboundWorker:
         mutation_started = False
         read_only = mutation_class == 'read_only'
         process_start = action == 'local.process.start'
+        workflow_plan = action == 'workflow.plan'
         try:
             self.supervisor.mark_running(operation_id, token, fence)
             renewal = LeaseHeartbeat(
@@ -501,11 +517,13 @@ class OutboundWorker:
                     readback = self.dispatcher.browser.standalone_lifecycle_readback(action.rsplit('.', 1)[1], args, result)
                 elif procedure:
                     readback = self._procedure_readback(action, args, result)
+                elif workflow_plan:
+                    readback = self._workflow_plan_readback(args, result)
                 elif not process_start:
                     readback = self._write_readback(action, args)
             finally:
                 renewal.stop()
-            task_bound = procedure or process_start or action in BROWSER_LIFECYCLE_ACTIONS
+            task_bound = procedure or process_start or workflow_plan or action in BROWSER_LIFECYCLE_ACTIONS
             verified = read_only or bool(readback and (task_bound or readback['expected_sha256'] == readback['observed_sha256']))
             effect = None if read_only else self._effect_receipt(
                 {**op, 'fence_version': fence}, 'confirmed' if verified else 'reported', readback,
