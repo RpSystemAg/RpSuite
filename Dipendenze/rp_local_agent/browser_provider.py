@@ -5,7 +5,7 @@ from hashlib import sha256
 from pathlib import Path
 from re import fullmatch
 from urllib.parse import urlsplit
-from .util import sha256_file
+from .util import playwright_version, sha256_file
 
 class BrowserProvider:
     def __init__(self,state_dir:Path,bridge_manager=None):
@@ -65,8 +65,8 @@ class BrowserProvider:
         self._pw=sync_playwright().start()
     def _status_impl(self):
         try:
-            import playwright
-            installed=True
+            from playwright.sync_api import sync_playwright
+            installed=callable(sync_playwright)
         except Exception:
             installed=False
         exe=self._find_browser();managed=None
@@ -77,7 +77,7 @@ class BrowserProvider:
             except Exception:managed=None
         chosen=exe or managed
         bridge=self.bridge.status() if self.bridge else {'ready':False,'available':False,'exact_extension_tab_binding':False}
-        return {'configured':installed,'available':bool(installed and (chosen or bridge.get('available'))),'running':bool(self._browser) or bool(bridge.get('running')),'ready':bool(installed and (chosen or bridge.get('ready'))),'browser_executable':chosen,'browser_source':'system' if exe else ('playwright-managed' if managed else None),'engine':'microsoft/playwright-python','playwright_version':'1.65.2','exact_extension_tab_binding':bool(bridge.get('exact_extension_tab_binding')),'standalone_browser_ready':bool(installed and chosen),'extension_bridge_ready':bool(bridge.get('ready')),'extension_connected_sessions':int(bridge.get('connected_sessions') or 0),'existing_browser_bridge':bridge}
+        return {'configured':installed,'available':bool(installed and (chosen or bridge.get('available'))),'running':bool(self._browser) or bool(bridge.get('running')),'ready':bool(installed and (chosen or bridge.get('ready'))),'browser_executable':chosen,'browser_source':'system' if exe else ('playwright-managed' if managed else None),'engine':'microsoft/playwright-python','playwright_version':playwright_version(),'exact_extension_tab_binding':bool(bridge.get('exact_extension_tab_binding')),'standalone_browser_ready':bool(installed and chosen),'extension_bridge_ready':bool(bridge.get('ready')),'extension_connected_sessions':int(bridge.get('connected_sessions') or 0),'existing_browser_bridge':bridge}
     def status(self):return self._call(self._status_impl)
     def launch(self,headless=True,persistent_profile=None,viewport=None,dpr=1.0,record_video=False):return self._call(self._launch_impl,headless,persistent_profile,viewport,dpr,record_video)
     def connect_cdp(self,endpoint_url):return self._call(self._connect_cdp_impl,endpoint_url)
@@ -337,7 +337,7 @@ class BrowserProvider:
             mapped=self._extension_action(action)
             if not mapped:raise ValueError('unsupported_extension_playwright_action:'+str(action))
             result=self._act_impl(sid,mapped,args)
-        return {'ok':True,'handled':True,'engine':'microsoft/playwright-python','playwright_version':'1.65.2','transport':'rp-extension-protocol-v2','protocol_version':2,'browser_session_id':session.session_id,'tab_id':tab_id,'window_id':tab.get('windowId'),'target_binding':'exact_tab_id','result':result}
+        return {'ok':True,'handled':True,'engine':'microsoft/playwright-python','playwright_version':playwright_version(),'transport':'rp-extension-protocol-v2','protocol_version':2,'browser_session_id':session.session_id,'tab_id':tab_id,'window_id':tab.get('windowId'),'target_binding':'exact_tab_id','result':result}
     def _find_real_browser(self,browser_family='chrome'):
         family=str(browser_family or 'chrome').lower()
         if family in ('real_chrome','google_chrome'):family='chrome'
