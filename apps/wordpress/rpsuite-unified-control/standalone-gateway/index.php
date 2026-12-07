@@ -671,14 +671,23 @@ function rpsg_result_is_nonterminal(array $result): bool {
 function rpsg_rpc_structured_result(array $rpc): array {
     $result = is_array($rpc['result'] ?? null) ? $rpc['result'] : [];
     $structured = is_array($result['structuredContent'] ?? null) ? $result['structuredContent'] : [];
-    if ($structured) { return $structured; }
-    $content = is_array($result['content'] ?? null) ? $result['content'] : [];
-    foreach ($content as $item) {
-        if (!is_array($item) || (string)($item['type'] ?? '') !== 'text') { continue; }
-        $decoded = json_decode((string)($item['text'] ?? ''), true);
-        if (is_array($decoded)) { return $decoded; }
+    if (!$structured) {
+        foreach ((array)($result['content'] ?? []) as $item) {
+            if (!is_array($item) || ($item['type'] ?? '') !== 'text') continue;
+            $decoded = json_decode((string)($item['text'] ?? ''), true);
+            if (is_array($decoded)) { $structured = $decoded; break; }
+        }
     }
-    return $result;
+    if (($result['isError'] ?? false) !== true) return $structured ?: $result;
+
+    $structured['ok'] = false;
+    if (rpsg_result_is_nonterminal($structured) && !rpsg_job_terminal((string)($structured['status'] ?? ''))) {
+        $structured['status'] = 'failed';
+    }
+    $structured['terminal'] = true;
+    unset($structured['continuation_required'],$structured['context_only'],$structured['waiting_for_browser']);
+    $structured['error'] ??= ['code'=>'upstream_mcp_tool_error'];
+    return $structured;
 }
 
 function rpsg_token_access(string $token, bool $write = false): array {
@@ -1208,7 +1217,9 @@ function rpsg_job_tool_result(array $job, array $payload): array {
         $payload['image_delivery']=$delivery;
         if (isset($payload['result']['image_delivery'])) $payload['result']['image_delivery']=$delivery;
     }
-    $result = rpsg_tool_result($payload, false);
+    $status = (string)($job['status'] ?? '');
+    $result = rpsg_tool_result($payload, ($payload['ok'] ?? true) === false
+        || in_array($status, ['failed','dead_letter','execution_result_unverified'], true));
     if ($image) $result['content'][]=$image['block'];
     return $result;
 }
@@ -1822,7 +1833,8 @@ function rpsg_job_backend_step(array $job): ?array {
 }
 
 function rpsg_result_readback_action(array $result): ?array {
-    $page = $result['result'] ?? null;
+    $data = $result['data'] ?? null;
+    $page = is_array($data) && true === ($data['readback_only'] ?? false) ? $data : ($result['result'] ?? null);
     if (!is_array($page) || true !== ($page['readback_only'] ?? false) || true !== ($page['has_more'] ?? false)
         || 'json_utf8' !== ($page['encoding'] ?? null) || !is_string($page['json_page'] ?? null)
         || !preg_match('/^rb_[a-f0-9]{32}$/D', (string)($page['result_ref'] ?? ''))

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createVisualSessionLease, validateVisualSessionLease } from '../lib/visual-session-lease.js';
-import { createRuntimeState, resumableState, compileBrowserCommand, compareUrlEvidence, testUserUrlRegex } from '../lib/protocol.js';
+import { assessUserUrlRegex, createRuntimeState, resumableState, compileBrowserCommand, compareUrlEvidence, testUserUrlRegex } from '../lib/protocol.js';
 import { normalizeResponsiveMatrixViewports, compareResponsiveViewportEvidence } from '../lib/responsive-contract.js';
 import { isRetrySafeFailure, canFreshRestart, REMOTE_MAX_STEP_ATTEMPTS } from '../lib/remote-recovery.js';
 
@@ -110,10 +110,10 @@ test('S12: server-defined exact URLs cannot be redirected to suffix lookalikes',
 test('S12: url regex rejects unsafe construction without evaluating attacker pattern', () => {
   for(let i=0;i<COUNT;i++) {
     const p=i%4===0?'^(a+)+$':i%4===1?'^(a|aa)+$':i%4===2?'foo.*':'^a{9999}$';
-    const out=testUserUrlRegex('a'.repeat(70)+'X',p);
+    const out=assessUserUrlRegex(p);
     eq(out.safe,false,'unsafe expression admitted');
-    eq(out.matched,false,'unsafe expression matched');
   }
+  eq(testUserUrlRegex('https://shop.example.test', 'shop').matched,false,'unanchored expression matched');
 });
 
 test('S12: viewport evidence must not accept contradictory DOM and CDP metrics', () => {

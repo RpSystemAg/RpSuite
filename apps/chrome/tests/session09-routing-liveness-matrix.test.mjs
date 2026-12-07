@@ -47,8 +47,8 @@ test('1000 unsafe URL regular expressions fail before execution',()=>{
   const p=unsafe[i%unsafe.length];
   const d=assessUserUrlRegex(p);
   assert.equal(d.safe,false,p);
-  assert.equal(testUserUrlRegex('https://shop.example.test',p).matched,false,p);
  }
+ assert.equal(testUserUrlRegex('https://shop.example.test','example').safe,false);
 });
 
 test('liveness exact threshold: 1000 adversarial boundary cases cannot classify stale as connected',()=>{

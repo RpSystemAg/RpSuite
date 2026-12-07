@@ -73,12 +73,27 @@ $seed = [
     'args'=>['operation'=>'browser_open', 'args'=>['url'=>'https://fixture.invalid/']],
 ];
 $cancelledId = 'job_' . str_repeat('f', 24);
+$transportError = rpsg_rpc_structured_result(['result'=>[
+    'isError'=>true,
+    'structuredContent'=>['status'=>'pending','terminal'=>false,'next_action'=>['tool'=>'prstudio_job']],
+]]);
+expect_gateway(rpsg_worker_outcome($transportError, false) === 'failed' && !rpsg_result_is_nonterminal($transportError),
+    'an MCP tool error cannot look completed or enqueue another step');
+foreach (['failed','dead_letter','execution_result_unverified'] as $status) {
+    $job = array_replace($seed, ['status'=>$status]);
+    $wire = rpsg_job_tool_result($job, rpsg_job_view($job));
+    expect_gateway($wire['isError'] === true && $wire['structuredContent']['status'] === $status,
+        "job polling preserves the original MCP error for $status");
+}
 $readback = ['result'=>['readback_only'=>true,'has_more'=>true,'encoding'=>'json_utf8',
     'result_ref'=>'rb_'.str_repeat('c',32),'offset'=>0,'next_offset'=>4,'total_bytes'=>10,'json_page'=>'{"a"']];
 $firstPage = rpsg_job_view(array_replace($seed,['status'=>'execution_result_unverified','result'=>$readback]));
 expect_gateway($firstPage['verified'] !== true && $firstPage['result']['result']['offset'] === 0
     && $firstPage['next_action']['arguments']['args']['offset'] === 4 && $firstPage['do_not_repeat_mutation'],
     'gateway exposes the first stored page and its owner-bound readback without certifying a write');
+$envelopedReadback = ['result'=>$readback, 'data'=>$readback['result'], 'status'=>'pending', 'terminal'=>false];
+expect_gateway(rpsg_result_readback_action($envelopedReadback) === $firstPage['next_action'],
+    'the normalized WordPress envelope carries the same explicit readback cursor');
 $readback['result']['next_offset'] = 5;
 expect_gateway(rpsg_result_readback_action($readback) === null, 'gateway does not advertise an inconsistent byte cursor');
 foreach (['twin.sync','sentinel.scan'] as $name) {
