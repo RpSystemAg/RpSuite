@@ -1,7 +1,17 @@
 from __future__ import annotations
 import base64, hashlib, json, os, secrets, time
+from functools import lru_cache
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
+
+
+@lru_cache(maxsize=1)
+def playwright_version() -> str | None:
+    try:
+        return version("playwright")
+    except PackageNotFoundError:
+        return None
 
 def utc_ts() -> int:
     return int(time.time())

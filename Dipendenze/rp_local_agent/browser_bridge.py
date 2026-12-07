@@ -24,6 +24,8 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from .util import playwright_version
+
 PLAYWRIGHT_EXTENSION_PROTOCOL_VERSION = 2
 HELLO_ACK_VERSION = 1
 MAX_WS_MESSAGE_BYTES = 16 * 1024 * 1024
@@ -882,7 +884,7 @@ class BrowserBridgeManager:
             "running": bool(connected),
             "ready": bool(connected),
             "engine": "microsoft/playwright-python+rp-extension-protocol-v2",
-            "playwright_version": "1.65.2",
+            "playwright_version": playwright_version(),
             "extension_protocol_version": PLAYWRIGHT_EXTENSION_PROTOCOL_VERSION,
             "exact_extension_tab_binding": True,
             "sessions": sessions,
