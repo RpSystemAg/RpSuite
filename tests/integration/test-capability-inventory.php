@@ -161,8 +161,11 @@ echo "PASS sanitized tool manual preserves JSON object schemas and redacts sensi
 
 $cleanResult = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'clean_result');
 $readPage = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'read_result_page');
+$deliver = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'tool_success');
 $owner = ['client_id'=>'readback-fixture'];
-$response = ['rows'=>array_fill(0, 400, ['label'=>str_repeat('È🍐β', 70)])];
+$response = ['rows'=>array_fill(0, 400, ['label'=>str_repeat('È🍐β', 70),
+    'href'=>'https://example.test/?token=private-fixture'])];
+$expectedResponse = PRSTUDIO_UC_Memory::redact($response);
 $page = $cleanResult->invoke(null, $response, $owner);
 demand(!empty($page['result']['has_more']), 'Large response must use explicit readback pages');
 $ref = $page['result']['result_ref'];
@@ -180,10 +183,14 @@ do {
     $next = $page['next_action'];
     demand($next['tool'] === 'prstudio_command' && $next['arguments']['read_only']
         && $next['arguments']['args']['offset'] === strlen($assembled), 'Next action must read the exact next page');
-    $page = $readPage->invoke(null, $next['arguments']['args'], $owner);
+    $read = $readPage->invoke(null, $next['arguments']['args'], $owner);
+    $serialized = $deliver->invoke(null, $read, 'prstudio_command', '', $owner, $next['arguments']);
+    $page = $serialized['structuredContent']['result'];
+    demand(!$serialized['isError'] && $serialized['structuredContent']['data']['json_page'] === $read['result']['json_page'],
+        'The published MCP page projection must preserve the stored bytes');
 } while (strlen($assembled) < $item['total_bytes']);
 demand($item['complete'] && hash('sha256', $assembled) === $hash
-    && json_decode($assembled, true, 512, JSON_THROW_ON_ERROR) === $response, 'Paged MCP result lost data');
+    && json_decode($assembled, true, 512, JSON_THROW_ON_ERROR) === $expectedResponse, 'Paged MCP result lost data');
 echo "PASS complete UTF-8 result readback with verified hash and OAuth owner isolation\n";
 
 $directory = "$root/runtime/workflows";

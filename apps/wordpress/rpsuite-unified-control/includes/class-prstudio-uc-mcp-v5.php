@@ -941,8 +941,18 @@ final class PRSTUDIO_UC_MCP_V5 {
         return $prefix;
     }
 
-    private static function clean_result( $value, array $auth = array() ) {
-        if ( class_exists( 'PRSTUDIO_UC_Memory' ) ) { $value = PRSTUDIO_UC_Memory::redact( $value ); }
+    private static function clean_result( $value, array $auth = array(), bool $stored_readback = false ) {
+        if ( class_exists( 'PRSTUDIO_UC_Memory' ) ) {
+            // The authenticated reader returns a slice of a document already
+            // redacted before storage. Redacting arbitrary JSON fragments
+            // again can change their byte lengths and their checksum.
+            $stored_page = $stored_readback && is_array($value)
+                && true === ($value['result']['readback_only'] ?? false)
+                ? ($value['result']['json_page'] ?? null) : null;
+            if (is_string($stored_page)) unset($value['result']['json_page']);
+            $value = PRSTUDIO_UC_Memory::redact( $value );
+            if (is_string($stored_page)) $value['result']['json_page'] = $stored_page;
+        }
         // Context-leakage gauge: invariant BLOCKING (The Model's Tell, arXiv
         // week 2026-08-13..19). Un segreto non può mai uscire in una risposta
         // MCP: se il gauge rileva fuga dopo la redazione, la risposta viene
@@ -989,6 +999,10 @@ final class PRSTUDIO_UC_MCP_V5 {
             return self::read_result_page(array('result_ref'=>$id),$auth);
         }
         return $value;
+    }
+
+    private static function is_result_readback_call(string $name, array $args): bool {
+        return 'prstudio_command' === $name && 'result' === ($args['entity'] ?? '') && 'read' === ($args['operation'] ?? '');
     }
 
     /** Authenticated, byte-bounded readback of an already executed result. */
@@ -1118,7 +1132,7 @@ final class PRSTUDIO_UC_MCP_V5 {
         if ( 'browser_snapshot' === $tool_name ) {
             self::strip_snapshot_inline_images( $value );
         }
-        $value = self::clean_result( $value, $auth );
+        $value = self::clean_result( $value, $auth, self::is_result_readback_call($tool_name, $request_args) );
         $structured = self::envelope_from_value( $value, $correlation_id );
         $structured=PRSTUDIO_UC_Outcome::normalize($structured);
         $image=null;
@@ -3644,7 +3658,7 @@ final class PRSTUDIO_UC_MCP_V5 {
     }
     private static function call_tool_unguarded(string $name,array $args,array $auth) {
         $client_id=(string)($auth['client_id']??'');
-        if('prstudio_command'===$name&&'result'===($args['entity']??'')&&'read'===($args['operation']??''))return self::read_result_page(is_array($args['args']??null)?$args['args']:array(),$auth);
+        if(self::is_result_readback_call($name,$args))return self::read_result_page(is_array($args['args']??null)?$args['args']:array(),$auth);
         $runtime_lane_id='';$runtime_bootstrap_scope='caller_credential';
         $tool_def=self::tool_by_name($name);
         $needs_lane=$tool_def&&self::requires_lane($name,(array)($tool_def['annotations']??array()));
