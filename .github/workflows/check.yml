@@ -53,6 +53,7 @@ jobs:
           CREATE TABLE audit_products (id integer PRIMARY KEY, title text NOT NULL);
           INSERT INTO audit_products VALUES (1, 'Prodotto A'), (2, 'Prodotto β'), (3, 'Prodotto C');
           SQL
+          php -v | head -n 1
           php tests/integration/test-postgres-budget.php apps/wordpress/rpsuite-unified-control
       - name: Audit production dependencies of the Playwright driver
         run: npm audit --omit=dev --package-lock-only --ignore-scripts --prefix tools/playwright-driver --audit-level=high
