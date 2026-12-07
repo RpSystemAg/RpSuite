@@ -3,9 +3,11 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 from urllib.error import URLError
 from urllib.request import urlopen
@@ -112,6 +114,66 @@ def check_payload(install, delivery):
     print(f"Installed payload verified against the portable files: {len(records)}", flush=True)
 
 
+def verify_playwright_on_long_path(install, delivery):
+    from build_windows_rebuilt import PLAYWRIGHT_VERSION, windows_extended_path
+
+    original = delivery / "Dipendenze/runtime/windows-x64-3.15.2"
+    with TemporaryDirectory(prefix="rpsuite-path-") as directory:
+        scratch = windows_extended_path(Path(directory))
+        # Keep the executable itself under MAX_PATH and cross it at the native wheel.
+        runtime_tail = Path("agent-caffè") / original.name
+        padding = 225 - len(str(Path(directory) / runtime_tail / "python.exe")) - 1
+        assert 1 <= padding <= 255
+        target = scratch / ("a" * padding)
+        runtime = target / runtime_tail
+        try:
+            shutil.copytree(windows_extended_path(original), runtime)
+            native, = (runtime / "Lib/site-packages/greenlet").glob("_greenlet*.pyd")
+            assert len(str(native)) - 4 >= 260
+            script = """
+import sys
+from tempfile import TemporaryDirectory
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+sys.path.insert(0, sys.argv[1])
+from rp_local_agent.browser_provider import BrowserProvider
+
+with TemporaryDirectory() as state:
+    provider = BrowserProvider(Path(state))
+    try:
+        status = provider.status()
+        assert status["configured"] and status["browser_executable"], status
+        assert status["playwright_version"] == sys.argv[2], status
+    finally:
+        provider.shutdown()
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=status["browser_executable"], headless=True)
+        try:
+            page = browser.new_page()
+            page.set_content('<input aria-label="Termine">')
+            field = page.get_by_role("textbox", name="Termine")
+            field.fill("caffè 測試")
+            assert field.input_value() == "caffè 測試"
+            assert page.screenshot(type="jpeg").startswith(bytes((255, 216)))
+        finally:
+            browser.close()
+"""
+            # Use the launcher's ordinary Win32 path. Only the module loader needs the extended path.
+            python = str(runtime / "python.exe").removeprefix("\\\\?\\")
+            cli = subprocess.run([python, "-I", "-B", "-m", "playwright", "--version"],
+                                 capture_output=True, encoding="utf-8", errors="replace", timeout=30,
+                                 creationflags=subprocess.CREATE_NO_WINDOW)
+            assert cli.returncode == 0 and cli.stdout.startswith("Version "), (cli.stdout, cli.stderr)
+            result = subprocess.run([python, "-I", "-B", "-c", script, install, PLAYWRIGHT_VERSION],
+                                    capture_output=True, encoding="utf-8", errors="replace", timeout=60,
+                                    creationflags=subprocess.CREATE_NO_WINDOW)
+            assert result.returncode == 0, (result.returncode, result.stdout, result.stderr)
+        finally:
+            if target.is_dir():
+                shutil.rmtree(target)
+    print("Portable Playwright passed real Chromium input and JPEG capture over MAX_PATH", flush=True)
+
+
 def main():
     import winreg
     if os.name != "nt" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
@@ -128,6 +190,7 @@ def main():
     flags = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
     subprocess.run([delivery / "Setup.exe", *flags], check=True, timeout=180)
     check_payload(install, delivery)
+    verify_playwright_on_long_path(install, delivery)
     expected_release = json.loads((install / "FILE-INTEGRITY.json").read_bytes())["version"]
     test_embedded_powershell(install)
     test_agent_shell(install)

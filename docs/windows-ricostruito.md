@@ -1,6 +1,6 @@
 # RpSuite Local per Windows
 
-La build `3.1.0.83-rebuilt.33` usa il launcher e l’agente del repository, Python 3.15.2, Playwright 1.65.2 e il Native Host compilabile dai sorgenti. Il campo `release_version` di `/health` e `local.status` identifica la build in esecuzione.
+La build `3.1.0.83-rebuilt.34` usa il launcher e l’agente del repository, Python 3.15.2, Playwright 1.65.3 e il Native Host compilabile dai sorgenti. Il campo `release_version` di `/health` e `local.status` identifica la build in esecuzione.
 
 L’installer copia i file in `%LOCALAPPDATA%\Programs\RpSuite Local` e registra il Native Host per Chrome e Edge per l’utente corrente. Dal menu Start apri **RpSuite Local**. Il pulsante per Chrome copia negli appunti il percorso della cartella `BrowserExtension`. Da `chrome://extensions`, abilita **Modalità sviluppatore** e usa **Carica estensione non pacchettizzata** con quella cartella.
 
@@ -50,7 +50,7 @@ Per produrre anche la cartella a cinque elementi, aggiungi `--portable <nuova-ca
 
 Per una distribuzione firmata, passa `--sign-command` con il comando Sign Tool di Inno Setup e il segnaposto `$f`. Il compilatore applica lo stesso firmatario a entrambi i setup e ai disinstallatori. Controlla la firma Authenticode e il firmatario atteso dei file pubblicati dopo la build.
 
-Il driver Playwright mantiene l’API Python 1.65.2 e usa una ricompilazione della sola libreria di utilità Playwright Core 1.65.1. Il lockfile npm corregge le versioni di Hono, del suo adattatore Node, di ip-address e di minimatch. Il build verifica le esportazioni del modulo e rigenera le notifiche di licenza e gli hash dei due file modificati nel RECORD di Playwright.
+Il driver Playwright usa il pacchetto Python 1.65.3 e ricompila la libreria di utilità con le dipendenze del lockfile npm. Il build verifica le esportazioni del modulo e aggiorna le notifiche di licenza e gli hash dei file modificati nel RECORD di Playwright. L'avvio usa percorsi Win32 estesi per i moduli nativi inclusi e indica a Windows il percorso esatto dell'eseguibile Node.js. Il collaudo copia il runtime in un percorso lungo con caratteri accentati e usa Chromium per digitare testo e acquisire un'immagine.
 
 ## Connessione OAuth e ripresa (rebuilt.24)
 

@@ -17,10 +17,12 @@ from check_delivery_layout import verify_layout
 
 
 WINDOWS = ROOT / "apps/windows"
-VERSION = "3.1.0.83-rebuilt.33"
-PLAYWRIGHT_VERSION = "1.65.2"
+VERSION = "3.1.0.83-rebuilt.34"
+PLAYWRIGHT_VERSION = "1.65.3"
 PYTHON_HASH = "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62"
-DISTRIBUTION_REPOSITORY_FILES = (".gitattributes", ".github/dependabot.yml", ".github/workflows/distribution.yml")
+DISTRIBUTION_REPOSITORY_FILES = (
+    ".gitattributes", ".github/dependabot.yml", ".github/SECURITY.md", ".github/workflows/distribution.yml",
+)
 
 
 def run(*command):
@@ -79,15 +81,18 @@ def bundle_python(archive, wheels, payload):
     runtime.mkdir(parents=True)
     with ZipFile(archive) as python_zip:
         python_zip.extractall(runtime)
-    (runtime / "python315._pth").write_text("python315.zip\n.\nLib/site-packages\n", encoding="ascii")
+    (runtime / "python315._pth").write_text("python315.zip\n.\nLib/site-packages\nimport site\n", encoding="ascii")
+    shutil.copyfile(WINDOWS / "install/sitecustomize.py", runtime / "sitecustomize.py")
     run(sys.executable, "-m", "pip", "--isolated", "install", "--no-index", "--no-compile", "--require-hashes",
         "--only-binary=:all:", "--find-links", wheels, "--target", runtime / "Lib/site-packages",
         "--platform", "win_amd64", "--python-version", "3.15", "--abi", "cp315",
         "--implementation", "cp", "-r", WINDOWS / "install/requirements-win-x64.txt")
     normalize_pip_target(runtime)
-    driver = runtime / "Lib/site-packages/playwright/driver/package/lib/utilsBundle.js"
+    playwright = runtime / "Lib/site-packages/playwright"
+    driver = playwright / "driver/package/lib/utilsBundle.js"
     run(runtime / "Lib/site-packages/playwright/driver/node.exe", ROOT / "tools/playwright-driver/build.cjs", driver)
-    update_driver_record(runtime, driver)
+    patched_launchers = patch_playwright_windows_launch(playwright)
+    update_driver_record(runtime, driver, driver.with_suffix(".js.LICENSE"), *patched_launchers)
     run(runtime / "python.exe", "-B", "-c", "import playwright.sync_api, greenlet, pypdf, openpyxl, defusedxml")
     run(runtime / "python.exe", "-B", "-m", "playwright", "--version")
 
@@ -108,11 +113,32 @@ def normalize_pip_target(runtime):
             csv.writer(stream).writerows(rows)
 
 
-def update_driver_record(runtime, driver):
+def patch_playwright_windows_launch(playwright):
+    # CreateProcessW requires an explicit application name when its executable
+    # is too long to infer from the command line.
+    edits = (
+        ("_impl/transport.py", b"                    startupinfo=startupinfo,",
+         b"                    startupinfo=startupinfo,\n"
+         b"                    executable=(executable_path if executable_path.startswith('\\\\\\\\?\\\\') else None),"),
+        ("__main__.py", b"                [driver_executable, driver_cli, *sys.argv[1:]], env=get_driver_env()",
+         b"                [driver_executable, driver_cli, *sys.argv[1:]], env=get_driver_env(),\n"
+         b"                executable=(driver_executable if driver_executable.startswith('\\\\\\\\?\\\\') else None),"),
+    )
+    updated = []
+    for name, old, new in edits:
+        path = playwright / name
+        data = path.read_bytes()
+        if data.count(old) != 1:
+            raise ValueError(f"Unexpected Playwright launch code in {name}")
+        path.write_bytes(data.replace(old, new))
+        updated.append(path)
+    return updated
+
+
+def update_driver_record(runtime, *files):
     packages = runtime / "Lib/site-packages"
     record = packages / f"playwright-{PLAYWRIGHT_VERSION}.dist-info/RECORD"
-    updated = {path.relative_to(packages).as_posix(): path.read_bytes()
-               for path in (driver, driver.with_suffix(".js.LICENSE"))}
+    updated = {path.relative_to(packages).as_posix(): path.read_bytes() for path in files}
     with record.open(encoding="utf-8", newline="") as stream:
         rows = list(csv.reader(stream))
     for row in rows:
