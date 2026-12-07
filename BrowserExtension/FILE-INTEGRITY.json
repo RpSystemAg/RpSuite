@@ -11,8 +11,12 @@
       "sha256": "368b0e59f7fbcf619501b90460375a251d6aff47430aa0c9373851e306f425ba"
     },
     "COMPONENT-MANIFEST.json": {
-      "size": 77220,
-      "sha256": "25062d2b95c214dde9d78b0a6460945932311f15b901e6bc9d49ab075543bea8"
+      "size": 77362,
+      "sha256": "6d8691f88c854ad939a5708fdb86a217fa5bf976b74b779823e000ec7573d6c2"
+    },
+    "LICENSE": {
+      "size": 1077,
+      "sha256": "c193c1f0b3bd35e3c3e793e8f81c8cfc4944965e002ab0a6b606ec691bf97605"
     },
     "THIRD-PARTY-LICENSES/PLAYWRIGHT-APACHE-2.0.txt": {
       "size": 11601,
@@ -1627,8 +1631,8 @@
       "sha256": "5cf0fac76e0d5e7dbafddd826af0c7d44ae60232aedc32e766f660b208be2f0a"
     },
     "service-worker.js": {
-      "size": 766774,
-      "sha256": "6bca31585218fe0ea498e745f87a73a424291e365245214c0c22ba41df0e6bc2"
+      "size": 767716,
+      "sha256": "2c4c5e4bc0b71dc8b7e32ef09c5edde64ef9086774e6ae99634deff55aa6677a"
     },
     "sidepanel.css": {
       "size": 3583,
