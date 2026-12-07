@@ -941,7 +941,7 @@ final class PRSTUDIO_UC_MCP_V5 {
         return $prefix;
     }
 
-    private static function clean_result( $value, array $auth = array(), bool $stored_readback = false ) {
+    private static function clean_result( $value, array $auth = array(), bool $stored_readback = false, array $manual_schemas = array() ) {
         if ( class_exists( 'PRSTUDIO_UC_Memory' ) ) {
             // The authenticated reader returns a slice of a document already
             // redacted before storage. Redacting arbitrary JSON fragments
@@ -952,6 +952,7 @@ final class PRSTUDIO_UC_MCP_V5 {
             if (is_string($stored_page)) unset($value['result']['json_page']);
             $value = PRSTUDIO_UC_Memory::redact( $value );
             if (is_string($stored_page)) $value['result']['json_page'] = $stored_page;
+            if ($manual_schemas) $value = array_replace($value, $manual_schemas);
         }
         // Context-leakage gauge: invariant BLOCKING (The Model's Tell, arXiv
         // week 2026-08-13..19). Un segreto non può mai uscire in una risposta
@@ -1132,7 +1133,16 @@ final class PRSTUDIO_UC_MCP_V5 {
         if ( 'browser_snapshot' === $tool_name ) {
             self::strip_snapshot_inline_images( $value );
         }
-        $value = self::clean_result( $value, $auth, self::is_result_readback_call($tool_name, $request_args) );
+        $manual_schemas = array();
+        if ('prstudio_tool_manual' === $tool_name && !empty($value['found'])) {
+            // These are static server descriptors. Sensitive property names in
+            // the schema describe the input contract and are not user data.
+            $known = self::tool_manual($request_args);
+            if ($value === $known) {
+                $manual_schemas = array_intersect_key($known, array('input_schema'=>true, 'output_schema'=>true));
+            }
+        }
+        $value = self::clean_result( $value, $auth, self::is_result_readback_call($tool_name, $request_args), $manual_schemas );
         $structured = self::envelope_from_value( $value, $correlation_id );
         $structured=PRSTUDIO_UC_Outcome::normalize($structured);
         $image=null;

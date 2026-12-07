@@ -167,6 +167,21 @@ $cleanResult = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'clean_result');
 $readPage = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'read_result_page');
 $deliver = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'tool_success');
 $owner = ['client_id'=>'readback-fixture'];
+foreach (array_keys($tools) as $tool_name) {
+    $args = ['tool'=>$tool_name];
+    $entry = PRSTUDIO_UC_MCP_V5::tool_manual($args);
+    $delivery = $deliver->invoke(null, $entry, 'prstudio_tool_manual', '', $owner, $args);
+    $wire_manual = json_decode($delivery['content'][0]['text'], true, 512, JSON_THROW_ON_ERROR)['result'];
+    foreach (['input_schema','output_schema','annotations','command_binding'] as $field) {
+        $wanted = json_decode(json_encode($entry[$field] ?? null, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+        demand(!$delivery['isError'] && ($wire_manual[$field] ?? null) === $wanted,
+            "MCP result altered the $tool_name manual field $field");
+    }
+}
+$untrusted = PRSTUDIO_UC_MCP_V5::tool_manual(['tool'=>'browser_trace']);
+$untrusted['input_schema']['properties']['session_token'] = 'private-fixture';
+$delivery = $deliver->invoke(null, $untrusted, 'prstudio_tool_manual', '', $owner, ['tool'=>'browser_trace']);
+demand(!str_contains($delivery['content'][0]['text'], 'private-fixture'), 'Untrusted manual data bypassed redaction');
 $response = ['rows'=>array_fill(0, 400, ['label'=>str_repeat('È🍐β', 70),
     'href'=>'https://example.test/?token=private-fixture'])];
 $expectedResponse = PRSTUDIO_UC_Memory::redact($response);
