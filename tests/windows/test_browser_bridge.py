@@ -84,6 +84,43 @@ class BrowserBridgeTests(unittest.TestCase):
         self.assertTrue(self.session.wait_ready(2))
         self.assertEqual(self.session.public_status()["extension_version"], "2.0.9")
 
+    def test_resolution_after_ack_waits_for_committed_readiness(self):
+        finish_ack = threading.Event()
+        started = threading.Event()
+        finished = threading.Event()
+        results = []
+
+        class AckPeer(Peer):
+            def send_text(self, data):
+                super().send_text(data)
+                if data.get("method") == "rpsuite.hello_ack":
+                    if not finish_ack.wait(3):
+                        raise TimeoutError("test did not release the ACK")
+
+        def resolve():
+            started.set()
+            try:
+                results.append(self.session.manager.resolve())
+            except Exception as error:
+                results.append(error)
+            finally:
+                finished.set()
+
+        peer = AckPeer()
+        _, errors = self.connect(peer, hello_ack_version=1)
+        peer.hello()
+        self.assertEqual(peer.outgoing.get(timeout=2)["method"], "rpsuite.hello_ack")
+        observer = threading.Thread(target=resolve)
+        observer.start()
+        try:
+            self.assertTrue(started.wait(2))
+            self.assertFalse(finished.wait(0.1), "an acknowledged peer was resolved before readiness was committed")
+        finally:
+            finish_ack.set()
+            observer.join(3)
+        self.assertEqual(results, [self.session])
+        self.assertFalse(errors)
+
     def test_displaced_socket_teardown_keeps_replacement_pending(self):
         leave = threading.Event()
         older = Peer(hold_teardown=leave)
@@ -145,6 +182,7 @@ class BrowserBridgeTests(unittest.TestCase):
                 # Native port and Origin policy use Chrome APIs. This fixture
                 # substitutes only the port and origin, keeping real WS frames.
                 ws = websocket_accept(self, expected_origin=None)
+                self.close_connection = True
                 session.connect_extension(ws, hello_ack_version=session.hello_ack_version, token=token)
 
         with FixtureServer(("127.0.0.1", 0), FixtureHandler) as server:
