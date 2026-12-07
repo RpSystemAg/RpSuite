@@ -1,6 +1,14 @@
 const fs = require('node:fs');
 const { createHash } = require('node:crypto');
 
+// Quote a value in JavaScript source, including characters significant in HTML.
+function serializeScriptValue(value) {
+  const serialized = JSON.stringify(value);
+  if (serialized === undefined) return undefined;
+  return serialized.replace(/[<>&/\u2028\u2029]/g, character =>
+    '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0'));
+}
+
 function replaceOnce(source, before, after) {
   const index = source.indexOf(before);
   if (index === -1 || source.indexOf(before, index + before.length) !== -1) {
@@ -41,13 +49,60 @@ function hardenCore(source) {
   ].join('\n'));
 
   source = replaceOnce(source,
-    'function setNestedValue(obj, dotPath, value2) {\n  const parts = dotPath.split(".");',
-    'function setNestedValue(obj, dotPath, value2) {\n  const parts = dotPath.split(".");\n'
-    + '  if (parts.some((part) => part === "__proto__" || part === "prototype" || part === "constructor"))\n'
-    + '    return;');
-  source = replaceOnce(source,
+    'function iniEntriesToConfig(entries) {\n  const config = {};',
+    'function iniEntriesToConfig(entries) {\n  let config = {};');
+  source = replaceOnce(source, '    setNestedValue(config, targetPath, value2);',
+    '    config = withIniValue(config, targetPath, value2);');
+  source = replaceOnce(source, [
+    'function setNestedValue(obj, dotPath, value2) {',
+    '  const parts = dotPath.split(".");',
+    '  let current = obj;',
+    '  for (let i = 0; i < parts.length - 1; i++) {',
+    '    const part = parts[i];',
     '    if (!(part in current) || typeof current[part] !== "object" || current[part] === null)',
-    '    if (!Object.hasOwn(current, part) || typeof current[part] !== "object" || current[part] === null)');
+    '      current[part] = {};',
+    '    current = current[part];',
+    '  }',
+    '  current[parts[parts.length - 1]] = value2;',
+    '}',
+  ].join('\n'), [
+    'function withIniValue(obj, dotPath, value2) {',
+    '  const parts = dotPath.split(".");',
+    '  if (parts.some(part => part === "__proto__" || part === "prototype" || part === "constructor"))',
+    '    return obj;',
+    '  const parents = [];',
+    '  let current = obj;',
+    '  for (const part of parts) {',
+    '    const descriptor = Object.getOwnPropertyDescriptor(current, part);',
+    '    if (descriptor && !Object.hasOwn(descriptor, "value"))',
+    '      throw new TypeError("INI entries must be data properties");',
+    '    const copy = Object.defineProperties(Array.isArray(current) ? [] : {}, Object.getOwnPropertyDescriptors(current));',
+    '    parents.push({ copy, part, descriptor });',
+    '    const child = descriptor?.value;',
+    '    current = child !== null && typeof child === "object" ? child : {};',
+    '  }',
+    '  let result = value2;',
+    '  for (const { copy, part, descriptor } of parents.reverse()) {',
+    '    const attributes = descriptor ?? { writable: true, enumerable: true, configurable: true };',
+    '    Object.defineProperty(copy, part, { ...attributes, value: result });',
+    '    result = copy;',
+    '  }',
+    '  return result;',
+    '}',
+  ].join('\n'));
+
+  // Keep data literals safe in the generated initialization and WebView scripts.
+  const scriptArguments = [
+    'JSON.stringify(this._browserContext._browser.options.name)',
+    'JSON.stringify(this._context.guid)',
+    'JSON.stringify(kCoverageTakeName)}, ${this._sessionId()}',
+    '.addBinding(${JSON.stringify(name)}, ${!!noGlobal})',
+    '.removeBinding(${JSON.stringify(name)})',
+    'document.write(${JSON.stringify(content)})',
+  ];
+  for (const argument of scriptArguments) {
+    source = replaceOnce(source, argument, argument.replace('JSON.stringify(', 'serializeScriptValue('));
+  }
 
   // Launch the real Electron executable with structured arguments on Windows.
   source = replaceOnce(source, [
@@ -63,10 +118,13 @@ function hardenCore(source) {
     String.raw`  return str.replace(/"/g, '\\"');`,
     '}',
     '',
-  ].join('\n'), '');
+  ].join('\n'), serializeScriptValue.toString() + '\n');
 }
 
 function hardenUtils(source) {
+  source = replaceOnce(source,
+    'function esc(str) {\n  return JSON.stringify(str);\n}',
+    serializeScriptValue.toString() + '\nfunction esc(str) {\n  return serializeScriptValue(str);\n}');
   source = replaceOnce(source,
     'functionName.indexOf("." + methodName) != functionName.length - methodName.length - 1',
     '!functionName.endsWith("." + methodName)');
