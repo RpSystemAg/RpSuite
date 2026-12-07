@@ -8,24 +8,24 @@
       "properties": {
         "objective": {
           "type": "string",
-          "description": "Audit context only. Supply an exact operation/intent or ordered commands; prose never chooses an executor."
+          "description": "Audit context only."
         },
         "domain": {
           "type": "string",
-          "description": "Declared execution domain. It must agree with the exact operation."
+          "description": "Domain of the exact operation."
         },
         "entity": {
           "type": "string",
-          "description": "Optional primary entity, e.g. plugin, theme, file, product, order, database or browser."
+          "description": "Primary entity."
         },
         "correlation_id": {
           "type": "string",
-          "description": "Link an independent readback to an existing operation; never an idempotency key.",
+          "description": "Correlation ID for independent readback.",
           "pattern": "^corr_[a-f0-9]{32}$"
         },
         "operation_kind": {
           "type": "string",
-          "description": "Exact inventory namespace when the same ID has multiple owners.",
+          "description": "Namespace for ambiguous IDs.",
           "enum": [
             "capability",
             "workflow",
@@ -34,7 +34,7 @@
         },
         "operation": {
           "type": "string",
-          "description": "Exact operation selected by ChatGPT. Required unless intent or commands supplies exact executable IR."
+          "description": "Exact operation ID."
         },
         "facet": {
           "type": "string",
@@ -42,11 +42,11 @@
         },
         "goal": {
           "type": "string",
-          "description": "Optional compound-goal hint."
+          "description": "Compound goal ID."
         },
         "targets": {
           "type": "array",
-          "description": "Optional exact plugin names/slugs, IDs, URLs, paths or entity handles. One or many; batch is selected automatically.",
+          "description": "Exact IDs, names, URLs or paths.",
           "items": {
             "type": [
               "string",
@@ -58,13 +58,13 @@
         },
         "args": {
           "type": "object",
-          "description": "Operation arguments. Native plugin patch examples: plugin/path/search/replace/allow_multiple; plugin write: plugin/path/content; filesystem patch: path/search/replace. Browser evaluate accepts expression as canonical JavaScript source and also normalizes script, source, code or function. Inspect the exact schema when arguments are unknown.",
+          "description": "Arguments from the schema for this operation.",
           "properties": {},
           "additionalProperties": true
         },
         "commands": {
           "type": "array",
-          "description": "Optional already-known child commands compiled into one server-side dependency DAG.",
+          "description": "Ordered exact child commands.",
           "items": {
             "type": "object",
             "description": "Nested command.",
@@ -75,19 +75,19 @@
         },
         "intent": {
           "type": "string",
-          "description": "Exact canonical capability/intent selected by ChatGPT; never natural-language routing."
+          "description": "Exact canonical intent."
         },
         "request_id": {
           "type": "string",
-          "description": "Optional caller-generated request identity. Reuse only when intentionally retrying the same logical operation; omit for a new invocation."
+          "description": "Reuse the request ID only for a retry."
         },
         "idempotency_key": {
           "type": "string",
-          "description": "Optional stable idempotency key for an intentional retry of the same logical mutation."
+          "description": "Same key for a retry of the same mutation."
         },
         "mode": {
           "type": "string",
-          "description": "Optional execution intent. Use read_only/inspect/probe when the user explicitly asks for no changes.",
+          "description": "Use read_only for an explicit no-write request.",
           "enum": [
             "auto",
             "read_only",
@@ -98,15 +98,15 @@
         },
         "read_only": {
           "type": "boolean",
-          "description": "Hard no-write lock. When true, a route that is not proven read-only is blocked before execution."
+          "description": "Hard no-write lock."
         },
         "work_id": {
           "type": "string",
-          "description": "Optional durable RpSuite work-session id returned by a prior preflight/checkpoint."
+          "description": "Existing durable work ID."
         },
         "dry_run": {
           "type": "boolean",
-          "description": "Preview only when explicitly requested by the user."
+          "description": "Preview when requested."
         }
       },
       "additionalProperties": false,
@@ -116,24 +116,24 @@
           "properties": {
             "objective": {
               "type": "string",
-              "description": "Audit context only. Supply an exact operation/intent or ordered commands; prose never chooses an executor."
+              "description": "Audit context only."
             },
             "domain": {
               "type": "string",
-              "description": "Declared execution domain. It must agree with the exact operation."
+              "description": "Domain of the exact operation."
             },
             "entity": {
               "type": "string",
-              "description": "Optional primary entity, e.g. plugin, theme, file, product, order, database or browser."
+              "description": "Primary entity."
             },
             "correlation_id": {
               "type": "string",
-              "description": "Link an independent readback to an existing operation; never an idempotency key.",
+              "description": "Correlation ID for independent readback.",
               "pattern": "^corr_[a-f0-9]{32}$"
             },
             "operation_kind": {
               "type": "string",
-              "description": "Exact inventory namespace when the same ID has multiple owners.",
+              "description": "Namespace for ambiguous IDs.",
               "enum": [
                 "capability",
                 "workflow",
@@ -142,7 +142,7 @@
             },
             "operation": {
               "type": "string",
-              "description": "Exact operation selected by ChatGPT. Required unless intent or commands supplies exact executable IR.",
+              "description": "Exact operation ID.",
               "minLength": 1
             },
             "facet": {
@@ -151,11 +151,11 @@
             },
             "goal": {
               "type": "string",
-              "description": "Optional compound-goal hint."
+              "description": "Compound goal ID."
             },
             "targets": {
               "type": "array",
-              "description": "Optional exact plugin names/slugs, IDs, URLs, paths or entity handles. One or many; batch is selected automatically.",
+              "description": "Exact IDs, names, URLs or paths.",
               "items": {
                 "type": [
                   "string",
@@ -167,13 +167,13 @@
             },
             "args": {
               "type": "object",
-              "description": "Operation arguments. Native plugin patch examples: plugin/path/search/replace/allow_multiple; plugin write: plugin/path/content; filesystem patch: path/search/replace. Browser evaluate accepts expression as canonical JavaScript source and also normalizes script, source, code or function. Inspect the exact schema when arguments are unknown.",
+              "description": "Arguments from the schema for this operation.",
               "properties": {},
               "additionalProperties": true
             },
             "commands": {
               "type": "array",
-              "description": "Optional already-known child commands compiled into one server-side dependency DAG.",
+              "description": "Ordered exact child commands.",
               "items": {
                 "type": "object",
                 "description": "Nested command.",
@@ -184,19 +184,19 @@
             },
             "intent": {
               "type": "string",
-              "description": "Exact canonical capability/intent selected by ChatGPT; never natural-language routing."
+              "description": "Exact canonical intent."
             },
             "request_id": {
               "type": "string",
-              "description": "Optional caller-generated request identity. Reuse only when intentionally retrying the same logical operation; omit for a new invocation."
+              "description": "Reuse the request ID only for a retry."
             },
             "idempotency_key": {
               "type": "string",
-              "description": "Optional stable idempotency key for an intentional retry of the same logical mutation."
+              "description": "Same key for a retry of the same mutation."
             },
             "mode": {
               "type": "string",
-              "description": "Optional execution intent. Use read_only/inspect/probe when the user explicitly asks for no changes.",
+              "description": "Use read_only for an explicit no-write request.",
               "enum": [
                 "auto",
                 "read_only",
@@ -207,15 +207,15 @@
             },
             "read_only": {
               "type": "boolean",
-              "description": "Hard no-write lock. When true, a route that is not proven read-only is blocked before execution."
+              "description": "Hard no-write lock."
             },
             "work_id": {
               "type": "string",
-              "description": "Optional durable RpSuite work-session id returned by a prior preflight/checkpoint."
+              "description": "Existing durable work ID."
             },
             "dry_run": {
               "type": "boolean",
-              "description": "Preview only when explicitly requested by the user."
+              "description": "Preview when requested."
             }
           },
           "additionalProperties": false,
@@ -228,24 +228,24 @@
           "properties": {
             "objective": {
               "type": "string",
-              "description": "Audit context only. Supply an exact operation/intent or ordered commands; prose never chooses an executor."
+              "description": "Audit context only."
             },
             "domain": {
               "type": "string",
-              "description": "Declared execution domain. It must agree with the exact operation."
+              "description": "Domain of the exact operation."
             },
             "entity": {
               "type": "string",
-              "description": "Optional primary entity, e.g. plugin, theme, file, product, order, database or browser."
+              "description": "Primary entity."
             },
             "correlation_id": {
               "type": "string",
-              "description": "Link an independent readback to an existing operation; never an idempotency key.",
+              "description": "Correlation ID for independent readback.",
               "pattern": "^corr_[a-f0-9]{32}$"
             },
             "operation_kind": {
               "type": "string",
-              "description": "Exact inventory namespace when the same ID has multiple owners.",
+              "description": "Namespace for ambiguous IDs.",
               "enum": [
                 "capability",
                 "workflow",
@@ -254,7 +254,7 @@
             },
             "operation": {
               "type": "string",
-              "description": "Exact operation selected by ChatGPT. Required unless intent or commands supplies exact executable IR."
+              "description": "Exact operation ID."
             },
             "facet": {
               "type": "string",
@@ -262,11 +262,11 @@
             },
             "goal": {
               "type": "string",
-              "description": "Optional compound-goal hint."
+              "description": "Compound goal ID."
             },
             "targets": {
               "type": "array",
-              "description": "Optional exact plugin names/slugs, IDs, URLs, paths or entity handles. One or many; batch is selected automatically.",
+              "description": "Exact IDs, names, URLs or paths.",
               "items": {
                 "type": [
                   "string",
@@ -278,13 +278,13 @@
             },
             "args": {
               "type": "object",
-              "description": "Operation arguments. Native plugin patch examples: plugin/path/search/replace/allow_multiple; plugin write: plugin/path/content; filesystem patch: path/search/replace. Browser evaluate accepts expression as canonical JavaScript source and also normalizes script, source, code or function. Inspect the exact schema when arguments are unknown.",
+              "description": "Arguments from the schema for this operation.",
               "properties": {},
               "additionalProperties": true
             },
             "commands": {
               "type": "array",
-              "description": "Optional already-known child commands compiled into one server-side dependency DAG.",
+              "description": "Ordered exact child commands.",
               "items": {
                 "type": "object",
                 "description": "Nested command.",
@@ -295,20 +295,20 @@
             },
             "intent": {
               "type": "string",
-              "description": "Exact canonical capability/intent selected by ChatGPT; never natural-language routing.",
+              "description": "Exact canonical intent.",
               "minLength": 1
             },
             "request_id": {
               "type": "string",
-              "description": "Optional caller-generated request identity. Reuse only when intentionally retrying the same logical operation; omit for a new invocation."
+              "description": "Reuse the request ID only for a retry."
             },
             "idempotency_key": {
               "type": "string",
-              "description": "Optional stable idempotency key for an intentional retry of the same logical mutation."
+              "description": "Same key for a retry of the same mutation."
             },
             "mode": {
               "type": "string",
-              "description": "Optional execution intent. Use read_only/inspect/probe when the user explicitly asks for no changes.",
+              "description": "Use read_only for an explicit no-write request.",
               "enum": [
                 "auto",
                 "read_only",
@@ -319,15 +319,15 @@
             },
             "read_only": {
               "type": "boolean",
-              "description": "Hard no-write lock. When true, a route that is not proven read-only is blocked before execution."
+              "description": "Hard no-write lock."
             },
             "work_id": {
               "type": "string",
-              "description": "Optional durable RpSuite work-session id returned by a prior preflight/checkpoint."
+              "description": "Existing durable work ID."
             },
             "dry_run": {
               "type": "boolean",
-              "description": "Preview only when explicitly requested by the user."
+              "description": "Preview when requested."
             }
           },
           "additionalProperties": false,
@@ -340,24 +340,24 @@
           "properties": {
             "objective": {
               "type": "string",
-              "description": "Audit context only. Supply an exact operation/intent or ordered commands; prose never chooses an executor."
+              "description": "Audit context only."
             },
             "domain": {
               "type": "string",
-              "description": "Declared execution domain. It must agree with the exact operation."
+              "description": "Domain of the exact operation."
             },
             "entity": {
               "type": "string",
-              "description": "Optional primary entity, e.g. plugin, theme, file, product, order, database or browser."
+              "description": "Primary entity."
             },
             "correlation_id": {
               "type": "string",
-              "description": "Link an independent readback to an existing operation; never an idempotency key.",
+              "description": "Correlation ID for independent readback.",
               "pattern": "^corr_[a-f0-9]{32}$"
             },
             "operation_kind": {
               "type": "string",
-              "description": "Exact inventory namespace when the same ID has multiple owners.",
+              "description": "Namespace for ambiguous IDs.",
               "enum": [
                 "capability",
                 "workflow",
@@ -366,7 +366,7 @@
             },
             "operation": {
               "type": "string",
-              "description": "Exact operation selected by ChatGPT. Required unless intent or commands supplies exact executable IR."
+              "description": "Exact operation ID."
             },
             "facet": {
               "type": "string",
@@ -374,12 +374,12 @@
             },
             "goal": {
               "type": "string",
-              "description": "Optional compound-goal hint.",
+              "description": "Compound goal ID.",
               "minLength": 1
             },
             "targets": {
               "type": "array",
-              "description": "Optional exact plugin names/slugs, IDs, URLs, paths or entity handles. One or many; batch is selected automatically.",
+              "description": "Exact IDs, names, URLs or paths.",
               "items": {
                 "type": [
                   "string",
@@ -391,13 +391,13 @@
             },
             "args": {
               "type": "object",
-              "description": "Operation arguments. Native plugin patch examples: plugin/path/search/replace/allow_multiple; plugin write: plugin/path/content; filesystem patch: path/search/replace. Browser evaluate accepts expression as canonical JavaScript source and also normalizes script, source, code or function. Inspect the exact schema when arguments are unknown.",
+              "description": "Arguments from the schema for this operation.",
               "properties": {},
               "additionalProperties": true
             },
             "commands": {
               "type": "array",
-              "description": "Optional already-known child commands compiled into one server-side dependency DAG.",
+              "description": "Ordered exact child commands.",
               "items": {
                 "type": "object",
                 "description": "Nested command.",
@@ -408,19 +408,19 @@
             },
             "intent": {
               "type": "string",
-              "description": "Exact canonical capability/intent selected by ChatGPT; never natural-language routing."
+              "description": "Exact canonical intent."
             },
             "request_id": {
               "type": "string",
-              "description": "Optional caller-generated request identity. Reuse only when intentionally retrying the same logical operation; omit for a new invocation."
+              "description": "Reuse the request ID only for a retry."
             },
             "idempotency_key": {
               "type": "string",
-              "description": "Optional stable idempotency key for an intentional retry of the same logical mutation."
+              "description": "Same key for a retry of the same mutation."
             },
             "mode": {
               "type": "string",
-              "description": "Optional execution intent. Use read_only/inspect/probe when the user explicitly asks for no changes.",
+              "description": "Use read_only for an explicit no-write request.",
               "enum": [
                 "auto",
                 "read_only",
@@ -431,15 +431,15 @@
             },
             "read_only": {
               "type": "boolean",
-              "description": "Hard no-write lock. When true, a route that is not proven read-only is blocked before execution."
+              "description": "Hard no-write lock."
             },
             "work_id": {
               "type": "string",
-              "description": "Optional durable RpSuite work-session id returned by a prior preflight/checkpoint."
+              "description": "Existing durable work ID."
             },
             "dry_run": {
               "type": "boolean",
-              "description": "Preview only when explicitly requested by the user."
+              "description": "Preview when requested."
             }
           },
           "additionalProperties": false,
@@ -452,24 +452,24 @@
           "properties": {
             "objective": {
               "type": "string",
-              "description": "Audit context only. Supply an exact operation/intent or ordered commands; prose never chooses an executor."
+              "description": "Audit context only."
             },
             "domain": {
               "type": "string",
-              "description": "Declared execution domain. It must agree with the exact operation."
+              "description": "Domain of the exact operation."
             },
             "entity": {
               "type": "string",
-              "description": "Optional primary entity, e.g. plugin, theme, file, product, order, database or browser."
+              "description": "Primary entity."
             },
             "correlation_id": {
               "type": "string",
-              "description": "Link an independent readback to an existing operation; never an idempotency key.",
+              "description": "Correlation ID for independent readback.",
               "pattern": "^corr_[a-f0-9]{32}$"
             },
             "operation_kind": {
               "type": "string",
-              "description": "Exact inventory namespace when the same ID has multiple owners.",
+              "description": "Namespace for ambiguous IDs.",
               "enum": [
                 "capability",
                 "workflow",
@@ -478,7 +478,7 @@
             },
             "operation": {
               "type": "string",
-              "description": "Exact operation selected by ChatGPT. Required unless intent or commands supplies exact executable IR."
+              "description": "Exact operation ID."
             },
             "facet": {
               "type": "string",
@@ -486,11 +486,11 @@
             },
             "goal": {
               "type": "string",
-              "description": "Optional compound-goal hint."
+              "description": "Compound goal ID."
             },
             "targets": {
               "type": "array",
-              "description": "Optional exact plugin names/slugs, IDs, URLs, paths or entity handles. One or many; batch is selected automatically.",
+              "description": "Exact IDs, names, URLs or paths.",
               "items": {
                 "type": [
                   "string",
@@ -502,13 +502,13 @@
             },
             "args": {
               "type": "object",
-              "description": "Operation arguments. Native plugin patch examples: plugin/path/search/replace/allow_multiple; plugin write: plugin/path/content; filesystem patch: path/search/replace. Browser evaluate accepts expression as canonical JavaScript source and also normalizes script, source, code or function. Inspect the exact schema when arguments are unknown.",
+              "description": "Arguments from the schema for this operation.",
               "properties": {},
               "additionalProperties": true
             },
             "commands": {
               "type": "array",
-              "description": "Optional already-known child commands compiled into one server-side dependency DAG.",
+              "description": "Ordered exact child commands.",
               "items": {
                 "type": "object",
                 "description": "Nested command.",
@@ -520,19 +520,19 @@
             },
             "intent": {
               "type": "string",
-              "description": "Exact canonical capability/intent selected by ChatGPT; never natural-language routing."
+              "description": "Exact canonical intent."
             },
             "request_id": {
               "type": "string",
-              "description": "Optional caller-generated request identity. Reuse only when intentionally retrying the same logical operation; omit for a new invocation."
+              "description": "Reuse the request ID only for a retry."
             },
             "idempotency_key": {
               "type": "string",
-              "description": "Optional stable idempotency key for an intentional retry of the same logical mutation."
+              "description": "Same key for a retry of the same mutation."
             },
             "mode": {
               "type": "string",
-              "description": "Optional execution intent. Use read_only/inspect/probe when the user explicitly asks for no changes.",
+              "description": "Use read_only for an explicit no-write request.",
               "enum": [
                 "auto",
                 "read_only",
@@ -543,15 +543,15 @@
             },
             "read_only": {
               "type": "boolean",
-              "description": "Hard no-write lock. When true, a route that is not proven read-only is blocked before execution."
+              "description": "Hard no-write lock."
             },
             "work_id": {
               "type": "string",
-              "description": "Optional durable RpSuite work-session id returned by a prior preflight/checkpoint."
+              "description": "Existing durable work ID."
             },
             "dry_run": {
               "type": "boolean",
-              "description": "Preview only when explicitly requested by the user."
+              "description": "Preview when requested."
             }
           },
           "additionalProperties": false,

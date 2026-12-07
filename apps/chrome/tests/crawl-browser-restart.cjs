@@ -66,7 +66,9 @@ async function launch(executable, extension, profile) {
     const pending = new Map();
     socket.addEventListener('message', event => {
       const message = JSON.parse(event.data);
-      pending.get(message.id)?.(message);
+      if (!Number.isSafeInteger(message.id)) return;
+      const receive = pending.get(message.id);
+      if (typeof receive === 'function') receive(message);
     });
     send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
       const id = ++nextId;

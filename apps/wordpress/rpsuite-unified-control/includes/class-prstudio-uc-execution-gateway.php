@@ -423,7 +423,7 @@ final class PRSTUDIO_UC_Execution_Gateway {
                 'job'=>PRSTUDIO_UC_Store::get_job( $job_id ),
                 'waiting_for_browser'=>true,
                 'poll_after_ms'=>max( 750, (int) ( $result['poll_after_ms'] ?? 3500 ) ),
-                'next_action'=>array( 'tool'=>'prstudio_job_get', 'arguments'=>array( 'job_id'=>$job_id ) ),
+                'next_action'=>array( 'tool'=>'prstudio_job', 'arguments'=>array( 'job_id'=>$job_id ) ),
                 'deadline_gmt'=>gmdate( 'c', time() + 120 ),
                 'deadline_enforced'=>false,
                 'deadline_exceeded_observed'=>false,

@@ -317,7 +317,7 @@ final class PRSTUDIO_UC_Turn {
                 return self::technical_error( $failure['code'], $failure['message'], $failure['details'], false );
             }
         }
-        if ( 'prstudio_job_get' === $tool && ! empty( $arguments['job_id'] ) ) {
+        if ( in_array( $tool, array( 'prstudio_job', 'prstudio_job_get' ), true ) && ! empty( $arguments['job_id'] ) ) {
             $job = PRSTUDIO_UC_Store::get_job( (string) $arguments['job_id'] );
             if ( is_array( $job ) && PRSTUDIO_UC_Store::terminal_job_state( (string) ( $job['status'] ?? '' ) ) ) {
                 $status = strtoupper( (string) ( $job['status'] ?? '' ) );

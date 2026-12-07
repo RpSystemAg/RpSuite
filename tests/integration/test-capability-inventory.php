@@ -90,17 +90,51 @@ foreach ($public as $name => $tool) {
     }
 }
 $online = PRSTUDIO_UC_MCP_V5::advertised_tools_for_test();
-$fallback = PRSTUDIO_UC_MCP_HTTP::tool_page((array)$public, $online['nextCursor']);
 $tool_names = static fn(array $page): array => array_column($page['tools'], 'name');
-demand($online['nextCursor'] !== '' && !isset($fallback['code']) && $fallback['nextCursor'] === '',
-    'Packaged MCP catalog accepts the live continuation inside the same byte budget');
-demand(array_merge($tool_names($online), $tool_names($fallback)) === PRSTUDIO_UC_MCP_HTTP::PUBLIC_TOOL_ORDER,
-    'MCP catalog failover delivers every public tool exactly once');
+$fallback = PRSTUDIO_UC_MCP_HTTP::tool_page((array)$public);
+foreach ([$online, $fallback] as $page) {
+    demand($tool_names($page) === PRSTUDIO_UC_MCP_HTTP::PUBLIC_TOOL_ORDER && $page['nextCursor'] === '',
+        'The first tools/list response must include all public tools, including workflows and the manual');
+    demand($page['tokens'] <= PRSTUDIO_UC_MCP_HTTP::TOOL_PAGE_TOKEN_BUDGET, 'Public catalog exceeded the page budget');
+}
+echo "PASS all public tools are visible in the first tools/list response\n";
+
+$validate = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'validate_basic');
+foreach (['prstudio_cancel'=>['job_id'=>'job_fixture'], 'prstudio_recover'=>['operation'=>'gateway.capacity.inspect']] as $name=>$valid) {
+    $schema = $tools[$name]['inputSchema'];
+    demand(is_wp_error($validate->invoke(null, [], $schema)) && $validate->invoke(null, $valid, $schema) === true,
+        "Required alternatives must be enforced for $name");
+}
+$commandSchema = $tools['prstudio_command']['inputSchema'];
+demand($validate->invoke(null, ['commands'=>[['operation'=>'local.status']]], $commandSchema) === true
+    && is_wp_error($validate->invoke(null, ['commands'=>[]], $commandSchema))
+    && is_wp_error($validate->invoke(null, ['operation'=>'local.status','unrecognized'=>true], $commandSchema)),
+    'Shorter descriptors must preserve selectors and strict argument validation');
+
+// Keep pagination covered for future catalogs that do not fit in one page.
+$expanded = (array)$public;
+$expanded['prstudio_command'] = (array)$expanded['prstudio_command'];
+$expanded['prstudio_command']['description'] .= str_repeat(' Expanded configuration.', 500);
+$first = PRSTUDIO_UC_MCP_HTTP::tool_page($expanded);
+demand(!isset($first['code']) && $first['nextCursor'] !== '', 'Expected a continuation for the expanded catalog');
+$last = PRSTUDIO_UC_MCP_HTTP::tool_page($expanded, $first['nextCursor']);
+demand(!isset($last['code']) && $last['nextCursor'] === ''
+    && array_merge($tool_names($first), $tool_names($last)) === PRSTUDIO_UC_MCP_HTTP::PUBLIC_TOOL_ORDER,
+    'MCP pagination must deliver every public tool exactly once');
 demand(!isset($fallback['tools'][0]['outputSchema']) &&
     PRSTUDIO_UC_MCP_HTTP::tool_page((array)$public, ['malformed'])['code'] === 'tools_cursor_invalid',
     'Packaged catalog preserves the bounded wire shape and rejects a malformed cursor');
 
 $manual = PRSTUDIO_UC_MCP_V5::tool_manual(['tool'=>'prstudio_command']);
+foreach (PRSTUDIO_UC_MCP_HTTP::PUBLIC_TOOL_ORDER as $name) {
+    $entry = PRSTUDIO_UC_MCP_V5::tool_manual(['tool'=>$name]);
+    demand($entry['direct_public_tool'] && $entry['public_entry'] === $name && !isset($entry['command_binding']),
+        "Manual must guide callers to the direct public tool $name");
+}
+$browserManual = PRSTUDIO_UC_MCP_V5::tool_manual(['tool'=>'browser_screenshot']);
+demand(!$browserManual['direct_public_tool'] && $browserManual['public_entry'] === 'prstudio_command'
+    && $browserManual['command_binding']['operation'] === 'browser_screenshot',
+    'Internal browser tools still need their exact command binding');
 $wire = PRSTUDIO_UC_Memory::redact($manual + ['session_token'=>'private-fixture']);
 $encoded = json_decode(json_encode($wire, JSON_THROW_ON_ERROR), false, 512, JSON_THROW_ON_ERROR);
 demand(is_object($encoded->input_schema->properties->args->properties),

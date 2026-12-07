@@ -420,7 +420,30 @@ await check('same backend node changing meaning rejects old ref before dispatch'
 await check('moving and covered semantic targets never receive fallback activation',async()=>{await page.goto(url);await call('page_snapshot');await page.evaluate(()=>{const b=document.querySelector('#counter');b.style.cssText='position:fixed;top:80px;left:30px';window.motion=setInterval(()=>{b.style.left=(b.style.left==='30px'?'90px':'30px')},20)});let r=await step('click',{selector:'#counter',effectTimeoutMs:250});try{assert.equal(r.executed,false);assert.equal(await page.evaluate(()=>window.clicks),0)}finally{await page.evaluate(()=>clearInterval(window.motion))}await page.evaluate(()=>{const b=document.querySelector('#counter'),r=b.getBoundingClientRect(),cover=document.createElement('div');cover.id='cover';cover.style.cssText='position:fixed;z-index:999999;background:red;left:'+r.left+'px;top:'+r.top+'px;width:'+r.width+'px;height:'+r.height+'px';document.body.append(cover)});r=await step('click',{selector:'#counter',effectTimeoutMs:250});assert.equal(r.executed,false);assert.equal(await page.evaluate(()=>window.clicks),0)});
 await check('cross-origin OOPIF target resolves and receives native click',async()=>{await page.goto(url);await call('page_snapshot');await page.evaluate(src=>{const frame=document.createElement('iframe');frame.id='oopif';frame.src=src;document.body.prepend(frame)},url.replace('127.0.0.1','localhost')+'oopif');const found=await worker.evaluate(async id=>testEngine.waitForCdpSelector(id,{selector:'#oopif-button',timeoutMs:5000}),tabId);assert.equal(found.matched,true);assert.ok(found.element.cdpSessionId);const r=await step('click',{selector:'#oopif-button',effectTimeoutMs:500});assert.equal(r.executed,true);assert.equal(r.application_effect_verified,true);const after=await call('page_snapshot',{includeInteractive:true,maxItems:100});assert.ok(after.interactive.some(e=>e.accessibleName==='OOPIF done'))});
 await check('extension worker reload retains document refs and discards delta baseline',async()=>{await page.goto(url);const full=await call('page_snapshot',{includeInteractive:true,maxItems:100});const ref=full.interactive.find(e=>e.accessibleName==='Increment').targetRef;const previous=target.targetId;await worker.evaluate(()=>{setTimeout(()=>chrome.runtime.reload(),100);return true});await send('Target.detachFromTarget',{sessionId});await wait(500);const wake=await send('Target.createTarget',{url:'chrome-extension://'+new URL(target.url).host+'/sidepanel.html'});const wakeSession=await send('Target.attachToTarget',{targetId:wake.targetId,flatten:true});await send('Runtime.evaluate',{expression:"chrome.runtime.sendMessage({type:'status'}).catch(()=>null)",awaitPromise:false},wakeSession.sessionId);await send('Target.detachFromTarget',{sessionId:wakeSession.sessionId});let next;for(let i=0;i<100;i++){next=(await send('Target.getTargets')).targetInfos.find(t=>t.type==='service_worker'&&t.url.includes('service-worker-bootstrap')&&t.targetId!==previous);if(next)break;await wait(100)}if(!next)console.log('Reload worker targets',(await send('Target.getTargets')).targetInfos.filter(t=>t.type==='service_worker'));assert.ok(next);({sessionId}=await send('Target.attachToTarget',{targetId:next.targetId,flatten:true}));await send('Runtime.enable',{},sessionId);await send('Runtime.runIfWaitingForDebugger',{},sessionId);for(let i=0;i<100;i++){if(await worker.evaluate(()=>!!globalThis.testEngine).catch(()=>false))break;await wait(100)}assert.equal((await call('locate',{targetRef:ref})).matched,true);const recovered=await call('page_snapshot',{includeInteractive:true,maxItems:100,observationMode:'diff',baseGeneration:full.observation.generation});assert.equal(recovered.observation.mode,'full');assert.equal(recovered.observation.reason,'baseline_unavailable');const clicked=await step('click',{targetRef:ref});assert.equal(clicked.application_effect_verified,true);assert.equal(await page.evaluate(()=>window.clicks),1)});
-await check('back and forward await the intended history entry before reporting success',async()=>{await page.goto(url+'history-one');await call('page_snapshot');await page.goto(url+'history-two');await call('page_snapshot');for(let attempt=0;attempt<4;attempt++){const back=await step('history',{direction:'back'});assert.equal(back.url,url+'history-one');assert.equal(back.navigationVerified,true);const forward=await step('history',{direction:'forward'});assert.equal(forward.url,url+'history-two');assert.equal(forward.navigationVerified,true);assert.notEqual(back.historyEntryId,forward.historyEntryId)}});
+await check('back and forward await the intended history entry before reporting success',async()=>{
+  await page.goto(url+'history-one');
+  await call('page_snapshot');
+  await page.goto(url+'history-two');
+  await call('page_snapshot');
+  for(let attempt=0;attempt<4;attempt++){
+    const entries=[];
+    for (const [direction, expectedUrl] of [['back', url+'history-one'], ['forward', url+'history-two']]) {
+      const result = await worker.evaluate(async ({ id, direction }) => {
+        try {
+          return await testEngine.executeStep({ tabId: id }, { type: 'history', tabId: id, direction });
+        } catch (error) {
+          const history = await testEngine.cdp(id, 'Page.getNavigationHistory', {}).catch(() => null);
+          const tab = await chrome.tabs.get(id).catch(() => null);
+          return { error: error.code, details: error.details, history, tab };
+        }
+      }, { id: tabId, direction });
+      assert.equal(result.navigationVerified, true, JSON.stringify({ attempt, direction, result }));
+      assert.equal(result.url, expectedUrl);
+      entries.push(result.historyEntryId);
+    }
+    assert.notEqual(entries[0], entries[1]);
+  }
+});
 await check('delayed navigation does not verify the previous interactive document',async()=>{const started=Date.now();const r=await step('navigate',{url:url+'slow-next',timeoutMs:10000});assert.ok(Date.now()-started>=500);assert.equal(r.url,url+'slow-next');assert.equal(r.navigationVerified,true)});
 await check('redirect mismatch preserves actual URL and requires readback without replay',async()=>{const error=await worker.evaluate(async({tabId,url})=>{try{await testEngine.executeStep({tabId,arguments:{}},{type:'navigate',tabId,url,timeoutMs:10000});return null}catch(e){return {code:e.code,details:e.details}}},{tabId,url:url+'redirect'});assert.equal(error.code,'navigation_effect_unverified');assert.equal(error.details.actualUrl,url+'redirected');assert.equal(error.details.executed,true);assert.equal(error.details.readback_required_before_retry,true);assert.equal(error.details.do_not_repeat_mutation,true);assert.equal(error.details.next_action.action,'page_snapshot');assert.equal(error.details.next_action.arguments.tab_id,tabId);const live=await worker.evaluate(async id=>chrome.tabs.get(id),tabId);assert.equal(live.url,url+'redirected')});
 await check('navigation rejects stale document ref',async()=>{const s=await call('page_snapshot',{includeInteractive:true,maxItems:100});const row=s.interactive.find(e=>e.accessibleName==='Deep');await page.goto(url+'next');await assert.rejects(call('locate',{targetRef:row.targetRef}))});
@@ -433,7 +456,7 @@ if(process.env.RPSUITE_TEST_GOOGLE_ONLY==='1') {
     const r=await step('navigate',{url:googleUrl,timeoutMs:15000});
     tabId=Number(r.tabId);assert.ok(tabId);console.log('Google navigation',{tabId,url:r.url,title:r.title});
     const tab=await worker.evaluate(async id=>chrome.tabs.get(id),tabId);
-    assert.equal(tab.id,tabId);assert.ok(new URL(tab.url).hostname.endsWith('google.com'));assert.ok(tab.title);googleReady=true;
+    assert.equal(tab.id,tabId);assert.equal(new URL(tab.url).origin,new URL(googleUrl).origin);assert.ok(tab.title);googleReady=true;
     results.at(-1);fs.writeFileSync(path.join(scratch,'google-tab.json'),JSON.stringify({tabId,url:tab.url,title:tab.title,navigation:r},null,2));
   });
   if(googleReady){
