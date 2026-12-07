@@ -21,6 +21,7 @@ EFFECT_RECEIPT_KIND = 'wordpress_effect'
 OUTBOX_MAX_ATTEMPTS = 8
 BROWSER_LIFECYCLE_ACTIONS = frozenset(('local.playwright.launch', 'local.playwright.navigate', 'local.playwright.close'))
 PROCEDURE_ACTIONS = frozenset(('skill.register', 'workflow.register', 'workflow.execute', 'workflow.resume'))
+REGISTRY_EFFECT_ACTIONS = PROCEDURE_ACTIONS | {'skill.delete', 'workflow.delete'}
 PROCEDURE_READS = frozenset(('local.fs.read', 'local.fs.read_many', 'local.fs.stat', 'local.fs.hash', 'local.fs.list', 'local.fs.find'))
 
 
@@ -265,12 +266,20 @@ class OutboundWorker:
             result['next_arguments'] = {'archive': args['archive'], 'offset': result['next_offset'], 'max_entries': limit}
         return result
 
-    def _procedure_readback(self, action, args, result):
+    def _registry_effect_readback(self, action, args, result):
         if result.get('ok') is not True:
             return None
         kind, operation = action.split('.')
         identifier = result.get(f'{kind}_id')
         registry = self.dispatcher.registry
+        if operation == 'delete':
+            identifier = args[f'{kind}_id']
+            deleted = result.get('deleted')
+            if (not identifier or type(deleted) is not int or deleted not in (0, 1)
+                    or registry.get(kind, identifier) is not None):
+                return None
+            return {'method': 'local_registry_readback', 'action': action, 'id': identifier,
+                    'deleted': deleted, 'present': False}
         if operation == 'register':
             saved = registry.get(kind, identifier)
             if not saved or saved['manifest'] != args['manifest'] or saved['version'] != result.get('version'):
@@ -468,6 +477,7 @@ class OutboundWorker:
         read_only = mutation_class == 'read_only'
         process_start = action == 'local.process.start'
         workflow_plan = action == 'workflow.plan'
+        registry_effect = action in REGISTRY_EFFECT_ACTIONS
         try:
             self.supervisor.mark_running(operation_id, token, fence)
             renewal = LeaseHeartbeat(
@@ -515,15 +525,15 @@ class OutboundWorker:
                     result = self._deliver_observation_image(result, tid, lease, pairing)
                 if action in BROWSER_LIFECYCLE_ACTIONS:
                     readback = self.dispatcher.browser.standalone_lifecycle_readback(action.rsplit('.', 1)[1], args, result)
-                elif procedure:
-                    readback = self._procedure_readback(action, args, result)
+                elif registry_effect:
+                    readback = self._registry_effect_readback(action, args, result)
                 elif workflow_plan:
                     readback = self._workflow_plan_readback(args, result)
                 elif not process_start:
                     readback = self._write_readback(action, args)
             finally:
                 renewal.stop()
-            task_bound = procedure or process_start or workflow_plan or action in BROWSER_LIFECYCLE_ACTIONS
+            task_bound = registry_effect or process_start or workflow_plan or action in BROWSER_LIFECYCLE_ACTIONS
             verified = read_only or bool(readback and (task_bound or readback['expected_sha256'] == readback['observed_sha256']))
             effect = None if read_only else self._effect_receipt(
                 {**op, 'fence_version': fence}, 'confirmed' if verified else 'reported', readback,
