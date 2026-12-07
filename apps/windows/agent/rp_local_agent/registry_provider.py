@@ -2,6 +2,9 @@ from __future__ import annotations
 import json, uuid
 from .util import json_dumps, utc_ts
 
+PROCEDURE_ACTIONS = frozenset(('skill.register', 'workflow.register', 'workflow.execute', 'workflow.resume'))
+REGISTRY_EFFECT_ACTIONS = PROCEDURE_ACTIONS | {'skill.delete', 'workflow.delete', 'workflow.plan'}
+
 class RegistryValidationError(ValueError): pass
 
 class SkillWorkflowRegistry:
@@ -33,6 +36,45 @@ class SkillWorkflowRegistry:
         table='skills' if kind=='skill' else 'workflows'; col=f'{kind}_id'; rows=self.db.connect().execute(f'SELECT {col},version,created_at,updated_at FROM {table} ORDER BY {col}').fetchall();return [dict(r) for r in rows]
     def delete(self,kind,ident):
         table='skills' if kind=='skill' else 'workflows'; col=f'{kind}_id'; cur=self.db.connect().execute(f'DELETE FROM {table} WHERE {col}=?',(ident,));return {'ok':True,'deleted':cur.rowcount}
+
+    def effect_readback(self, action, args, result):
+        if not isinstance(result, dict) or result.get('ok') is not True or action not in REGISTRY_EFFECT_ACTIONS:
+            return None
+        kind, operation = action.split('.')
+        identifier = result.get(f'{kind}_id')
+        if operation == 'delete':
+            identifier = args[f'{kind}_id']
+            deleted = result.get('deleted')
+            if (not identifier or type(deleted) is not int or deleted not in (0, 1)
+                    or self.get(kind, identifier) is not None):
+                return None
+            return {'method': 'local_registry_readback', 'action': action, 'id': identifier,
+                    'deleted': deleted, 'present': False}
+        if operation == 'register':
+            saved = self.get(kind, identifier)
+            if not saved or saved['manifest'] != args['manifest'] or saved['version'] != result.get('version'):
+                return None
+            return {'method': 'local_registry_readback', 'action': action, 'id': identifier, 'version': saved['version']}
+        objective = result.get('objective_id')
+        if (not objective or identifier != args['workflow_id']
+                or (args.get('objective_id') and objective != args['objective_id'])):
+            return None
+        rows = self.list_subtasks(objective)
+        if not rows or any(row['workflow_id'] != identifier for row in rows):
+            return None
+        if operation == 'plan':
+            subtasks = [row['subtask_id'] for row in rows]
+            if (subtasks != result.get('subtasks') or len(subtasks) != result.get('count')
+                    or any(row['arguments'].get('workflow_arguments') != (args.get('arguments') or {}) for row in rows)):
+                return None
+            return {'method': 'local_workflow_plan_readback', 'workflow_id': identifier,
+                    'objective_id': objective, 'subtasks': subtasks}
+        if (any(row['status'] != 'completed' for row in rows)
+                or [row['result'] for row in rows] != result.get('results')):
+            return None
+        return {'method': 'local_registry_readback', 'action': action, 'id': identifier,
+                'objective_id': objective, 'completed_steps': len(rows)}
+
     def plan_workflow(self,objective_id,workflow_id,arguments=None):
         wf=self.get('workflow',workflow_id)
         if not wf: raise KeyError('workflow_not_found')
