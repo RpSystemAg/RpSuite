@@ -1,7 +1,7 @@
 {
   "algorithm": "SHA-256",
   "component": "control",
-  "file_count": 2217,
+  "file_count": 2218,
   "files": [
     {
       "path": ".htaccess",
@@ -9774,6 +9774,11 @@
       "sha256": "1202b5685f7dc41ac18f6fd109d2905073dff5bd853d72dc5a007d1c429f9a85"
     },
     {
+      "path": "includes/class-prstudio-uc-admin-upgrader.php",
+      "bytes": 1780,
+      "sha256": "a14cdfbe32badb53464c35ca0b03b814b8dc6c4ee62636716deb9723b7c0ba2b"
+    },
+    {
       "path": "includes/class-prstudio-uc-admin.php",
       "bytes": 12043,
       "sha256": "f6d65e803946ce8eec3c1e96d469c572c248c9fd2ce0749ca137cc2d07cbcc28"
@@ -9835,8 +9840,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-autoload.php",
-      "bytes": 17901,
-      "sha256": "5eb9b3f77ff62e857ae7f1d43d7355d120b2e5259ca37f57149302f3cac92c4a"
+      "bytes": 17994,
+      "sha256": "e5e14a3dbe1706be5a307f7d520988f12112bcc40e119a223e6ea12736a92f0a"
     },
     {
       "path": "includes/class-prstudio-uc-backend-executability.php",
@@ -9880,8 +9885,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-command-compiler.php",
-      "bytes": 209420,
-      "sha256": "0fe6d1c6871d84438ef233e247f5069ecbdfc49a08850de9f1d63e5fa1e14ee1"
+      "bytes": 209233,
+      "sha256": "546f823bd8004b3357e519dfbc2569b290d8c74b019f00fe0727732810d1c393"
     },
     {
       "path": "includes/class-prstudio-uc-commerce-engine.php",
@@ -9890,8 +9895,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-complete-action-executor.php",
-      "bytes": 278089,
-      "sha256": "e2ca878235695a14c046c9059489810a58995f948ccfc3b6924b4b06e1bc7dd7"
+      "bytes": 280436,
+      "sha256": "7e7bf899c6eb4f05211bb63ea67b0147925e60819c423c15d2e606bf02fc618d"
     },
     {
       "path": "includes/class-prstudio-uc-complete-runtime-registry.php",
@@ -10496,12 +10501,12 @@
     {
       "path": "prstudio-unified-control.php",
       "bytes": 14773,
-      "sha256": "87139dfd45c0c6b7100981abed0393191b7355814f1d89b08ec242b3a9881076"
+      "sha256": "f83cd829ccfe16ddaa5f5420bef10c668cecc71f3b8306186939b6a6d1f8c131"
     },
     {
       "path": "readme.txt",
-      "bytes": 8407,
-      "sha256": "e167702a8240f493e663aaa9c211dd1a46a38f6e9dfaafec96c98b60d9f68600"
+      "bytes": 8524,
+      "sha256": "599ca872c09a9ddd3ddb8c9f2d6c316bbe4dc68d6a2577b3d626b196b53a5ffc"
     },
     {
       "path": "runtime/observation_budget.py",
@@ -11098,8 +11103,8 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "86926ab0ebbb6255df1dfd069dfb891c4f94681c7007c79c766c3a35dda51da0",
+  "tree_digest": "1ef4bb80ef88561f1132fc09f4c5781c454b1221b2349c8cf86413d1bf253645",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.51",
+  "version": "2.0.52",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }

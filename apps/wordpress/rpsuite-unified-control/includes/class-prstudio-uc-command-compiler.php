@@ -2748,17 +2748,12 @@ final class PRSTUDIO_UC_Command_Compiler {
             if ( ! empty( $resolved['missing'] ) || ! empty( $resolved['ambiguous'] ) ) {
                 return new WP_Error('prstudio_command_plugin_target_unresolved','One or more plugin targets could not be resolved exactly.',array('status'=>404,'missing'=>$resolved['missing'],'ambiguous'=>$resolved['ambiguous']));
             }
-            if ( ! class_exists( 'Plugin_Upgrader' ) && defined( 'ABSPATH' ) ) {
-                $upgrader_api = rtrim( ABSPATH, '/\\' ) . '/wp-admin/includes/class-wp-upgrader.php';
-                if ( is_readable( $upgrader_api ) ) { require_once $upgrader_api; }
-            }
-            if ( ! class_exists( 'Plugin_Upgrader' ) || ! class_exists( 'Automatic_Upgrader_Skin' ) ) {
-                return new WP_Error('prstudio_command_plugin_upgrader_unavailable','WordPress Plugin_Upgrader is unavailable.',array('status'=>500));
-            }
+            $context = PRSTUDIO_UC_Admin_Upgrader::load( 'Plugin_Upgrader' );
+            if ( is_wp_error( $context ) ) { return $context; }
             if ( function_exists( 'wp_update_plugins' ) ) { wp_update_plugins(); }
             $updates = function_exists('get_site_transient') ? get_site_transient('update_plugins') : false;
             $before = function_exists('get_plugins') ? (array)get_plugins() : array();
-            $items = array(); $updated = array(); $errors = array();
+            $items = array(); $updated = array(); $errors = array(); $performed_upgrade = false;
             foreach ( (array) $resolved['files'] as $file ) {
                 $before_version = (string) ( $before[$file]['Version'] ?? '' );
                 $update = is_object($updates) && isset($updates->response[$file]) ? $updates->response[$file] : null;
@@ -2767,8 +2762,9 @@ final class PRSTUDIO_UC_Command_Compiler {
                     $items[] = array('plugin'=>$file,'status'=>'up_to_date','before_version'=>$before_version,'after_version'=>$before_version,'verified'=>true);
                     continue;
                 }
-                $result = (new Plugin_Upgrader(new Automatic_Upgrader_Skin()))->upgrade($file);
-                if ( is_wp_error($result) || false === $result ) {
+                $result = (new Plugin_Upgrader(new Automatic_Upgrader_Skin()))->upgrade($file, array( 'clear_update_cache' => false ));
+                $performed_upgrade = $performed_upgrade || true === $result;
+                if ( is_wp_error($result) || ! $result ) {
                     $message = is_wp_error($result) ? $result->get_error_message() : 'upgrade_failed';
                     $errors[$file] = $message;
                     $items[] = array('plugin'=>$file,'status'=>'failed','before_version'=>$before_version,'target_version'=>$target_version,'verified'=>false,'error'=>$message);
@@ -2776,10 +2772,11 @@ final class PRSTUDIO_UC_Command_Compiler {
                 }
                 $after_plugins = function_exists('get_plugins') ? (array)get_plugins() : array();
                 $after_version = (string)($after_plugins[$file]['Version'] ?? '');
-                $verified = '' !== $after_version && ( '' === $target_version ? version_compare($after_version,$before_version,'>=') : version_compare($after_version,$target_version,'>=') );
+                $verified = '' !== $after_version && version_compare($after_version,$before_version,'>') && ( '' === $target_version || version_compare($after_version,$target_version,'>=') );
                 if ( $verified ) { $updated[] = $file; } else { $errors[$file] = 'version_readback_mismatch'; }
                 $items[] = array('plugin'=>$file,'status'=>$verified?'updated':'degraded','before_version'=>$before_version,'target_version'=>$target_version,'after_version'=>$after_version,'verified'=>$verified);
             }
+            if ( $performed_upgrade ) { delete_site_transient( 'update_plugins' ); }
             $verified = empty($errors);
             return array('ok'=>$verified,'plugins'=>$resolved['files'],'updated_plugins'=>$updated,'items'=>$items,'errors'=>$errors,'verified'=>$verified,'degraded'=>!$verified,'verification'=>'inline_plugin_version_readback');
         }

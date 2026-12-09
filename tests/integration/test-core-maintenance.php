@@ -21,6 +21,18 @@ function get_core_updates($args): array {
     return array((object) array('response' => $GLOBALS['core_offer']));
 }
 function get_bloginfo($option): string { return '7.1.5'; }
+function wp_update_plugins(): void {}
+function wp_update_themes(): void {}
+function get_site_transient($name): object {
+    $target = $name === 'update_plugins' ? 'fixture/plugin.php' : 'fixture-theme';
+    return (object) array('response' => array($target => (object) array('new_version' => '2.0')));
+}
+function wp_get_translation_updates(): array { return array((object) array('language' => 'it_IT')); }
+function wp_get_theme($name): object {
+    return new class {
+        public function get($name): string { return '1.0'; }
+    };
+}
 
 function require_state($condition, string $message): void {
     if (!$condition) {
@@ -28,11 +40,16 @@ function require_state($condition, string $message): void {
     }
 }
 
-file_put_contents($admin . '/file.php', '<?php function request_filesystem_credentials() { return true; }');
+$dependencies = array('request_filesystem_credentials', 'WP_Filesystem', 'get_filesystem_method',
+    'download_url', 'unzip_file', 'copy_dir', 'wp_tempnam');
+$definitions = array_map(static fn($fn) => "function {$fn}() { return true; }", $dependencies);
+file_put_contents($admin . '/file.php', "<?php " . implode(' ', $definitions));
+file_put_contents($admin . '/update.php', '<?php');
+file_put_contents($admin . '/plugin.php', '<?php function get_plugins() { return ["fixture/plugin.php" => ["Version" => "1.0"]]; }');
 file_put_contents($admin . '/class-wp-upgrader.php', <<<'PHP'
 <?php
 class Automatic_Upgrader_Skin {
-    public function get_upgrade_messages(): array { return array(); }
+    public function get_upgrade_messages(): array { return array('Fixture download failed.'); }
 }
 class Core_Upgrader {
     public function __construct($skin) {}
@@ -44,12 +61,26 @@ class Core_Upgrader {
         return $GLOBALS['core_result'];
     }
 }
+class Plugin_Upgrader {
+    public function __construct($skin) {}
+    public function upgrade($plugin, $options) { request_filesystem_credentials(); return null; }
+}
+class Theme_Upgrader {
+    public function __construct($skin) {}
+    public function upgrade($theme, $options) { request_filesystem_credentials(); return null; }
+}
+class Language_Pack_Upgrader {
+    public function __construct($skin) {}
+    public function bulk_upgrade($offers) { request_filesystem_credentials(); return array(null); }
+}
 PHP
 );
 file_put_contents($core . '/version.php', "<?php \$wp_version = '7.1.5';");
 
 try {
     require $source . '/includes/class-prstudio-uc-execution-guard.php';
+    require $source . '/includes/class-prstudio-uc-admin-upgrader.php';
+    require $source . '/includes/class-prstudio-uc-command-compiler.php';
     require $source . '/includes/class-prstudio-uc-complete-action-executor.php';
     $GLOBALS['core_offer'] = 'upgrade';
     $GLOBALS['core_result'] = '7.2';
@@ -71,9 +102,24 @@ try {
     $GLOBALS['core_offer'] = 'latest';
     $result = PRSTUDIO_UC_Complete_Action_Executor::execute('/maintenance-manage', 'update_core', array());
     require_state(!is_wp_error($result) && $result['_control_outcome']['mutated'] === false, 'An up-to-date site must avoid writes');
-    echo "PASS: non-admin core updater bootstrap, read-only guard, no-update path and independent version readback", PHP_EOL;
+    foreach (array('update_plugins', 'update_themes', 'update_translations') as $action) {
+        $result = PRSTUDIO_UC_Complete_Action_Executor::execute('/maintenance-manage', $action, array());
+        require_state(!is_wp_error($result) && !$result['_control_outcome']['verified'] && $result['succeeded'] === 0,
+            "A failed {$action} download was reported as verified");
+    }
+    $result = PRSTUDIO_UC_Command_Compiler::execute_builtin('wordpress_plugin_update', array('plugins' => array('fixture/plugin.php')));
+    require_state(!is_wp_error($result) && !$result['verified'] && !$result['updated_plugins'],
+        'The compiler reported a failed plugin download as verified');
+
+    unlink($admin . '/update.php');
+    $result = PRSTUDIO_UC_Admin_Upgrader::load('Core_Upgrader');
+    require_state(is_wp_error($result) && $result->code === 'prstudio_upgrader_context_unavailable' && $result->data['status'] === 503,
+        'A missing admin dependency must fail before dispatch');
+    echo "PASS: isolated updater bootstrap, core disk readback, bulk failure receipts, compiler and missing dependency handling", PHP_EOL;
 } finally {
     unlink($admin . '/file.php');
+    unlink($admin . '/plugin.php');
+    if (is_file($admin . '/update.php')) { unlink($admin . '/update.php'); }
     unlink($admin . '/class-wp-upgrader.php');
     unlink($core . '/version.php');
     rmdir($admin);
