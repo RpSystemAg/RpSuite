@@ -1,0 +1,112 @@
+name: Build and verify RpConnectorSystem distribution
+
+on:
+  push:
+    tags: [rpsuite-build-*]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: source
+    steps:
+      - name: Preserve source bytes
+        working-directory: .
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 7d2a31fc666e6bd37397139c94231ecd9c7aa90d
+          path: legacy
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify the upstream Windows toolchain
+        run: |
+          $build = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'rpsuite-release')
+          $inno = Join-Path $build.FullName 'innosetup-6.7.4.exe'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $inno
+          if ((Get-FileHash $inno).Hash.ToLowerInvariant() -ne 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c') {
+            throw 'Inno Setup SHA-256 mismatch'
+          }
+          if ((Get-AuthenticodeSignature $inno).Status -ne 'Valid') { throw 'Invalid Inno Setup signature' }
+          $innoDir = Join-Path $build.FullName 'inno'
+          $result = Start-Process $inno -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',("/DIR=$innoDir")) -WindowStyle Hidden -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Inno Setup exit $($result.ExitCode)" }
+          $roslyn = Join-Path $build.FullName 'roslyn.nupkg'
+          Invoke-WebRequest 'https://api.nuget.org/v3-flatcontainer/microsoft.net.compilers.toolset/4.14.0/microsoft.net.compilers.toolset.4.14.0.nupkg' -OutFile $roslyn
+          dotnet nuget verify --all $roslyn
+          if ($LASTEXITCODE -ne 0) { throw 'Roslyn package signature verification failed' }
+          python -m zipfile -e $roslyn (Join-Path $build.FullName 'roslyn')
+          if ($LASTEXITCODE -ne 0) { throw 'Roslyn package extraction failed' }
+          Invoke-WebRequest 'https://www.python.org/ftp/python/3.15.2/python-3.15.2-embed-amd64.zip' -OutFile (Join-Path $build.FullName 'python.zip')
+          "RPSUITE_BUILD=$($build.FullName)" >> $env:GITHUB_ENV
+      - name: Build exact-source installers and component archives
+        run: |
+          $build = $env:RPSUITE_BUILD
+          npm ci --ignore-scripts --prefix tools/playwright-driver
+          if ($LASTEXITCODE -ne 0) { throw 'Locked Playwright dependencies failed to install' }
+          python -m pip --isolated download --require-hashes --only-binary=:all: --platform win_amd64 --python-version 3.15 --abi cp315 --dest "$build/wheels" -r apps/windows/install/requirements-win-x64.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned Windows wheels failed to download' }
+          python -B tools/build_windows_rebuilt.py --csc "$build/roslyn/tasks/net472/csc.exe" --iscc "$build/inno/ISCC.exe" --python-zip "$build/python.zip" --wheels "$build/wheels" --output "$build/exe" --staging "$build/stage" --portable "$build/delivery"
+          if ($LASTEXITCODE -ne 0) { throw 'The Windows build failed' }
+      - name: Verify the exact clean-install executable
+        env:
+          RPSUITE_TEST_CHROMIUM: "1"
+        run: python -B tests/integration/test_windows_setup.py "$env:RPSUITE_BUILD/delivery"
+      - name: Verify the exact Program Files upgrade from the previous distribution
+        run: |
+          $freshState = Join-Path $env:LOCALAPPDATA 'RpSuite/M11-Isolated'
+          Move-Item -LiteralPath $freshState -Destination "$env:RPSUITE_BUILD/state-from-clean-install"
+          @'
+          from pathlib import Path
+          import os
+          import sys
+          import tempfile
+
+          sys.path.insert(0, "tests/integration")
+          from test_program_files_upgrade import copy_payload, test_upgrade
+
+          delivery = Path(os.environ["RPSUITE_BUILD"]) / "delivery"
+          previous = Path(os.environ["GITHUB_WORKSPACE"]) / "legacy"
+          with tempfile.TemporaryDirectory() as directory:
+              scratch = Path(directory)
+              payload = scratch / "payload"
+              copy_payload(previous, payload)
+              test_upgrade(delivery, delivery / "Dipendenze/Aggiorna-RpSuite-ProgramFiles.exe", payload, scratch)
+          print("Exact Program Files installer passed upgrade and reinstall from the previous payload")
+          '@ | python -B -
+      - name: Attest the tested distribution binaries and packages
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: |
+            ${{ env.RPSUITE_BUILD }}/delivery/Setup.exe
+            ${{ env.RPSUITE_BUILD }}/delivery/RpSuite-Local.exe
+            ${{ env.RPSUITE_BUILD }}/delivery/RpSuite-WordPress.zip
+            ${{ env.RPSUITE_BUILD }}/delivery/RpConnector-ChatGPT.zip
+            ${{ env.RPSUITE_BUILD }}/delivery/Dipendenze/Aggiorna-RpSuite-ProgramFiles.exe
+            ${{ env.RPSUITE_BUILD }}/delivery/Dipendenze/RpSuite-Chrome-*.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: rpsuite-distribution-${{ github.sha }}
+          path: ${{ env.RPSUITE_BUILD }}/delivery/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

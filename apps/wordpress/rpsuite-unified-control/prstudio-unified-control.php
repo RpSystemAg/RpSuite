@@ -4,7 +4,7 @@
  * Plugin URI:  https://prstudio.ai/
  * Update URI: false
  * Description: RpSuite execution agency: lightweight event-driven jobs, durable missions, bounded private storage, OAuth MCP, Local Core integration and an owned-tab Browser Agent.
- * Version:     2.0.52
+ * Version:     2.0.53
  * Author:      PR STUDIO
  * License:     GPL-2.0-or-later
  * Text Domain: pr-studio-unified-control
@@ -16,7 +16,7 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 // Unique unified constants are always safe, including during migration activation.
-define( 'PRSTUDIO_UC_VERSION', '2.0.52' );
+define( 'PRSTUDIO_UC_VERSION', '2.0.53' );
 define( 'PRSTUDIO_UC_FILE', __FILE__ );
 define( 'PRSTUDIO_UC_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PRSTUDIO_UC_URL', plugin_dir_url( __FILE__ ) );

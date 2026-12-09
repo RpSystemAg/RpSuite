@@ -97,6 +97,53 @@ class FileWatchTests(unittest.TestCase):
         later = self.fs.watch_poll(watch)
         self.assertNotEqual(later['events'][0]['path'], first['events'][0]['path'])
 
+    def test_reclaimed_watch_operation_replays_exact_page_and_fences_old_worker(self):
+        watch = self.fs.watch_start(self.files)['watch_id']
+        before_dir = self.files.stat().st_mtime_ns
+        for name in ('first.txt', 'second.txt'):
+            (self.files / name).write_text(name, encoding='utf-8')
+        after_dir = self.files.stat().st_mtime_ns
+        sup = DurableObjectiveSupervisor(self.db)
+        sup.create_objective('watch-reclaim-fixture')
+        op = sup.plan_operation('watch-reclaim-fixture', 'local', 'local.fs.watch.poll', watch,
+                                {'watch_id': watch, 'max_events': 1}, 'read_only', 'watch-reclaim')
+        op_id = op['operation_id']
+        first_lease = sup.claim(op_id, 'first-worker', 60)
+        old = (op_id, first_lease['lease_token'], first_lease['fence_version'])
+        sup.mark_running(*old)
+        first = self.fs.watch_poll(watch, max_events=1, receipt_lease=old, wordpress_page=True)
+        self.assertTrue(first['truncated'])
+        # Force only the disposable fixture's lease expiration, then reopen SQLite.
+        self.db.connect().execute('UPDATE operations SET lease_expires_at=0 WHERE operation_id=?', (op_id,))
+        self.db.close_all()
+        self.reopen()
+        sup = DurableObjectiveSupervisor(self.db)
+        new_lease = sup.claim(op_id, 'replacement-worker', 60)
+        new = (op_id, new_lease['lease_token'], new_lease['fence_version'])
+        sup.mark_running(*new)
+        self.assertGreater(new[2], old[2])
+        with self.assertRaisesRegex(RuntimeError, 'watch_poll_operation_lease_lost'):
+            self.fs.watch_poll(watch, max_events=1, receipt_lease=old, wordpress_page=True)
+        replay = self.fs.watch_poll(watch, max_events=1, receipt_lease=new, wordpress_page=True)
+        self.assertEqual(replay, first)
+        sup.complete(*new, replay, verified=True)
+        self.assertIsNone(sup.latest_receipt(op_id, 'watch.poll.page'))
+        delivered = list(first['events'])
+        for _ in range(3):
+            later = self.fs.watch_poll(watch, max_events=1)
+            delivered.extend(later['events'])
+            if not later['truncated']:
+                break
+        expected = [('created', 'first.txt'), ('created', 'second.txt')]
+        if before_dir != after_dir:
+            expected.append(('modified', '.'))
+        self.assertCountEqual([(event['kind'], event['path']) for event in delivered], expected)
+        for event in delivered:
+            if event['path'] == '.':
+                self.assertEqual(event['before']['mtime_ns'], before_dir)
+                self.assertEqual(event['after']['mtime_ns'], after_dir)
+        self.assertEqual(self.fs.watch_poll(watch)['events'], [])
+
     def test_scanning_does_not_block_an_unrelated_database_write(self):
         watch = self.fs.watch_start(self.files)['watch_id']
         entered = Event()

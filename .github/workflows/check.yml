@@ -3,6 +3,7 @@ name: Suite checks
 on:
   push:
     branches: [main]
+    tags: [rpsuite-build-*]
   pull_request:
     branches: [main]
 
