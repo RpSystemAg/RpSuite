@@ -462,7 +462,7 @@ final class PRSTUDIO_UC_Action_Lexicon {
 	private static function fuzzy_concept_position( string $word ): ?int {
 		self::boot();
 		$word = self::normalize_text( $word );
-		if ( strlen( $word ) < 4 || strlen( $word ) > 32 || ! ctype_alpha( $word ) ) { return null; }
+		if ( strlen( $word ) < 4 || strlen( $word ) > 32 || ! preg_match( '/\A[A-Za-z]+\z/', $word ) ) { return null; }
 		if ( array_key_exists( $word, self::$fuzzy_concept_cache ) ) {
 			$value = self::$fuzzy_concept_cache[ $word ];
 			return false === $value ? null : (int) $value;
@@ -506,7 +506,7 @@ final class PRSTUDIO_UC_Action_Lexicon {
 			foreach ( self::words( (string) $raw_word ) as $word ) {
 				// Runtime IDs are targets, not capability semantics. Keeping a product/order/user
 				// ID in the query prevents otherwise exact action+entity coverage.
-				if ( ctype_digit( (string) $word ) ) { continue; }
+				if ( preg_match( '/\A[0-9]+\z/', (string) $word ) ) { continue; }
 				if ( self::is_stop_word( $word ) ) {
 					continue;
 				}

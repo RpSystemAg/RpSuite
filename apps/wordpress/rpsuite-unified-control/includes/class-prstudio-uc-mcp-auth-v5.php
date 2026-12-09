@@ -83,7 +83,7 @@ final class PRSTUDIO_UC_MCP_Auth_V5 {
             return self::oauth_state_error( 'oauth_state_busy', 'Stato OAuth occupato; riprova.', 409 );
         }
         $connection_id = (string) $wpdb->get_var( 'SELECT CONNECTION_ID()' );
-        if ( '' === $connection_id || ! ctype_digit( $connection_id ) ) {
+        if ( '' === $connection_id || ! preg_match( '/\A[0-9]+\z/', $connection_id ) ) {
             $wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock_name ) );
             return self::oauth_state_error( 'oauth_state_lock_unavailable', 'Sessione database OAuth non verificabile.' );
         }

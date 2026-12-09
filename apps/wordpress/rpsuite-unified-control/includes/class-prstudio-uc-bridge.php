@@ -175,7 +175,7 @@ final class PRSTUDIO_UC_Bridge {
 		unset( $arguments['browser_target'], $arguments['target'], $arguments['_prstudio_job_uuid'], $arguments['job_id'] );
 		$dispatchable_devices = method_exists( 'PRSTUDIO_UC_Store', 'dispatchable_browser_devices' ) ? PRSTUDIO_UC_Store::dispatchable_browser_devices() : PRSTUDIO_UC_Store::dispatchable_devices();
 		if ( '' !== $requested_device_hint ) {
-			$dispatchable_devices = array_values( array_filter( $dispatchable_devices, static fn( $device ) => $requested_device_hint === (string) ( $device['device_uuid'] ?? '' ) || ( ctype_digit( $requested_device_hint ) && (int) $requested_device_hint === (int) ( $device['id'] ?? 0 ) ) ) );
+			$dispatchable_devices = array_values( array_filter( $dispatchable_devices, static fn( $device ) => $requested_device_hint === (string) ( $device['device_uuid'] ?? '' ) || ( preg_match( '/\A[0-9]+\z/', $requested_device_hint ) && (int) $requested_device_hint === (int) ( $device['id'] ?? 0 ) ) ) );
 		}
 		if ( '' !== $browser_family ) {
 			$dispatchable_devices = array_values( array_filter( $dispatchable_devices, static function( $device ) use ( $browser_family ): bool {

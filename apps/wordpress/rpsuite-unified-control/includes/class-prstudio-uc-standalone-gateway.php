@@ -491,7 +491,7 @@ final class PRSTUDIO_UC_Standalone_Gateway {
 
     private static function standalone_hash_with_state( array $state, string $value ): string {
         $secret = (string) ( $state['secret'] ?? '' );
-        $key = ctype_xdigit( $secret ) && 64 === strlen( $secret ) ? hex2bin( $secret ) : $secret;
+        $key = preg_match( '/\A[0-9A-Fa-f]+\z/', $secret ) && 64 === strlen( $secret ) ? hex2bin( $secret ) : $secret;
         return hash_hmac( 'sha256', $value, is_string( $key ) ? $key : $secret );
     }
 
@@ -618,7 +618,7 @@ final class PRSTUDIO_UC_Standalone_Gateway {
         $nonce = trim( (string) $request->get_header( 'x-rpsuite-gateway-nonce' ) );
         $signature = strtolower( trim( (string) $request->get_header( 'x-rpsuite-gateway-signature' ) ) );
         $owner = trim( (string) $request->get_header( 'x-rpsuite-gateway-owner' ) );
-        if ( ! ctype_digit( $timestamp ) || abs( time() - (int) $timestamp ) > 60 || 1 !== preg_match( '/^[A-Za-z0-9_-]{16,96}$/', $nonce ) || 1 !== preg_match( '/^[a-f0-9]{64}$/', $signature ) ) { return false; }
+        if ( ! preg_match( '/\A[0-9]+\z/', $timestamp ) || abs( time() - (int) $timestamp ) > 60 || 1 !== preg_match( '/^[A-Za-z0-9_-]{16,96}$/', $nonce ) || 1 !== preg_match( '/^[a-f0-9]{64}$/', $signature ) ) { return false; }
         if ( '' !== $owner && 1 !== preg_match( '/^gw_[a-f0-9]{48}$/', $owner ) ) { return false; }
         $state = self::state();
         if ( ! $state ) { return false; }

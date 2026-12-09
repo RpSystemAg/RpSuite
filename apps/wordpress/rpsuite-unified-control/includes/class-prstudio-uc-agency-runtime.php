@@ -78,7 +78,7 @@ final class PRSTUDIO_UC_Agency_Runtime {
 		$as_ready=self::action_scheduler_ready();
 		$as_next=$as_ready&&function_exists('as_next_scheduled_action')?as_next_scheduled_action(self::MAINTENANCE_HOOK,array(),self::GROUP):false;
 		$next='action_scheduler'===$mode?$as_next:$wp_next;
-		$timestamp=is_int($next)||(is_string($next)&&ctype_digit($next))?(int)$next:0;
+		$timestamp=is_int($next)||(is_string($next)&&preg_match( '/\A[0-9]+\z/', $next ))?(int)$next:0;
 		$scheduled=false!==$next&&null!==$next;
 		return array(
 			'mode'=>$mode,

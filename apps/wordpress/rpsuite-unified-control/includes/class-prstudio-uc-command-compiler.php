@@ -367,7 +367,7 @@ final class PRSTUDIO_UC_Command_Compiler {
         $items = is_array( $value ) ? $value : array( $value );
         $out = array();
         foreach ( $items as $item ) {
-            if ( is_int( $item ) || ( is_string( $item ) && ctype_digit( $item ) ) ) { $item = (int) $item; }
+            if ( is_int( $item ) || ( is_string( $item ) && preg_match( '/\A[0-9]+\z/', $item ) ) ) { $item = (int) $item; }
             if ( is_scalar( $item ) && '' !== (string) $item && ! in_array( $item, $out, true ) ) { $out[] = $item; }
         }
         return $out;
@@ -729,7 +729,7 @@ final class PRSTUDIO_UC_Command_Compiler {
                 $deps[]=$dep;
             }
             foreach ( (array)($step['depends_on']??array()) as $dep ) {
-                if ( is_int($dep) || ctype_digit((string)$dep) ) { $dep_id='n'.(int)$dep; }
+                if ( is_int($dep) || preg_match( '/\A[0-9]+\z/', (string)$dep ) ) { $dep_id='n'.(int)$dep; }
                 elseif ( preg_match('/^n\d+$/',(string)$dep) ) { $dep_id=(string)$dep; }
                 else { return array('valid'=>false,'error'=>'compound_dependency_invalid','step'=>$i,'dependency'=>(string)$dep,'nodes'=>$nodes,'waves'=>array()); }
                 if ( ! isset($node_ids[$dep_id]) ) { return array('valid'=>false,'error'=>'compound_dependency_out_of_range','step'=>$i,'dependency'=>$dep_id,'nodes'=>$nodes,'waves'=>array()); }

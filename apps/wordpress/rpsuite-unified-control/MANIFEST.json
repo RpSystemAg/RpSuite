@@ -9770,8 +9770,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-action-lexicon.php",
-      "bytes": 31599,
-      "sha256": "1202b5685f7dc41ac18f6fd109d2905073dff5bd853d72dc5a007d1c429f9a85"
+      "bytes": 31632,
+      "sha256": "082a1b8da698c24f64b4418621b64dbede6282957b9552cf16aa7658a8c71817"
     },
     {
       "path": "includes/class-prstudio-uc-admin-upgrader.php",
@@ -9795,8 +9795,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-agency-runtime.php",
-      "bytes": 29597,
-      "sha256": "c65e6a8fe6b82cb957ed2bcbb5ef7319e3e1aeaa8e5b6ca2d98ee22d7be36e3d"
+      "bytes": 29614,
+      "sha256": "8741266b701f942e9e8ef93008629ff178701e2f4856dc2ce4cd9fcfacde1955"
     },
     {
       "path": "includes/class-prstudio-uc-agency-state.php",
@@ -9850,8 +9850,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-bridge.php",
-      "bytes": 38241,
-      "sha256": "4a9bf25d7b93993d82efda307651d24f48b5aa5e75d1a52095a70da500750c7f"
+      "bytes": 38256,
+      "sha256": "a63e72c13bb983c7b45d7c85371f7f1ed947862d5013e7adb5b34e6c09dd5f64"
     },
     {
       "path": "includes/class-prstudio-uc-browser-orchestrator-v3.php",
@@ -9880,13 +9880,13 @@
     },
     {
       "path": "includes/class-prstudio-uc-change-tracker.php",
-      "bytes": 5563,
-      "sha256": "140dff5affbcc5d22c1d43bda60b792ffcb6f4e9f37ce086f10bf6c86cb3cd4f"
+      "bytes": 5578,
+      "sha256": "7e8ee2afaff41f5d7b10fca4c2cd505d93ea91a28a2a27544b474a8aecb03d09"
     },
     {
       "path": "includes/class-prstudio-uc-command-compiler.php",
-      "bytes": 209233,
-      "sha256": "546f823bd8004b3357e519dfbc2569b290d8c74b019f00fe0727732810d1c393"
+      "bytes": 209265,
+      "sha256": "53f660e5515a348c27412a753689f85146c60dd271afe34c759a8c943c946252"
     },
     {
       "path": "includes/class-prstudio-uc-commerce-engine.php",
@@ -9895,13 +9895,13 @@
     },
     {
       "path": "includes/class-prstudio-uc-complete-action-executor.php",
-      "bytes": 280436,
-      "sha256": "7e7bf899c6eb4f05211bb63ea67b0147925e60819c423c15d2e606bf02fc618d"
+      "bytes": 280453,
+      "sha256": "a2b00f9d0a2f94e795fdc3f5d5685013d82b796ca6aaf705f334a25ef1131c7c"
     },
     {
       "path": "includes/class-prstudio-uc-complete-runtime-registry.php",
-      "bytes": 39829,
-      "sha256": "e456bf26fb8af2c36582fd7c8f3909d8cde61dd753eb56abcf8cc57619e69795"
+      "bytes": 39844,
+      "sha256": "ca89ef6a95a161e9c623e48053615c0bc4898886ea167d1f50b5846bdacee9ab"
     },
     {
       "path": "includes/class-prstudio-uc-confidence-calibration.php",
@@ -10100,8 +10100,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-mcp-auth-v5.php",
-      "bytes": 50714,
-      "sha256": "58858012d50d675d47317ac5c04f00f8f7ef963f8b0ecf9f3024dd88541d0757"
+      "bytes": 50729,
+      "sha256": "8f2d1851b9fb12e296a522c9b1d74916282ddac9c3538e04af7fffc94fdc0445"
     },
     {
       "path": "includes/class-prstudio-uc-mcp-toolchain.php",
@@ -10290,8 +10290,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-site-context.php",
-      "bytes": 1585,
-      "sha256": "05c0b6d83934b707745bf7d10e8402296bef582b9927120be4259b013601d617"
+      "bytes": 1602,
+      "sha256": "cdc436d543b61a53bf2472c7fd9d625a8bf018da1416850777ddeaf959e354eb"
     },
     {
       "path": "includes/class-prstudio-uc-site-sentinel.php",
@@ -10310,8 +10310,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-standalone-gateway.php",
-      "bytes": 37919,
-      "sha256": "3e0ff5778eeac40167c37c4ac747099adc3fdf4f3cd124457509d096cd31effe"
+      "bytes": 37954,
+      "sha256": "c6de9ce099fff61dc8ca4e65b33d35cda5f1f3dc4e9b4510b149d0abddabc075"
     },
     {
       "path": "includes/class-prstudio-uc-state-machine.php",
@@ -10325,8 +10325,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-store.php",
-      "bytes": 131473,
-      "sha256": "6e57bd1500644de84adb4d0ae547ba2ab799579bb65ed872e149ad4bcedc6bf1"
+      "bytes": 131503,
+      "sha256": "467f116d24c864be4724fda0deba7faff9e15077afde77e06a2b5f2a20587d27"
     },
     {
       "path": "includes/class-prstudio-uc-style-drift-monitor.php",
@@ -11103,7 +11103,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "1ef4bb80ef88561f1132fc09f4c5781c454b1221b2349c8cf86413d1bf253645",
+  "tree_digest": "ade8dffa302ca68193fd580bb1c6841fe083e6aeaafd67d0da8df029c63ab581",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.52",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
