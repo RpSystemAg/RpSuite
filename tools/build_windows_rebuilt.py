@@ -210,6 +210,9 @@ def build_portable(destination, payload, installer, legacy_installer, release):
         write_archive(dependencies / f"RpSuite-sorgenti-{revision}.zip",
                       {f"RpSuite/{name}": (ROOT / name).read_bytes() for name in paths if name})
         shutil.copyfile(ROOT / "docs/prima-di-installare.md", dependencies / "INSTALLAZIONE.md")
+        shutil.copyfile(ROOT / "tools/configure_chatgpt.py", dependencies / "configure_chatgpt.py")
+        shutil.copyfile(ROOT / "tools/Configura-RpConnector-ChatGPT.cmd",
+                        dependencies / "Configura-RpConnector-ChatGPT.cmd")
         (dependencies / "RELEASE-SOURCE.txt").write_text(source_commit + "\n", encoding="ascii", newline="\n")
         for name in DISTRIBUTION_REPOSITORY_FILES:
             target = staged / name

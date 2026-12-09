@@ -10,7 +10,7 @@ Se parti da zero, segui la [guida di prima installazione con screenshot](https:/
 | `Setup.exe` | Installa o aggiorna Local nel profilo Windows dell'utente. |
 | `RpSuite-WordPress.zip` | Installa il plugin WordPress con il gateway incluso. |
 | `BrowserExtension/` | Cartella dell'estensione da caricare nel profilo Chrome. |
-| `RpConnector-ChatGPT.zip` | Skill portatili e guida per collegare il proprio WordPress alla chat web. |
+| `RpConnector-ChatGPT.zip` | Pacchetto di partenza per il generatore ChatGPT. Configuralo per il tuo sito prima di caricarlo. |
 | `RpSuite-Local.exe` | Avvia il launcher dalla cartella estratta. |
 
 `Dipendenze/RELEASE-SOURCE.txt` identifica il commit della distribuzione. `Dipendenze/SHA256SUMS.txt` contiene gli hash dei file. I [sorgenti e i test sono su main](https://github.com/RpSystemAg/RpSuite/tree/main).
@@ -27,11 +27,13 @@ Avvia Local. Nel tuo profilo Chrome apri `chrome://extensions`, abilita **Modali
 
 Su un negozio attivo servono il backup mirato dei componenti e una prova di ripristino tramite un accesso hosting indipendente. Verifica le code prima della sostituzione in-place e prova il checkout senza creare ordini o effettuare pagamenti. Applica la [guida coordinata](https://github.com/RpSystemAg/RpSuite/blob/main/docs/installazione.md) per collegare e verificare anche ChatGPT.
 
-## ChatGPT
+## ChatGPT web
 
-Per una prima installazione collega il gateway del tuo WordPress da [ChatGPT web](https://chatgpt.com/plugins) usando **Aggiungi server MCP personalizzato**. In WordPress trovi il pulsante **Copia indirizzo** in **Strumenti → PR STUDIO → Collegamenti**. Configura OAuth e prova `prstudio_health` in una nuova chat.
+1. In WordPress apri **Strumenti → PR STUDIO → Collegamenti** e scegli **Copia indirizzo** nella sezione ChatGPT.
+2. Apri `Dipendenze/Configura-RpConnector-ChatGPT.cmd`, incolla l'indirizzo e genera `RpConnector-ChatGPT-Collegato.zip`.
+3. Carica lo ZIP **Collegato** in [ChatGPT → Plugin → Aggiungi](https://chatgpt.com/plugins), installalo e completa OAuth su WordPress. In una nuova chat seleziona il plugin con `@` e prova `prstudio_health`.
 
-La [guida all'installazione web](https://github.com/RpSystemAg/RpSuite/blob/main/integrations/chatgpt/INSTALLAZIONE-WEB.md) è inclusa anche nello ZIP e spiega come generare un pacchetto con il proprio endpoint quando il client richiede `mcp.json`. Se hai già RpConnector collegato, riconnettilo dalla scheda del plugin esistente e poi richiamalo con `@RpConnector`. [Plugin in ChatGPT](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt)
+Se i tool non compaiono, collega l'indirizzo da **Aggiungi un server MCP personalizzato**. La [guida ChatGPT web](https://github.com/RpSystemAg/RpSuite/blob/main/integrations/chatgpt/INSTALLAZIONE-WEB.md) mostra anche questo percorso e come riconoscere `not_installed`.
 
 ## Licenze
 

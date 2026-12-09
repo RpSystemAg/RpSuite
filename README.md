@@ -8,6 +8,8 @@ Il codice originale di RpSuite Local, dell'estensione Chrome, dei connettori e d
 
 **Per installare o aggiornare**, parti dalla [guida d'installazione](docs/installazione.md). Per compilare e collaudare i sorgenti, usa la [guida di sviluppo e rilascio](docs/sviluppo-e-rilascio.md).
 
+Per collegare un proprio sito a ChatGPT, segui la [guida ChatGPT web](integrations/chatgpt/INSTALLAZIONE-WEB.md). Il generatore incluso nella distribuzione prepara lo ZIP con l'indirizzo del tuo WordPress.
+
 ## Cosa fa ogni componente
 
 | Componente | Funzione |
