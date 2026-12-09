@@ -3720,6 +3720,33 @@ final class PRSTUDIO_UC_MCP_V5 {
             case 'prstudio_capability_catalog': return PRSTUDIO_UC_Capability_Registry::catalog($args);
             case 'prstudio_capability_search':
                 $query=(string)($args['query']??'');$limit=max(1,min(50,(int)($args['limit']??20)));
+                $id = strtolower(trim($query));
+                $capability = PRSTUDIO_UC_Capability_Registry::get($id);
+                // The compiled search index can lag the canonical capability catalog.
+                // Aliases still use ranked discovery and cannot select a canonical ID here.
+                if ($capability && $capability['id'] === $id) {
+                    $description = PRSTUDIO_UC_Capability_Registry::describe($id);
+                    $domain = sanitize_key((string)($args['domain'] ?? ''));
+                    $include_legacy = (bool)($args['include_legacy'] ?? true);
+                    $items = array();
+                    if ($description
+                        && ($domain === '' || $domain === sanitize_key($description['domain']))
+                        && ($include_legacy || ($capability['source']['kind'] ?? '') === 'native')) {
+                        $item = array_intersect_key($description, array_flip(array(
+                            'id', 'title', 'version', 'domain', 'description', 'read_only',
+                            'risk_level', 'browser_required', 'gsc_required', 'estimated_cost',
+                        )));
+                        $item['annotations'] = $description['tool_annotations'];
+                        $item['score'] = 1000;
+                        $items[] = $item;
+                    }
+                    return array(
+                        'query' => $query,
+                        'items' => $items,
+                        'count' => count($items),
+                    ) + PRSTUDIO_UC_Capability_Registry::exact_lookup_metadata();
+                }
+
                 if(!class_exists('PRSTUDIO_UC_Complete_Runtime_Registry'))return array('query'=>$query,'items'=>array(),'count'=>0,'error'=>'unified_registry_unavailable');
                 $r=PRSTUDIO_UC_Complete_Runtime_Registry::search_unified($query,array('kinds'=>array('capabilities'),'limit'=>$limit,'per_kind_limit'=>$limit,'hydrate_limit'=>max(12,$limit)));
                 $items=array_values((array)($r['grouped']['capabilities']??array()));$domain=sanitize_key((string)($args['domain']??''));

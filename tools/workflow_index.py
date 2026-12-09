@@ -1,6 +1,7 @@
 """Generate the bounded runtime views from the canonical workflow index."""
 import argparse
 import gzip
+import hashlib
 import json
 from release import ROOT
 
@@ -75,6 +76,10 @@ def main():
         plugin / "contract/command-routes-compact.json": encode(compact_routes),
         plugin / "capabilities/lookup-records.jsonl": capability_rows,
         plugin / "capabilities/lookup-offsets.json.gz": capability_index,
+        plugin / "capabilities/lookup-metadata.json": encode({
+            "total_capabilities": len(capabilities),
+            "registry_hash": hashlib.sha256(capability_rows).hexdigest(),
+        }),
         plugin / "connector/action-metadata.json": encode({key: value for key, value in action_catalog.items() if key != "actions"}),
         plugin / "connector/action-records.jsonl": action_rows,
         plugin / "connector/action-offsets.json.gz": action_index,

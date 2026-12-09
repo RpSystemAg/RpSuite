@@ -61,6 +61,8 @@ CREATE TABLE IF NOT EXISTS artifacts(
 CREATE TABLE IF NOT EXISTS file_watches(
  watch_id TEXT PRIMARY KEY, root_path TEXT NOT NULL, recursive INTEGER NOT NULL DEFAULT 1,
  glob_pattern TEXT NOT NULL DEFAULT '*', snapshot TEXT NOT NULL DEFAULT '{}',
+ pending_events TEXT NOT NULL DEFAULT '[]', snapshot_verified INTEGER NOT NULL DEFAULT 1,
+ revision INTEGER NOT NULL DEFAULT 0,
  status TEXT NOT NULL DEFAULT 'active', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS file_watches_status ON file_watches(status,updated_at);
@@ -164,6 +166,15 @@ class Database:
         for name,ddl in [('claim_token','TEXT'),('claim_expires_at','INTEGER'),('claim_fence','INTEGER NOT NULL DEFAULT 0')]:
             if name not in claimcols:
                 c.execute(f'ALTER TABLE subtasks ADD COLUMN {name} {ddl}')
+        # Old versions stored truncated baselines without a completeness flag.
+        # Do not silently interpret these legacy snapshots as complete.
+        watchcols={r[1] for r in c.execute('PRAGMA table_info(file_watches)')}
+        if 'pending_events' not in watchcols:
+            c.execute("ALTER TABLE file_watches ADD COLUMN pending_events TEXT NOT NULL DEFAULT '[]'")
+        if 'snapshot_verified' not in watchcols:
+            c.execute("ALTER TABLE file_watches ADD COLUMN snapshot_verified INTEGER NOT NULL DEFAULT 0")
+        if 'revision' not in watchcols:
+            c.execute('ALTER TABLE file_watches ADD COLUMN revision INTEGER NOT NULL DEFAULT 0')
         c.commit(); c.close()
     def tx(self): return _Tx(self.connect())
     def close_thread(self):
