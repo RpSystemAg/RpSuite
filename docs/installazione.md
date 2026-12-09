@@ -35,7 +35,7 @@ Se hai già un RpConnector collegato, aprilo in **Personalizza → Plugin** con 
 
 Per una nuova connessione nella chat web:
 
-1. Installa e attiva il plugin WordPress sul tuo sito. Apri **Strumenti → PR STUDIO AI BRIDGE** e copia l'**Endpoint MCP** HTTPS.
+1. Installa e attiva il plugin WordPress sul tuo sito. Apri **Strumenti → PR STUDIO → Collegamenti** e seleziona **Copia indirizzo** nella sezione ChatGPT.
 2. In ChatGPT web apri **Plugin → Aggiungi → Aggiungi server MCP personalizzato**. Inserisci l'endpoint del tuo sito, scegli OAuth e usa la registrazione dinamica del client (DCR) quando offerta dal gateway.
 3. Crea e installa il plugin. Completa l'autorizzazione sul tuo WordPress, apri una nuova chat web, selezionalo con `@` e prova una lettura con `prstudio_health`.
 

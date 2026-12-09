@@ -1,6 +1,6 @@
 # Collegare il proprio WordPress a ChatGPT web
 
-1. Installa e attiva `RpSuite-WordPress.zip` su un sito che amministri. In WordPress apri **Strumenti → PR STUDIO AI BRIDGE** e copia **Endpoint MCP**. Usa l'indirizzo HTTPS completo riportato dalla tua installazione, anche se il sito è in una sottocartella.
+1. Installa e attiva `RpSuite-WordPress.zip` su un sito che amministri. In WordPress apri **Strumenti → PR STUDIO → Collegamenti** e seleziona **Copia indirizzo** nella sezione ChatGPT. Usa l'indirizzo HTTPS completo riportato dalla tua installazione, anche se il sito è in una sottocartella.
 2. Su [ChatGPT web](https://chatgpt.com/plugins) apri **Plugin → Aggiungi → Aggiungi server MCP personalizzato**. Incolla l'endpoint, scegli OAuth e seleziona la registrazione dinamica del client (DCR) quando disponibile. Dai al collegamento il nome **RpConnector**. Completa il consenso OAuth sul tuo WordPress.
 3. Apri una nuova chat web, seleziona **@RpConnector** e chiedi «Controlla lo stato di RpSuite usando prstudio_health». Per verificare anche il PC, avvia Local, carica l'estensione e completa il pairing con lo stesso WordPress.
 

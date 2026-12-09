@@ -3,7 +3,7 @@ Contributors: prstudio
 Requires at least: 6.5
 Requires PHP: 8.3
 Tested up to: 7.1
-Stable tag: 2.0.38
+Stable tag: 2.0.50
 License: GPLv2 or later
 
 PR STUDIO Unified Control 2.0.0 is the WordPress/WooCommerce control plane for RpSuite. Browser tasks are leased only to the `browser_executor` pool; RP Local Agent is the durable local supervisor/execution plane and the Browser Extension is the executor for the user's real Chrome/Edge profile.
@@ -14,7 +14,7 @@ Current browser-bridge alignment (2026-09-30): work finalization remains no-blin
 2. Activation is lightweight; migrations are deferred, locked, checkpointed and fail-safe.
 3. Install/update RP Local Agent and configure only the WordPress URL plus WordPress pairing code. It registers as `local_agent`.
 4. Install/reload RP Browser Extension. Through Native Messaging it reuses the already-paired RP Local Agent to obtain a distinct `browser_executor` identity rooted in the same WordPress URL + pairing model; no second localhost pairing, port, API key, `.env`, Node/Python manual install or remote-debugging flag is part of the normal setup.
-5. In ChatGPT Plus connect `RpConnector` using the single MCP address shown in Tools > PR STUDIO > Collegamenti. It points to the bundled standalone gateway and uses OAuth; no localhost MCP address is part of the normal ChatGPT setup.
+5. In ChatGPT web, where custom MCP servers are available for your account, connect `RpConnector` using the single HTTPS address shown in Tools > PR STUDIO > Collegamenti. It points to the bundled gateway and uses OAuth.
 6. For persistent ChatGPT OAuth connectivity, allow/request `offline_access`; RpSuite advertises the scope and issues refresh tokens when it is granted. Existing registered clients and refresh grants survive a normal update.
 7. Optional: Tools > PR STUDIO > "Esecuzione e manutenzione" sets WordPress-side scheduling/retention policy. Browser retry/recovery strategy remains owned by the RP Local Agent Durable Objective Supervisor.
 
