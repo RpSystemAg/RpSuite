@@ -5,6 +5,8 @@ from itertools import islice
 from pathlib import Path
 from typing import Iterable
 from .db import WATCH_PAGE_RECEIPT
+from . import sevenzip
+import time
 from .path_policy import RootPolicy, PathPolicyError
 from .util import atomic_write, canonical_hash, sha256_file, utc_ts
 
@@ -366,18 +368,41 @@ class FilesystemProvider:
         elif format=='7z':
             seven=self._seven_zip()
             if not seven: raise RuntimeError('7zip_tool_unavailable')
-            names=[src.name for src in srcs]
-            if len(names)!=len(set(names)): raise ValueError('7z_duplicate_top_level_name')
-            if dest.exists(): dest.unlink()
-            stage=Path(tempfile.mkdtemp(prefix='.rp-7z-stage-',dir=str(dest.parent)))
-            try:
+            names=[sevenzip.member_name(src.name) for src in srcs]
+            if not names or len(names)!=len({name.casefold() for name in names}):
+                raise ValueError('7z_duplicate_or_empty_sources')
+            if dest in srcs: raise PathPolicyError('archive_source_destination_overlap')
+            with tempfile.TemporaryDirectory(prefix='.rp-7z-stage-', dir=str(dest.parent)) as folder:
+                stage=Path(folder)/'inputs'
+                stage.mkdir()
+                archive=Path(folder)/'archive.7z'
                 for src in srcs:
                     td=stage/src.name
-                    if src.is_dir(): self._copy_tree_safe_to(src,td)
-                    else: shutil.copy2(src,td)
-                r=subprocess.run([seven,'a','-t7z','-y',str(dest),*names],cwd=str(stage),capture_output=True,text=True,timeout=3600)
-                if r.returncode not in (0,1): raise RuntimeError('7z_create_failed:'+r.stderr[-1000:]+r.stdout[-1000:])
-            finally: shutil.rmtree(stage,ignore_errors=True)
+                    if src.is_dir():
+                        for current, dirs, files in os.walk(src,followlinks=False,onerror=self._raise_walk_error):
+                            cp=self._p(current)
+                            target=td/cp.relative_to(src)
+                            target.mkdir(parents=True,exist_ok=True)
+                            for name in dirs:
+                                sevenzip.member_name(name)
+                                self._p(cp/name)
+                            for name in files:
+                                sevenzip.member_name(name)
+                                source=self._p(cp/name)
+                                if not stat.S_ISREG(source.stat().st_mode):
+                                    raise PathPolicyError('unsupported_7z_source_item')
+                                shutil.copy2(source,target/name)
+                    else:
+                        if not stat.S_ISREG(src.stat().st_mode):
+                            raise PathPolicyError('unsupported_7z_source_item')
+                        shutil.copy2(src,td)
+                # Disable solid grouping for bounded independent member reads.
+                r=subprocess.run([seven,'a','-t7z','-ms=off','-y','-spd','--',str(archive),*names],
+                                 cwd=str(stage),stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL,timeout=sevenzip.TIME_BUDGET)
+                if r.returncode != 0: raise RuntimeError('7z_create_failed')
+                sevenzip.members(seven,archive,(200000,8*1024**3,2*1024**3))
+                os.replace(archive,self._p(dest,True))
         else: raise ValueError('unsupported_archive_format')
         return self.stat(dest)
     def extract(self,archive,destination,max_entries=100000,max_total_bytes=2*1024*1024*1024,max_file_bytes=512*1024*1024):
@@ -427,8 +452,42 @@ class FilesystemProvider:
                         target.parent.mkdir(parents=True,exist_ok=True);src=t.extractfile(m)
                         if src:
                             with src, open(target,'wb') as dst:shutil.copyfileobj(src,dst,1024*1024)
-        else:
+        elif sevenzip.is_7z(a):
             seven=self._seven_zip()
+            deadline=time.monotonic()+sevenzip.TIME_BUDGET
+            limits=(max_entries,max_total_bytes,max_file_bytes)
+            with a.open('rb') as stream:
+                snapshot=os.fstat(stream.fileno())
+                entries=sevenzip.members(seven,a,limits,deadline=deadline)
+                # Check all destinations before writing any archive member.
+                for raw,name,is_dir,size in entries:
+                    target=safe_target(name)
+                    if target == a or (target.exists() and target.is_dir() != is_dir):
+                        raise PathPolicyError('7z_destination_type_or_archive_conflict')
+                    for parent in target.parents:
+                        if parent == d:
+                            break
+                        if parent.exists() and not parent.is_dir():
+                            raise PathPolicyError('7z_destination_parent_conflict')
+                with tempfile.TemporaryDirectory(prefix='.rp-7z-extract-',dir=str(d)) as folder:
+                    temp=Path(folder)
+                    for raw,name,is_dir,size in entries:
+                        target=temp/name
+                        if is_dir:
+                            target.mkdir(parents=True,exist_ok=True)
+                        else:
+                            target.parent.mkdir(parents=True,exist_ok=True)
+                            with target.open('xb') as output:
+                                sevenzip.read_member(seven,a,raw,size,target=output,deadline=deadline)
+                    self._confirm_file_version(a,stream,snapshot)
+                    for raw,name,is_dir,size in entries:
+                        target=safe_target(name)
+                        if is_dir: target.mkdir(parents=True,exist_ok=True)
+                        else:
+                            target.parent.mkdir(parents=True,exist_ok=True)
+                            os.replace(temp/name,target)
+        else:
+            seven=self._seven_zip(prefer_external=True)
             if not seven: raise ValueError('unsupported_archive_no_7zip_tool')
             entries=self._seven_list(a,max_entries+1)
             if len(entries)>max_entries: raise ValueError('archive_entry_budget_exceeded')
@@ -637,12 +696,15 @@ class FilesystemProvider:
     def watch_stop(self,watch_id):
         if self.db is None: raise RuntimeError('persistent_watch_requires_database')
         cur=self.db.connect().execute("UPDATE file_watches SET status='stopped',updated_at=? WHERE watch_id=? AND status='active'",(utc_ts(),watch_id)); return {'ok':True,'watch_id':watch_id,'stopped':cur.rowcount==1}
-    def _seven_zip(self):
-        bundled=Path(__file__).resolve().parent.parent/'runtime'/'tools'/'7zip'/'7zr.exe'
-        candidates=[os.environ.get('RPSUITE_7ZIP'),str(bundled) if os.name=='nt' else None,shutil.which('7z'),shutil.which('7zz'),shutil.which('7za')]
+    def _seven_zip(self, *, prefer_external=False):
+        bundled=Path(__file__).resolve().parent.parent/'runtime'/'tools'/'7zip'
+        bundled_tools=[str(bundled/'7za.exe'),str(bundled/'7zr.exe')] if os.name=='nt' else []
+        candidates=[shutil.which('7z'),shutil.which('7zz'),shutil.which('7za')]
         if os.name=='nt':
             for base in (os.environ.get('ProgramFiles'),os.environ.get('ProgramFiles(x86)')):
                 if base: candidates.append(str(Path(base)/'7-Zip'/'7z.exe'))
+        candidates = ([os.environ.get('RPSUITE_7ZIP')] +
+                      (candidates + bundled_tools if prefer_external else bundled_tools + candidates))
         return next((x for x in candidates if x and Path(x).is_file()),None)
     def _validate_archive_member(self,name):
         n=str(name).replace('\\','/')
@@ -650,25 +712,10 @@ class FilesystemProvider:
         if any(part in ('','..') for part in n.split('/')): raise PathPolicyError('archive_traversal')
         return n
     def _seven_list(self,archive,max_entries=10000,*,offset=0):
-        seven=self._seven_zip()
+        seven=self._seven_zip(prefer_external=not sevenzip.is_7z(archive))
         if not seven: raise RuntimeError('7zip_tool_unavailable')
-        r=subprocess.run([seven,'l','-slt',str(archive)],capture_output=True,text=True,timeout=120)
-        if r.returncode not in (0,1): raise ValueError('unsupported_or_invalid_archive:'+r.stderr[-500:]+r.stdout[-500:])
-        out=[]
-        for block in re.split(r'\r?\n\r?\n',r.stdout):
-            item={}
-            for line in block.splitlines():
-                if ' = ' in line:
-                    k,v=line.split(' = ',1); item[k.strip().lower().replace(' ','_')]=v.strip()
-            path=item.get('path')
-            # -slt includes an archive-level block; only keep member blocks.
-            if path and Path(path).name!=Path(str(archive)).name and item.get('type') is None:
-                if offset:
-                    offset -= 1
-                    continue
-                out.append(item)
-            if len(out)>=max_entries: break
-        return out
+        rows=sevenzip.listing(seven,archive)
+        return rows[offset:offset+max_entries]
     def inspect_archive(self, archive, max_entries=10000, *, offset=0):
         path = self._p(archive)
         offset = min(max(0, int(offset)), sys.maxsize - 10001)
@@ -687,10 +734,13 @@ class FilesystemProvider:
                         for entry in islice(file, offset, end)]
         else:
             kind = '7z-compatible'
-            tool = self._seven_zip()
+            tool = self._seven_zip(prefer_external=not sevenzip.is_7z(path))
             if not tool:
                 raise ValueError('unsupported_archive_no_7zip_tool')
-            rows = self._seven_list(path, limit + 1, offset=offset)
+            rows = sevenzip.listing(tool,path)
+            if sevenzip.is_7z(path):
+                sevenzip.members(tool,path,(200000,8*1024**3,2*1024**3),rows=rows)
+            rows = rows[offset:end]
             for entry in rows:
                 self._validate_archive_member(entry.get('path', ''))
         more = len(rows) > limit
