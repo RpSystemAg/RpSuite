@@ -66,4 +66,6 @@ jobs:
           path: source
           persist-credentials: false
       - name: Verify the payload and exercise install, upgrade and uninstall
+        env:
+          RPSUITE_TEST_CHROMIUM: "1"
         run: python -B source/tests/integration/test_windows_setup.py delivery
