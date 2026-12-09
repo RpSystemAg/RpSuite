@@ -35,6 +35,21 @@ foreach ($executors as $executor) {
     demand(is_callable([$class, $method]), "Unavailable executor $executor");
 }
 
+require_once $root . '/includes/class-prstudio-uc-mcp-v5.php';
+function sanitize_key($value): string {
+    return preg_replace('/[^a-z0-9_-]/', '', strtolower((string)$value));
+}
+$search = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'call_tool_unguarded');
+$find = static fn(array $args): array => $search->invoke(null, 'prstudio_capability_search', $args, []);
+
+$peak = memory_get_peak_usage(true);
+$cold = $find(['query'=>'local.skill.list', 'limit'=>1]);
+demand(($cold['items'][0]['id'] ?? null) === 'local.skill.list', 'Cold exact lookup must include overlay capabilities');
+demand(memory_get_peak_usage(true) - $peak <= 8 * 1024 * 1024, 'Cold exact lookup exceeded its 8 MiB memory budget');
+demand($cold['total_capabilities'] === count($expected), 'Incorrect source count in cold exact lookup');
+demand($cold['registry_hash'] === hash_file('sha256', $root . '/capabilities/lookup-records.jsonl'),
+    'Exact lookup digest must identify the canonical record archive');
+
 $seen = [];
 $cursor = '';
 $pages = 0;
@@ -72,13 +87,9 @@ demand(PRSTUDIO_UC_Capability_Registry::get(' ') === null, 'Blank ID resolved');
 demand(PRSTUDIO_UC_Capability_Registry::get('missing.inventory.fixture') === null, 'Unknown ID resolved');
 printf("PASS %d capabilities, %d pages, %d executor methods\n", count($seen), $pages, count($executors));
 
-require_once $root . '/includes/class-prstudio-uc-mcp-v5.php';
 require_once $root . '/includes/class-prstudio-uc-command-compiler.php';
 require_once $root . '/includes/class-prstudio-uc-enterprise-workflows.php';
 require_once $root . '/includes/class-prstudio-uc-memory.php';
-function sanitize_key($value): string {
-    return preg_replace('/[^a-z0-9_-]/', '', strtolower((string)$value));
-}
 $tools = [];
 foreach (PRSTUDIO_UC_MCP_V5::tools() as $tool) {
     $name = $tool['name'];
@@ -293,3 +304,30 @@ demand(count($index) === count($workflows) && count($workflows) === $manifest['w
 demand($phaseCount === $manifest['phase_count'], 'Incomplete workflow phases');
 printf("PASS %d MCP tool descriptors, %d gateway tools, %d workflows, %d phase destinations\n",
     count($tools), count((array)$public), count($workflows), $phaseCount);
+
+// The canonical inventory can contain operations that are absent from the compiled index.
+$missing = [];
+foreach ($expected as $id => $cap) {
+    $result = $find(['query'=>$id, 'limit'=>1]);
+    if (($result['items'][0]['id'] ?? null) !== $id) {
+        $missing[] = $id;
+        continue;
+    }
+}
+demand($missing === [], 'Missing exact capability IDs: ' . implode(', ', $missing));
+foreach ($expected as $id => $cap) {
+    $description = PRSTUDIO_UC_Capability_Registry::describe($id);
+    $result = $find(['query'=>$id, 'limit'=>1]);
+    demand($result['items'][0]['annotations'] === $description['tool_annotations'], "Search annotations differ for $id");
+    $args = ['query'=>strtoupper($id), 'limit'=>1];
+    demand($find($args + ['domain'=>'unmatched_fixture_domain'])['items'] === [], "Search domain filter leaked $id");
+    $native = $find($args + ['include_legacy'=>false]);
+    demand($native['count'] === (($cap['source']['kind'] ?? '') === 'native' ? 1 : 0), "Search native filter differs for $id");
+    demand($native['total_capabilities'] === count($expected), "Wrong search count for $id");
+}
+$normalized = $find(['query'=>'  LOCAL.SKILL.LIST  ', 'limit'=>1]);
+demand(($normalized['items'][0]['id'] ?? null) === 'local.skill.list', 'Exact search lost case or whitespace normalization');
+require_once $root . '/includes/class-prstudio-uc-complete-runtime-registry.php';
+$semantic = $find(['query'=>'local filesystem read', 'limit'=>5]);
+demand(!empty($semantic['items']) && $semantic['source'] === 'unified-operation-index-v1', 'Semantic query lost the operation index');
+printf("PASS exact discovery for %d capability IDs, filters, annotations and semantic search\n", count($expected));

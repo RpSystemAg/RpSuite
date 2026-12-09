@@ -309,6 +309,20 @@ final class PRSTUDIO_UC_Capability_Registry {
     public static function all(): array { return array_values( (array) ( self::document()['capabilities'] ?? array() ) ); }
     public static function counts(): array { return (array) ( self::document()['counts'] ?? array() ); }
     public static function hash(): string { return (string) ( self::document()['registry_hash'] ?? '' ); }
+    /** Count and digest of the canonical JSON Lines archive used by exact discovery. */
+    public static function exact_lookup_metadata(): array {
+        $path = dirname(self::path()) . '/lookup-metadata.json';
+        if (is_readable($path)) {
+            $metadata = json_decode((string)file_get_contents($path), true);
+            if (is_int($metadata['total_capabilities'] ?? null)
+                && is_string($metadata['registry_hash'] ?? null)
+                && preg_match('/^[a-f0-9]{64}$/D', $metadata['registry_hash'])) {
+                return $metadata;
+            }
+        }
+        // Keep source-only installations usable if generated indexes are absent.
+        return array('total_capabilities' => (int)(self::counts()['capabilities'] ?? 0), 'registry_hash' => self::hash());
+    }
     private static function normalize( string $value ): string {
         return PRSTUDIO_UC_Action_Lexicon::normalize_text( $value );
     }

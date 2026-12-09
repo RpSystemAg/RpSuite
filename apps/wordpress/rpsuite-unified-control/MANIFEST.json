@@ -1,7 +1,7 @@
 {
   "algorithm": "SHA-256",
   "component": "control",
-  "file_count": 2218,
+  "file_count": 2219,
   "files": [
     {
       "path": ".htaccess",
@@ -1372,6 +1372,11 @@
       "path": "capabilities/enterprise-capability-contracts.json",
       "bytes": 73751,
       "sha256": "a36f5c9e4a87eea40e4c6d16924d691d86a794e8cd0a5df1850aa938149127ce"
+    },
+    {
+      "path": "capabilities/lookup-metadata.json",
+      "bytes": 110,
+      "sha256": "bc22b0aba3804dfbe829dda7c9860e32cdc234e803c7925a1bbb4eb833caa78c"
     },
     {
       "path": "capabilities/lookup-offsets.json.gz",
@@ -9870,8 +9875,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-capability-registry.php",
-      "bytes": 38594,
-      "sha256": "994d1027640ecf9f76f0786e4a43d1c6db94bbea90132489b727eb0a37788315"
+      "bytes": 39413,
+      "sha256": "4db751432c056c817cb2eead87e70f635455b33340187d414fdd1e5933ea9243"
     },
     {
       "path": "includes/class-prstudio-uc-catalog-profile.php",
@@ -10110,8 +10115,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-mcp-v5.php",
-      "bytes": 405109,
-      "sha256": "7b56fbfd00abb2f6e477d81132e99c933c56e41aaa6fc3ff727b346a15427e47"
+      "bytes": 406777,
+      "sha256": "5c8b7d897dddc8897235d51a6bae4cbe2c31002483651115ef1f676c3f11fe61"
     },
     {
       "path": "includes/class-prstudio-uc-memory.php",
@@ -11103,7 +11108,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "ade8dffa302ca68193fd580bb1c6841fe083e6aeaafd67d0da8df029c63ab581",
+  "tree_digest": "1c4e991d3320580c0aabef457b86e066db6e0c0d097cbdd6b80612608d57f3fb",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.52",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
