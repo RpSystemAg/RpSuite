@@ -405,10 +405,13 @@ final class PRSTUDIO_UC_Verifier {
             return true;
         }
         $events=$result['events']??null;$count=$result['event_count']??null;
-        $limit=max(1,min(10000,(int)($args['max_events']??2000)));
+        $limit=max(1,min(128,(int)($args['max_events']??2000)));
         if(($result['watch_id']??null)!==($args['watch_id']??null)||!is_string($args['watch_id']??null)
             ||($result['ok']??null)!==true||!is_array($events)||!array_is_list($events)||!is_int($count)||$count<0
-            ||count($events)!==min($limit,$count)||($result['truncated']??null)!==($count>$limit))return false;
+            || count($events) > min($limit, $count) || ($count > 0 && $events === array())
+            || ($result['truncated'] ?? null) !== ($count > count($events))) return false;
+        $encoded = json_encode($events, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if (!is_string($encoded) || strlen($encoded) > 65537) { return false; }
         foreach($events as $e){
             if(!is_array($e)||!in_array($e['kind']??null,array('created','deleted','modified'),true)||!is_string($e['path']??null))return false;
             if($e['kind']!=='created'&&!is_array($e['before']??null))return false;

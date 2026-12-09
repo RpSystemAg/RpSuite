@@ -5,6 +5,7 @@ define('ABSPATH', __DIR__);
 
 function sanitize_key($v): string { return preg_replace('/[^a-z0-9_-]/', '', strtolower((string)$v)); }
 function wp_json_encode($v, $flags = 0) { return json_encode($v, $flags); }
+function trailingslashit($value): string { return rtrim((string) $value, '/\\') . '/'; }
 function is_wp_error($v): bool { return $v instanceof WP_Error; }
 final class WP_Error {
     public function __construct(private string $code, private string $message, private array $details) {}
@@ -116,3 +117,57 @@ PRSTUDIO_UC_Execution_Gateway::$calls = [];
 $res = $run->invoke(null, ['kind'=>'compound','steps'=>[$leaf,$browser]], []);
 check_compound(is_wp_error($res) && $res->get_error_code() === 'compound_async_requires_orchestrator_sequence'
     && PRSTUDIO_UC_Execution_Gateway::$calls === [], 'asynchronous browser action is still rejected before any dispatch');
+
+require $root . '/includes/class-prstudio-uc-complete-runtime-registry.php';
+require $root . '/includes/class-prstudio-uc-backend-executability.php';
+require $root . '/includes/class-prstudio-uc-complete-action-executor.php';
+require $root . '/includes/class-wpaib-rest.php';
+
+$compile = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'compile_control_command');
+$admit_read = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'compiled_route_read_only');
+$native_actions = [
+    'append-custom-css' => 'wordpress_native',
+    'inject-script' => 'prstudio_complete_native',
+    'patch-asset' => 'prstudio_complete_native',
+    'patch-template' => 'prstudio_complete_native',
+    'purge-cache' => 'wordpress_native',
+    'remove-injected-script' => 'prstudio_complete_native',
+    'set-custom-css' => 'wordpress_native',
+];
+foreach (['playwright-goto', 'headers', 'fetch'] as $action) {
+    $operation = "legacy.browser.frontend-manage.$action";
+    $route = $compile->invoke(null, ['domain'=>'browser', 'operation_kind'=>'capability', 'operation'=>$operation]);
+    check_compound(!empty($route['compiled']) && $route['executor_lane'] === 'browser'
+        && $route['capability'] === $operation, "$operation keeps the declared Browser execution lane");
+}
+$old_request = ['operation_kind'=>'capability', 'operation'=>'legacy.browser.frontend-manage.patch-asset'];
+foreach (['local', 'wordpress'] as $domain) {
+    $rejected = $compile->invoke(null, ['domain'=>$domain] + $old_request);
+    check_compound(empty($rejected['compiled']) && ($rejected['error'] ?? '') === 'command_domain_route_conflict',
+        "$domain cannot select a frontend operation outside its declared domain");
+}
+$unknown_frontend = $compile->invoke(null, ['operation'=>'legacy.browser.frontend-manage.unknown', 'operation_kind'=>'capability']);
+check_compound(empty($unknown_frontend['compiled']), 'an unknown frontend action cannot acquire a native owner');
+
+foreach ($native_actions as $slug => $provider) {
+    $operation = "legacy.browser.frontend-manage.$slug";
+    $action = str_replace('-', '_', $slug);
+    $binding = PRSTUDIO_UC_Backend_Executability::binding_for('/frontend-manage', $action);
+    check_compound($binding['implemented'] && $binding['provider'] === $provider, "$operation has its expected WordPress backend");
+    $route = $compile->invoke(null, ['domain'=>'browser', 'operation_kind'=>'capability', 'operation'=>$operation]);
+    check_compound(!empty($route['compiled']) && $route['executor_lane'] === 'wordpress_native'
+        && $route['capability'] === $operation, "$operation keeps its Browser-domain contract and reports the WordPress lane");
+    check_compound(!$admit_read->invoke(null, $route) && $route['mutation'] && $route['destructive'] === ($slug === 'remove-injected-script'),
+        "$operation preserves write and destructive admission");
+}
+$settings = ['operation'=>'rpconnector_frontend_manage', 'domain'=>'browser', 'args'=>['action'=>'append_custom_css', 'css'=>'body {}']];
+$frontend = $compile->invoke(null, $settings);
+check_compound(!empty($frontend['compiled']) && $frontend['executor_lane'] === 'wordpress_native'
+    && $frontend['capability'] === 'legacy.browser.frontend-manage.append-custom-css', 'the frontend family uses the selected action owner');
+PRSTUDIO_UC_Execution_Gateway::$calls = [];
+PRSTUDIO_UC_Execution_Gateway::$responses = [['ok'=>true]];
+$res = $run->invoke(null, $frontend, []);
+$request = PRSTUDIO_UC_Execution_Gateway::$calls[0] ?? [];
+check_compound(($res['ok'] ?? false) && ($request['capability'] ?? '') === $frontend['capability']
+    && ($request['public_context']['executor_lane'] ?? '') === 'wordpress_native'
+    && ($request['arguments']['css'] ?? '') === 'body {}', 'MCP sends the exact action and payload to the PHP capability gateway');

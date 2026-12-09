@@ -2,6 +2,8 @@ from __future__ import annotations
 import sqlite3, threading, time
 from pathlib import Path
 
+WATCH_PAGE_RECEIPT = 'watch.poll.page'
+
 SCHEMA = r'''
 PRAGMA journal_mode=WAL;
 PRAGMA synchronous=FULL;

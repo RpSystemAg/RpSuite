@@ -1736,10 +1736,34 @@ final class PRSTUDIO_UC_Command_Compiler {
             if(!$actual_route&&preg_match('/([a-z]+(?:-[a-z]+)*-manage)(?:\.|$)/',str_replace('_','-',$intent),$m))$actual_route='/'.$m[1];
             if($actual_route&&$expected_route!==$actual_route)return self::invalid_ir('command_entity_route_conflict',$envelope,$resolved);
         }
+        // Keep the historic Browser domain and entity admission for these
+        // capabilities, then report the execution lane of their concrete owner.
+        if ( 'browser' === $lane && 'capability' === ( $resolved['kind'] ?? '' )
+            && self::has_native_frontend_owner( (string) ( $resolved['capability'] ?? '' ) ) ) {
+            $resolved['executor_lane'] = 'wordpress_native';
+        }
         $resolved['request_domain']=$domain;$resolved['request_entity']=$entity;
         if(empty($resolved['targets'])&&$id_key&&isset($args[$id_key]))$resolved['targets']=array($args[$id_key]);
         return $resolved;
     }
+
+    private static function has_native_frontend_owner( string $capability ): bool {
+        $prefix = 'legacy.browser.frontend-manage.';
+        if ( ! str_starts_with( $capability, $prefix )
+            || ! class_exists( 'PRSTUDIO_UC_Complete_Runtime_Registry' )
+            || ! class_exists( 'PRSTUDIO_UC_Backend_Executability' ) ) { return false; }
+
+        $action = str_replace( '-', '_', substr( $capability, strlen( $prefix ) ) );
+        $resolution = PRSTUDIO_UC_Complete_Runtime_Registry::browser_action_resolution( 'rpconnector_frontend_manage_' . $action );
+        if ( ( $resolution['resolution'] ?? '' ) !== 'canonical_action'
+            || ( $resolution['protocol_executable'] ?? null ) !== false
+            || ( $resolution['canonical_action'] ?? '' ) !== $action ) { return false; }
+
+        $binding = PRSTUDIO_UC_Backend_Executability::binding_for( '/frontend-manage', $action );
+        return ! empty( $binding['implemented'] )
+            && in_array( $binding['provider'], array( 'wordpress_native', 'prstudio_complete_native' ), true );
+    }
+
     private static function compile_resolved( array $envelope ): array {
         if ( isset( $envelope['command'] ) && is_array( $envelope['command'] ) ) { $envelope = (array) $envelope['command']; }
         $commands = $envelope['commands'] ?? null;

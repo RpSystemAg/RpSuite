@@ -9,6 +9,7 @@ from unittest.mock import patch
 from rp_local_agent.db import Database
 from rp_local_agent.fs_provider import FilesystemProvider
 from rp_local_agent.path_policy import RootPolicy
+from rp_local_agent.supervisor import DurableObjectiveSupervisor
 
 
 class FileWatchTests(unittest.TestCase):
@@ -55,6 +56,46 @@ class FileWatchTests(unittest.TestCase):
         self.assertEqual(self.fs.watch_poll(watch)['events'], [])
         self.assertTrue(self.fs.watch_stop(watch)['stopped'])
         self.assertFalse(self.fs.watch_poll(watch)['ok'])
+
+    def test_wordpress_page_is_bounded_before_dequeue(self):
+        watch = self.fs.watch_start(self.files)['watch_id']
+        for index in range(520):
+            (self.files / f'entry-{index:04d}.txt').touch()
+        first = self.fs.watch_poll(watch, max_events=520, wordpress_page=True)
+        self.assertLessEqual(len(first['events']), 128)
+        self.assertTrue(first['truncated'])
+        delivered = list(first['events'])
+        page = first
+        while page['truncated']:
+            page = self.fs.watch_poll(watch, max_events=520, wordpress_page=True)
+            self.assertTrue(page['events'])
+            delivered.extend(page['events'])
+        expected = [f'entry-{index:04d}.txt' for index in range(520)]
+        self.assertCountEqual([event['path'] for event in delivered if event['kind'] == 'created'], expected)
+
+    def test_dequeued_page_replays_after_database_reopen_before_completion(self):
+        watch = self.fs.watch_start(self.files)['watch_id']
+        for name in ('first.txt', 'second.txt'):
+            (self.files / name).touch()
+        sup = DurableObjectiveSupervisor(self.db)
+        sup.create_objective('watch-fixture')
+        op = sup.plan_operation('watch-fixture', 'local', 'local.fs.watch.poll', watch,
+                                {'watch_id': watch}, 'read_only', 'watch-fixture-page')
+        op_id = op['operation_id']
+        lease = sup.claim(op_id, 'fixture-worker', 60)
+        token, fence = lease['lease_token'], lease['fence_version']
+        sup.mark_running(op_id, token, fence)
+        first = self.fs.watch_poll(watch, max_events=1, receipt_lease=(op_id, token, fence))
+        self.assertTrue(first['truncated'])
+        self.db.close_all()
+        self.reopen()
+        sup = DurableObjectiveSupervisor(self.db)
+        replay = self.fs.watch_poll(watch, max_events=1, receipt_lease=(op_id, token, fence))
+        self.assertEqual(replay, first)
+        sup.complete(op_id, token, fence, replay, verified=True)
+        self.assertIsNone(sup.latest_receipt(op_id, 'watch.poll.page'))
+        later = self.fs.watch_poll(watch)
+        self.assertNotEqual(later['events'][0]['path'], first['events'][0]['path'])
 
     def test_scanning_does_not_block_an_unrelated_database_write(self):
         watch = self.fs.watch_start(self.files)['watch_id']

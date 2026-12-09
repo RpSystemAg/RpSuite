@@ -1,10 +1,12 @@
 from __future__ import annotations
 import base64, fnmatch, hashlib, json, mimetypes, os, re, shutil, stat, subprocess, sys, tarfile, tempfile, uuid, zipfile
+from contextlib import nullcontext
 from itertools import islice
 from pathlib import Path
 from typing import Iterable
+from .db import WATCH_PAGE_RECEIPT
 from .path_policy import RootPolicy, PathPolicyError
-from .util import atomic_write, sha256_file, utc_ts
+from .util import atomic_write, canonical_hash, sha256_file, utc_ts
 
 
 def file_write_bytes(data, binary=False):
@@ -536,13 +538,17 @@ class FilesystemProvider:
         return [dict(row) | {'recursive': bool(row['recursive']),
                              'snapshot_verified': bool(row['snapshot_verified'])} for row in watches]
 
-    def watch_poll(self, watch_id, max_events=2000, max_entries=20000):
+    def watch_poll(self, watch_id, max_events=2000, max_entries=20000, *, receipt_lease=None, wordpress_page=False):
         if self.db is None:
             raise RuntimeError('persistent_watch_requires_database')
         if max_entries < 1:
             raise ValueError('watch_invalid_scan_limit')
         limit = max(1, min(int(max_events), 10000))
         conn = self.db.connect()
+        if receipt_lease is not None:
+            _, cached = self._watch_poll_receipt(conn, receipt_lease, watch_id)
+            if cached is not None:
+                return cached
         # Scan without a SQLite write lock. Publish only if the watch has not changed.
         for _ in range(8):
             row = conn.execute('SELECT * FROM file_watches WHERE watch_id=?', (watch_id,)).fetchone()
@@ -571,17 +577,62 @@ class FilesystemProvider:
                         events.append({'kind': 'modified', 'path': key, 'before': before[key], 'after': after[key]})
                 snapshot = json.dumps(after, separators=(',', ':'), sort_keys=True)
 
+            if wordpress_page:
+                page_size = min(limit, 128)
+                remaining_bytes = 65536
+                for index, event in enumerate(events[:page_size]):
+                    encoded_size = len(json.dumps(event, ensure_ascii=True, separators=(',', ':'))) + 1
+                    if encoded_size > remaining_bytes:
+                        page_size = index
+                        break
+                    remaining_bytes -= encoded_size
+                if events and not page_size:
+                    raise RuntimeError('watch_event_exceeds_wordpress_budget')
+            else:
+                page_size = limit
             now = utc_ts()
-            update = conn.execute(
-                "UPDATE file_watches SET snapshot=?,pending_events=?,updated_at=?,revision=revision+1 "
-                "WHERE watch_id=? AND status='active' AND revision=?",
-                (snapshot, json.dumps(events[limit:], separators=(',', ':'), sort_keys=True),
-                 now, watch_id, row['revision']),
-            )
-            if update.rowcount:
-                return {'ok': True, 'watch_id': watch_id, 'events': events[:limit], 'event_count': len(events),
-                        'truncated': len(events) > limit, 'updated_at': now}
+            result = {'ok': True, 'watch_id': watch_id, 'events': events[:page_size], 'event_count': len(events),
+                      'truncated': len(events) > page_size, 'updated_at': now}
+            pending = json.dumps(events[page_size:], separators=(',', ':'), sort_keys=True)
+            with (self.db.tx() if receipt_lease is not None else nullcontext(conn)) as writable:
+                if receipt_lease is not None:
+                    objective_id, cached = self._watch_poll_receipt(writable, receipt_lease, watch_id)
+                    if cached is not None:
+                        return cached
+                update = writable.execute(
+                    "UPDATE file_watches SET snapshot=?,pending_events=?,updated_at=?,revision=revision+1 "
+                    "WHERE watch_id=? AND status='active' AND revision=?",
+                    (snapshot, pending, now, watch_id, row['revision']),
+                )
+                if update.rowcount:
+                    if receipt_lease is not None:
+                        writable.execute(
+                            'INSERT INTO receipts(receipt_id,operation_id,objective_id,kind,payload,sha256,created_at) '
+                            'VALUES(?,?,?,?,?,?,?)',
+                            (str(uuid.uuid4()), receipt_lease[0], objective_id, WATCH_PAGE_RECEIPT,
+                             json.dumps(result, separators=(',', ':')), canonical_hash(result), now),
+                        )
+                    return result
         raise RuntimeError('watch_poll_conflict_retry')
+
+    @staticmethod
+    def _watch_poll_receipt(conn, receipt_lease, watch_id):
+        operation_id, token, fence = receipt_lease
+        operation = conn.execute(
+            "SELECT objective_id FROM operations WHERE operation_id=? AND lease_token=? AND fence_version=? "
+            "AND opcode='local.fs.watch.poll' AND status='running' AND lease_expires_at>?",
+            (operation_id, token, fence, utc_ts()),
+        ).fetchone()
+        if operation is None:
+            raise RuntimeError('watch_poll_operation_lease_lost')
+        stored = conn.execute('SELECT payload,sha256 FROM receipts WHERE operation_id=? AND kind=?',
+                              (operation_id, WATCH_PAGE_RECEIPT)).fetchone()
+        if stored is None:
+            return operation['objective_id'], None
+        page = json.loads(stored['payload'])
+        if page['watch_id'] != watch_id or canonical_hash(page) != stored['sha256']:
+            raise RuntimeError('watch_poll_receipt_mismatch')
+        return operation['objective_id'], page
 
     def watch_stop(self,watch_id):
         if self.db is None: raise RuntimeError('persistent_watch_requires_database')

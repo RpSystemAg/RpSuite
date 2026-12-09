@@ -468,6 +468,8 @@ class OutboundWorker:
                     result = self.dispatcher.execute(action, {**args, 'limit': limit})
                     result['next_arguments'] = {'process_id': args['process_id'], 'stream': result['stream'],
                                                 'offset': result['next_offset'], 'limit': max(1, limit)}
+                elif action == 'local.fs.watch.poll':
+                    result = self.dispatcher.watch_poll(args, receipt_lease=(operation_id, token, fence), wordpress_page=True)
                 elif action == 'local.archive.inspect':
                     result = self._archive_read_page(args)
                 else:

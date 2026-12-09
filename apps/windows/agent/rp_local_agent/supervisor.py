@@ -1,6 +1,6 @@
 from __future__ import annotations
 import json, uuid
-from .db import Database
+from .db import Database, WATCH_PAGE_RECEIPT
 from .util import canonical_hash,json_dumps,token,utc_ts
 
 TERMINAL={'completed','failed','cancelled','blocked'}
@@ -219,6 +219,8 @@ class DurableObjectiveSupervisor:
             r=self._lease(c,opid,lease_token,fence); now=utc_ts(); payload=json_dumps(receipt); rid=str(uuid.uuid4()); sh=canonical_hash(receipt)
             c.execute("UPDATE operations SET status='completed',completed_at=?,receipt=?,verification_state=?,lease_owner=NULL,lease_token=NULL,lease_expires_at=NULL,heartbeat_at=NULL WHERE operation_id=?",(now,payload,'verified' if verified else 'unverified',opid))
             c.execute('UPDATE attempts SET completed_at=?,outcome=? WHERE operation_id=? AND fence_version=?',(now,'completed',opid,fence)); c.execute('INSERT INTO receipts(receipt_id,operation_id,objective_id,kind,payload,sha256,created_at) VALUES(?,?,?,?,?,?,?)',(rid,opid,r['objective_id'],'complete',payload,sh,now))
+            if r["opcode"] == "local.fs.watch.poll":
+                c.execute("DELETE FROM receipts WHERE operation_id=? AND kind=?", (opid, WATCH_PAGE_RECEIPT))
             if extra_receipt is not None:
                 kind, contents = extra_receipt
                 c.execute(

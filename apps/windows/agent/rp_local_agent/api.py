@@ -440,7 +440,10 @@ refreshStatus();setInterval(refreshStatus,5000);
                                     api.supervisor.begin_mutation(op['operation_id'], cl['lease_token'], cl['fence_version'],
                                                                   {'source': 'http-api', 'request_device_id': owner})
                                     effect_started = True
-                                result = api.dispatcher.execute(opcode, local_effect.effective_args(opcode, args, prepared))
+                                if opcode == 'local.fs.watch.poll':
+                                    result = api.dispatcher.watch_poll(args, receipt_lease=(op['operation_id'], cl['lease_token'], cl['fence_version']))
+                                else:
+                                    result = api.dispatcher.execute(opcode, local_effect.effective_args(opcode, args, prepared))
                                 if opcode == 'local.process.status' and isinstance(result, dict) and result.get('process_id') == args.get('process_id'):
                                     result = {**result, 'terminal': True}
                                 rejected = isinstance(result, dict) and result.get('ok') is False
