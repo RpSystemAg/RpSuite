@@ -1,4 +1,9 @@
-param([Parameter(Mandatory=$true)][string]$InstallDir, [switch]$LegacyUpgrade)
+param(
+    [Parameter(Mandatory=$true)][string]$InstallDir,
+    [switch]$LegacyUpgrade,
+    [switch]$LegacyRepair,
+    [switch]$ValidateOnly
+)
 $ErrorActionPreference = 'Stop'
 try {
     Write-Output ('RpSuite preflight PowerShell 64-bit: ' + [Environment]::Is64BitProcess)
@@ -25,6 +30,53 @@ try {
             $stream.Dispose()
         }
     }
+    if ($LegacyRepair) {
+        if (!$LegacyUpgrade) { throw 'Repair applies only to the Program Files installation.' }
+        # A damaged installation can lack its uninstaller and manifest. Identify
+        # it using the matched launcher and native host from a verified build.
+        $identities = @{
+            '603377120a7e95ea8a7ef9997cb66251d8a5094c97d3954f56569daff0ae93f9' = @{
+                Name = 'rpsuite-browser-native-host-r76.exe'
+                Sha256 = '596fdaf59c3d20aa690bf390bcbb9b0665575051e5624fa645620f92163b7bd2'
+            }
+            'f0f1de52e84c807fc0a13039bcc51ba660b3c0e0572b253641df06cc07066d3b' = @{
+                Name = 'RpSuite-NativeHost.exe'
+                Sha256 = '7f446ffc6eeaa0a620b67406175be7b8f0b3e532c21414ae626794367a3927a9'
+            }
+        }
+        $directories = [Collections.Generic.Stack[string]]::new()
+        $directories.Push($root)
+        while ($directories.Count) {
+            foreach ($entry in Get-ChildItem -LiteralPath $directories.Pop() -Force) {
+                if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                    throw 'RpSuite repair found a reparse point inside the installation.'
+                }
+                if ($entry.PSIsContainer) { $directories.Push($entry.FullName) }
+            }
+        }
+        $identity = $identities[(Get-RpSuiteSha256 $launcher)]
+        if (!$identity -or
+            (Get-RpSuiteSha256 (Join-Path $root ('native-host\' + $identity.Name))) -ne $identity.Sha256 -or
+            (Get-RpSuiteSha256 $python[1]) -ne 'eec71feb5d41f43b707a1736e8c3a510bd667bc5e1062de924cc24a7713eace0') {
+            throw 'The remaining RpSuite binaries do not match a verified installation.'
+        }
+        $hostManifest = Join-Path $root 'native-host\com.rpsuite.browser_bridge.json'
+        $registered = $false
+        foreach ($view in @([Microsoft.Win32.RegistryView]::Registry32, [Microsoft.Win32.RegistryView]::Registry64)) {
+            $hive = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::CurrentUser, $view)
+            try {
+                foreach ($browser in @('Google\Chrome', 'Microsoft\Edge')) {
+                    $key = $hive.OpenSubKey("Software\$browser\NativeMessagingHosts\com.rpsuite.browser_bridge")
+                    if ($key) {
+                        try { $registered = $registered -or ($key.GetValue('') -eq $hostManifest) }
+                        finally { $key.Dispose() }
+                    }
+                }
+            } finally { $hive.Dispose() }
+        }
+        if (!$registered) { throw 'RpSuite repair could not verify the Native Messaging registration.' }
+        Write-Output 'RpSuite repair: protected path, known binaries and browser registration verified.'
+    }
     function Get-Owned {
         @(Get-CimInstance Win32_Process | Where-Object {
             $_.ExecutablePath -and $ownedPaths -contains $_.ExecutablePath
@@ -46,36 +98,39 @@ try {
     if (!$owned.Count -and !$LegacyUpgrade) { exit 0 }
     # Never stop an unrelated installation or a different Python runtime.
     $manifestPath = Join-Path $root 'FILE-INTEGRITY.json'
-    if (!(Test-Path -LiteralPath $manifestPath -PathType Leaf) -or
-        !(Test-Path -LiteralPath (Join-Path $root 'rp_local_agent\main.py') -PathType Leaf)) {
-        throw 'Cannot establish RpSuite installation ownership.'
-    }
-    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-    $version = [string]$manifest.version
-    if ($LegacyUpgrade -and !$version -and $manifest.component -eq 'local') {
-        $buildName = 'BUILD-INFO.json'
-        $buildPath = Join-Path $root $buildName
-        $buildRecord = $manifest.files.PSObject.Properties[$buildName].Value
-        if (!$buildRecord -or (Get-RpSuiteSha256 $buildPath) -ne $buildRecord.sha256) {
-            throw 'Legacy build metadata does not match the installation manifest.'
+    if (!$LegacyRepair) {
+        if (!(Test-Path -LiteralPath $manifestPath -PathType Leaf) -or
+            !(Test-Path -LiteralPath (Join-Path $root 'rp_local_agent\main.py') -PathType Leaf)) {
+            throw 'Cannot establish RpSuite installation ownership.'
         }
-        $version = [string](Get-Content -LiteralPath $buildPath -Raw | ConvertFrom-Json).installer_version
-    }
-    if ($version -notmatch '^3\.1\.0\.83(?:-rebuilt\.\d+)?$') {
-        throw 'Unrecognized RpSuite installation manifest.'
-    }
-    if ($LegacyUpgrade) {
-        foreach ($name in @('RpSuite-Local.exe', 'rp_local_agent/main.py')) {
-            $record = $manifest.files.PSObject.Properties[$name].Value
-            $path = Join-Path $root $name
-            if (!$record -or (Get-RpSuiteSha256 $path) -ne $record.sha256) {
-                throw "Legacy installation file does not match its manifest: $name"
+        $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+        $version = [string]$manifest.version
+        if ($LegacyUpgrade -and !$version -and $manifest.component -eq 'local') {
+            $buildName = 'BUILD-INFO.json'
+            $buildPath = Join-Path $root $buildName
+            $buildRecord = $manifest.files.PSObject.Properties[$buildName].Value
+            if (!$buildRecord -or (Get-RpSuiteSha256 $buildPath) -ne $buildRecord.sha256) {
+                throw 'Legacy build metadata does not match the installation manifest.'
+            }
+            $version = [string](Get-Content -LiteralPath $buildPath -Raw | ConvertFrom-Json).installer_version
+        }
+        if ($version -notmatch '^3\.1\.0\.83(?:-rebuilt\.\d+)?$') {
+            throw 'Unrecognized RpSuite installation manifest.'
+        }
+        if ($LegacyUpgrade) {
+            foreach ($name in @('RpSuite-Local.exe', 'rp_local_agent/main.py')) {
+                $record = $manifest.files.PSObject.Properties[$name].Value
+                $path = Join-Path $root $name
+                if (!$record -or (Get-RpSuiteSha256 $path) -ne $record.sha256) {
+                    throw "Legacy installation file does not match its manifest: $name"
+                }
             }
         }
     }
     if (@($owned | Where-Object { ($python -contains $_.ExecutablePath) -and !(Is-Agent $_) }).Count) {
         throw 'Another workload is using the embedded Python runtime. Close it before updating.'
     }
+    if ($ValidateOnly) { exit 0 }
     # Close the GUI first: otherwise its health loop could relaunch the service.
     foreach ($entry in @($owned | Where-Object ExecutablePath -eq $launcher)) {
         $p = Get-Process -Id $entry.ProcessId -ErrorAction SilentlyContinue

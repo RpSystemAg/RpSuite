@@ -11,15 +11,15 @@ DisableDirPage=yes
 UsePreviousAppDir=no
 PrivilegesRequired=admin
 ArchitecturesInstallIn64BitMode=x64compatible
-OutputBaseFilename=RpSuite-Upgrade-ProgramFiles-3.1.0.83-rebuilt.36
+OutputBaseFilename=RpSuite-Upgrade-ProgramFiles-3.1.0.83-rebuilt.37
 #else
 AppId={{396781E3-2868-4A5D-ABDA-A3BE86726DB2}
 AppName=RpSuite Local
 DefaultDirName={%LOCALAPPDATA}\Programs\RpSuite Local
 PrivilegesRequired=lowest
-OutputBaseFilename=RpSuite-Setup-3.1.0.83-rebuilt.36
+OutputBaseFilename=RpSuite-Setup-3.1.0.83-rebuilt.37
 #endif
-AppVersion=3.1.0.83-rebuilt.36
+AppVersion=3.1.0.83-rebuilt.37
 AppPublisher=RpSuite
 DefaultGroupName=RpSuite
 DisableProgramGroupPage=yes
@@ -63,25 +63,32 @@ Filename: "{app}\RpSuite-Local.exe"; Description: "Avvia RpSuite Local"; Flags: 
 const
   LegacyUninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{2AFB069B-1D23-599C-B3AF-ED4F3C5498D6}_is1';
 
-function LegacyInstallMatches: Boolean;
+function LegacyInstallMatches(var Repair: Boolean): Boolean;
 var
   InstallPath: String;
   ExpectedPath: String;
 begin
   ExpectedPath := ExpandConstant('{commonpf64}\RpSuite');
   Result := False;
+  Repair := False;
   if not IsAdminInstallMode then
     Log('RpSuite upgrade: administrative install mode required.')
   else if CompareText(ExpandConstant('{app}'), ExpectedPath) <> 0 then
     Log('RpSuite upgrade: destination differs from the Program Files installation.')
-  else if not RegQueryStringValue(HKLM64, LegacyUninstallKey, 'InstallLocation', InstallPath) then
-    Log('RpSuite upgrade: machine-wide RpSuite registration was not found.')
-  else if CompareText(RemoveBackslashUnlessRoot(InstallPath), ExpectedPath) <> 0 then
+  else if RegQueryStringValue(HKLM64, LegacyUninstallKey, 'InstallLocation', InstallPath) and
+    (CompareText(RemoveBackslashUnlessRoot(InstallPath), ExpectedPath) <> 0) then
     Log('RpSuite upgrade: the recorded install location differs from the Program Files installation.')
-  else if not FileExists(ExpandConstant('{app}\FILE-INTEGRITY.json')) then
-    Log('RpSuite upgrade: the existing installation manifest was not found.')
+  else if not DirExists(ExpectedPath) then
+    Log('RpSuite upgrade: machine-wide RpSuite registration was not found and the directory is absent.')
   else
+  begin
+    Repair := (InstallPath = '') or
+      not FileExists(ExpandConstant('{app}\FILE-INTEGRITY.json')) or
+      not FileExists(ExpandConstant('{app}\rp_local_agent\main.py'));
+    if Repair then
+      Log('RpSuite upgrade: verifying the identity of an incomplete installation before repair.');
     Result := True;
+  end;
 end;
 #else
 const
@@ -140,10 +147,13 @@ var
   ExitCode: Integer;
   Parameters: String;
   PowerShell: String;
+#ifdef LegacyUpgrade
+  Repair: Boolean;
+#endif
 begin
   Result := '';
 #ifdef LegacyUpgrade
-  if not LegacyInstallMatches then
+  if not LegacyInstallMatches(Repair) then
   begin
     Result := 'Aggiornamento riservato a una installazione RpSuite registrata in Program Files.';
     Exit;
@@ -161,6 +171,8 @@ begin
     ExpandConstant('{app}') + '"';
 #ifdef LegacyUpgrade
   Parameters := Parameters + ' -LegacyUpgrade';
+  if Repair then
+    Parameters := Parameters + ' -LegacyRepair';
   PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
 #else
   PowerShell := ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe');
@@ -171,7 +183,12 @@ begin
     Result := 'Impossibile avviare il controllo dei processi RpSuite.'
   end
   else if ExitCode <> 0 then
-    Result := 'RpSuite Local non si e'' arrestato correttamente. Nessun file sostituito.';
+#ifdef LegacyUpgrade
+    if Repair then
+      Result := 'Impossibile verificare o arrestare l''installazione incompleta di RpSuite. Nessun file sostituito. Consulta il log del setup.'
+    else
+#endif
+      Result := 'RpSuite Local non si e'' arrestato correttamente. Nessun file sostituito.';
   if Result <> '' then Log(Result);
 end;
 
