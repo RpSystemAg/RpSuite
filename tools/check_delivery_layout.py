@@ -3,7 +3,7 @@ import argparse
 from pathlib import Path
 from zipfile import ZipFile
 
-from release import CHATGPT_ARCHIVE, chatgpt_files
+from release import CHATGPT_ARCHIVE, CHROME_STORE_PREFIX, chatgpt_files
 
 
 ROOT_FILES = frozenset({
@@ -37,6 +37,17 @@ def verify_layout(directory):
         file = root / name
         if not file.is_file() or file.is_symlink():
             raise ValueError(f"Distribution file missing: {name}")
+    extension = root / "BrowserExtension"
+    store_archives = list((root / "Dipendenze").glob(f"{CHROME_STORE_PREFIX}*.zip"))
+    if len(store_archives) != 1:
+        raise ValueError("Expected one Chrome Web Store package in Dipendenze")
+    with ZipFile(store_archives[0]) as archive:
+        names = {path.relative_to(extension).as_posix() for path in extension.rglob("*") if path.is_file()}
+        if len(archive.namelist()) != len(names) or set(archive.namelist()) != names:
+            raise ValueError("The Chrome Web Store package must match BrowserExtension at archive root")
+        for name in names:
+            if archive.read(name) != (extension / name).read_bytes():
+                raise ValueError(f"The Chrome Web Store package differs from BrowserExtension: {name}")
     expected = chatgpt_files()
     with ZipFile(root / CHATGPT_ARCHIVE) as archive:
         if len(archive.namelist()) != len(expected) or set(archive.namelist()) != expected.keys():

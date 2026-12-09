@@ -6,10 +6,12 @@ import json
 from pathlib import Path, PurePosixPath
 import re
 from tempfile import NamedTemporaryFile
+from urllib.parse import parse_qsl, urlsplit
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 CHATGPT_ARCHIVE = 'RpConnector-ChatGPT.zip'
+CHROME_STORE_PREFIX = 'RpSuite-Chrome-WebStore-'
 WINDOWS_BASE_MANIFEST_SHA256 = '56385e69a0384a171c30853e3f3117753305ca997aa13fb1a6e6e2e3fde2c501'
 
 
@@ -72,7 +74,7 @@ def integrity_records(files):
     return {name: {'size': len(data), 'sha256': digest(data)} for name, data in sorted(files.items())}
 
 
-def chatgpt_files():
+def chatgpt_files(mcp_url=None):
     root = ROOT / 'integrations/chatgpt'
     connector = root / 'rpconnector'
     manifest = json.loads((connector / 'plugin.json').read_bytes())
@@ -81,11 +83,40 @@ def chatgpt_files():
     manifest['repository'] = 'https://github.com/RpSystemAg/RpSuite'
     openai = manifest['extensions']['com.openai']
     del openai['apps']
+    manifest.pop('author', None)
     description = 'Collega WordPress, WooCommerce, Browser e RpSuite Local tramite il gateway MCP OAuth.'
     manifest['description'] = description
-    openai['interface'].update(shortDescription='Controlla la tua RpSuite', longDescription=description)
-    mcp = json.loads((connector / 'mcp.json').read_bytes())
-    files = {'plugin.json': encode(manifest), 'mcp.json': encode(mcp)}
+    openai['interface'] = {
+        'displayName': 'RpConnector',
+        'shortDescription': 'Operazioni WordPress via MCP',
+        'longDescription': description,
+        'category': 'Business & Operations',
+        'websiteURL': manifest['repository'],
+        'supportURL': manifest['repository'] + '/issues',
+        'logo': './assets/logo.png',
+        'composerIcon': './assets/logo.png',
+    }
+    files = {
+        'plugin.json': encode(manifest),
+        'assets/logo.png': (ROOT / 'apps/chrome/icons/icon128.png').read_bytes(),
+        'README.md': (root / 'INSTALLAZIONE-WEB.md').read_bytes(),
+    }
+    if mcp_url is not None:
+        endpoint = urlsplit(mcp_url)
+        if (endpoint.scheme != 'https' or not endpoint.hostname or endpoint.username is not None
+                or endpoint.fragment or not endpoint.path.startswith('/') or '#' in mcp_url
+                or any(char.isspace() or char in '\\\\<>"' for char in mcp_url)):
+            raise ValueError('Specify an HTTPS MCP endpoint without URL credentials or a fragment')
+        if endpoint.port == 0 or '%' in endpoint.netloc:
+            raise ValueError('Specify a valid HTTPS MCP authority')
+        if endpoint.query and parse_qsl(endpoint.query, keep_blank_values=True) != [
+            ('rest_route', '/prstudio-unified/v1/mcp')
+        ]:
+            raise ValueError('Only the standard WordPress REST route query is supported in a portable ZIP')
+        mcp = json.loads((connector / 'mcp.json').read_bytes())
+        server = mcp['mcpServers']['rpconnector']
+        server['url'] = mcp_url
+        files['mcp.json'] = encode(mcp)
     for package in (connector, root / 'rpsuite-personal'):
         for skill in sorted(package.glob('skills/*/SKILL.md')):
             path = skill.relative_to(package).as_posix()
@@ -162,7 +193,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--windows-base', type=Path, help='Verified Windows payload archive')
+    parser.add_argument('--chatgpt-mcp-url', help="Build a separate connector ZIP for this site's HTTPS MCP URL")
     options = parser.parse_args()
+    connected = chatgpt_files(options.chatgpt_mcp_url) if options.chatgpt_mcp_url is not None else None
     options.output.mkdir(parents=True, exist_ok=True)
     plugin_root = ROOT / 'apps/wordpress/rpsuite-unified-control'
     extension_root = ROOT / 'apps/chrome'
@@ -175,11 +208,17 @@ def main():
                 raise ValueError(f'Stale release manifest: {(root / manifest).relative_to(ROOT)}')
     wp_archive = options.output / f'RpSuite-WordPress-{wp_version}.zip'
     chrome_archive = options.output / f'RpSuite-Chrome-{chrome_version}.zip'
+    store_archive = options.output / f'{CHROME_STORE_PREFIX}{chrome_version}.zip'
     chatgpt_archive = options.output / CHATGPT_ARCHIVE
     write_archive(wp_archive, {'rpsuite-unified-control/' + name: value for name, value in wp.items()})
     write_archive(chrome_archive, {'BrowserExtension/' + name: value for name, value in chrome.items()})
+    write_archive(store_archive, chrome)
     write_archive(chatgpt_archive, chatgpt_files())
-    output = [wp_archive, chrome_archive, chatgpt_archive]
+    output = [wp_archive, chrome_archive, store_archive, chatgpt_archive]
+    if connected is not None:
+        connected_archive = options.output / 'RpConnector-ChatGPT-Collegato.zip'
+        write_archive(connected_archive, connected)
+        output.append(connected_archive)
     if options.windows_base:
         files, version = windows_files(options.windows_base, chrome, wp_archive.read_bytes())
         target = options.output / f'RpSuite-Local-{version}-Payload.zip'

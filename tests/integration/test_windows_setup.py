@@ -66,7 +66,7 @@ def verify_delivery(delivery):
     check_component_archive(delivery / "RpSuite-WordPress.zip", "rpsuite-unified-control", wordpress)
 
     chrome, _ = load_component(source / "apps/chrome", "COMPONENT-MANIFEST.json", is_chrome=True)
-    chrome_archive, = dependencies.glob("RpSuite-Chrome-*.zip")
+    chrome_archive, = dependencies.glob("RpSuite-Chrome-[0-9]*.zip")
     check_component_archive(chrome_archive, "BrowserExtension", chrome)
     browser = delivery / "BrowserExtension"
     assert {file.relative_to(browser).as_posix() for file in browser.rglob("*") if file.is_file()} == set(chrome)
@@ -248,8 +248,14 @@ def main():
                     raise
                 sleep(0.5)
         subprocess.run([install / "RpSuite-Local.exe", "--probe"], check=True, timeout=15)
-        subprocess.run([sys.executable, Path(__file__).with_name("test_rebuilt_native_host.py"), install],
+        native_test = Path(__file__).with_name("test_rebuilt_native_host.py")
+        subprocess.run([python, "-B", native_test, install],
                        check=True, timeout=75)
+        if os.environ.get("RPSUITE_TEST_CHROMIUM") == "1":
+            subprocess.run([python, "-I", "-B", "-m", "playwright", "install", "chromium", "--no-shell"],
+                           check=True, timeout=180)
+            subprocess.run([python, "-B", native_test, install, "--fresh-chromium"],
+                           check=True, timeout=100)
         # Regression: update while the real embedded interpreter owns the DLLs.
         secret_file = suite_state / "state/native-host-secret.txt"
         previous_secret_hash = sha256(secret_file.read_bytes()).digest()

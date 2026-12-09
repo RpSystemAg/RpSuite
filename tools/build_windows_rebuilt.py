@@ -12,7 +12,7 @@ import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-from release import CHATGPT_ARCHIVE, ROOT, digest, integrity_records, write_archive
+from release import CHATGPT_ARCHIVE, CHROME_STORE_PREFIX, ROOT, digest, integrity_records, write_archive
 from check_delivery_layout import verify_layout
 
 
@@ -52,7 +52,7 @@ def compile_binaries(csc, payload):
 
 
 def copy_browser_payload(release, payload):
-    chrome_zip, = release.glob("RpSuite-Chrome-*.zip")
+    chrome_zip, = release.glob("RpSuite-Chrome-[0-9]*.zip")
     wordpress_zip, = release.glob("RpSuite-WordPress-*.zip")
     with ZipFile(chrome_zip) as chrome:
         chrome.extractall(payload)
@@ -202,8 +202,10 @@ def build_portable(destination, payload, installer, legacy_installer, release):
         for name in ("McpLink.py", "RpSuite.ico"):
             shutil.copyfile(payload / name, dependencies / name)
         shutil.copyfile(payload / "LICENSE", dependencies / "LICENSE")
-        chrome_archive, = release.glob("RpSuite-Chrome-*.zip")
-        shutil.copyfile(chrome_archive, dependencies / chrome_archive.name)
+        chrome_archive, = release.glob("RpSuite-Chrome-[0-9]*.zip")
+        store_archive, = release.glob(f"{CHROME_STORE_PREFIX}*.zip")
+        for archive in (chrome_archive, store_archive):
+            shutil.copyfile(archive, dependencies / archive.name)
         revision = VERSION.split("-", 1)[1]
         write_archive(dependencies / f"RpSuite-sorgenti-{revision}.zip",
                       {f"RpSuite/{name}": (ROOT / name).read_bytes() for name in paths if name})

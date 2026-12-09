@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import struct
 import subprocess
+from tempfile import TemporaryDirectory
 import time
 from urllib.request import urlopen
 from uuid import uuid4
@@ -36,6 +37,7 @@ def main():
     parser.add_argument("install", type=Path)
     parser.add_argument("--chrome", type=Path)
     parser.add_argument("--profile", type=Path)
+    parser.add_argument("--fresh-chromium", action="store_true")
     args = parser.parse_args()
     status = health()
     assert status["component"] == "rp_local_agent" and not status["wordpress_paired"]
@@ -64,14 +66,18 @@ def main():
     assert first["extension_ws_url"] != second["extension_ws_url"]
     print("Native Messaging: invalid origin, framing, bootstrap and token rotation passed")
 
-    if args.chrome:
+    if args.chrome or args.fresh_chromium:
         from playwright.sync_api import sync_playwright
 
         extension = (args.install / "BrowserExtension").resolve()
-        with sync_playwright() as playwright:
+        manifest = json.loads((extension / "manifest.json").read_bytes())
+        with TemporaryDirectory(prefix="rpsuite-chrome-test-") as fresh, sync_playwright() as playwright:
+            profile = args.profile if args.profile is not None else Path(fresh)
+            chrome = args.chrome if args.chrome is not None else playwright.chromium.executable_path
+            previous_worker = None
             for attempt in range(2):
                 with playwright.chromium.launch_persistent_context(
-                    args.profile, executable_path=args.chrome, headless=True,
+                    profile, executable_path=chrome, headless=True,
                     args=[f"--disable-extensions-except={extension}", f"--load-extension={extension}"]
                 ) as context:
                     worker = next(iter(context.service_workers), None)
@@ -80,7 +86,13 @@ def main():
                     assert worker.url.startswith(ORIGIN)
                     deadline = time.monotonic() + 20
                     while time.monotonic() < deadline:
-                        if health()["browser_bridge"]["connected_sessions"] == 1:
+                        sessions = health()["browser_bridge"]["sessions"]
+                        matching = [session for session in sessions
+                                    if session["connected"] and session["extension_id"] == EXTENSION_ID
+                                    and session["extension_version"] == manifest["version"]
+                                    and session["worker_instance_id"] != previous_worker]
+                        if len(matching) == 1:
+                            previous_worker = matching[0]["worker_instance_id"]
                             break
                         time.sleep(0.5)
                     else:
