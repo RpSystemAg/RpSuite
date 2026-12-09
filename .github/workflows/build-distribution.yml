@@ -30,7 +30,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 7d2a31fc666e6bd37397139c94231ecd9c7aa90d
+          ref: af861429c6b33ca8e68fa823478cc39963548487
           path: legacy
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -56,6 +56,10 @@ jobs:
           python -m zipfile -e $roslyn (Join-Path $build.FullName 'roslyn')
           if ($LASTEXITCODE -ne 0) { throw 'Roslyn package extraction failed' }
           Invoke-WebRequest 'https://www.python.org/ftp/python/3.15.2/python-3.15.2-embed-amd64.zip' -OutFile (Join-Path $build.FullName 'python.zip')
+          $sevenzip = New-Item -ItemType Directory -Path (Join-Path $build.FullName 'sevenzip')
+          foreach ($name in @('7zr.exe','7z2606-extra.7z','7z2606-src.7z')) {
+            Invoke-WebRequest "https://github.com/ip7z/7zip/releases/download/26.06/$name" -OutFile (Join-Path $sevenzip.FullName $name)
+          }
           "RPSUITE_BUILD=$($build.FullName)" >> $env:GITHUB_ENV
       - name: Build exact-source installers and component archives
         run: |
@@ -64,7 +68,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Locked Playwright dependencies failed to install' }
           python -m pip --isolated download --require-hashes --only-binary=:all: --platform win_amd64 --python-version 3.15 --abi cp315 --dest "$build/wheels" -r apps/windows/install/requirements-win-x64.txt
           if ($LASTEXITCODE -ne 0) { throw 'Pinned Windows wheels failed to download' }
-          python -B tools/build_windows_rebuilt.py --csc "$build/roslyn/tasks/net472/csc.exe" --iscc "$build/inno/ISCC.exe" --python-zip "$build/python.zip" --wheels "$build/wheels" --output "$build/exe" --staging "$build/stage" --portable "$build/delivery"
+          python -B tools/build_windows_rebuilt.py --csc "$build/roslyn/tasks/net472/csc.exe" --iscc "$build/inno/ISCC.exe" --python-zip "$build/python.zip" --sevenzip "$build/sevenzip" --wheels "$build/wheels" --output "$build/exe" --staging "$build/stage" --portable "$build/delivery"
           if ($LASTEXITCODE -ne 0) { throw 'The Windows build failed' }
       - name: Verify the exact clean-install executable
         env:

@@ -1,6 +1,6 @@
 # RpSuite Local per Windows
 
-La build `3.1.0.83-rebuilt.39` usa il launcher e l’agente del repository, Python 3.15.2, Playwright 1.65.3 e il Native Host compilabile dai sorgenti. Il campo `release_version` di `/health` e `local.status` identifica la build in esecuzione. Il setup riporta **RpSystem** come editore e usa il monogramma RP del launcher.
+La build `3.1.0.83-rebuilt.40` usa il launcher e l’agente del repository, Python 3.15.2, Playwright 1.65.3 e il Native Host compilabile dai sorgenti. Il campo `release_version` di `/health` e `local.status` identifica la build in esecuzione. Il setup riporta **RpSystem** come editore e usa il monogramma RP del launcher.
 
 L’installer copia i file in `%LOCALAPPDATA%\Programs\RpSuite Local` e registra il Native Host per Chrome e Edge per l’utente corrente. Dal menu Start apri **RpSuite Local**. Il pulsante per Chrome copia negli appunti il percorso della cartella `BrowserExtension`. Da `chrome://extensions`, abilita **Modalità sviluppatore** e usa **Carica estensione non pacchettizzata** con quella cartella.
 
@@ -34,14 +34,18 @@ Per salvare il rapporto di `browser.crawl.links`, usa `prstudio_command` con `op
 
 Per `local.fs.read`, riusa `next_arguments` per la pagina successiva. Il cursore comprende `expected_sha256` e il Local interrompe la lettura se il file è cambiato. Ogni pagina espone il proprio hash e il numero effettivo di byte. Le pagine via WordPress sono limitate a 24 KiB di testo o 32 KiB di dati binari in Base64.
 
+## Archivi 7z
+
+Il runtime include il programma autonomo 7-Zip 26.06 x64 in runtime/tools/7zip, con licenze e sorgente upstream. La creazione e l'estrazione 7z controllano nomi, collisioni, limiti di byte e hash SHA-256 dei singoli file; i risultati restano non verificati se l'evidenza esatta manca. Gli archivi solidi di terze parti possono richiedere più tempo per le letture per membro. La build usa archivi non solidi per contenere questo costo.
+
 ## Ricompilare
 
-Usa Windows x64 con .NET Framework 4.8, Python con pip e Inno Setup 6.7.4. Il compilatore usato per questa build è `tasks\net472\csc.exe` del pacchetto [Microsoft.Net.Compilers.Toolset 4.14.0](https://www.nuget.org/packages/Microsoft.Net.Compilers.Toolset/4.14.0). Scarica l’archivio Windows embeddable x64 di [Python 3.15.2](https://www.python.org/downloads/release/python-3152/).
+Usa Windows x64 con .NET Framework 4.8, Python con pip e Inno Setup 6.7.4. Il compilatore usato per questa build è `tasks\net472\csc.exe` del pacchetto [Microsoft.Net.Compilers.Toolset 4.14.0](https://www.nuget.org/packages/Microsoft.Net.Compilers.Toolset/4.14.0). Scarica l’archivio Windows embeddable x64 di [Python 3.15.2](https://www.python.org/downloads/release/python-3152/). Scarica anche 7zr.exe, 7z2606-extra.7z e 7z2606-src.7z dalla [release 7-Zip 26.06](https://github.com/ip7z/7zip/releases/tag/26.06) in una cartella separata; il builder confronta gli SHA-256 pubblicati e copia il binario x64 verificato senza installazioni globali.
 
 ```powershell
 npm ci --ignore-scripts --prefix tools/playwright-driver
 python -m pip --isolated download --require-hashes --only-binary=:all: --platform win_amd64 --python-version 3.15 --abi cp315 --dest wheels -r apps/windows/install/requirements-win-x64.txt
-python tools/build_windows_rebuilt.py --csc <csc.exe> --iscc <ISCC.exe> --python-zip <python-3.15.2-embed-amd64.zip> --wheels wheels --output dist --staging <cartella-nuova>
+python tools/build_windows_rebuilt.py --csc <csc.exe> --iscc <ISCC.exe> --python-zip <python-3.15.2-embed-amd64.zip> --sevenzip <cartella-download-7zip> --wheels wheels --output dist --staging <cartella-nuova>
 ```
 
 La ricetta di build controlla l’hash del runtime e la corrispondenza dell’ID Chrome, poi compila i due eseguibili e genera l’inventario SHA-256 del payload. Per un collaudo del ponte con l’agente avviato e senza un sito associato, esegui `tests/integration/test_rebuilt_native_host.py` indicando la cartella d’installazione. Per provare anche il browser, passa il percorso di Chrome for Testing a `--chrome` e una cartella per un nuovo profilo di prova a `--profile`. Usa il Python incluso nell’installazione per avere Playwright.

@@ -314,7 +314,7 @@ final class PRSTUDIO_UC_Verifier {
         $format = $readback['format'] ?? null;
         if (!is_string($args['destination'] ?? null) || ($readback['request_destination'] ?? null) !== $args['destination']
             || !is_string($destination) || $destination === '' || !self::local_digest($archive_hash)
-            || !is_int($entries) || $entries < 0 || !in_array($format, array('zip', 'tar', 'tar.gz', 'tgz'), true)) {
+            || !is_int($entries) || $entries < 0 || !in_array($format, array('zip', 'tar', 'tar.gz', 'tgz', '7z'), true)) {
             return false;
         }
         if ($action === 'local.fs.archive') {

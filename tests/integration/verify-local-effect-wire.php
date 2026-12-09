@@ -17,14 +17,18 @@ $negative = 0;
 foreach (json_decode(file_get_contents($argv[2]), true, 512, JSON_THROW_ON_ERROR) as $row) {
     ['task'=>$task, 'result'=>$result, 'receipt'=>$receipt] = $row;
     $action = $task['action'];
-    if (!isset($witnesses[$action]) || isset($seen[$action])) {
+    $case = $action;
+    if (in_array($action, ['local.fs.archive', 'local.fs.extract'], true)) {
+        $case .= ':' . ($receipt['readback']['format'] ?? '');
+    }
+    if (!isset($witnesses[$action]) || isset($seen[$case])) {
         throw new RuntimeException("Unexpected receipt: $action");
     }
     $verify = static fn(array $proof): bool => PRSTUDIO_UC_Verifier::local_exact_effect_receipt($task, $result, $proof)['ok'];
     if (!$verify($receipt)) {
         throw new RuntimeException("Verifier rejected the worker receipt for $action");
     }
-    $seen[$action] = true;
+    $seen[$case] = true;
     $wrongAction = $receipt;
     $wrongAction['readback']['action'] = 'other.fixture.action';
     $wrongEffect = $receipt;
@@ -50,7 +54,9 @@ foreach (json_decode(file_get_contents($argv[2]), true, 512, JSON_THROW_ON_ERROR
         }
     }
 }
-if (array_diff_key($witnesses, $seen) !== []) {
+$expected = array_keys($witnesses);
+$actual = array_map(static fn(string $case): string => explode(':', $case, 2)[0], array_keys($seen));
+if (array_diff($expected, $actual) !== []) {
     throw new RuntimeException('Some exact effect contracts did not run');
 }
 printf("PASS %d worker receipts through WordPress verification and %d altered-receipt checks\n", count($seen), $negative);

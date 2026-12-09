@@ -84,6 +84,12 @@ def run(php, wordpress):
             dispatch('local.fs.archive', paths=[str(path)], destination=str(archive))
             dispatch('local.fs.extract', archive=str(archive), destination=str(extraction))
             assert (extraction / path.name).read_bytes() == b'prefix body'
+            if fs._seven_zip():
+                seven_archive = root / 'bundle.7z'
+                seven_extraction = root / 'out-seven'
+                dispatch('local.fs.archive', paths=[str(workspace)], destination=str(seven_archive), format='7z')
+                dispatch('local.fs.extract', archive=str(seven_archive), destination=str(seven_extraction))
+                assert (seven_extraction / workspace.name / path.name).read_bytes() == b'prefix body'
             temp = dispatch('local.fs.temp_workspace', prefix='evidence-')
             assert Path(temp['path']).is_dir() and Path(temp['path']).parent == root
             watch = dispatch('local.fs.watch.start', path=str(workspace))

@@ -17,9 +17,16 @@ from check_delivery_layout import verify_layout
 
 
 WINDOWS = ROOT / "apps/windows"
-VERSION = "3.1.0.83-rebuilt.39"
+VERSION = "3.1.0.83-rebuilt.40"
 PLAYWRIGHT_VERSION = "1.65.3"
 PYTHON_HASH = "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62"
+SEVENZIP_VERSION = "26.06"
+SEVENZIP_HASHES = {
+    "7zr.exe": "e80db2dad715a6c5adabe292d31ed54e11f4e9b99ca349827b50573b175891bc",
+    "7z2606-extra.7z": "396c180f12d2247c24b0b1fcd482c6fc2a2700f61211ffede1061dd971f5e104",
+    "7z2606-src.7z": "e0364d39e8208557d939472c9a12d02ed1c12f45ca402e3b408bcaa63b36dd93",
+    "7za.exe": "dd3757f31c97e33776f2590317d4fb12f2da075db3dbb1e3f94d0f2a01d84ffa",
+}
 DISTRIBUTION_REPOSITORY_FILES = (
     ".gitattributes", ".github/dependabot.yml", ".github/SECURITY.md", ".github/workflows/distribution.yml",
 )
@@ -72,6 +79,32 @@ def copy_browser_payload(release, payload):
     native_manifest["path"] = "RpSuite-NativeHost.exe"
     (native / "com.rpsuite.browser_bridge.json").write_text(
         json.dumps(native_manifest, indent=2) + "\n", encoding="utf-8")
+
+
+def bundle_sevenzip(upstream, payload):
+    """Bundle the pinned upstream standalone tool, original notices and source."""
+    for name in ("7zr.exe", "7z2606-extra.7z", "7z2606-src.7z"):
+        if digest((upstream / name).read_bytes()) != SEVENZIP_HASHES[name]:
+            raise ValueError(f"7-Zip upstream SHA-256 mismatch: {name}")
+    target = payload / "runtime/tools/7zip"
+    target.mkdir(parents=True)
+    with TemporaryDirectory() as folder:
+        extracted = Path(folder)
+        run(upstream / "7zr.exe", "x", f"-o{extracted}", "-y", "--", upstream / "7z2606-extra.7z")
+        binary = extracted / "x64/7za.exe"
+        if digest(binary.read_bytes()) != SEVENZIP_HASHES["7za.exe"]:
+            raise ValueError("Unexpected extracted 7za.exe")
+        shutil.copyfile(binary, target / "7za.exe")
+        for name in ("License.txt", "readme.txt"):
+            shutil.copyfile(extracted / name, target / name)
+    shutil.copyfile(upstream / "7z2606-src.7z", target / "7z2606-src.7z")
+    (target / "UPSTREAM.json").write_text(json.dumps({
+        "version": SEVENZIP_VERSION,
+        "release": "https://github.com/ip7z/7zip/releases/tag/26.06",
+        "sha256": SEVENZIP_HASHES,
+        "distribution": "Unmodified standalone upstream executable and corresponding source; see License.txt."
+    }, indent=2) + "\n", encoding="utf-8")
+    run(target / "7za.exe", "i")
 
 
 def bundle_python(archive, wheels, payload):
@@ -239,7 +272,7 @@ def compile_installer(iscc, payload, output, *, legacy_upgrade=False, sign_comma
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for option in ("csc", "iscc", "python-zip", "wheels", "output", "staging"):
+    for option in ("csc", "iscc", "python-zip", "sevenzip", "wheels", "output", "staging"):
         parser.add_argument("--" + option, type=lambda s: Path(s).resolve(), required=True)
     parser.add_argument("--portable", type=lambda s: Path(s).resolve(),
                         help="Also create the five-item Desktop distribution from a clean Git checkout")
@@ -263,6 +296,7 @@ def main():
             shutil.copyfile(WINDOWS / "install" / name, payload / name)
         shutil.copyfile(ROOT / "LICENSE", payload / "LICENSE")
         bundle_python(args.python_zip, args.wheels, payload)
+        bundle_sevenzip(args.sevenzip, payload)
         compile_binaries(args.csc, payload)
         records = integrity_records({
             file.relative_to(payload).as_posix(): file.read_bytes()

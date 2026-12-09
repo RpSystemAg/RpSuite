@@ -1,11 +1,12 @@
 import hashlib
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 import tarfile
 import unittest
 import zipfile
 
-from rp_local_agent import archive_effect
+from rp_local_agent import archive_effect, sevenzip
 from rp_local_agent.fs_provider import FilesystemProvider
 from rp_local_agent.path_policy import RootPolicy
 
@@ -65,6 +66,79 @@ class ArchiveEffectTests(unittest.TestCase):
                 self.assertEqual((proof['max_entries'], proof['max_total_bytes'], proof['max_file_bytes']), (20, 1024, 128))
                 self.assertEqual((self.destination / self.source.name / 'nested' / 'hello.txt').read_bytes(), b'original')
                 self.assertTrue((self.destination / self.source.name / 'empty').is_dir())
+
+    def test_real_7z_receipts_and_member_named_like_archive(self):
+        if not self.fs._seven_zip():
+            self.skipTest('7-Zip executable unavailable')
+        (self.source / self.archive.name).write_bytes(b'same basename')
+        (self.source / 'zero.txt').touch()
+        (self.source / 'nested' / 'aè.txt').write_bytes(b'unicode filename')
+        args = self.archive_args('7z')
+        state = archive_effect.prepare(self.fs, 'local.fs.archive', args)
+        self.assertIsNotNone(state)
+        result = self.fs.archive(**args)
+        proof = archive_effect.verify(self.fs, 'local.fs.archive', args, result, state)
+        self.assertIsNotNone(proof)
+        self.assertEqual(proof['format'], '7z')
+        self.assertEqual(proof['entry_count'], 7)
+        pages = []
+        offset = 0
+        while offset is not None:
+            page = self.fs.inspect_archive(self.archive, 2, offset=offset)
+            pages.extend(page['entries'])
+            offset = page['next_offset']
+        self.assertEqual(len(pages), 7)
+        self.assertIn(self.source.name+'/'+self.archive.name,
+                      [row['path'].replace(chr(92), '/') for row in pages])
+        args = self.extract_args(max_entries=20, max_total_bytes=1024, max_file_bytes=128)
+        state = archive_effect.prepare(self.fs, 'local.fs.extract', args)
+        self.assertIsNotNone(state)
+        result = self.fs.extract(**args)
+        proof = archive_effect.verify(self.fs, 'local.fs.extract', args, result, state)
+        self.assertIsNotNone(proof)
+        self.assertEqual(proof['format'], '7z')
+        self.assertEqual((self.destination / self.source.name / self.archive.name).read_bytes(), b'same basename')
+        self.assertEqual((self.destination / self.source.name / 'nested' / 'aè.txt').read_bytes(), b'unicode filename')
+        self.assertTrue((self.destination / self.source.name / 'empty').is_dir())
+        self.assertEqual((self.destination / self.source.name / 'zero.txt').read_bytes(), b'')
+        (self.destination / self.source.name / 'nested' / 'hello.txt').write_bytes(b'changed!')
+        self.assertIsNone(archive_effect.verify(self.fs, 'local.fs.extract', args, result, state))
+        self.assertIsNone(archive_effect.prepare(self.fs, 'local.fs.extract', {**args, 'max_file_bytes': 3}))
+
+    def test_7z_unsafe_member_names_and_case_colliding_parents(self):
+        for name in ('../escape', '/absolute', 'x:stream', 'a/CON.txt', 'x/../y',
+                     'x//y', 'x/dir.', '@listfile', 'x\x00z'):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                sevenzip.member_name(name)
+        self.archive.write_bytes(sevenzip.MAGIC)
+        rows = [{'path':'Folder/a', 'size':'1'}, {'path':'folder/b', 'size':'1'}]
+        with self.assertRaisesRegex(ValueError, 'ambiguous_7z_parent'):
+            sevenzip.members('unused', self.archive, (10,100,100), rows=rows)
+
+    def test_real_7z_missing_empty_member_and_budget_do_not_overwrite(self):
+        tool = self.fs._seven_zip()
+        if not tool:
+            self.skipTest('7-Zip executable unavailable')
+        self.fs.archive(**self.archive_args('7z'))
+        import time
+        with self.assertRaisesRegex(ValueError, '7zip_empty_member_not_found'):
+            sevenzip.read_member(tool, self.archive, 'not-present.txt', 0,
+                                 deadline=time.monotonic()+10)
+        self.destination.mkdir()
+        sentinel = self.destination / 'sentinel.txt'
+        sentinel.write_bytes(b'unchanged')
+        with self.assertRaises(ValueError):
+            self.fs.extract(str(self.archive), str(self.destination), max_file_bytes=1)
+        self.assertEqual(list(self.destination.iterdir()), [sentinel])
+        self.assertEqual(sentinel.read_bytes(), b'unchanged')
+
+    def test_real_7z_corruption_fails_closed(self):
+        if not self.fs._seven_zip():
+            self.skipTest('7-Zip executable unavailable')
+        self.fs.archive(**self.archive_args('7z'))
+        raw = self.archive.read_bytes()
+        self.archive.write_bytes(raw[:-8])
+        self.assertIsNone(archive_effect.prepare(self.fs, 'local.fs.extract', self.extract_args()))
 
     def test_archive_rejects_changed_source_and_replacement(self):
         args = self.archive_args()
@@ -182,7 +256,8 @@ class ArchiveEffectTests(unittest.TestCase):
         self.assertIsNone(archive_effect.verify(self.fs, 'local.fs.extract', args, result, state))
 
     def test_unsupported_format_and_unauthorized_destination_have_no_proof(self):
-        self.assertIsNone(archive_effect.prepare(self.fs, 'local.fs.archive', self.archive_args('7z')))
+        with patch.object(self.fs, '_seven_zip', return_value=None):
+            self.assertIsNone(archive_effect.prepare(self.fs, 'local.fs.archive', self.archive_args('7z')))
         args = {**self.archive_args(), 'destination': str(self.root.parent / self.archive.name)}
         self.assertIsNone(archive_effect.prepare(self.fs, 'local.fs.archive', args))
 

@@ -11,7 +11,7 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 23293,
-      "sha256": "ad8eff8710dbac189144b5c60a2e96ff73d6b894ef1091ad81842737382e9d30"
+      "sha256": "e24df4c0d5d6ef90c25d00fd6a9f5a5a32a49322b3854224ef7219fdd9df8ff3"
     },
     {
       "path": "CHANGELOG.md",
@@ -10355,8 +10355,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-verifier.php",
-      "bytes": 74379,
-      "sha256": "c8a692ee83f6e18339f263d2b4534b06d71854f1b4bbf7f13e52401868904c6e"
+      "bytes": 74385,
+      "sha256": "f8f4a441755c47a01eb8c0bb27cab3b37b14a16ae418e17992ae8404969d7f58"
     },
     {
       "path": "includes/class-prstudio-uc-wait-channel.php",
@@ -10506,12 +10506,12 @@
     {
       "path": "prstudio-unified-control.php",
       "bytes": 14773,
-      "sha256": "ef153047f03c0078b8bfd12af0ea25062b2c50eead417135cb0d177ff2b516d5"
+      "sha256": "5d7e5adc8770394e55c56a360ad015803aff67efc868adb1773cf4b5cbdf85c2"
     },
     {
       "path": "readme.txt",
-      "bytes": 8737,
-      "sha256": "95dfd778fd232db020fe153a975ef3b3ce1d0ced7af2d3130bbe2d52748bc070"
+      "bytes": 8862,
+      "sha256": "bfc097dc071985b8016fabe41a718bc5865667826183c3c116d99e9192600b44"
     },
     {
       "path": "runtime/observation_budget.py",
@@ -11108,8 +11108,8 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "5910588220be1dc2e2a3156282969e3e6a086cae5cbb435e2a10be38023f3edb",
+  "tree_digest": "9bcc83a0b3da48aa83bfe695a63744820148daa9f9a0a7d570679fb19a849893",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.53",
+  "version": "2.0.54",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }

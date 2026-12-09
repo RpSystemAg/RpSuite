@@ -240,6 +240,11 @@ def main():
     expected_release = json.loads((install / "FILE-INTEGRITY.json").read_bytes())["version"]
     test_embedded_powershell(install)
     test_agent_shell(install)
+    from build_windows_rebuilt import SEVENZIP_HASHES
+    bundled_7zip = install / "runtime/tools/7zip/7za.exe"
+    assert sha256(bundled_7zip.read_bytes()).hexdigest() == SEVENZIP_HASHES["7za.exe"]
+    assert sha256((bundled_7zip.parent / "7z2606-src.7z").read_bytes()).hexdigest() == SEVENZIP_HASHES["7z2606-src.7z"]
+    assert (bundled_7zip.parent / "License.txt").is_file()
     manifest = install / "native-host/com.rpsuite.browser_bridge.json"
     assert all(Path(value) == manifest for _, view, value in registrations() if view == winreg.KEY_WOW64_32KEY)
     env = dict(os.environ, RPSUITE_PORT="19487", RPSUITE_STATE_ROOT=str(suite_state / "state"),
@@ -247,9 +252,10 @@ def main():
     python = install / "runtime/windows-x64-3.15.2/python.exe"
     subprocess.run([python, "-B", "-c",
         "import sys,unittest;sys.path[:0]=sys.argv[1:3];"
-        "suite=unittest.defaultTestLoader.loadTestsFromNames(['test_document_reader','test_path_policy','test_workflow_receipts','test_wordpress_worker']);"
+        "suite=unittest.defaultTestLoader.loadTestsFromNames(['test_document_reader','test_path_policy','test_workflow_receipts','test_wordpress_worker','test_archive_effect']);"
         "raise SystemExit(not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful())",
-        str(install), str(Path(__file__).resolve().parents[1] / "windows")], check=True, timeout=180)
+        str(install), str(Path(__file__).resolve().parents[1] / "windows")],
+        env=dict(os.environ, RPSUITE_7ZIP=str(bundled_7zip)), check=True, timeout=180)
     command = "import os,sys;sys.path.insert(0,os.getcwd());from rp_local_agent.main import run;raise SystemExit(run())"
     proc = subprocess.Popen([python, "-B", "-c", command], env=env, cwd=install)
     try:

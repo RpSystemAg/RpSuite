@@ -1,4 +1,4 @@
-"""Independent, read-only evidence for ZIP and TAR filesystem effects."""
+"""Independent, read-only evidence for ZIP, TAR and 7z filesystem effects."""
 
 from __future__ import annotations
 
@@ -11,12 +11,14 @@ import os
 from pathlib import PurePosixPath
 import stat
 import tarfile
+import time
+from . import sevenzip
 import zipfile
 import zlib
 
 
 SUPPORTED = frozenset(('local.fs.archive', 'local.fs.extract'))
-_FORMATS = frozenset(('zip', 'tar', 'tar.gz', 'tgz'))
+_FORMATS = frozenset(('zip', 'tar', 'tar.gz', 'tgz', '7z'))
 _DEFAULT_LIMITS = (100_000, 2 * 1024**3, 512 * 1024**2)
 _MAX_LIMITS = (200_000, 8 * 1024**3, 2 * 1024**3)
 _LIMIT_KEYS = ('max_entries', 'max_total_bytes', 'max_file_bytes')
@@ -142,6 +144,8 @@ def _source_manifest(fs, args, destination):
     paths = args['paths']
     if format not in _FORMATS or not isinstance(paths, list) or not paths:
         raise ValueError('unsupported_archive_request')
+    if format == '7z' and not fs._seven_zip():
+        raise ValueError('7zip_tool_unavailable')
     manifest = _Manifest(fs, _MAX_LIMITS)
     for raw in paths:
         source = fs._p(raw)
@@ -227,7 +231,14 @@ def _archive_manifest(fs, path, limits):
         if not stat.S_ISREG(snapshot.st_mode) or not 0 < snapshot.st_size <= _MAX_ARCHIVE_SIZE:
             raise ValueError('unsupported_archive_file')
         reader = _BoundedArchiveReader(stream, snapshot.st_size, known_size=True)
-        if zipfile.is_zipfile(reader):
+        if reader.read(len(sevenzip.MAGIC)) == sevenzip.MAGIC:
+            format = '7z'
+            tool = fs._seven_zip()
+            deadline = time.monotonic() + sevenzip.TIME_BUDGET
+            for raw, name, is_dir, size in sevenzip.members(tool, path, limits, deadline=deadline):
+                manifest.add(name, size, None if is_dir else lambda: sevenzip.read_member(
+                    tool, path, raw, size, deadline=deadline))
+        elif zipfile.is_zipfile(reader):
             format = 'zip'
             reader.seek(0)
             _zip_members(reader, manifest)
