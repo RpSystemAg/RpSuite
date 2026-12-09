@@ -821,7 +821,6 @@ function rpsg_curl_http_post(string $url, string $body, array $headers, int $tim
         $scheme = is_array($parts) ? strtolower((string)($parts['scheme'] ?? 'https')) : 'https';
         $port = is_array($parts) && isset($parts['port']) ? (int)$parts['port'] : ($scheme === 'http' ? 80 : 443);
         if ($host === '' || $port < 1 || $port > 65535 || !filter_var($resolveIp, FILTER_VALIDATE_IP)) {
-            curl_close($ch);
             return ['ok'=>false,'status'=>0,'body'=>'','error'=>'invalid_loopback_target','curl_errno'=>0,'transport'=>'loopback'];
         }
         $encodedIp = str_contains($resolveIp, ':') ? '[' . trim($resolveIp, '[]') . ']' : $resolveIp;
@@ -835,7 +834,6 @@ function rpsg_curl_http_post(string $url, string $body, array $headers, int $tim
     $errno = curl_errno($ch);
     $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
     $primaryIp = (string)curl_getinfo($ch, CURLINFO_PRIMARY_IP);
-    curl_close($ch);
     return [
         'ok' => is_string($resp) && $status > 0,
         'status' => $status,

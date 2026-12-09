@@ -43,12 +43,14 @@ class LegacyEndpoint(BaseHTTPRequestHandler):
 
 
 def main():
-    php_args = [PHP]
+    php_args = [PHP, '-d', 'display_errors=1', '-d', 'error_reporting=-1']
     if os.name == 'nt':
         php_executable = shutil.which(PHP)
         openssl_extension = Path(php_executable).parent / 'ext/php_openssl.dll' if php_executable else None
         if openssl_extension and openssl_extension.is_file():
             php_args += ['-d', f'extension_dir={openssl_extension.parent}', '-d', 'extension=openssl']
+            if (openssl_extension.parent / 'php_curl.dll').is_file():
+                php_args += ['-d', 'extension=curl']
     with TemporaryDirectory() as temporary, ThreadingHTTPServer(('127.0.0.1', 0), LegacyEndpoint) as backend:
         base = Path(temporary)
         standalone = base / 'plugins/rpsuite/standalone-gateway'

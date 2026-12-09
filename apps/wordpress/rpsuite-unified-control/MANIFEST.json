@@ -10496,12 +10496,12 @@
     {
       "path": "prstudio-unified-control.php",
       "bytes": 14773,
-      "sha256": "ae572d50b3c10aeea2d6ecd8caca6689e00eeb3ba911c672ed9d75b07f443dd1"
+      "sha256": "f89c3b38bffd4b10f3cf93bc2d3f08723595d32025a7ee0bf0411a518bc3782e"
     },
     {
       "path": "readme.txt",
-      "bytes": 8292,
-      "sha256": "de64f230ec0e9aa1cae7957bf8f40093eaf48a0a7d946da48275bdb83749e8e6"
+      "bytes": 8278,
+      "sha256": "c1aac4cc740e2ab9e4fa8ae884497fdd72ba4dfc919ccdb8e29df45dddbddccd"
     },
     {
       "path": "runtime/observation_budget.py",
@@ -11070,8 +11070,8 @@
     },
     {
       "path": "standalone-gateway/index.php",
-      "bytes": 153636,
-      "sha256": "47b839191c375d5ea7c5a22eff27486f70b928b4735bfbca280c4c1ad06cb554"
+      "bytes": 153584,
+      "sha256": "f61539b055234f80a20488ea652fdf04a83fd060ddfc5ec0ac16eb40b339e75b"
     },
     {
       "path": "standalone-gateway/mcp-http.php",
@@ -11098,8 +11098,8 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "2c244fd33cba1727a94ac6bb8dd2eeb686c6ac518390ec6abef2862447f23e49",
+  "tree_digest": "352654cea4b573136827e9255401e8e55894aacace22bd367eb7f732ae910ec8",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.49",
+  "version": "2.0.50",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }
