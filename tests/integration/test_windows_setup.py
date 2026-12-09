@@ -114,6 +114,23 @@ def check_payload(install, delivery):
     print(f"Installed payload verified against the portable files: {len(records)}", flush=True)
 
 
+def verify_installer_branding(delivery):
+    update = delivery / "Dipendenze/Aggiorna-RpSuite-ProgramFiles.exe"
+    script = """
+Add-Type -AssemblyName System.Drawing
+foreach ($file in @('Setup.exe', 'Dipendenze/Aggiorna-RpSuite-ProgramFiles.exe')) {
+    $item = Get-Item -LiteralPath $file
+    if ($item.VersionInfo.CompanyName.Trim() -cne 'RpSystem') { throw "Wrong publisher: $file" }
+    $icon = [Drawing.Icon]::ExtractAssociatedIcon($item.FullName)
+    if (!$icon) { throw "Missing executable icon: $file" }
+    $icon.Dispose()
+}
+"""
+    assert update.is_file()
+    subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+                   cwd=delivery, check=True, timeout=30)
+
+
 def verify_playwright_on_long_path(install, delivery):
     from build_windows_rebuilt import PLAYWRIGHT_VERSION, windows_extended_path
 
@@ -208,6 +225,7 @@ def main():
         raise SystemExit("Run this installer test on a disposable GitHub-hosted Windows runner")
     delivery = Path(sys.argv[1]).resolve()
     verify_delivery(delivery)
+    verify_installer_branding(delivery)
     local = Path(os.environ["LOCALAPPDATA"])
     install = (local / "Programs/RpSuite Local").resolve()
     suite_state = local / "RpSuite/M11-Isolated"

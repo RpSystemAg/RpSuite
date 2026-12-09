@@ -98,7 +98,7 @@ def chatgpt_files(mcp_url=None):
     }
     files = {
         'plugin.json': encode(manifest),
-        'assets/logo.png': (ROOT / 'apps/chrome/icons/icon128.png').read_bytes(),
+        'assets/logo.png': (ROOT / 'apps/windows/install/RpSuite-Wizard.png').read_bytes(),
         'README.md': (root / 'INSTALLAZIONE-WEB.md').read_bytes(),
     }
     if mcp_url is not None:
