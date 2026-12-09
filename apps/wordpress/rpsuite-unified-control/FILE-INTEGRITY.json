@@ -9890,8 +9890,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-complete-action-executor.php",
-      "bytes": 277424,
-      "sha256": "8cc980c103123df473c5521b9ca2b399b66c2357631e3b8221238485aafaac9e"
+      "bytes": 278089,
+      "sha256": "e2ca878235695a14c046c9059489810a58995f948ccfc3b6924b4b06e1bc7dd7"
     },
     {
       "path": "includes/class-prstudio-uc-complete-runtime-registry.php",
@@ -10496,12 +10496,12 @@
     {
       "path": "prstudio-unified-control.php",
       "bytes": 14773,
-      "sha256": "f89c3b38bffd4b10f3cf93bc2d3f08723595d32025a7ee0bf0411a518bc3782e"
+      "sha256": "87139dfd45c0c6b7100981abed0393191b7355814f1d89b08ec242b3a9881076"
     },
     {
       "path": "readme.txt",
-      "bytes": 8278,
-      "sha256": "c1aac4cc740e2ab9e4fa8ae884497fdd72ba4dfc919ccdb8e29df45dddbddccd"
+      "bytes": 8407,
+      "sha256": "e167702a8240f493e663aaa9c211dd1a46a38f6e9dfaafec96c98b60d9f68600"
     },
     {
       "path": "runtime/observation_budget.py",
@@ -11098,8 +11098,8 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "352654cea4b573136827e9255401e8e55894aacace22bd367eb7f732ae910ec8",
+  "tree_digest": "86926ab0ebbb6255df1dfd069dfb891c4f94681c7007c79c766c3a35dda51da0",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.50",
+  "version": "2.0.51",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }
