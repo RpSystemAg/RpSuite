@@ -1,6 +1,7 @@
 from __future__ import annotations
 import codecs
 import ctypes, ctypes.wintypes, json, os, signal, subprocess, threading, time, uuid
+import hashlib
 from pathlib import Path
 from .db import Database
 from .util import utc_ts
@@ -69,13 +70,14 @@ class ProcessProvider:
     def spawn(self,command,cwd=None,env=None,shell=False,interactive=True):
         pid_id=str(uuid.uuid4());out=self.state_dir/f'{pid_id}.stdout.log';err=self.state_dir/f'{pid_id}.stderr.log'
         fout=open(out,'ab',buffering=0);ferr=open(err,'ab',buffering=0)
-        try:p=subprocess.Popen(command,cwd=cwd,env={**os.environ,**(env or {})},shell=shell,stdin=subprocess.PIPE if interactive else subprocess.DEVNULL,stdout=fout,stderr=ferr,**self._popen_group_kwargs())
+        try:p=subprocess.Popen(command,cwd=cwd,env={**os.environ,**(env or {})},shell=shell,stdin=subprocess.PIPE if interactive else subprocess.DEVNULL,stdout=fout,stderr=ferr,bufsize=0,**self._popen_group_kwargs())
         except Exception:
             fout.close();ferr.close();raise
         now=utc_ts();meta={'identity':self._process_identity(p.pid),'process_group':p.pid if os.name!='nt' else None}
         self.db.connect().execute("INSERT INTO processes(process_id,pid,command,cwd,status,started_at,stdin_capable,stdout_path,stderr_path,metadata) VALUES(?,?,?,?,?,?,?,?,?,?)",(pid_id,p.pid,json.dumps(command),cwd,'running',now,1 if interactive else 0,str(out),str(err),json.dumps(meta,separators=(',',':'))))
-        with self._lock:self._live[pid_id]=(p,fout,ferr)
-        t=threading.Thread(target=self._watch,args=(pid_id,p,fout,ferr),daemon=True,name='rp-process-'+pid_id[:8])
+        stdin_lock=threading.Lock()
+        with self._lock:self._live[pid_id]=(p,stdin_lock)
+        t=threading.Thread(target=self._watch,args=(pid_id,p,fout,ferr,stdin_lock),daemon=True,name='rp-process-'+pid_id[:8])
         with self._lock:self._watchers[pid_id]=t
         t.start();return self.status(pid_id)
     def _terminate_popen(self,p,force=False):
@@ -91,22 +93,75 @@ class ProcessProvider:
                 else:os.killpg(p.pid,signal.SIGKILL)
             except Exception:pass
             return p.wait(timeout=10)
-    def _preview(self,path,limit=None):
-        limit=self.EXEC_PREVIEW_BYTES if limit is None else max(1,min(int(limit),8*1024*1024));p=Path(path);size=p.stat().st_size if p.exists() else 0
-        if not p.exists():return '',0,False
-        with open(p,'rb') as f:b=f.read(limit)
-        return b.decode(errors='replace'),size,size>len(b)
+    def _observe_exec_log(self, path, original):
+        try:
+            if not os.path.samestat(original, path.lstat()):
+                return '', 0, False, None
+            with path.open('rb') as log:
+                before = os.fstat(log.fileno())
+                if not os.path.samestat(original, before):
+                    return '', 0, False, None
+                # Read only the observed file size. A descendant may still
+                # have an inherited output handle after the launched child exits.
+                preview = log.read(min(self.EXEC_PREVIEW_BYTES, before.st_size))
+                digest = hashlib.sha256(preview)
+                remaining = before.st_size - len(preview)
+                while remaining:
+                    chunk = log.read(min(remaining, 256 * 1024))
+                    if not chunk:
+                        break
+                    digest.update(chunk)
+                    remaining -= len(chunk)
+                after = os.fstat(log.fileno())
+                current = path.lstat()
+        except OSError:
+            return '', 0, False, None
+
+        size = before.st_size
+        # Windows can report different ctimes for the open handle and path.
+        # Check ctime on the handle and compare the remaining fields to the path.
+        stable = (not remaining and bool(original.st_ino) and os.path.samestat(before, current)
+                  and original.st_size == size == after.st_size == current.st_size
+                  and before.st_mtime_ns == after.st_mtime_ns == current.st_mtime_ns
+                  and before.st_ctime_ns == after.st_ctime_ns)
+        return preview.decode(errors='replace'), size, size > len(preview), digest.hexdigest() if stable else None
+
     def exec(self,command,cwd=None,timeout=60,shell=False,env=None):
-        started=time.monotonic();eid='exec-'+str(uuid.uuid4());out=self.state_dir/f'{eid}.stdout.log';err=self.state_dir/f'{eid}.stderr.log'
-        with open(out,'wb',buffering=0) as fo,open(err,'wb',buffering=0) as fe:
-            p=subprocess.Popen(command,cwd=cwd,env={**os.environ,**(env or {})},shell=shell,stdin=subprocess.DEVNULL,stdout=fo,stderr=fe,**self._popen_group_kwargs())
-            timed_out=False
-            try:rc=p.wait(timeout=max(.1,float(timeout)))
+        started = time.monotonic()
+        exec_id = f'exec-{uuid.uuid4()}'
+        out = self.state_dir / f'{exec_id}.stdout.log'
+        err = self.state_dir / f'{exec_id}.stderr.log'
+        with out.open('wb', buffering=0) as fo, err.open('wb', buffering=0) as fe:
+            process = subprocess.Popen(
+                command, cwd=cwd, env={**os.environ, **(env or {})}, shell=shell,
+                stdin=subprocess.DEVNULL, stdout=fo, stderr=fe, **self._popen_group_kwargs(),
+            )
+            timed_out = False
+            try:
+                return_code = process.wait(timeout=max(.1, float(timeout)))
             except subprocess.TimeoutExpired:
-                timed_out=True;rc=self._terminate_popen(p,True)
-        stdout,stdout_bytes,stdout_truncated=self._preview(out);stderr,stderr_bytes,stderr_truncated=self._preview(err)
-        return {'ok':(not timed_out and rc==0),'timeout':timed_out,'return_code':rc,'stdout':stdout,'stderr':stderr,'stdout_path':str(out),'stderr_path':str(err),'stdout_bytes':stdout_bytes,'stderr_bytes':stderr_bytes,'stdout_truncated':stdout_truncated,'stderr_truncated':stderr_truncated,'duration_ms':int((time.monotonic()-started)*1000)}
-    def _watch(self,id,p,fo,fe):
+                timed_out = True
+                return_code = self._terminate_popen(process, True)
+            stdout_handle = os.fstat(fo.fileno())
+            stderr_handle = os.fstat(fe.fileno())
+        stdout, stdout_bytes, stdout_truncated, stdout_sha256 = self._observe_exec_log(out, stdout_handle)
+        stderr, stderr_bytes, stderr_truncated, stderr_sha256 = self._observe_exec_log(err, stderr_handle)
+        effect = None
+        if stdout_sha256 is not None and stderr_sha256 is not None:
+            effect = {
+                'kind': 'process_exit_and_logs', 'pid': process.pid,
+                'return_code': return_code, 'timeout': timed_out,
+                'stdout_bytes': stdout_bytes, 'stdout_sha256': stdout_sha256,
+                'stderr_bytes': stderr_bytes, 'stderr_sha256': stderr_sha256,
+            }
+        return {
+            'ok': not timed_out and return_code == 0, 'timeout': timed_out, 'return_code': return_code,
+            'stdout': stdout, 'stdout_path': str(out), 'stdout_bytes': stdout_bytes, 'stdout_truncated': stdout_truncated,
+            'stderr': stderr, 'stderr_path': str(err), 'stderr_bytes': stderr_bytes, 'stderr_truncated': stderr_truncated,
+            'duration_ms': int((time.monotonic() - started) * 1000), 'process_effect': effect,
+        }
+
+    def _watch(self,id,p,fo,fe,stdin_lock):
         try:
             rc=p.wait();now=utc_ts()
             try:self.db.connect().execute("UPDATE processes SET status=?,ended_at=?,return_code=? WHERE process_id=?",('completed' if rc==0 else 'crashed',now,rc,id))
@@ -117,7 +172,8 @@ class ProcessProvider:
             try:self.db.close_thread()
             except Exception:pass
             try:
-                if p.stdin:p.stdin.close()
+                with stdin_lock:
+                    if p.stdin:p.stdin.close()
             except Exception:pass
             try:fo.close()
             except Exception:pass
@@ -125,9 +181,37 @@ class ProcessProvider:
             except Exception:pass
             with self._lock:self._live.pop(id,None);self._watchers.pop(id,None)
     def stdin(self,id,data):
-        with self._lock:item=self._live.get(id)
-        if not item or item[0].stdin is None:raise RuntimeError('process_stdin_unavailable_after_restart_or_noninteractive')
-        item[0].stdin.write(data.encode());item[0].stdin.flush();return {'ok':True,'bytes':len(data.encode())}
+        with self._lock:
+            item = self._live.get(id)
+        if not item or item[0].stdin is None:
+            raise RuntimeError('process_stdin_unavailable_after_restart_or_noninteractive')
+        process, stdin_lock = item
+        data_bytes = memoryview(data.encode('utf-8'))
+        with stdin_lock:
+            identity = self._process_identity(process.pid)
+            pipe = process.stdin
+            if pipe.closed or process.poll() is not None:
+                raise RuntimeError('process_stdin_unavailable_after_restart_or_noninteractive')
+            accepted = 0
+            # The pipe is unbuffered. Each returned count reports the bytes
+            # accepted by the OS, and short writes advance only that prefix.
+            while accepted < len(data_bytes):
+                remaining = data_bytes[accepted:]
+                written = pipe.write(remaining)
+                if written is None or not 0 < written <= len(remaining):
+                    raise RuntimeError('process_stdin_incomplete_write')
+                accepted += written
+            pipe.flush()
+
+        digest = hashlib.sha256(data_bytes[:accepted]).hexdigest()
+        token = identity.get('creation_token') if identity else None
+        effect = None
+        if isinstance(token, str) and token:
+            effect = {
+                'kind': 'stdin_pipe_write', 'process_id': id, 'pid': process.pid,
+                'creation_token': token, 'bytes': accepted, 'sha256': digest,
+            }
+        return {'ok': True, 'bytes': accepted, 'process_id': id, 'sha256': digest, 'process_effect': effect}
     def read(self,id,stream='stdout',offset=0,limit=1024*1024):
         r=self.db.connect().execute("SELECT * FROM processes WHERE process_id=?",(id,)).fetchone()
         if not r:raise KeyError(id)

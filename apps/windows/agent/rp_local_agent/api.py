@@ -2,7 +2,9 @@ from __future__ import annotations
 from . import __release__, __version__
 import hashlib,hmac,json,secrets,threading,time,urllib.parse,uuid
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from .lease_heartbeat import LeaseHeartbeat
 from .registry_provider import REGISTRY_EFFECT_ACTIONS
+from . import local_effect
 from .supervisor import IdempotencyConflict,LeaseError
 
 def browser_execution_rejected(result):
@@ -41,6 +43,9 @@ class AgentHTTPServer(ThreadingHTTPServer):
     daemon_threads=True;allow_reuse_address=True
 
 class Api:
+    operation_lease_seconds = 60
+    operation_heartbeat_interval = 10
+
     def __init__(self,host,port,task_store,browser,dispatcher,supervisor,wp,worker,pair_code_getter,*,bridge=None,browser_identity=None,native_secret=''):
         self.host=host;self.port=port;self.tasks=task_store;self.browser=browser;self.dispatcher=dispatcher;self.supervisor=supervisor;self.wp=wp;self.worker=worker;self.pair_code_getter=pair_code_getter;self.bridge=bridge;self.browser_identity=browser_identity;self.native_secret=str(native_secret or '');self.server=None
     def start(self):
@@ -415,26 +420,52 @@ refreshStatus();setInterval(refreshStatus,5000);
                                 'do_not_replay':True,'readback_required_before_retry':mc!='read_only',
                                 'verification_state':verification or status})
                         try:
-                            cl=api.supervisor.claim(op['operation_id'],'http-api',60)
+                            cl=api.supervisor.claim(op['operation_id'], 'http-api', api.operation_lease_seconds)
                             api.supervisor.mark_running(op['operation_id'],cl['lease_token'],cl['fence_version'])
                         except LeaseError as exc:
                             return self._json(409,{'ok':False,'delivery_attempted':False,
                                 'operation_id':op['operation_id'],'code':'operation_claim_unavailable'})
-                        if direct_mutation:
-                            api.supervisor.begin_mutation(op['operation_id'],cl['lease_token'],cl['fence_version'],{'source':'http-api','request_device_id':owner})
+                        effect_started = False
                         try:
-                            result=api.dispatcher.execute(opcode,args)
-                            if isinstance(result,dict) and result.get('ok') is False:
-                                failure={'message':'local_dispatcher_explicit_rejection','result':result}
+                            renewal = LeaseHeartbeat(
+                                api.supervisor.db, 'operation', operation_id=op['operation_id'],
+                                lease_token=cl['lease_token'], fence_version=cl['fence_version'],
+                                interval_seconds=api.operation_heartbeat_interval,
+                                lease_seconds=api.operation_lease_seconds,
+                            ).start()
+                            try:
+                                prepared = local_effect.prepare(api.dispatcher, opcode, args)
+                                renewal.check()
                                 if direct_mutation:
-                                    api.supervisor.mutation_uncertain(op['operation_id'],cl['lease_token'],cl['fence_version'],'dispatcher_explicit_rejection_outcome_unverified')
+                                    api.supervisor.begin_mutation(op['operation_id'], cl['lease_token'], cl['fence_version'],
+                                                                  {'source': 'http-api', 'request_device_id': owner})
+                                    effect_started = True
+                                result = api.dispatcher.execute(opcode, local_effect.effective_args(opcode, args, prepared))
+                                if opcode == 'local.process.status' and isinstance(result, dict) and result.get('process_id') == args.get('process_id'):
+                                    result = {**result, 'terminal': True}
+                                rejected = isinstance(result, dict) and result.get('ok') is False
+                                readback = None
+                                if not rejected:
+                                    if registry_effect:
+                                        readback = api.dispatcher.registry.effect_readback(opcode, args, result)
+                                    elif opcode in local_effect.SUPPORTED:
+                                        readback = local_effect.readback(api.dispatcher, opcode, args, result, prepared)
+                                    elif opcode == 'local.fs.write':
+                                        readback = local_effect.write_readback(api.dispatcher, args, result)
+                            finally:
+                                renewal.stop()
+                            if rejected:
+                                failure = {'message': 'local_dispatcher_explicit_rejection', 'result': result}
+                                if effect_started:
+                                    api.supervisor.mutation_uncertain(op['operation_id'], cl['lease_token'], cl['fence_version'],
+                                                                      'dispatcher_explicit_rejection_outcome_unverified')
                                 else:
-                                    api.supervisor.fail(op['operation_id'],cl['lease_token'],cl['fence_version'],failure)
-                                return self._json(200,{'ok':False,'operation_id':op['operation_id'],
-                                    'delivery_attempted':True,'result':result,
-                                    'uncertain':direct_mutation,'do_not_replay':mc!='read_only',
-                                    'readback_required_before_retry':direct_mutation})
-                            readback = api.dispatcher.registry.effect_readback(opcode, args, result) if registry_effect else None
+                                    api.supervisor.fail(op['operation_id'], cl['lease_token'], cl['fence_version'], failure)
+                                return self._json(200, {
+                                    'ok': False, 'operation_id': op['operation_id'], 'delivery_attempted': True,
+                                    'result': result, 'uncertain': effect_started, 'do_not_replay': mc != 'read_only',
+                                    'readback_required_before_retry': effect_started,
+                                })
                             verified = mc == 'read_only' or readback is not None
                             api.supervisor.complete(op['operation_id'],cl['lease_token'],cl['fence_version'],result,verified=verified)
                             if not verified and (direct_mutation or registry_effect):
@@ -446,7 +477,7 @@ refreshStatus();setInterval(refreshStatus,5000);
                                 })
                             return self._json(200,{'ok':True,'operation_id':op['operation_id'],'result':result})
                         except Exception as exc:
-                            if direct_mutation:
+                            if effect_started:
                                 api.supervisor.mutation_uncertain(op['operation_id'],cl['lease_token'],cl['fence_version'],str(exc))
                             else:
                                 api.supervisor.fail(op['operation_id'],cl['lease_token'],cl['fence_version'],{'message':str(exc)})

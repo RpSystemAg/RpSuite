@@ -3,11 +3,13 @@ import hmac
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from time import time
+from time import sleep, time
 import unittest
+from unittest.mock import patch
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
+from rp_local_agent import local_effect
 from rp_local_agent.api import Api
 from rp_local_agent.db import Database
 from rp_local_agent.dispatcher import Dispatcher
@@ -68,6 +70,27 @@ class WorkflowReceiptTests(unittest.TestCase):
                 self.assertEqual(retry['result'], result)
                 self.assertEqual(execute('workflow.delete', args, 'registry', 'delete')['result']['deleted'], 1)
                 self.assertIsNone(registry.get('workflow', manifest['id']))
+
+                claim = supervisor.claim
+                readback = local_effect.readback
+
+                def short_claim(operation, worker, lease_seconds):
+                    return claim(operation, worker, 3)
+
+                def slow_readback(*args):
+                    sleep(3.2)
+                    return readback(*args)
+
+                api.operation_lease_seconds = 3
+                api.operation_heartbeat_interval = 0.1
+                with patch.object(supervisor, 'claim', side_effect=short_claim), \
+                        patch.object(local_effect, 'readback', side_effect=slow_readback):
+                    appended = execute('local.fs.append', {'path': str(source), 'data': ' resumed'}, 'lease', 'append')
+                self.assertEqual(source.read_bytes(), b'local HTTP workflow evidence resumed')
+                retried = execute('local.fs.append', {'path': str(source), 'data': ' resumed'}, 'lease', 'append')
+                self.assertTrue(retried['deduplicated'])
+                self.assertEqual(retried['operation_id'], appended['operation_id'])
+                self.assertEqual(source.read_bytes(), b'local HTTP workflow evidence resumed')
             finally:
                 api.stop()
                 db.close_all()

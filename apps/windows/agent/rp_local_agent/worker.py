@@ -10,6 +10,7 @@ from re import fullmatch
 
 from .api import browser_execution_incomplete, browser_execution_rejected
 from .fs_provider import file_write_bytes
+from . import local_effect
 from .lease_heartbeat import LeaseHeartbeat, LostLeaseError
 from .registry_provider import PROCEDURE_ACTIONS, REGISTRY_EFFECT_ACTIONS
 from .supervisor import LeaseError
@@ -446,6 +447,7 @@ class OutboundWorker:
                 procedure = action in PROCEDURE_ACTIONS and args.get('verified_procedure') is True
                 if procedure:
                     self._validate_reusable_procedure(action, args)
+                prepared = local_effect.prepare(self.dispatcher,action,args)
                 if not read_only:
                     self.supervisor.begin_mutation(operation_id, token, fence, {'source': 'wordpress-outbound', 'task_uuid': tid})
                     mutation_started = True
@@ -469,7 +471,10 @@ class OutboundWorker:
                 elif action == 'local.archive.inspect':
                     result = self._archive_read_page(args)
                 else:
-                    result = self.dispatcher.execute(action, args)
+                    result = self.dispatcher.execute(action, local_effect.effective_args(action,args,prepared))
+                if action == 'local.process.status' and isinstance(result,dict) and result.get('process_id')==args.get('process_id'):
+                    # The observation is terminal even while the observed child runs.
+                    result = {**result,'terminal':True}
                 if process_start:
                     result, readback = self._process_start_readback(result)
                     if not result:
@@ -482,11 +487,13 @@ class OutboundWorker:
                     readback = self.dispatcher.browser.standalone_lifecycle_readback(action.rsplit('.', 1)[1], args, result)
                 elif registry_effect:
                     readback = self.dispatcher.registry.effect_readback(action, args, result)
+                elif action in local_effect.SUPPORTED:
+                    readback = local_effect.readback(self.dispatcher,action,args,result,prepared)
                 elif not process_start:
                     readback = self._write_readback(action, args)
             finally:
                 renewal.stop()
-            task_bound = registry_effect or process_start or action in BROWSER_LIFECYCLE_ACTIONS
+            task_bound = registry_effect or process_start or action in BROWSER_LIFECYCLE_ACTIONS or action in local_effect.SUPPORTED
             verified = read_only or bool(readback and (task_bound or readback['expected_sha256'] == readback['observed_sha256']))
             effect = None if read_only else self._effect_receipt(
                 {**op, 'fence_version': fence}, 'confirmed' if verified else 'reported', readback,

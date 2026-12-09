@@ -27,6 +27,7 @@ def main():
     run(sys.executable, '-B', ROOT / 'tools/workflow_index.py')
     run(sys.executable, '-B', INTEGRATION / 'test-oauth-refresh.py')
     run(sys.executable, '-B', INTEGRATION / 'test_chatgpt_distribution.py')
+    run(sys.executable, '-B', INTEGRATION / 'test_local_effect_wire.py', PHP, WP)
     python_files = sorted(path for name in ('apps', 'tests', 'tools') for path in (ROOT / name).rglob('*.py'))
     for path in python_files:
         ast.parse(path.read_bytes(), filename=str(path))

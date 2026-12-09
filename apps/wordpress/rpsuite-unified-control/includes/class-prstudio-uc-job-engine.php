@@ -112,12 +112,14 @@ final class PRSTUDIO_UC_Job_Engine {
 		$browser_lifecycle = PRSTUDIO_UC_Verifier::is_standalone_lifecycle( $action );
 		$registry_effect = PRSTUDIO_UC_Verifier::is_local_registry_effect( $action );
 		$workflow_plan = 'workflow.plan' === $action;
-		$requires_receipt = $local_write || $process_start || $browser_lifecycle || $registry_effect || $workflow_plan;
+		$exact_effect = PRSTUDIO_UC_Verifier::is_local_exact_effect($action);
+        $requires_receipt = $local_write || $process_start || $browser_lifecycle || $registry_effect || $workflow_plan || $exact_effect;
 		if ( $requires_receipt || null !== $receipt ) {
 			$verification = match ( true ) {
 				$browser_lifecycle => PRSTUDIO_UC_Verifier::standalone_lifecycle_receipt( $task, $result, $receipt ?? array() ),
 				$registry_effect => PRSTUDIO_UC_Verifier::local_registry_effect_receipt( $task, $result, $receipt ?? array() ),
 				$workflow_plan => PRSTUDIO_UC_Verifier::workflow_plan_receipt( $task, $result, $receipt ?? array() ),
+                $exact_effect => PRSTUDIO_UC_Verifier::local_exact_effect_receipt($task,$result,$receipt??array()),
 				$process_start => PRSTUDIO_UC_Verifier::local_process_start_receipt( $task, $result, $receipt ?? array() ),
 				default => PRSTUDIO_UC_Verifier::local_write_receipt( $task, $result, $receipt ?? array() ),
 			};

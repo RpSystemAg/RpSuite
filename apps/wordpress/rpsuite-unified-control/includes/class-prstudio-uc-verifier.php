@@ -11,7 +11,7 @@ final class PRSTUDIO_UC_Verifier {
 		'local.status', 'local.analysis.file', 'local.archive.inspect', 'local.fs.read', 'local.fs.read_many',
 		'local.fs.stat', 'local.fs.hash', 'local.fs.list', 'local.fs.find',
 		'local.fs.search.start', 'local.fs.search.results', 'local.fs.search.list', 'local.fs.search.cancel',
-		'local.process.list', 'local.process.status', 'local.process.read',
+		'local.process.list', 'local.process.status', 'local.process.read', 'local.fs.watch.list', 'local.fs.watch.poll',
 	);
 
 	public static function is_reusable_procedure( string $action, array $args ): bool {
@@ -188,6 +188,234 @@ final class PRSTUDIO_UC_Verifier {
 		return array( 'ok'=>$valid, 'effect_verified'=>$valid, 'verifier'=>'rpsuite_local_process_readback',
 			'task_id'=>$task_id, 'reason'=>$valid ? '' : 'local_process_start_readback_mismatch', 'receipt'=>$receipt );
 	}
+
+    public static function is_local_exact_effect( string $action ): bool {
+        return in_array($action, array('local.fs.mkdir','local.fs.delete','local.fs.patch','local.process.terminate','local.fs.watch.start','local.fs.watch.stop',
+            'local.fs.append','local.fs.copy','local.fs.move','local.fs.rename','local.fs.cleanup_empty','local.fs.temp_workspace',
+            'local.fs.archive','local.fs.extract','local.shell.exec','local.process.write'), true);
+    }
+    public static function local_exact_effect_receipt(array $task,array $result,array $receipt): array {
+        $action=(string)($task['action']??''); $args=(array)($task['arguments']??array());
+        $task_id=(string)($task['task_uuid']??''); $r=(array)($receipt['readback']??array());
+        $hash=static fn($x)=>is_string($x)&&1===preg_match('/\\A[a-f0-9]{64}\\z/',$x);
+        $uuid=static fn($x)=>is_string($x)&&1===preg_match('/\\A[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\\z/',$x);
+        $valid=self::is_local_exact_effect($action)&&$task_id!==''&&!empty($task['device_uuid'])
+            &&($receipt['task_id']??null)===$task_id&&($receipt['schema']??null)==='rpsuite.task-effect.v1'
+            &&!empty($receipt['operation_id'])&&is_int($receipt['attempt']??null)&&$receipt['attempt']>0
+            &&($receipt['effect']??null)==='confirmed'&&($receipt['verified']??null)===true
+            &&($receipt['do_not_replay']??null)===true&&($receipt['readback_required']??null)===false
+            &&($receipt['mutation_class']??null)===($action==='local.fs.mkdir'?'idempotent':'mutation')
+            &&($r['method']??null)==='local_exact_effect_v1'&&($r['action']??null)===$action
+            &&($result['ok']??true)!==false;
+        $path=is_string($args['path']??null)&&($r['request_path']??null)===$args['path']
+            &&is_string($r['path']??null)&&$r['path']!==''&&($result['path']??null)===$r['path'];
+        $watch=$uuid($r['watch_id']??null)&&($result['watch_id']??null)===$r['watch_id'];
+        $matching_digests = self::local_digest($r['expected_sha256'] ?? null)
+            && ($r['expected_sha256'] ?? null) === ($r['observed_sha256'] ?? null);
+        $valid=$valid&&match($action){
+            'local.fs.append' => $path && $matching_digests && self::local_append_verified($args, $result, $r),
+            'local.fs.copy', 'local.fs.move', 'local.fs.rename' =>
+                $matching_digests && self::local_transfer_verified($action, $args, $result, $r),
+            'local.fs.cleanup_empty' => $matching_digests && self::local_cleanup_verified($args, $result, $r),
+            'local.fs.temp_workspace' => self::local_workspace_verified($args, $result, $r),
+            'local.fs.archive', 'local.fs.extract' =>
+                $matching_digests && self::local_archive_effect_verified($action, $args, $result, $r),
+            'local.shell.exec', 'local.process.write' => self::local_process_effect_verified($action, $args, $result, $r),
+            'local.fs.mkdir'=>$path&&($result['kind']??null)==='dir'&&($r['kind']??null)==='dir'&&($r['present']??null)===true,
+            'local.fs.delete'=>$path&&($result['ok']??null)===true&&($r['preexisting']??null)===true&&($r['present']??null)===false,
+            'local.fs.patch'=>$path&&is_string($args['old']??null)&&is_string($args['new']??null)
+                &&($r['old_sha256']??null)===hash('sha256',$args['old'])&&($r['new_sha256']??null)===hash('sha256',$args['new'])
+                &&($r['count']??null)===(int)($args['count']??1)&&is_int($r['matches_before']??null)
+                &&($r['matches_before']??null)===($result['matches_before']??null)
+                &&$hash($r['before_sha256']??null)&&(!isset($args['expected_sha256'])||$args['expected_sha256']===$r['before_sha256'])
+                &&$hash($r['expected_sha256']??null)&&$r['expected_sha256']===($r['observed_sha256']??null)&&$r['expected_sha256']===($result['sha256']??null),
+            'local.process.terminate'=>$uuid($r['process_id']??null)&&($args['process_id']??null)===$r['process_id']
+                &&($result['process_id']??null)===$r['process_id']&&is_int($r['pid']??null)&&$r['pid']>0
+                &&is_int($r['started_at']??null)&&$r['started_at']>0&&($r['alive']??null)===false
+                &&in_array($r['status']??null,array('completed','crashed'),true)&&($result['status']??null)===$r['status'],
+            'local.fs.watch.start'=>$path&&$watch&&($r['status']??null)==='active'&&($r['snapshot_verified']??null)===true
+                &&($result['truncated']??null)===false&&($r['recursive']??null)===(bool)($args['recursive']??true)
+                &&($r['glob']??null)===($args['glob']??'*')&&is_int($r['entries']??null)&&$r['entries']>=0&&($result['entries']??null)===$r['entries'],
+            'local.fs.watch.stop'=>$watch&&($args['watch_id']??null)===$r['watch_id']&&($r['status']??null)==='stopped'
+                &&is_bool($r['stopped']??null)&&($result['stopped']??null)===$r['stopped'],
+            default=>false,
+        };
+        return array('ok'=>$valid,'effect_verified'=>$valid,'verifier'=>'rpsuite_local_exact_effect','task_id'=>$task_id,
+            'reason'=>$valid?'':'local_exact_effect_receipt_mismatch','receipt'=>$receipt);
+    }
+
+    private static function local_append_verified(array $args, array $result, array $readback): bool {
+        $data = $args['data'] ?? '';
+        if (!is_string($data)) { return false; }
+        if (!empty($args['binary'])) {
+            if (preg_match('/\A[0-9a-fA-F]*\z/', $data) !== 1) { return false; }
+            if (strlen($data) % 2 !== 0) { return false; }
+            $data = hex2bin($data);
+        }
+        $before = $readback['before_size'] ?? null;
+        return is_int($before) && $before >= 0
+            && ($readback['payload_bytes'] ?? null) === strlen($data)
+            && ($readback['payload_sha256'] ?? null) === hash('sha256', $data)
+            && ($readback['size'] ?? null) === $before + strlen($data)
+            && ($result['size'] ?? null) === $readback['size']
+            && ($result['sha256'] ?? null) === ($readback['observed_sha256'] ?? null);
+    }
+
+    private static function local_transfer_verified(string $action, array $args, array $result, array $readback): bool {
+        $kind = $readback['kind'] ?? null;
+        $destination = $readback['destination'] ?? null;
+        $entries = $readback['entries'] ?? null;
+        return is_string($args['src'] ?? null) && is_string($args['dst'] ?? null)
+            && ($readback['request_source'] ?? null) === $args['src']
+            && ($readback['request_destination'] ?? null) === $args['dst']
+            && is_string($destination) && $destination !== '' && ($result['path'] ?? null) === $destination
+            && in_array($kind, array('file', 'dir'), true) && ($result['kind'] ?? null) === $kind
+            && ($readback['source_present'] ?? null) === ($action === 'local.fs.copy')
+            && is_int($entries) && $entries > 0
+            && ($kind === 'dir' || ($entries === 1 && ($result['sha256'] ?? null) === ($readback['file_sha256'] ?? null)
+                && self::local_digest($readback['file_sha256'] ?? null)));
+    }
+
+    private static function local_cleanup_verified(array $args, array $result, array $readback): bool {
+        $requested = $args['path'] ?? $args['root'] ?? '.';
+        $files = $result['removed_zero_byte_files'] ?? null;
+        $directories = $result['removed_empty_directories'] ?? null;
+        $root = $readback['root'] ?? null;
+        return ($result['ok'] ?? null) === true
+            && ($readback['request_path'] ?? null) === $requested
+            && is_string($root) && $root !== '' && ($result['root'] ?? null) === $root
+            && is_array($files) && array_is_list($files) && is_array($directories) && array_is_list($directories)
+            && ($readback['remove_zero_byte_files'] ?? null) === (bool)($args['remove_zero_byte_files'] ?? true)
+            && ($readback['remove_empty_dirs'] ?? null) === (bool)($args['remove_empty_dirs'] ?? true)
+            && ($readback['removed_files'] ?? null) === count($files)
+            && ($readback['removed_dirs'] ?? null) === count($directories)
+            && ($result['removed_count'] ?? null) === count($files) + count($directories);
+    }
+
+    private static function local_workspace_verified(array $args, array $result, array $readback): bool {
+        $prefix = $args['prefix'] ?? 'rp-';
+        $path = $readback['path'] ?? null;
+        $name = $readback['name'] ?? null;
+        $base = $readback['base'] ?? null;
+        if (!is_string($prefix) || !is_string($path) || !is_string($name) || !is_string($base)
+            || $name === '' || $base === '') { return false; }
+        $separator = str_contains($path, '\\') ? '\\' : '/';
+        return ($readback['prefix'] ?? null) === $prefix && str_starts_with($name, $prefix)
+            && strpbrk($name, '/\\') === false
+            && $path === rtrim($base, '/\\') . $separator . $name && ($result['path'] ?? null) === $path
+            && ($readback['empty_directory'] ?? null) === true;
+    }
+
+
+    private static function local_archive_effect_verified(string $action, array $args, array $result, array $readback): bool {
+        $destination = $readback['destination'] ?? null;
+        $archive_hash = $readback['archive_sha256'] ?? null;
+        $entries = $readback['entry_count'] ?? null;
+        $format = $readback['format'] ?? null;
+        if (!is_string($args['destination'] ?? null) || ($readback['request_destination'] ?? null) !== $args['destination']
+            || !is_string($destination) || $destination === '' || !self::local_digest($archive_hash)
+            || !is_int($entries) || $entries < 0 || !in_array($format, array('zip', 'tar', 'tar.gz', 'tgz'), true)) {
+            return false;
+        }
+        if ($action === 'local.fs.archive') {
+            $paths = $args['paths'] ?? null;
+            if (!is_array($paths) || !array_is_list($paths) || $paths === []) { return false; }
+            foreach ($paths as $path) {
+                if (!is_string($path)) { return false; }
+            }
+            $encoded = json_encode($paths, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS);
+            return is_string($encoded) && ($readback['request_paths_sha256'] ?? null) === hash('sha256', $encoded)
+                && $format === ($args['format'] ?? 'zip') && ($result['path'] ?? null) === $destination
+                && ($result['kind'] ?? null) === 'file' && ($result['sha256'] ?? null) === $archive_hash;
+        }
+        $limits = array(
+            'max_entries' => array(100000, 200000),
+            'max_total_bytes' => array(2147483648, 8589934592),
+            'max_file_bytes' => array(536870912, 2147483648),
+        );
+        foreach ($limits as $key => [$default, $maximum]) {
+            if (($readback[$key] ?? null) !== max(1, min((int)($args[$key] ?? $default), $maximum))) { return false; }
+        }
+        return $format !== 'tgz' && is_string($args['archive'] ?? null) && ($readback['request_archive'] ?? null) === $args['archive']
+            && is_string($readback['archive_path'] ?? null) && $readback['archive_path'] !== ''
+            && ($result['root'] ?? null) === $destination && is_bool($result['truncated'] ?? null)
+            && is_array($result['entries'] ?? null) && array_is_list($result['entries']);
+    }
+
+    private static function local_process_effect_verified(string $action, array $args, array $result, array $readback): bool {
+        $observed = $result['process_effect'] ?? null;
+        if (!is_array($observed) || ($result['ok'] ?? null) !== true
+            || !is_int($readback['pid'] ?? null) || $readback['pid'] < 1) { return false; }
+        foreach ($observed as $key => $value) {
+            if (!array_key_exists($key, $readback) || $readback[$key] !== $value) { return false; }
+        }
+        if (($observed['pid'] ?? null) !== $readback['pid']) { return false; }
+        if ($action === 'local.process.write') {
+            $data = $args['data'] ?? '';
+            $id = $args['process_id'] ?? null;
+            $digest = $readback['sha256'] ?? null;
+            return ($observed['kind'] ?? null) === 'stdin_pipe_write' && is_string($id) && $id !== ''
+                && ($observed['process_id'] ?? null) === $id && ($result['process_id'] ?? null) === $id
+                && is_string($data) && ($observed['bytes'] ?? null) === strlen($data)
+                && ($result['bytes'] ?? null) === strlen($data)
+                && is_string($observed['creation_token'] ?? null) && $observed['creation_token'] !== ''
+                && $digest === hash('sha256', $data) && ($result['sha256'] ?? null) === $digest
+                && ($observed['sha256'] ?? null) === $digest;
+        }
+        if (($observed['kind'] ?? null) !== 'process_exit_and_logs' || ($observed['return_code'] ?? null) !== 0
+            || ($result['return_code'] ?? null) !== 0 || ($observed['timeout'] ?? null) !== false
+            || ($result['timeout'] ?? null) !== false
+            || !self::local_digest($readback['execution_request_sha256'] ?? null)
+            || $readback['execution_request_sha256'] !== self::local_execution_request_hash($args)) { return false; }
+        foreach (array('stdout', 'stderr') as $stream) {
+            $size = $observed[$stream . '_bytes'] ?? null;
+            if (!is_int($size) || $size < 0 || ($result[$stream . '_bytes'] ?? null) !== $size
+                || !self::local_digest($observed[$stream . '_sha256'] ?? null)) { return false; }
+        }
+        return true;
+    }
+
+    private static function local_execution_request_hash(array $args): ?string {
+        $env = $args['env'] ?? array();
+        if (!is_array($env)) { return null; }
+        ksort($env, SORT_STRING);
+        $pairs = array();
+        foreach ($env as $key => $value) {
+            $pairs[] = array((string)$key, $value);
+        }
+        $request = array(
+            $args['argv'] ?? null, $args['command'] ?? null, $args['shell_name'] ?? null, $args['shell'] ?? null,
+            $args['cwd'] ?? null, bin2hex(pack('E', (float)($args['timeout'] ?? 60))), $pairs,
+        );
+        $encoded = json_encode($request, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS);
+        return is_string($encoded) ? hash('sha256', $encoded) : null;
+    }
+
+    private static function local_digest($value): bool {
+        return is_string($value) && preg_match('/\A[a-f0-9]{64}\z/', $value) === 1;
+    }
+
+    private static function local_watch_verified(string $action,array $result,array $args): bool {
+        if($action==='local.fs.watch.list'){
+            if(!is_array($result['watches']??null)||!array_is_list($result['watches']))return false;
+            foreach($result['watches'] as $row){
+                if(!is_array($row)||!is_string($row['watch_id']??null)||($row['status']??null)!=='active'
+                    ||!is_string($row['root_path']??null)||!is_bool($row['snapshot_verified']??null))return false;
+            }
+            return true;
+        }
+        $events=$result['events']??null;$count=$result['event_count']??null;
+        $limit=max(1,min(10000,(int)($args['max_events']??2000)));
+        if(($result['watch_id']??null)!==($args['watch_id']??null)||!is_string($args['watch_id']??null)
+            ||($result['ok']??null)!==true||!is_array($events)||!array_is_list($events)||!is_int($count)||$count<0
+            ||count($events)!==min($limit,$count)||($result['truncated']??null)!==($count>$limit))return false;
+        foreach($events as $e){
+            if(!is_array($e)||!in_array($e['kind']??null,array('created','deleted','modified'),true)||!is_string($e['path']??null))return false;
+            if($e['kind']!=='created'&&!is_array($e['before']??null))return false;
+            if($e['kind']!=='deleted'&&!is_array($e['after']??null))return false;
+        }
+        return true;
+    }
 
 	private static function boolean_flag( $value ): ?bool {
 		if ( is_bool( $value ) ) { return $value; }
@@ -639,6 +867,7 @@ final class PRSTUDIO_UC_Verifier {
 			'local.archive.inspect' => self::local_archive_verified( $result, $args ),
 			'local.fs.search.start', 'local.fs.search.results', 'local.fs.search.list', 'local.fs.search.cancel' => self::local_search_verified( $action, $result, $args, $task_id ),
 			'local.process.list', 'local.process.status', 'local.process.read' => self::local_process_verified( $action, $result, $args ),
+            'local.fs.watch.list', 'local.fs.watch.poll' => self::local_watch_verified($action,$result,$args),
 			default => self::local_file_metadata_verified( $action, $result, $args ),
 		};
 		return array( 'ok'=>$valid, 'blocking'=>false, 'verifier'=>'prstudio_uc_verifier', 'task_id'=>$task_id,
