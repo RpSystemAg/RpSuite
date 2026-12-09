@@ -27,7 +27,7 @@ Su un negozio attivo servono il backup mirato dei componenti e una prova di ripr
 
 ## ChatGPT
 
-Per una prima installazione collega il gateway del tuo WordPress da [ChatGPT web](https://chatgpt.com/plugins) usando **Aggiungi server MCP personalizzato**. L'endpoint da incollare è in **Strumenti → PR STUDIO AI BRIDGE** nel tuo WordPress. Configura OAuth e prova `prstudio_health` in una nuova chat.
+Per una prima installazione collega il gateway del tuo WordPress da [ChatGPT web](https://chatgpt.com/plugins) usando **Aggiungi server MCP personalizzato**. In WordPress trovi il pulsante **Copia indirizzo** in **Strumenti → PR STUDIO → Collegamenti**. Configura OAuth e prova `prstudio_health` in una nuova chat.
 
 La [guida all'installazione web](https://github.com/RpSystemAg/RpSuite/blob/main/integrations/chatgpt/INSTALLAZIONE-WEB.md) è inclusa anche nello ZIP e spiega come generare un pacchetto con il proprio endpoint quando il client richiede `mcp.json`. Se hai già RpConnector collegato, riconnettilo dalla scheda del plugin esistente e poi richiamalo con `@RpConnector`. [Plugin in ChatGPT](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt)
 
