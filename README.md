@@ -2,6 +2,8 @@
 
 Scarica l'intera cartella da **Code → Download ZIP**. La distribuzione espone sempre queste voci nella cartella principale.
 
+Se parti da zero, segui la [guida di prima installazione con screenshot](https://github.com/RpSystemAg/RpSuite/blob/main/docs/prima-installazione-illustrata.md).
+
 | File o cartella | Uso |
 |---|---|
 | `Dipendenze/` | Runtime Windows, Native Host, sorgenti della build, checksum e aggiornamento per Program Files. |
