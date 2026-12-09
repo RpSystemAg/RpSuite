@@ -441,50 +441,133 @@ class FilesystemProvider:
     def temp_workspace(self,prefix='rp-'):
         base=self.policy.roots[0] if self.policy.roots and not self.policy.full_access else Path(tempfile.gettempdir())
         p=Path(tempfile.mkdtemp(prefix=prefix,dir=base)); return {'path':str(p)}
-    def _watch_snapshot(self,path,recursive=True,glob='*',max_entries=20000):
-        root=self._p(path); rows={}
-        def add(q):
-            if len(rows)>=max_entries: return False
-            try:
-                rq=self._p(q); st=rq.stat()
-            except (OSError,PathPolicyError): return True
-            rel='.' if rq==root else rq.relative_to(root).as_posix() if root.is_dir() else rq.name
-            if rq.is_file() and not fnmatch.fnmatch(rq.name,glob): return True
-            rows[rel]={'kind':'dir' if rq.is_dir() else 'file','size':st.st_size,'mtime_ns':st.st_mtime_ns}
+    def _watch_snapshot(self, path, recursive=True, glob='*', max_entries=20000, *, allow_missing=False):
+        root = self._p(path)
+        rows = {}
+        try:
+            root_stat = root.stat()
+        except FileNotFoundError:
+            if allow_missing:
+                return rows, False
+            raise
+        root_is_dir = stat.S_ISDIR(root_stat.st_mode)
+
+        def add(relative, name, metadata):
+            is_dir = stat.S_ISDIR(metadata.st_mode)
+            if not is_dir and not fnmatch.fnmatch(name, glob):
+                return True
+            if len(rows) >= max_entries:
+                return False
+            rows[relative] = {
+                'kind': 'dir' if is_dir else 'file',
+                'size': metadata.st_size,
+                'mtime_ns': metadata.st_mtime_ns,
+            }
             return True
-        if root.is_file(): add(root)
+
+        add('.', root.name, root_stat)
+        if not root_is_dir:
+            return rows, False
+
+        def add_child(child):
+            try:
+                resolved = self._p(child)
+            except PathPolicyError:
+                return True
+            if not resolved.is_relative_to(root):
+                return True
+            return add(child.relative_to(root).as_posix(), resolved.name, resolved.stat())
+
+        if recursive:
+            for current, dirs, files in os.walk(root, followlinks=False, onerror=self._raise_walk_error):
+                directory = Path(current)
+                dirs[:] = [name for name in dirs if self._safe(directory / name)]
+                for name in sorted(dirs + files):
+                    if not add_child(directory / name):
+                        return rows, True
         else:
-            add(root)
-            if recursive:
-                for cur,dirs,files in os.walk(root,followlinks=False):
-                    cp=Path(cur); dirs[:]=[d for d in dirs if self._safe(cp/d)]
-                    for name in sorted(dirs+files):
-                        if not add(cp/name): return rows,True
-            else:
-                for q in sorted(root.iterdir()):
-                    if self._safe(q) and not add(q): return rows,True
-        return rows,False
-    def watch_start(self,path,recursive=True,glob='*',max_entries=20000):
-        if self.db is None: raise RuntimeError('persistent_watch_requires_database')
-        root=self._p(path); snap,truncated=self._watch_snapshot(root,recursive,glob,max_entries); wid=str(uuid.uuid4()); now=utc_ts()
-        self.db.connect().execute('INSERT INTO file_watches(watch_id,root_path,recursive,glob_pattern,snapshot,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',(wid,str(root),1 if recursive else 0,str(glob),json.dumps(snap,separators=(',',':'),sort_keys=True),'active',now,now))
-        return {'ok':True,'watch_id':wid,'path':str(root),'recursive':bool(recursive),'glob':str(glob),'entries':len(snap),'truncated':truncated}
+            for child in sorted(root.iterdir()):
+                if not add_child(child):
+                    return rows, True
+        return rows, False
+
+    def watch_start(self, path, recursive=True, glob='*', max_entries=20000):
+        if self.db is None:
+            raise RuntimeError('persistent_watch_requires_database')
+        if max_entries < 1:
+            raise ValueError('watch_invalid_scan_limit')
+        root = self._p(path)
+        snapshot, truncated = self._watch_snapshot(root, recursive, glob, max_entries)
+        if truncated:
+            raise ValueError('watch_baseline_incomplete_increase_max_entries')
+        watch_id = str(uuid.uuid4())
+        now = utc_ts()
+        self.db.connect().execute(
+            "INSERT INTO file_watches(watch_id,root_path,recursive,glob_pattern,snapshot,"
+            "snapshot_verified,status,created_at,updated_at) VALUES(?,?,?,?,?,1,'active',?,?)",
+            (watch_id, str(root), int(bool(recursive)), str(glob),
+             json.dumps(snapshot, separators=(',', ':'), sort_keys=True), now, now),
+        )
+        return {'ok': True, 'watch_id': watch_id, 'path': str(root), 'recursive': bool(recursive),
+                'glob': str(glob), 'entries': len(snapshot), 'truncated': False}
+
     def watch_list(self):
-        if self.db is None: raise RuntimeError('persistent_watch_requires_database')
-        return [dict(r) | {'recursive':bool(r['recursive'])} for r in self.db.connect().execute("SELECT watch_id,root_path,recursive,glob_pattern,status,created_at,updated_at FROM file_watches WHERE status='active' ORDER BY created_at")]
-    def watch_poll(self,watch_id,max_events=2000,max_entries=20000):
-        if self.db is None: raise RuntimeError('persistent_watch_requires_database')
-        r=self.db.connect().execute('SELECT * FROM file_watches WHERE watch_id=?',(watch_id,)).fetchone()
-        if not r: raise KeyError(watch_id)
-        if r['status']!='active': return {'ok':False,'watch_id':watch_id,'status':r['status'],'events':[]}
-        before=json.loads(r['snapshot'] or '{}'); after,truncated_scan=self._watch_snapshot(r['root_path'],bool(r['recursive']),r['glob_pattern'],max_entries)
-        events=[]
-        for key in sorted(before.keys()-after.keys()): events.append({'kind':'deleted','path':key,'before':before[key]})
-        for key in sorted(after.keys()-before.keys()): events.append({'kind':'created','path':key,'after':after[key]})
-        for key in sorted(before.keys() & after.keys()):
-            if before[key]!=after[key]: events.append({'kind':'modified','path':key,'before':before[key],'after':after[key]})
-        now=utc_ts(); self.db.connect().execute('UPDATE file_watches SET snapshot=?,updated_at=? WHERE watch_id=?',(json.dumps(after,separators=(',',':'),sort_keys=True),now,watch_id))
-        limit=max(1,min(int(max_events),10000)); return {'ok':True,'watch_id':watch_id,'events':events[:limit],'event_count':len(events),'truncated':len(events)>limit or truncated_scan,'updated_at':now}
+        if self.db is None:
+            raise RuntimeError('persistent_watch_requires_database')
+        watches = self.db.connect().execute(
+            "SELECT watch_id,root_path,recursive,glob_pattern,status,created_at,updated_at,"
+            "snapshot_verified FROM file_watches WHERE status='active' ORDER BY created_at"
+        )
+        return [dict(row) | {'recursive': bool(row['recursive']),
+                             'snapshot_verified': bool(row['snapshot_verified'])} for row in watches]
+
+    def watch_poll(self, watch_id, max_events=2000, max_entries=20000):
+        if self.db is None:
+            raise RuntimeError('persistent_watch_requires_database')
+        if max_entries < 1:
+            raise ValueError('watch_invalid_scan_limit')
+        limit = max(1, min(int(max_events), 10000))
+        conn = self.db.connect()
+        # Scan without a SQLite write lock. Publish only if the watch has not changed.
+        for _ in range(8):
+            row = conn.execute('SELECT * FROM file_watches WHERE watch_id=?', (watch_id,)).fetchone()
+            if row is None:
+                raise KeyError(watch_id)
+            if row['status'] != 'active':
+                return {'ok': False, 'watch_id': watch_id, 'status': row['status'], 'events': []}
+            if not row['snapshot_verified']:
+                raise ValueError('watch_legacy_baseline_incomplete_or_unverified_recreate_watch')
+
+            events = json.loads(row['pending_events'])
+            snapshot = row['snapshot']
+            if not events:
+                before = json.loads(snapshot)
+                after, truncated = self._watch_snapshot(
+                    row['root_path'], bool(row['recursive']), row['glob_pattern'], max_entries, allow_missing=True,
+                )
+                if truncated:
+                    raise ValueError('watch_scan_incomplete_increase_max_entries')
+                for key in sorted(before.keys() - after.keys()):
+                    events.append({'kind': 'deleted', 'path': key, 'before': before[key]})
+                for key in sorted(after.keys() - before.keys()):
+                    events.append({'kind': 'created', 'path': key, 'after': after[key]})
+                for key in sorted(before.keys() & after.keys()):
+                    if before[key] != after[key]:
+                        events.append({'kind': 'modified', 'path': key, 'before': before[key], 'after': after[key]})
+                snapshot = json.dumps(after, separators=(',', ':'), sort_keys=True)
+
+            now = utc_ts()
+            update = conn.execute(
+                "UPDATE file_watches SET snapshot=?,pending_events=?,updated_at=?,revision=revision+1 "
+                "WHERE watch_id=? AND status='active' AND revision=?",
+                (snapshot, json.dumps(events[limit:], separators=(',', ':'), sort_keys=True),
+                 now, watch_id, row['revision']),
+            )
+            if update.rowcount:
+                return {'ok': True, 'watch_id': watch_id, 'events': events[:limit], 'event_count': len(events),
+                        'truncated': len(events) > limit, 'updated_at': now}
+        raise RuntimeError('watch_poll_conflict_retry')
+
     def watch_stop(self,watch_id):
         if self.db is None: raise RuntimeError('persistent_watch_requires_database')
         cur=self.db.connect().execute("UPDATE file_watches SET status='stopped',updated_at=? WHERE watch_id=? AND status='active'",(utc_ts(),watch_id)); return {'ok':True,'watch_id':watch_id,'stopped':cur.rowcount==1}
