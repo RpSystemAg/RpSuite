@@ -388,7 +388,7 @@ final class PRSTUDIO_UC_Complete_Runtime_Registry {
         $out = array();
         foreach ( (array) $parts as $part ) {
             $part = trim( (string) $part );
-            if ( strlen( $part ) < 2 || ctype_digit( $part ) || isset( $stop[ $part ] ) ) { continue; }
+            if ( strlen( $part ) < 2 || preg_match( '/\A[0-9]+\z/', $part ) || isset( $stop[ $part ] ) ) { continue; }
             $out[ $part ] = true;
             if ( count( $out ) >= 16 ) { break; }
         }

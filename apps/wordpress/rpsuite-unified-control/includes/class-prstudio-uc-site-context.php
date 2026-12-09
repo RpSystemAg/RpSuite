@@ -9,7 +9,7 @@ final class PRSTUDIO_UC_Site_Context {
         elseif(is_string($site)){$site=trim($site);}
         else{return new WP_Error('prstudio_site_scope_invalid','Requested site selector must be a namespace string or integer blog ID.',array('status'=>409,'current'=>$current['namespace']));}
         if(''===$site||$site===(string)$current['namespace']||$site===(string)$current['blog_id'])return $callback($current);
-        if(function_exists('is_multisite')&&is_multisite()&&ctype_digit($site)&&function_exists('switch_to_blog')&&function_exists('restore_current_blog')){
+        if(function_exists('is_multisite')&&is_multisite()&&preg_match( '/\A[0-9]+\z/', $site )&&function_exists('switch_to_blog')&&function_exists('restore_current_blog')){
             $blog=(int)$site;
             if($blog<1||!function_exists('get_site')||!get_site($blog))return new WP_Error('prstudio_site_not_found','Requested site is not available.',array('status'=>404));
             switch_to_blog($blog);try{return $callback(self::current());}finally{restore_current_blog();}

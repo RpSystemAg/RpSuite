@@ -809,7 +809,7 @@ final class PRSTUDIO_UC_Complete_Action_Executor {
 		if ( in_array( $action, array('validate_blocks','normalize_block_markup','repair_blocks'), true ) ) { $content=(string)self::v($args,'content','');$post_id=absint(self::v($args,'post_id',self::v($args,'object_id',self::v($args,'id',0))));if(''===$content&&$post_id){$p=get_post($post_id);$content=$p?$p->post_content:'';}if(''===$content)return new WP_Error('prstudio_block_content_required','content o post_id obbligatorio.',array('status'=>400));$blocks=parse_blocks($content);$serialized=serialize_blocks($blocks);$valid=has_blocks($content)?!empty($blocks):true;if('validate_blocks'===$action)return self::verified_no_change(array('valid'=>$valid,'block_count'=>count($blocks),'normalized_sha256'=>hash('sha256',$serialized)),'block_validation');if(!$post_id)return self::verified_no_change(array('content'=>$serialized,'changed'=>$serialized!==$content,'block_count'=>count($blocks)),'block_normalization_preview');$r=wp_update_post(wp_slash(array('ID'=>$post_id,'post_content'=>$serialized)),true);if(is_wp_error($r))return $r;$after=get_post($post_id);return self::mutation(array('post_id'=>$post_id,'changed'=>$serialized!==$content,'block_count'=>count($blocks)),(bool)$after&&$after->post_content===$serialized); }
 		if ( in_array( $action, array('lock_editing','unlock_editing'), true ) ) { $post_id=absint(self::v($args,'post_id',self::v($args,'object_id',self::v($args,'id',0))));if(!$post_id||!get_post($post_id))return new WP_Error('prstudio_content_post_required','post_id valido obbligatorio.',array('status'=>400));if('lock_editing'===$action){$user=absint(self::v($args,'user_id',get_current_user_id()));$value=time().':'.$user;update_post_meta($post_id,'_edit_lock',$value);return self::mutation(array('post_id'=>$post_id,'lock'=>(string)get_post_meta($post_id,'_edit_lock',true)),(string)get_post_meta($post_id,'_edit_lock',true)===$value);}delete_post_meta($post_id,'_edit_lock');delete_post_meta($post_id,'_edit_last');return self::mutation(array('post_id'=>$post_id,'locked'=>(bool)get_post_meta($post_id,'_edit_lock',true)),!get_post_meta($post_id,'_edit_lock',true)); }
 		if ( 'cancel_scheduled_publish' === $action ) { $post_id=absint(self::v($args,'post_id',self::v($args,'object_id',self::v($args,'id',0))));$p=get_post($post_id);if(!$p)return new WP_Error('prstudio_content_post_required','post_id valido obbligatorio.',array('status'=>400));if('future'!==$p->post_status)return self::verified_no_change(array('post_id'=>$post_id,'status'=>$p->post_status),'not_scheduled');$r=wp_update_post(array('ID'=>$post_id,'post_status'=>'draft'),true);if(is_wp_error($r))return $r;wp_clear_scheduled_hook('publish_future_post',array($post_id));return self::mutation(array('post_id'=>$post_id,'status'=>get_post_status($post_id)),'draft'===get_post_status($post_id)); }
-		if ( 'set_expiration' === $action ) { $post_id=absint(self::v($args,'post_id',self::v($args,'object_id',self::v($args,'id',0))));$timestamp=self::v($args,'timestamp',0);if(is_string($timestamp)&&!ctype_digit($timestamp))$timestamp=strtotime($timestamp);$timestamp=(int)$timestamp;if(!$post_id||!get_post($post_id)||$timestamp<=time())return new WP_Error('prstudio_expiration_invalid','post_id e timestamp futuro obbligatori.',array('status'=>400));wp_clear_scheduled_hook('prstudio_uc_expire_post',array($post_id));$ok=wp_schedule_single_event($timestamp,'prstudio_uc_expire_post',array($post_id));update_post_meta($post_id,'_prstudio_expire_at',$timestamp);$next=wp_next_scheduled('prstudio_uc_expire_post',array($post_id));return self::mutation(array('post_id'=>$post_id,'expires_at'=>$next),false!==$ok&&$next===$timestamp); }
+		if ( 'set_expiration' === $action ) { $post_id=absint(self::v($args,'post_id',self::v($args,'object_id',self::v($args,'id',0))));$timestamp=self::v($args,'timestamp',0);if(is_string($timestamp)&&!preg_match( '/\A[0-9]+\z/', $timestamp ))$timestamp=strtotime($timestamp);$timestamp=(int)$timestamp;if(!$post_id||!get_post($post_id)||$timestamp<=time())return new WP_Error('prstudio_expiration_invalid','post_id e timestamp futuro obbligatori.',array('status'=>400));wp_clear_scheduled_hook('prstudio_uc_expire_post',array($post_id));$ok=wp_schedule_single_event($timestamp,'prstudio_uc_expire_post',array($post_id));update_post_meta($post_id,'_prstudio_expire_at',$timestamp);$next=wp_next_scheduled('prstudio_uc_expire_post',array($post_id));return self::mutation(array('post_id'=>$post_id,'expires_at'=>$next),false!==$ok&&$next===$timestamp); }
 		if ( 'create_from_template' === $action ) { $template_id=absint(self::v($args,'template_id',0));$tpl=get_post($template_id);if(!$tpl)return new WP_Error('prstudio_template_post_not_found','template_id non valido.',array('status'=>404));$payload=array('post_type'=>sanitize_key((string)self::v($args,'post_type',$tpl->post_type)),'post_status'=>sanitize_key((string)self::v($args,'status','draft')),'post_title'=>(string)self::v($args,'title',$tpl->post_title),'post_content'=>(string)self::v($args,'content',$tpl->post_content),'post_excerpt'=>(string)self::v($args,'excerpt',$tpl->post_excerpt),'post_author'=>absint(self::v($args,'author_id',get_current_user_id())));$id=wp_insert_post(wp_slash($payload),true);if(is_wp_error($id))return $id;foreach(get_post_meta($template_id) as $k=>$vals){if(str_starts_with((string)$k,'_edit_'))continue;foreach($vals as $v)add_post_meta($id,$k,maybe_unserialize($v));}return self::mutation(array('post_id'=>$id,'template_id'=>$template_id,'status'=>get_post_status($id)),(bool)get_post($id)); }
 		if ( in_array( $action, array('extract_reusable_block','insert_reusable_block','apply_block_pattern','replace_block_pattern'), true ) ) { if(!post_type_exists('wp_block'))return new WP_Error('prstudio_reusable_blocks_unavailable','Post type wp_block non disponibile.',array('status'=>503));if('extract_reusable_block'===$action){$content=(string)self::v($args,'content','');if(!$content){$p=get_post(absint(self::v($args,'post_id',0)));$content=$p?$p->post_content:'';}if(!$content)return new WP_Error('prstudio_reusable_block_content_required','content o post_id obbligatorio.',array('status'=>400));$id=wp_insert_post(wp_slash(array('post_type'=>'wp_block','post_status'=>'publish','post_title'=>sanitize_text_field((string)self::v($args,'title','PR Studio Block')),'post_content'=>$content)),true);if(is_wp_error($id))return $id;return self::mutation(array('block_id'=>$id,'reference'=>'<!-- wp:block {"ref":'.$id.'} /-->'),(bool)get_post($id));}$block_id=absint(self::v($args,'block_id',self::v($args,'pattern_id',0)));$block=get_post($block_id);if(!$block)return new WP_Error('prstudio_reusable_block_not_found','block_id/pattern_id non valido.',array('status'=>404));$post_id=absint(self::v($args,'post_id',0));$p=get_post($post_id);if(!$p)return new WP_Error('prstudio_content_post_required','post_id valido obbligatorio.',array('status'=>400));$needle=(string)self::v($args,'search','');$insert=(bool)self::v($args,'as_reference',true)?'<!-- wp:block {"ref":'.$block_id.'} /-->':$block->post_content;$content=$p->post_content;if(in_array($action,array('replace_block_pattern'),true)){if(!$needle)return new WP_Error('prstudio_pattern_search_required','search obbligatorio per replace.',array('status'=>400));if(!str_contains($content,$needle))return new WP_Error('prstudio_pattern_search_missing','search non presente nel contenuto.',array('status'=>409));$content=str_replace($needle,$insert,$content,$count);}else{$position=sanitize_key((string)self::v($args,'position','append'));$content='prepend'===$position?$insert."\n".$content:$content."\n".$insert;$count=1;}$r=wp_update_post(wp_slash(array('ID'=>$post_id,'post_content'=>$content)),true);if(is_wp_error($r))return $r;return self::mutation(array('post_id'=>$post_id,'block_id'=>$block_id,'insertions'=>$count),get_post($post_id)->post_content===$content); }
 		if ( in_array( $action, array('merge_content','split_content'), true ) ) { if('merge_content'===$action){if(count($ids)<2)return new WP_Error('prstudio_merge_ids_required','Servono almeno due ids.',array('status'=>400));$target=absint(self::v($args,'target_id',$ids[0]));$parts=[];foreach($ids as $id){$p=get_post($id);if($p)$parts[]=$p->post_content;} $separator=(string)self::v($args,'separator',"\n\n");$content=implode($separator,$parts);$r=wp_update_post(wp_slash(array('ID'=>$target,'post_content'=>$content)),true);if(is_wp_error($r))return $r;return self::mutation(array('target_id'=>$target,'sources'=>$ids,'bytes'=>strlen($content)),get_post($target)->post_content===$content);} $post_id=absint(self::v($args,'post_id',self::v($args,'object_id',self::v($args,'id',0))));$p=get_post($post_id);if(!$p)return new WP_Error('prstudio_split_post_required','post_id valido obbligatorio.',array('status'=>400));$delimiter=(string)self::v($args,'delimiter','<!--nextpage-->');$parts=array_values(array_filter(array_map('trim',explode($delimiter,$p->post_content)),fn($x)=>''!==$x));if(count($parts)<2)return new WP_Error('prstudio_split_no_parts','Il delimiter non produce piÃ¹ parti.',array('status'=>409));$created=[];foreach(array_slice($parts,0,self::MAX_BATCH) as $i=>$part){$id=wp_insert_post(wp_slash(array('post_type'=>$p->post_type,'post_status'=>'draft','post_title'=>$p->post_title.' â€” '.($i+1),'post_content'=>$part,'post_author'=>absint($p->post_author))),true);if(is_wp_error($id))return $id;$created[]=$id;}return self::mutation(array('source_id'=>$post_id,'created_ids'=>$created,'count'=>count($created)),count($created)===count(array_slice($parts,0,self::MAX_BATCH))); }
@@ -1187,14 +1187,23 @@ final class PRSTUDIO_UC_Complete_Action_Executor {
 	}
 
 	private static function route_plugins_manage( string $action, array $args ) {
-		self::ensure_admin_include('plugin.php');self::ensure_admin_include('class-wp-upgrader.php');self::ensure_admin_include('file.php');
+		self::ensure_admin_include( 'plugin.php' );
+		if ( in_array( $action, array( 'install', 'upload_package', 'import_plugin', 'update', 'rollback', 'update_all' ), true ) ) {
+			$context = PRSTUDIO_UC_Admin_Upgrader::load( 'Plugin_Upgrader' );
+			if ( is_wp_error( $context ) ) { return $context; }
+		}
+		if ( 'update_all' === $action ) {
+			$updates = get_site_transient( 'update_plugins' );
+			$offers = (array) ( $updates->response ?? array() );
+			return self::update_extensions( 'plugin', array_keys( $offers ), $offers );
+		}
 		if('create_plugin'===$action){$slug=sanitize_key((string)self::v($args,'slug',self::v($args,'plugin','')));if(!$slug)return new WP_Error('prstudio_plugin_slug_required','slug obbligatorio.',array('status'=>400));$root=wp_normalize_path(WP_PLUGIN_DIR.'/'.$slug);if(file_exists($root))return new WP_Error('prstudio_plugin_exists','Plugin giÃ  esistente.',array('status'=>409));wp_mkdir_p($root);$name=sanitize_text_field((string)self::v($args,'name',ucwords(str_replace('-',' ',$slug))));$main=$root.'/'.$slug.'.php';$code="<?php\n/**\n * Plugin Name: {$name}\n * Version: 1.0.0\n */\nif ( ! defined( 'ABSPATH' ) ) { exit; }\n";$wr=self::write_text(self::rel_path($main),$code);if(is_wp_error($wr))return $wr;return self::mutation(array('plugin'=>$slug.'/'.$slug.'.php','path'=>self::rel_path($root),'valid'=>!is_wp_error(validate_plugin($slug.'/'.$slug.'.php'))),!is_wp_error(validate_plugin($slug.'/'.$slug.'.php')));}
 		$target=self::plugin_target($args,!in_array($action,array('install','upload_package','import_plugin'),true));if(isset($target['error']))return $target['error'];
 		if('clone_plugin'===$action){$new_slug=sanitize_key((string)self::v($args,'new_slug',$target['slug'].'-clone'));$dest=wp_normalize_path(WP_PLUGIN_DIR.'/'.$new_slug);if(file_exists($dest))return new WP_Error('prstudio_plugin_clone_exists','Destinazione clone esistente.',array('status'=>409));$count=0;self::copy_path_raw($target['root'],$dest,$count);return self::mutation(array('source'=>$target['slug'],'plugin'=>$new_slug,'files'=>$count),is_dir($dest));}
 		if('delete'===$action){if(is_plugin_active($target['file']))deactivate_plugins($target['file'],true);$root=$target['root'];$ok=self::remove_tree_raw($root);return self::mutation(array('plugin'=>$target['file'],'deleted'=>$ok),$ok&&!is_dir($root));}
 		if(in_array($action,array('install','upload_package','import_plugin'),true)){ $package=(string)self::v($args,'package',self::v($args,'url',self::v($args,'path','')));if(!$package)return new WP_Error('prstudio_plugin_package_required','package/url/path obbligatorio.',array('status'=>400));if(!preg_match('#^https?://#i',$package))$package=self::abs_path($package,true);$skin=new Automatic_Upgrader_Skin();$upgrader=new Plugin_Upgrader($skin);$r=$upgrader->install($package,array('overwrite_package'=>(bool)self::v($args,'overwrite',false)));if(is_wp_error($r))return $r;if(!$r)return new WP_Error('prstudio_plugin_install_failed','Installazione plugin fallita.',array('status'=>500,'messages'=>$skin->get_upgrade_messages()));return self::mutation(array('installed'=>true,'result'=>$r,'messages'=>$skin->get_upgrade_messages()),true);}
 		if(in_array($action,array('update','rollback'),true)){if('rollback'===$action){$package=(string)self::v($args,'package','');if(!$package)return new WP_Error('prstudio_plugin_rollback_package_required','package della versione di rollback obbligatorio.',array('status'=>400));$package=preg_match('#^https?://#i',$package)?$package:self::abs_path($package,true);}else{$package='';}$skin=new Automatic_Upgrader_Skin();$upgrader=new Plugin_Upgrader($skin);$r=$package?$upgrader->install($package,array('overwrite_package'=>true)):$upgrader->upgrade($target['file']);if(is_wp_error($r))return $r;if(!$r)return new WP_Error('prstudio_plugin_update_failed','Aggiornamento/rollback plugin fallito.',array('status'=>500,'messages'=>$skin->get_upgrade_messages()));return self::mutation(array('plugin'=>$target['file'],'updated'=>true,'messages'=>$skin->get_upgrade_messages()),!is_wp_error(validate_plugin($target['file'])));}
-		if('update_all'===$action){$updates=get_site_transient('update_plugins');$items=[];$ok=0;foreach(array_keys((array)($updates->response??array())) as $file){$skin=new Automatic_Upgrader_Skin();$r=(new Plugin_Upgrader($skin))->upgrade($file);$v=!is_wp_error($r)&&false!==$r;$items[]=array('plugin'=>$file,'verified'=>$v,'error'=>is_wp_error($r)?$r->get_error_message():null);if($v)$ok++;}return self::mutation(array('processed'=>count($items),'succeeded'=>$ok,'items'=>$items),$ok===count($items));}
+
 		if(in_array($action,array('enable_auto_update','disable_auto_update'),true)){ $list=(array)get_site_option('auto_update_plugins',array());if('enable_auto_update'===$action){if(!in_array($target['file'],$list,true))$list[]=$target['file'];}else{$list=array_values(array_diff($list,array($target['file'])));}update_site_option('auto_update_plugins',$list);$after=(array)get_site_option('auto_update_plugins',array());$expected='enable_auto_update'===$action;return self::mutation(array('plugin'=>$target['file'],'auto_update'=>in_array($target['file'],$after,true)),in_array($target['file'],$after,true)===$expected);}
 		if('export_plugin'===$action){$dest=(string)self::v($args,'destination','wp-content/uploads/'.$target['slug'].'-'.gmdate('YmdHis').'.zip');$r=self::zip_directory(self::rel_path($target['root']),$dest);if(is_wp_error($r))return $r;return self::mutation($r,!empty($r['sha256'])&&is_file(self::abs_path((string)$r['path'],true)));}
 		if(in_array($action,array('patch_plugin_file','move_plugin_file','rollback_plugin_files'),true)){if('patch_plugin_file'===$action){$path=(string)self::v($args,'path','');if(!$path)$path=self::rel_path($target['main']);$abs=self::abs_path($path,true);if(0!==strpos(wp_normalize_path($abs),trailingslashit(wp_normalize_path($target['root']))))return new WP_Error('prstudio_plugin_patch_outside','File fuori dal plugin target.',array('status'=>403));$search=(string)self::v($args,'search','');$replace=(string)self::v($args,'replace','');if(''===$search)return new WP_Error('prstudio_plugin_patch_search_required','search obbligatorio.',array('status'=>400));$text=(string)file_get_contents($abs);$count=substr_count($text,$search);if(1!==$count&&!((bool)self::v($args,'allow_multiple',false)&&$count>0))return new WP_Error('prstudio_plugin_patch_match_count','Match non deterministico.',array('status'=>409,'matches'=>$count));$new=str_replace($search,$replace,$text,$n);$wr=self::write_text(self::rel_path($abs),$new,hash_file('sha256',$abs));if(is_wp_error($wr))return $wr;return self::mutation(array('path'=>self::rel_path($abs),'replacements'=>$n,'sha256'=>hash_file('sha256',$abs)),(string)file_get_contents($abs)===$new);}if('move_plugin_file'===$action){$src=(string)self::v($args,'path','');$dest=(string)self::v($args,'destination','');if(!$src||!$dest)return new WP_Error('prstudio_plugin_move_args_required','path/destination obbligatori.',array('status'=>400));$a=self::abs_path($src,true);$b=self::abs_path($dest,false);foreach(array($a,$b) as $x)if(0!==strpos(wp_normalize_path($x),trailingslashit(wp_normalize_path($target['root']))))return new WP_Error('prstudio_plugin_move_outside','Percorso fuori plugin.',array('status'=>403));$ok=@rename($a,$b);return self::mutation(array('source'=>$src,'destination'=>$dest,'moved'=>$ok),$ok&&file_exists($b)&&!file_exists($a));}$backup=(string)self::v($args,'backup_path','');if(!$backup)return new WP_Error('prstudio_plugin_backup_required','backup_path obbligatorio.',array('status'=>400));$src=self::abs_path($backup,true);$count=0;self::copy_path_raw($src,$target['root'],$count);return self::mutation(array('plugin'=>$target['file'],'restored_files'=>$count),!is_wp_error(validate_plugin($target['file'])));}
@@ -1207,14 +1216,23 @@ final class PRSTUDIO_UC_Complete_Action_Executor {
 	}
 
 	private static function route_themes_manage( string $action, array $args ) {
-		self::ensure_admin_include('theme.php');self::ensure_admin_include('file.php');self::ensure_admin_include('class-wp-upgrader.php');
+		self::ensure_admin_include( 'theme.php' );
+		if ( in_array( $action, array( 'install', 'upload_package', 'import_theme', 'update', 'rollback', 'update_all' ), true ) ) {
+			$context = PRSTUDIO_UC_Admin_Upgrader::load( 'Theme_Upgrader' );
+			if ( is_wp_error( $context ) ) { return $context; }
+		}
+		if ( 'update_all' === $action ) {
+			$updates = get_site_transient( 'update_themes' );
+			$offers = (array) ( $updates->response ?? array() );
+			return self::update_extensions( 'theme', array_keys( $offers ), $offers );
+		}
 		if('create_child_theme'===$action){$parent=sanitize_key((string)self::v($args,'parent',self::v($args,'theme','')));$pt=wp_get_theme($parent);if(!$pt->exists())return new WP_Error('prstudio_parent_theme_not_found','Tema parent non trovato.',array('status'=>404));$slug=sanitize_key((string)self::v($args,'slug',$parent.'-child'));$root=wp_normalize_path(get_theme_root().'/'.$slug);if(file_exists($root))return new WP_Error('prstudio_child_theme_exists','Child theme giÃ  esistente.',array('status'=>409));wp_mkdir_p($root);$name=sanitize_text_field((string)self::v($args,'name',$pt->get('Name').' Child'));$style="/*\nTheme Name: {$name}\nTemplate: {$parent}\nVersion: 1.0.0\n*/\n";$functions="<?php\nif ( ! defined( 'ABSPATH' ) ) { exit; }\nadd_action('wp_enqueue_scripts',function(){ wp_enqueue_style('parent-style',get_template_directory_uri().'/style.css'); });\n";$a=self::write_text(self::rel_path($root.'/style.css'),$style);$b=self::write_text(self::rel_path($root.'/functions.php'),$functions);if(is_wp_error($a)||is_wp_error($b))return is_wp_error($a)?$a:$b;$theme=wp_get_theme($slug);return self::mutation(array('theme'=>$slug,'exists'=>$theme->exists()),$theme->exists());}
 		$target=self::theme_target($args,!in_array($action,array('install','upload_package','import_theme'),true));if(isset($target['error']))return $target['error'];
 		if('clone_theme'===$action){$new_slug=sanitize_key((string)self::v($args,'new_slug',$target['slug'].'-clone'));$dest=wp_normalize_path(get_theme_root().'/'.$new_slug);if(file_exists($dest))return new WP_Error('prstudio_theme_clone_exists','Destinazione clone esistente.',array('status'=>409));$count=0;self::copy_path_raw($target['root'],$dest,$count);return self::mutation(array('source'=>$target['slug'],'theme'=>$new_slug,'files'=>$count),wp_get_theme($new_slug)->exists());}
 		if('delete'===$action){if(get_stylesheet()===$target['slug'])return new WP_Error('prstudio_theme_delete_active_forbidden','Non Ã¨ possibile eliminare il tema attivo.',array('status'=>409));$ok=self::remove_tree_raw($target['root']);return self::mutation(array('theme'=>$target['slug'],'deleted'=>$ok),$ok&&!wp_get_theme($target['slug'])->exists());}
 		if(in_array($action,array('install','upload_package','import_theme'),true)){ $package=(string)self::v($args,'package',self::v($args,'url',self::v($args,'path','')));if(!$package)return new WP_Error('prstudio_theme_package_required','package/url/path obbligatorio.',array('status'=>400));if(!preg_match('#^https?://#i',$package))$package=self::abs_path($package,true);$skin=new Automatic_Upgrader_Skin();$r=(new Theme_Upgrader($skin))->install($package,array('overwrite_package'=>(bool)self::v($args,'overwrite',false)));if(is_wp_error($r))return $r;if(!$r)return new WP_Error('prstudio_theme_install_failed','Installazione tema fallita.',array('status'=>500,'messages'=>$skin->get_upgrade_messages()));return self::mutation(array('installed'=>true,'messages'=>$skin->get_upgrade_messages()),true);}
 		if(in_array($action,array('update','rollback'),true)){ $skin=new Automatic_Upgrader_Skin();$up=new Theme_Upgrader($skin);if('rollback'===$action){$package=(string)self::v($args,'package','');if(!$package)return new WP_Error('prstudio_theme_rollback_package_required','package rollback obbligatorio.',array('status'=>400));$package=preg_match('#^https?://#i',$package)?$package:self::abs_path($package,true);$r=$up->install($package,array('overwrite_package'=>true));}else{$r=$up->upgrade($target['slug']);}if(is_wp_error($r))return $r;if(!$r)return new WP_Error('prstudio_theme_update_failed','Aggiornamento/rollback tema fallito.',array('status'=>500,'messages'=>$skin->get_upgrade_messages()));return self::mutation(array('theme'=>$target['slug'],'updated'=>true,'messages'=>$skin->get_upgrade_messages()),wp_get_theme($target['slug'])->exists());}
-		if('update_all'===$action){$updates=get_site_transient('update_themes');$items=[];$ok=0;foreach(array_keys((array)($updates->response??array())) as $slug){$skin=new Automatic_Upgrader_Skin();$r=(new Theme_Upgrader($skin))->upgrade($slug);$v=!is_wp_error($r)&&false!==$r;$items[]=array('theme'=>$slug,'verified'=>$v,'error'=>is_wp_error($r)?$r->get_error_message():null);if($v)$ok++;}return self::mutation(array('processed'=>count($items),'succeeded'=>$ok,'items'=>$items),$ok===count($items));}
+
 		if(in_array($action,array('enable_auto_update','disable_auto_update'),true)){ $list=(array)get_site_option('auto_update_themes',array());if('enable_auto_update'===$action){if(!in_array($target['slug'],$list,true))$list[]=$target['slug'];}else{$list=array_values(array_diff($list,array($target['slug'])));}update_site_option('auto_update_themes',$list);$after=(array)get_site_option('auto_update_themes',array());$expected='enable_auto_update'===$action;return self::mutation(array('theme'=>$target['slug'],'auto_update'=>in_array($target['slug'],$after,true)),in_array($target['slug'],$after,true)===$expected);}
 		if('export_theme'===$action){$dest=(string)self::v($args,'destination','wp-content/uploads/'.$target['slug'].'-'.gmdate('YmdHis').'.zip');$r=self::zip_directory(self::rel_path($target['root']),$dest);if(is_wp_error($r))return $r;return self::mutation($r,!empty($r['sha256'])&&is_file(self::abs_path((string)$r['path'],true)));}
 		if(in_array($action,array('get_mods','set_mods'),true)){if('get_mods'===$action){$active=get_stylesheet()===$target['slug'];$mods=$active?get_theme_mods():get_option('theme_mods_'.$target['slug'],array());return self::verified_no_change(array('theme'=>$target['slug'],'mods'=>$mods,'active'=>$active),'theme_mods_read');}$mods=(array)self::v($args,'mods',array());$before=get_option('theme_mods_'.$target['slug'],array());update_option('theme_mods_'.$target['slug'],$mods,false);$after=get_option('theme_mods_'.$target['slug'],array());return self::mutation(array('theme'=>$target['slug'],'mods'=>$after,'changed'=>!self::values_match($before,$after)),self::values_match($after,$mods));}
@@ -1284,11 +1302,60 @@ final class PRSTUDIO_UC_Complete_Action_Executor {
 		$root=trailingslashit(WPAIB_Files::backup_root()).sanitize_file_name($backup_id);$meta_file=$root.'/meta.json';if(!is_file($meta_file))return new WP_Error('prstudio_checkpoint_not_found','Checkpoint non trovato.',array('status'=>404));$meta=json_decode((string)file_get_contents($meta_file),true);if(!is_array($meta)||empty($meta['files']))return new WP_Error('prstudio_checkpoint_invalid','Manifest checkpoint non valido.',array('status'=>409));$source_root=$root.'/data';$base=self::abs_path((string)($meta['source']??'.'),false);$restored=0;foreach(array_slice((array)$meta['files'],0,self::MAX_SCAN_FILES) as $file){$rel=(string)($file['path']??'');if(!$rel)continue;$src=wp_normalize_path($source_root.'/'.$rel);if(!is_file($src)||hash_file('sha256',$src)!==(string)($file['sha256']??''))return new WP_Error('prstudio_checkpoint_integrity_failed','File checkpoint non valido.',array('status'=>409,'file'=>$rel));$dest=is_file($base)||pathinfo($base,PATHINFO_EXTENSION)?$base:wp_normalize_path(trailingslashit($base).$rel);wp_mkdir_p(dirname($dest));if(!copy($src,$dest))return new WP_Error('prstudio_checkpoint_restore_failed','Ripristino checkpoint fallito.',array('status'=>500,'file'=>$rel));$restored++;}return self::mutation(array('backup_id'=>$backup_id,'restored_files'=>$restored),$restored===count(array_slice((array)$meta['files'],0,self::MAX_SCAN_FILES)));
 	}
 
+	private static function update_extensions( string $kind, array $targets, array $offers ): array {
+		if ( ! $targets ) {
+			return self::verified_no_change( array( 'processed' => 0, 'succeeded' => 0, 'items' => array() ), 'no_extension_updates' );
+		}
+		$items = array();
+		$succeeded = 0;
+		$performed_upgrade = false;
+		foreach ( array_slice( $targets, 0, self::MAX_BATCH ) as $target ) {
+			$target = (string) $target;
+			$before = self::installed_extension_version( $kind, $target );
+			$offer = (array) ( $offers[ $target ] ?? array() );
+			$expected = (string) ( $offer['new_version'] ?? '' );
+			$skin = new Automatic_Upgrader_Skin();
+			$upgrader = 'plugin' === $kind ? new Plugin_Upgrader( $skin ) : new Theme_Upgrader( $skin );
+			$result = $upgrader->upgrade( $target, array( 'clear_update_cache' => false ) );
+			$performed_upgrade = $performed_upgrade || true === $result;
+			$after = self::installed_extension_version( $kind, $target );
+			$verified = true === $result && '' !== $before && '' !== $after
+				&& version_compare( $after, $before, '>' )
+				&& ( '' === $expected || version_compare( $after, $expected, '>=' ) );
+			$messages = $skin->get_upgrade_messages();
+			$error = is_wp_error( $result ) ? $result->get_error_message() : ( end( $messages ) ?: 'version_readback_mismatch' );
+			$items[] = array( $kind => $target, 'before_version' => $before, 'after_version' => $after,
+				'target_version' => $expected, 'verified' => $verified, 'error' => $verified ? null : $error );
+			if ( $verified ) { ++$succeeded; }
+		}
+		if ( $performed_upgrade ) {
+			delete_site_transient( 'update_' . $kind . 's' );
+		}
+		return self::mutation(
+			array( 'processed' => count( $items ), 'succeeded' => $succeeded, 'items' => $items ),
+			$succeeded === count( $items )
+		);
+	}
+
+	private static function installed_extension_version( string $kind, string $target ): string {
+		if ( 'plugin' === $kind ) {
+			$plugins = get_plugins();
+			return (string) ( $plugins[ $target ]['Version'] ?? '' );
+		}
+		return (string) wp_get_theme( $target )->get( 'Version' );
+	}
+
 	private static function route_maintenance_manage( string $action, array $args ) {
-		self::ensure_admin_include( 'file.php' );
-		self::ensure_admin_include( 'class-wp-upgrader.php' );
-		self::ensure_admin_include( 'update.php' );
-		self::ensure_admin_include( 'plugin.php' );
+		$upgrader = array(
+			'update_core' => 'Core_Upgrader',
+			'update_plugins' => 'Plugin_Upgrader',
+			'update_themes' => 'Theme_Upgrader',
+			'update_translations' => 'Language_Pack_Upgrader',
+		)[ $action ] ?? null;
+		if ( $upgrader ) {
+			$context = PRSTUDIO_UC_Admin_Upgrader::load( $upgrader );
+			if ( is_wp_error( $context ) ) { return $context; }
+		}
 		if('create_release_checkpoint'===$action){$forward=$args;$forward['scope']=$forward['scope']??'site';$forward['path']=$forward['path']??'wp-content';return self::route_backup_manage('create',$forward);}
 		if('restore_release_checkpoint'===$action){$id=sanitize_file_name((string)self::v($args,'backup_id',self::v($args,'id','')));if(!$id)return new WP_Error('prstudio_checkpoint_id_required','backup_id obbligatorio.',array('status'=>400));return self::restore_checkpoint($id);}
 		if(in_array($action,array('enable_staging_mode','disable_staging_mode'),true)){ $enabled='enable_staging_mode'===$action;$cfg=self::runtime_config();$cfg['staging_mode']=array('enabled'=>$enabled,'environment'=>sanitize_text_field((string)self::v($args,'environment',$enabled?'staging':'production')),'updated_at'=>gmdate(DATE_ATOM));self::save_runtime_config($cfg);$after=self::runtime_config()['staging_mode']??array();return self::mutation(array('staging_mode'=>$after),(bool)($after['enabled']??false)===$enabled);}
@@ -1332,8 +1399,45 @@ final class PRSTUDIO_UC_Complete_Action_Executor {
 				$verified
 			);
 		}
-		if(in_array($action,array('update_plugins','update_themes'),true)){ if('update_plugins'===$action){wp_update_plugins();$updates=get_site_transient('update_plugins');$targets=(array)self::v($args,'plugins',array_keys((array)($updates->response??array())));$items=[];$ok=0;foreach(array_slice($targets,0,self::MAX_BATCH) as $file){$skin=new Automatic_Upgrader_Skin();$r=(new Plugin_Upgrader($skin))->upgrade((string)$file);$v=!is_wp_error($r)&&false!==$r;$items[]=array('plugin'=>$file,'verified'=>$v,'error'=>is_wp_error($r)?$r->get_error_message():null);if($v)$ok++;}}else{wp_update_themes();$updates=get_site_transient('update_themes');$targets=(array)self::v($args,'themes',array_keys((array)($updates->response??array())));$items=[];$ok=0;foreach(array_slice($targets,0,self::MAX_BATCH) as $slug){$skin=new Automatic_Upgrader_Skin();$r=(new Theme_Upgrader($skin))->upgrade((string)$slug);$v=!is_wp_error($r)&&false!==$r;$items[]=array('theme'=>$slug,'verified'=>$v,'error'=>is_wp_error($r)?$r->get_error_message():null);if($v)$ok++;}}return self::mutation(array('processed'=>count($items),'succeeded'=>$ok,'items'=>$items),$ok===count($items));}
-		if('update_translations'===$action){$skin=new Automatic_Upgrader_Skin();$r=(new Language_Pack_Upgrader($skin))->bulk_upgrade();if(is_wp_error($r))return $r;if(false===$r)return new WP_Error('prstudio_translation_update_failed','Aggiornamento traduzioni fallito.',array('status'=>500,'messages'=>$skin->get_upgrade_messages()));return self::mutation(array('updated'=>true,'results'=>$r,'messages'=>$skin->get_upgrade_messages()),true);}
+		if ( in_array( $action, array( 'update_plugins', 'update_themes' ), true ) ) {
+			$kind = 'update_plugins' === $action ? 'plugin' : 'theme';
+			$collection = $kind . 's';
+			$refresh = 'wp_update_' . $collection;
+			$refresh();
+			$updates = get_site_transient( 'update_' . $collection );
+			$offers = (array) ( $updates->response ?? array() );
+			$targets = (array) self::v( $args, $collection, array_keys( $offers ) );
+			return self::update_extensions( $kind, $targets, $offers );
+		}
+		if ( 'update_translations' === $action ) {
+			$offers = wp_get_translation_updates();
+			if ( ! $offers ) {
+				return self::verified_no_change( array( 'updated' => false, 'results' => array() ), 'no_translation_updates' );
+			}
+			$skin = new Automatic_Upgrader_Skin();
+			$results = ( new Language_Pack_Upgrader( $skin ) )->bulk_upgrade( $offers );
+			if ( is_wp_error( $results ) ) { return $results; }
+			if ( ! is_array( $results ) ) {
+				return new WP_Error( 'prstudio_translation_update_failed', 'Aggiornamento traduzioni fallito.',
+					array( 'status' => 500, 'messages' => $skin->get_upgrade_messages() ) );
+			}
+
+			$succeeded = 0;
+			foreach ( $results as $result ) {
+				if ( ! is_array( $result ) || empty( $result['local_destination'] ) || empty( $result['source_files'] ) ) {
+					continue;
+				}
+				$destination = trailingslashit( $result['local_destination'] );
+				$missing = array_filter( $result['source_files'], static fn( $file ) => ! is_file( $destination . $file ) );
+				if ( ! $missing ) { ++$succeeded; }
+			}
+			$verified = $succeeded === count( $offers );
+			return self::mutation(
+				array( 'updated' => $verified, 'processed' => count( $offers ), 'succeeded' => $succeeded,
+					'results' => $results, 'messages' => $skin->get_upgrade_messages() ),
+				$verified
+			);
+		}
 		return new WP_Error('prstudio_maintenance_action_unhandled','Azione manutenzione non gestita.',array('status'=>500,'action'=>$action));
 	}
 

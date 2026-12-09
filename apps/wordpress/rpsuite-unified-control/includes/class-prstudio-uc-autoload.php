@@ -81,6 +81,7 @@ final class PRSTUDIO_UC_Autoload {
             'PRSTUDIO_UC_Catalog_Profile' => 'includes/class-prstudio-uc-catalog-profile.php',
             'PRSTUDIO_UC_Change_Tracker' => 'includes/class-prstudio-uc-change-tracker.php',
             'PRSTUDIO_UC_Commerce_Engine' => 'includes/class-prstudio-uc-commerce-engine.php',
+            'PRSTUDIO_UC_Admin_Upgrader' => 'includes/class-prstudio-uc-admin-upgrader.php',
             'PRSTUDIO_UC_Complete_Action_Executor' => 'includes/class-prstudio-uc-complete-action-executor.php',
             'PRSTUDIO_UC_Complete_Runtime_Registry' => 'includes/class-prstudio-uc-complete-runtime-registry.php',
             'PRSTUDIO_UC_Content_Transaction' => 'includes/class-prstudio-uc-content-transaction.php',

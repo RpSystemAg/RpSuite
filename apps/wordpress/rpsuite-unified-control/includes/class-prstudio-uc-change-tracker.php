@@ -20,7 +20,7 @@ final class PRSTUDIO_UC_Change_Tracker {
     }
     private static function hit( string $id, string $event, array $extra = array() ): void {
         PRSTUDIO_UC_Memory::invalidate_all_views( $id, $event );
-        if ( ctype_digit( $id ) && function_exists( 'get_permalink' ) ) {
+        if ( preg_match( '/\A[0-9]+\z/', $id ) && function_exists( 'get_permalink' ) ) {
             $url = (string) get_permalink( (int) $id );
             if ( '' !== $url ) { PRSTUDIO_UC_Memory::invalidate_all_views( $url, $event ); }
         }
