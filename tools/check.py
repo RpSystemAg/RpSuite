@@ -36,6 +36,7 @@ def main():
     print(f'Validated syntax of {len(python_files)} Python and {len(php_files)} PHP files', flush=True)
     for name, args in (
         ('test-admission.php', [WP]),
+        ('test-core-maintenance.php', [WP]),
         ('test-playwright-route.php', [WP, WP]),
         ('test-browser-status-page.php', [WP]),
         ('test-gateway-continuity.php', [WP]),
