@@ -11,6 +11,26 @@ def file_write_bytes(data, binary=False):
     return bytes.fromhex(data) if binary else str(data).encode('utf-8')
 
 
+def patch_content(original,old,new,count):
+    text = original.decode('utf-8')
+    # LF-only search blocks also match the line endings returned by older text readers.
+    newline = r'(?:\r\n|\r|\n)'
+    pattern = re.escape(old) if '\r' in old else newline.join(re.escape(part) for part in old.split('\n'))
+    matcher = re.compile(pattern)
+    occurrences = sum(1 for _ in matcher.finditer(text))
+    if occurrences < count: raise ValueError(f'patch_match_missing:{occurrences}<{count}')
+    default_ending = re.search(newline, text)
+    def replace(match):
+        if old == new:
+            return match.group()
+        if '\r' in new or '\n' not in new:
+            return new
+        ending = re.search(newline, match.group()) or default_ending
+        return new.replace('\n', ending.group() if ending else '\n')
+    out = matcher.sub(replace, text, count=max(0, count)) if count else text
+    return out.encode('utf-8'), occurrences
+
+
 class FilesystemProvider:
     def __init__(self, policy: RootPolicy, db=None): self.policy=policy; self.db=db
     def _p(self,path,write=False): return self.policy.resolve(path,for_write=write)
@@ -159,26 +179,11 @@ class FilesystemProvider:
         original = p.read_bytes()
         if expected_sha256 is not None and hashlib.sha256(original).hexdigest() != expected_sha256:
             raise RuntimeError('precondition_sha_mismatch')
-        text = original.decode('utf-8')
-        # LF-only search blocks also match the line endings returned by older text readers.
-        newline = r'(?:\r\n|\r|\n)'
-        pattern = re.escape(old) if '\r' in old else newline.join(re.escape(part) for part in old.split('\n'))
-        matcher = re.compile(pattern)
-        occurrences = sum(1 for _ in matcher.finditer(text))
-        if occurrences < count: raise ValueError(f'patch_match_missing:{occurrences}<{count}')
-        default_ending = re.search(newline, text)
-        def replace(match):
-            if old == new:
-                return match.group()
-            if '\r' in new or '\n' not in new:
-                return new
-            ending = re.search(newline, match.group()) or default_ending
-            return new.replace('\n', ending.group() if ending else '\n')
-        out = matcher.sub(replace, text, count=max(0, count)) if count else text
-        if out != text:
+        updated, occurrences = patch_content(original,old,new,count)
+        if updated != original:
             if expected_sha256 is not None and sha256_file(p) != expected_sha256:
                 raise RuntimeError('precondition_sha_mismatch')
-            atomic_write(p, out.encode('utf-8'))
+            atomic_write(p, updated)
         return {'matches_before': occurrences, **self.stat(p)}
     def _safe_walk(self,root):
         root=self._p(root)
@@ -217,7 +222,17 @@ class FilesystemProvider:
         return self.stat(d)
     def move(self,src,dst,overwrite=False):
         s=self._p(src,True); d=self._p(dst,True)
-        if d.exists() and not overwrite: raise FileExistsError(d)
+        source_stat = s.stat()
+        source_path = Path(os.path.realpath(s))
+        destination_path = Path(os.path.realpath(d))
+        destination_exists = d.exists()
+        if source_path == destination_path or (destination_exists and d.samefile(s)):
+            raise ValueError('move_destination_equals_source')
+        if stat.S_ISDIR(source_stat.st_mode) and destination_path.is_relative_to(source_path):
+            raise ValueError('move_destination_inside_source')
+        if overwrite and source_path.is_relative_to(destination_path):
+            raise ValueError('move_source_inside_destination')
+        if destination_exists and not overwrite: raise FileExistsError(d)
         d.parent.mkdir(parents=True,exist_ok=True)
         if overwrite and d.exists(): self.delete(d,recursive=True)
         os.replace(s,d) if s.parent==d.parent else shutil.move(str(s),str(d))
@@ -328,7 +343,7 @@ class FilesystemProvider:
                         # Explicit validated walk: never serialize symlink/junction/reparse metadata.
                         for cp,dirs,files in self._safe_walk(src):
                             rel=cp.relative_to(src); arcdir=Path(src.name)/rel
-                            if not dirs and not files and rel!=Path('.'):
+                            if not dirs and not files:
                                 z.writestr(arcdir.as_posix().rstrip('/')+'/',b'')
                             for name in files:
                                 q=self._p(cp/name); z.write(q,arcname=str(Path(src.name)/q.relative_to(src)))

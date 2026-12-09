@@ -78,6 +78,53 @@ class FederatedWorkerTest(unittest.TestCase):
         ).fetchone()
         return self.supervisor.get_operation(row[0])
 
+    def test_move_rejects_alias_of_source_without_touching_it(self):
+        self.target.write_bytes(b'preserve this file')
+        alias = self.target.parent / 'unused' / '..' / self.target.name
+        with self.assertRaisesRegex(ValueError, 'move_destination_equals_source'):
+            self.dispatcher.fs.move(self.target, alias, overwrite=True)
+        self.assertEqual(self.target.read_bytes(), b'preserve this file')
+
+    def test_move_into_source_keeps_the_existing_destination(self):
+        source = self.target.parent / 'source'
+        destination = source / 'destination'
+        destination.mkdir(parents=True)
+        (destination / 'stay.txt').write_bytes(b'preserve this directory')
+        with self.assertRaisesRegex(ValueError, 'move_destination_inside_source'):
+            self.dispatcher.fs.move(source, destination, overwrite=True)
+        self.assertEqual((destination / 'stay.txt').read_bytes(), b'preserve this directory')
+
+    def test_move_missing_source_preserves_existing_destination(self):
+        self.target.write_bytes(b'preserve this file')
+        with self.assertRaises(FileNotFoundError):
+            self.dispatcher.fs.move(self.target.with_name('missing.txt'), self.target, overwrite=True)
+        self.assertEqual(self.target.read_bytes(), b'preserve this file')
+
+    def test_move_source_inside_destination_preserves_both(self):
+        destination = self.target.parent / 'directory'
+        destination.mkdir()
+        source = destination / 'source.txt'
+        source.write_bytes(b'preserve inside file')
+        with self.assertRaisesRegex(ValueError, 'move_source_inside_destination'):
+            self.dispatcher.fs.move(source, destination, overwrite=True)
+        self.assertEqual(source.read_bytes(), b'preserve inside file')
+
+    def test_append_readback_survives_lost_delivery_without_repeating_bytes(self):
+        self.target.write_bytes(b'prefix')
+        task = {**self.task, 'action': 'local.fs.append',
+                'arguments': {'path': str(self.target), 'data': 'c3a9', 'binary': True}}
+        self.wp.lose_completion = True
+        self.worker._handle(task)
+        self.assertEqual(self.target.read_bytes(), b'prefix' + 'é'.encode())
+        self.wp.lose_completion = False
+        self.worker._handle({**task, 'lease_token': 'renewed-lease', 'attempt_count': 2})
+        self.assertEqual(self.wp.failures, [])
+        _, _, result, receipt = self.wp.completions[-1]
+        self.assertEqual(receipt['task_id'], task['task_uuid'])
+        self.assertEqual(receipt['readback']['payload_sha256'], hashlib.sha256('é'.encode()).hexdigest())
+        self.assertEqual(result['sha256'], hashlib.sha256(b'prefix' + 'é'.encode()).hexdigest())
+        self.assertEqual(self.target.read_bytes(), b'prefix' + 'é'.encode())
+
     def test_workflow_plan_returns_task_bound_readback(self):
         registry = SkillWorkflowRegistry(self.db)
         self.dispatcher.registry = registry
@@ -210,9 +257,19 @@ class FederatedWorkerTest(unittest.TestCase):
     def test_unverified_append_is_not_reported_as_completed_or_repeated(self):
         self.target.touch()
         task = {**self.task, "action": "local.fs.append"}
+        execute = self.dispatcher.execute
+
+        def concurrent_update(opcode, args):
+            result = execute(opcode, args)
+            if opcode == "local.fs.append":
+                with self.target.open("ab") as stream:
+                    stream.write(b"-concurrent")
+            return result
+
+        self.dispatcher.execute = concurrent_update
         self.worker._handle(task)
         self.worker._handle({**task, "lease_token": "replacement-lease", "attempt_count": 2})
-        self.assertEqual(self.target.read_text(encoding="utf-8"), "nuovo")
+        self.assertEqual(self.target.read_text(encoding="utf-8"), "nuovo-concurrent")
         self.assertEqual(self.operation()["do_not_replay"], 1)
         self.assertEqual(self.operation()["verification_state"], "unverified")
         self.assertFalse(self.wp.completions)
