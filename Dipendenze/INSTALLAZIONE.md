@@ -8,7 +8,7 @@ Scarica l'intera cartella da **Code → Download ZIP**. La distribuzione espone 
 | `Setup.exe` | Installa o aggiorna Local nel profilo Windows dell'utente. |
 | `RpSuite-WordPress.zip` | Installa il plugin WordPress con il gateway incluso. |
 | `BrowserExtension/` | Cartella dell'estensione da caricare nel profilo Chrome. |
-| `RpConnector-ChatGPT.zip` | Pacchetto portatile con skill e configurazione del gateway MCP per nuove integrazioni. |
+| `RpConnector-ChatGPT.zip` | Skill portatili e guida per collegare il proprio WordPress alla chat web. |
 | `RpSuite-Local.exe` | Avvia il launcher dalla cartella estratta. |
 
 `Dipendenze/RELEASE-SOURCE.txt` identifica il commit della distribuzione. `Dipendenze/SHA256SUMS.txt` contiene gli hash dei file. I [sorgenti e i test sono su main](https://github.com/RpSystemAg/RpSuite/tree/main).
@@ -17,7 +17,9 @@ Scarica l'intera cartella da **Code → Download ZIP**. La distribuzione espone 
 
 Se hai già RpSuite in `C:\Program Files\RpSuite`, usa `Dipendenze/Aggiorna-RpSuite-ProgramFiles.exe`. L'aggiornamento può riparare anche un'installazione incompleta se riconosce i binari rimasti e la registrazione Native Messaging. Conserva la configurazione e la registrazione del browser. Prima di aggiornare controlla i job in corso e prepara il rollback.
 
-Estrai tutti i file nello stesso percorso. Verifica gli hash e lo stato della firma Authenticode prima di eseguire il setup. Carica o ricarica l'estensione nel profilo Chrome previsto e verifica versione e connessione tramite l'API di salute di Local.
+Per una prima installazione su **Windows x64**, estrai l'intero ZIP ed esegui `Setup.exe`. Verifica gli hash e lo stato Authenticode prima di eseguire il setup. Per verificare la provenienza GitHub del file puoi usare `gh attestation verify .\Setup.exe --repo RpSystemAg/RpSuite`.
+
+Avvia Local. Nel tuo profilo Chrome apri `chrome://extensions`, abilita **Modalità sviluppatore** e seleziona **Carica estensione non pacchettizzata** sulla cartella `BrowserExtension`. Per un aggiornamento ricarica l'estensione dalla stessa cartella. In [Local](http://127.0.0.1:19487/health) controlla che `browser_bridge.connected_sessions` sia maggiore di zero. Lo ZIP con `WebStore` nel nome, in `Dipendenze`, è il pacchetto da caricare nel portale sviluppatori Chrome.
 
 ## WordPress e gateway
 
@@ -25,9 +27,9 @@ Su un negozio attivo servono il backup mirato dei componenti e una prova di ripr
 
 ## ChatGPT
 
-Per usare RpConnector nella chat web, installa o riconnetti il plugin esistente in **Personalizza → Plugin** e completa l'autorizzazione OAuth se richiesta. Poi menzionalo con `@RpConnector` in una chat.
+Per una prima installazione collega il gateway del tuo WordPress da [ChatGPT web](https://chatgpt.com/plugins) usando **Aggiungi server MCP personalizzato**. L'endpoint da incollare è in **Strumenti → PR STUDIO AI BRIDGE** nel tuo WordPress. Configura OAuth e prova `prstudio_health` in una nuova chat.
 
-Lo ZIP portatile contiene skill e un `mcp.json` con il gateway HTTPS di Ideal Market. Il flusso di importazione locale può creare una voce disponibile solo su Desktop. Per un nuovo plugin web usa il flusso supportato per le app MCP remote nel tuo account o workspace. Per aggiornare RpConnector già collegato, apri il plugin esistente e mantieni il suo ID e il collegamento all'app. [Plugin in ChatGPT](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt)
+La [guida all'installazione web](https://github.com/RpSystemAg/RpSuite/blob/main/integrations/chatgpt/INSTALLAZIONE-WEB.md) è inclusa anche nello ZIP e spiega come generare un pacchetto con il proprio endpoint quando il client richiede `mcp.json`. Se hai già RpConnector collegato, riconnettilo dalla scheda del plugin esistente e poi richiamalo con `@RpConnector`. [Plugin in ChatGPT](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt)
 
 ## Licenze
 
