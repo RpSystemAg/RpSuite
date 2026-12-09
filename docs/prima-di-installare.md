@@ -2,7 +2,7 @@
 
 Scarica l'intera cartella da **Code → Download ZIP**. La distribuzione espone sempre queste voci nella cartella principale.
 
-Se parti da zero, segui la [guida di prima installazione con screenshot](https://github.com/RpSystemAg/RpSuite/blob/main/docs/prima-installazione-illustrata.md).
+Se parti da zero, segui la [guida di prima installazione con screenshot](https://github.com/RpSystemAg/RpSuite/blob/74cdab1359c0330344c21e3b105d24ae21c8235c/docs/prima-installazione-illustrata.md).
 
 | File o cartella | Uso |
 |---|---|
@@ -13,7 +13,15 @@ Se parti da zero, segui la [guida di prima installazione con screenshot](https:/
 | `RpConnector-ChatGPT.zip` | Pacchetto di partenza per il generatore ChatGPT. Configuralo per il tuo sito prima di caricarlo. |
 | `RpSuite-Local.exe` | Avvia il launcher dalla cartella estratta. |
 
-`Dipendenze/RELEASE-SOURCE.txt` identifica il commit della distribuzione. `Dipendenze/SHA256SUMS.txt` contiene gli hash dei file. I [sorgenti e i test sono su main](https://github.com/RpSystemAg/RpSuite/tree/main).
+`Dipendenze/RELEASE-SOURCE.txt` identifica il commit della distribuzione. `Dipendenze/SHA256SUMS.txt` contiene gli hash dei file. I [sorgenti e i test esatti della distribuzione](https://github.com/RpSystemAg/RpSuite/blob/RpConnectorSystem/Dipendenze/RpSuite-sorgenti-rebuilt.38.zip) sono inclusi nella stessa pagina, dentro Dipendenze.
+
+## Regola di pubblicazione e manutenzione
+
+La sola pagina pubblica di riferimento e consegna è [RpSuite](https://github.com/RpSystemAg/RpSuite), sul branch predefinito `RpConnectorSystem`. Questa regola vale per ChatGPT, Codex e ogni altro collaboratore. Non pubblicare aggiornamenti su branch secondari e non aprire pull request per le consegne. I branch e worktree locali servono soltanto per sviluppare e testare in isolamento.
+
+Mantieni invariata la radice della distribuzione: `.github/`, `BrowserExtension/`, `Dipendenze/`, `.gitattributes`, `LICENSE`, `README.md`, `RpConnector-ChatGPT.zip`, `RpSuite-Local.exe`, `RpSuite-WordPress.zip`, `Setup.exe`. Aggiorna i pacchetti nelle posizioni esistenti, preservando compatibilità, sicurezza, checksum e verifiche funzionali. I sorgenti esatti devono essere raggiungibili dalla storia della distribuzione, inclusi nell'archivio sorgenti esistente in Dipendenze e identificati da `Dipendenze/RELEASE-SOURCE.txt`. Il commit di consegna deve avere come genitori la precedente distribuzione e, se necessario, il commit sorgente verificato. Non importare la radice sorgente nella radice pubblica. Rigenera i metadati e i checksum ad ogni nuova build.
+
+Prima della consegna esegui i test pertinenti e verifica build, manifest e layout. Per la verifica remota pre-pubblicazione usa un tag tecnico temporaneo `rpsuite-verify-<identificativo>` sul commit candidato, non un branch remoto. Attendi il successo effettivo dei controlli Distribution checks (layout e installazione Windows) sullo stesso SHA; poi pubblica quel commit con push fast-forward sul branch predefinito e rimuovi il tag tecnico dopo la verifica. Non disabilitare controlli, non usare force push e non cancellare storia. La consegna è completa solo dopo il riscontro della pagina predefinita e dei risultati CI; il lavoro non ancora pubblicato non è una consegna.
 
 ## Windows e Chrome
 
@@ -25,7 +33,7 @@ Avvia Local. Nel tuo profilo Chrome apri `chrome://extensions`, abilita **Modali
 
 ## WordPress e gateway
 
-Su un negozio attivo servono il backup mirato dei componenti e una prova di ripristino tramite un accesso hosting indipendente. Verifica le code prima della sostituzione in-place e prova il checkout senza creare ordini o effettuare pagamenti. Applica la [guida coordinata](https://github.com/RpSystemAg/RpSuite/blob/main/docs/installazione.md) per collegare e verificare anche ChatGPT.
+Su un negozio attivo servono il backup mirato dei componenti e una prova di ripristino tramite un accesso hosting indipendente. Verifica le code prima della sostituzione in-place e prova il checkout senza creare ordini o effettuare pagamenti. Applica la [guida coordinata](https://github.com/RpSystemAg/RpSuite/blob/74cdab1359c0330344c21e3b105d24ae21c8235c/docs/installazione.md) per collegare e verificare anche ChatGPT.
 
 ## ChatGPT web
 
@@ -33,8 +41,8 @@ Su un negozio attivo servono il backup mirato dei componenti e una prova di ripr
 2. Apri `Dipendenze/Configura-RpConnector-ChatGPT.cmd`, incolla l'indirizzo e genera `RpConnector-ChatGPT-Collegato.zip`.
 3. Carica lo ZIP **Collegato** in [ChatGPT → Plugin → Aggiungi](https://chatgpt.com/plugins), installalo e completa OAuth su WordPress. In una nuova chat seleziona il plugin con `@` e prova `prstudio_health`.
 
-Se i tool non compaiono, collega l'indirizzo da **Aggiungi un server MCP personalizzato**. La [guida ChatGPT web](https://github.com/RpSystemAg/RpSuite/blob/main/integrations/chatgpt/INSTALLAZIONE-WEB.md) mostra anche questo percorso e come riconoscere `not_installed`.
+Se i tool non compaiono, collega l'indirizzo da **Aggiungi un server MCP personalizzato**. La [guida ChatGPT web](https://github.com/RpSystemAg/RpSuite/blob/74cdab1359c0330344c21e3b105d24ae21c8235c/integrations/chatgpt/INSTALLAZIONE-WEB.md) mostra anche questo percorso e come riconoscere `not_installed`.
 
 ## Licenze
 
-I sorgenti Windows, Chrome e dei connettori sono sotto [licenza MIT](https://github.com/RpSystemAg/RpSuite/blob/main/LICENSE). Il [plugin WordPress e il gateway incluso](https://github.com/RpSystemAg/RpSuite/blob/main/apps/wordpress/rpsuite-unified-control/LICENSE.txt) mantengono GPL-2.0-or-later. Le dipendenze di terze parti mantengono le proprie licenze.
+I sorgenti Windows, Chrome e dei connettori sono sotto [licenza MIT](https://github.com/RpSystemAg/RpSuite/blob/74cdab1359c0330344c21e3b105d24ae21c8235c/LICENSE). Il [plugin WordPress e il gateway incluso](https://github.com/RpSystemAg/RpSuite/blob/74cdab1359c0330344c21e3b105d24ae21c8235c/apps/wordpress/rpsuite-unified-control/LICENSE.txt) mantengono GPL-2.0-or-later. Le dipendenze di terze parti mantengono le proprie licenze.
