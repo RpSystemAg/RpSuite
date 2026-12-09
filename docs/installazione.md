@@ -35,11 +35,11 @@ Se hai già un RpConnector collegato, aprilo in **Personalizza → Plugin** con 
 
 Per una nuova connessione nella chat web:
 
-1. Installa e attiva il plugin WordPress sul tuo sito e identifica l'endpoint MCP pubblico del gateway. Su un'installazione standard, il percorso è `/wp-json/prstudio-unified/v1/mcp` sul tuo dominio HTTPS.
+1. Installa e attiva il plugin WordPress sul tuo sito. Apri **Strumenti → PR STUDIO AI BRIDGE** e copia l'**Endpoint MCP** HTTPS.
 2. In ChatGPT web apri **Plugin → Aggiungi → Aggiungi server MCP personalizzato**. Inserisci l'endpoint del tuo sito, scegli OAuth e usa la registrazione dinamica del client (DCR) quando offerta dal gateway.
 3. Crea e installa il plugin. Completa l'autorizzazione sul tuo WordPress, apri una nuova chat web, selezionalo con `@` e prova una lettura con `prstudio_health`.
 
-OpenAI documenta il supporto MCP completo su Business ed Enterprise/Edu con i permessi previsti. Su Pro le nuove connessioni personalizzate hanno accesso di lettura e recupero. Lo ZIP del repository contiene il sorgente portatile e può essere importato da un client compatibile. Le voci contrassegnate **Solo Desktop** richiedono un ambiente di esecuzione locale. [Connessione di server MCP personalizzati](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) · [Integrazione RpSuite con ChatGPT](../integrations/chatgpt/)
+OpenAI documenta il supporto MCP completo sul web per Business ed Enterprise/Edu con i permessi previsti. Le voci contrassegnate **Solo Desktop** richiedono un ambiente di esecuzione locale. Per generare uno ZIP con il gateway del proprio sito, segui la [guida all'installazione web](../integrations/chatgpt/INSTALLAZIONE-WEB.md). [Connessione di server MCP personalizzati](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
 
 ## 5. Verificare l'installazione
 
