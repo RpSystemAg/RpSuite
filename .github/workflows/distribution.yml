@@ -3,6 +3,7 @@ name: Distribution checks
 on:
   push:
     branches: [RpConnectorSystem]
+    tags: [rpsuite-verify-*]
   pull_request:
     branches: [RpConnectorSystem]
   workflow_dispatch:
@@ -12,7 +13,7 @@ permissions:
 
 jobs:
   distribution-layout:
-    if: github.ref == 'refs/heads/RpConnectorSystem' || github.base_ref == 'RpConnectorSystem'
+    if: github.ref == 'refs/heads/RpConnectorSystem' || startsWith(github.ref, 'refs/tags/rpsuite-verify-') || github.base_ref == 'RpConnectorSystem'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -21,14 +22,14 @@ jobs:
         with:
           path: delivery
           persist-credentials: false
-      - name: Validate the source commit against main
+      - name: Validate the source commit against the distribution history
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           commit=$(tr -d '\r\n' < delivery/Dipendenze/RELEASE-SOURCE.txt)
           [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
-          relation=$(gh api "repos/$GITHUB_REPOSITORY/compare/$commit...main?per_page=1" --jq .status)
+          relation=$(gh api "repos/$GITHUB_REPOSITORY/compare/$commit...${{ github.sha }}?per_page=1" --jq .status)
           [[ "$relation" == ahead || "$relation" == identical ]]
           echo "sha=$commit" >> "$GITHUB_OUTPUT"
       - name: Check out the exact source commit
@@ -40,7 +41,7 @@ jobs:
       - name: Check root layout and portable ChatGPT archive
         run: python3 -B source/tools/check_delivery_layout.py delivery
   windows-install:
-    if: github.ref == 'refs/heads/RpConnectorSystem'
+    if: github.ref == 'refs/heads/RpConnectorSystem' || startsWith(github.ref, 'refs/tags/rpsuite-verify-')
     needs: distribution-layout
     runs-on: windows-2025
     timeout-minutes: 15
