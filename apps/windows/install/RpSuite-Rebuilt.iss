@@ -11,16 +11,16 @@ DisableDirPage=yes
 UsePreviousAppDir=no
 PrivilegesRequired=admin
 ArchitecturesInstallIn64BitMode=x64compatible
-OutputBaseFilename=RpSuite-Upgrade-ProgramFiles-3.1.0.83-rebuilt.37
+OutputBaseFilename=RpSuite-Upgrade-ProgramFiles-3.1.0.83-rebuilt.38
 #else
 AppId={{396781E3-2868-4A5D-ABDA-A3BE86726DB2}
 AppName=RpSuite Local
 DefaultDirName={%LOCALAPPDATA}\Programs\RpSuite Local
 PrivilegesRequired=lowest
-OutputBaseFilename=RpSuite-Setup-3.1.0.83-rebuilt.37
+OutputBaseFilename=RpSuite-Setup-3.1.0.83-rebuilt.38
 #endif
-AppVersion=3.1.0.83-rebuilt.37
-AppPublisher=RpSuite
+AppVersion=3.1.0.83-rebuilt.38
+AppPublisher=RpSystem
 DefaultGroupName=RpSuite
 DisableProgramGroupPage=yes
 ArchitecturesAllowed=x64compatible
@@ -28,8 +28,10 @@ SolidCompression=yes
 Compression=lzma2
 WizardStyle=modern
 SetupIconFile={#PayloadDir}\RpSuite.ico
+WizardSmallImageFile=RpSuite-Wizard.png
 UninstallDisplayIcon={app}\RpSuite-Local.exe
 VersionInfoVersion=3.1.0.83
+VersionInfoCompany=RpSystem
 CloseApplications=no
 #ifdef SignedRelease
 SignTool=RpSuiteSign
@@ -46,7 +48,7 @@ Source: "{#PayloadDir}\*"; DestDir: "{app}"; Excludes: "agent-config.json"; Flag
 
 [Icons]
 #ifndef LegacyUpgrade
-Name: "{group}\RpSuite Local"; Filename: "{app}\RpSuite-Local.exe"; WorkingDir: "{app}"
+Name: "{group}\RpSuite Local"; Filename: "{app}\RpSuite-Local.exe"; WorkingDir: "{app}"; IconFilename: "{app}\RpSuite-Local.exe"
 #endif
 
 [Registry]

@@ -2,6 +2,8 @@
 
 RpSuite è composto da un plugin WordPress, un gateway HTTPS con OAuth, un agente Windows, un'estensione Chrome e due plugin privati ChatGPT. Usa gli artefatti della stessa build per ogni componente.
 
+Per una prima installazione, segui la [procedura illustrata](prima-installazione-illustrata.md).
+
 ## 1. Preparare gli artefatti
 
 La [cartella di distribuzione](https://github.com/RpSystemAg/RpSuite/tree/RpConnectorSystem) è nel ramo `RpConnectorSystem`. I sorgenti sono in `main`. Per Windows, identifica l'installer adatto alla tua installazione e verifica hash e stato della firma Authenticode. Il plugin richiede WordPress 6.5 o successivo e PHP 8.3 o successivo. WooCommerce serve per le operazioni di commercio.
