@@ -38,6 +38,12 @@ class Dispatcher:
         if name=='screenshot_page':b['full_page']=bool(b.get('full_page',True))
         if name=='screenshot_element' and 'locator' in b and 'selector' not in b:b['selector']=b.pop('locator')
         return self.browser.act(sid,mapping[name],b)
+    def watch_poll(self, args, *, receipt_lease=None, wordpress_page=False):
+        return self.fs.watch_poll(
+            args['watch_id'], int(args.get('max_events', 2000)), int(args.get('max_entries', 20000)),
+            receipt_lease=receipt_lease, wordpress_page=wordpress_page,
+        )
+
     def execute(self,opcode,args):
         a=args or {}
         if opcode.startswith('local.playwright.'):
@@ -101,7 +107,7 @@ class Dispatcher:
         if opcode=='local.fs.extract':return self.fs.extract(a['archive'],a['destination'],int(a.get('max_entries',100000)),int(a.get('max_total_bytes',2*1024*1024*1024)),int(a.get('max_file_bytes',512*1024*1024)))
         if opcode=='local.fs.temp_workspace':return self.fs.temp_workspace(a.get('prefix','rp-'))
         if opcode=='local.fs.watch.start':return self.fs.watch_start(a['path'],bool(a.get('recursive',True)),a.get('glob','*'),int(a.get('max_entries',20000)))
-        if opcode=='local.fs.watch.poll':return self.fs.watch_poll(a['watch_id'],int(a.get('max_events',2000)),int(a.get('max_entries',20000)))
+        if opcode=='local.fs.watch.poll':return self.watch_poll(a)
         if opcode=='local.fs.watch.list':return {'watches':self.fs.watch_list()}
         if opcode=='local.fs.watch.stop':return self.fs.watch_stop(a['watch_id'])
         if opcode=='local.archive.inspect':return self.fs.inspect_archive(a['archive'],int(a.get('max_entries',10000)),offset=int(a.get('offset',0)))

@@ -1,14 +1,36 @@
 from __future__ import annotations
 import base64, fnmatch, hashlib, json, mimetypes, os, re, shutil, stat, subprocess, sys, tarfile, tempfile, uuid, zipfile
+from contextlib import nullcontext
 from itertools import islice
 from pathlib import Path
 from typing import Iterable
+from .db import WATCH_PAGE_RECEIPT
 from .path_policy import RootPolicy, PathPolicyError
-from .util import atomic_write, sha256_file, utc_ts
+from .util import atomic_write, canonical_hash, sha256_file, utc_ts
 
 
 def file_write_bytes(data, binary=False):
     return bytes.fromhex(data) if binary else str(data).encode('utf-8')
+
+
+def patch_content(original,old,new,count):
+    text = original.decode('utf-8')
+    # LF-only search blocks also match the line endings returned by older text readers.
+    newline = r'(?:\r\n|\r|\n)'
+    pattern = re.escape(old) if '\r' in old else newline.join(re.escape(part) for part in old.split('\n'))
+    matcher = re.compile(pattern)
+    occurrences = sum(1 for _ in matcher.finditer(text))
+    if occurrences < count: raise ValueError(f'patch_match_missing:{occurrences}<{count}')
+    default_ending = re.search(newline, text)
+    def replace(match):
+        if old == new:
+            return match.group()
+        if '\r' in new or '\n' not in new:
+            return new
+        ending = re.search(newline, match.group()) or default_ending
+        return new.replace('\n', ending.group() if ending else '\n')
+    out = matcher.sub(replace, text, count=max(0, count)) if count else text
+    return out.encode('utf-8'), occurrences
 
 
 class FilesystemProvider:
@@ -159,26 +181,11 @@ class FilesystemProvider:
         original = p.read_bytes()
         if expected_sha256 is not None and hashlib.sha256(original).hexdigest() != expected_sha256:
             raise RuntimeError('precondition_sha_mismatch')
-        text = original.decode('utf-8')
-        # LF-only search blocks also match the line endings returned by older text readers.
-        newline = r'(?:\r\n|\r|\n)'
-        pattern = re.escape(old) if '\r' in old else newline.join(re.escape(part) for part in old.split('\n'))
-        matcher = re.compile(pattern)
-        occurrences = sum(1 for _ in matcher.finditer(text))
-        if occurrences < count: raise ValueError(f'patch_match_missing:{occurrences}<{count}')
-        default_ending = re.search(newline, text)
-        def replace(match):
-            if old == new:
-                return match.group()
-            if '\r' in new or '\n' not in new:
-                return new
-            ending = re.search(newline, match.group()) or default_ending
-            return new.replace('\n', ending.group() if ending else '\n')
-        out = matcher.sub(replace, text, count=max(0, count)) if count else text
-        if out != text:
+        updated, occurrences = patch_content(original,old,new,count)
+        if updated != original:
             if expected_sha256 is not None and sha256_file(p) != expected_sha256:
                 raise RuntimeError('precondition_sha_mismatch')
-            atomic_write(p, out.encode('utf-8'))
+            atomic_write(p, updated)
         return {'matches_before': occurrences, **self.stat(p)}
     def _safe_walk(self,root):
         root=self._p(root)
@@ -217,7 +224,17 @@ class FilesystemProvider:
         return self.stat(d)
     def move(self,src,dst,overwrite=False):
         s=self._p(src,True); d=self._p(dst,True)
-        if d.exists() and not overwrite: raise FileExistsError(d)
+        source_stat = s.stat()
+        source_path = Path(os.path.realpath(s))
+        destination_path = Path(os.path.realpath(d))
+        destination_exists = d.exists()
+        if source_path == destination_path or (destination_exists and d.samefile(s)):
+            raise ValueError('move_destination_equals_source')
+        if stat.S_ISDIR(source_stat.st_mode) and destination_path.is_relative_to(source_path):
+            raise ValueError('move_destination_inside_source')
+        if overwrite and source_path.is_relative_to(destination_path):
+            raise ValueError('move_source_inside_destination')
+        if destination_exists and not overwrite: raise FileExistsError(d)
         d.parent.mkdir(parents=True,exist_ok=True)
         if overwrite and d.exists(): self.delete(d,recursive=True)
         os.replace(s,d) if s.parent==d.parent else shutil.move(str(s),str(d))
@@ -328,7 +345,7 @@ class FilesystemProvider:
                         # Explicit validated walk: never serialize symlink/junction/reparse metadata.
                         for cp,dirs,files in self._safe_walk(src):
                             rel=cp.relative_to(src); arcdir=Path(src.name)/rel
-                            if not dirs and not files and rel!=Path('.'):
+                            if not dirs and not files:
                                 z.writestr(arcdir.as_posix().rstrip('/')+'/',b'')
                             for name in files:
                                 q=self._p(cp/name); z.write(q,arcname=str(Path(src.name)/q.relative_to(src)))
@@ -441,50 +458,182 @@ class FilesystemProvider:
     def temp_workspace(self,prefix='rp-'):
         base=self.policy.roots[0] if self.policy.roots and not self.policy.full_access else Path(tempfile.gettempdir())
         p=Path(tempfile.mkdtemp(prefix=prefix,dir=base)); return {'path':str(p)}
-    def _watch_snapshot(self,path,recursive=True,glob='*',max_entries=20000):
-        root=self._p(path); rows={}
-        def add(q):
-            if len(rows)>=max_entries: return False
-            try:
-                rq=self._p(q); st=rq.stat()
-            except (OSError,PathPolicyError): return True
-            rel='.' if rq==root else rq.relative_to(root).as_posix() if root.is_dir() else rq.name
-            if rq.is_file() and not fnmatch.fnmatch(rq.name,glob): return True
-            rows[rel]={'kind':'dir' if rq.is_dir() else 'file','size':st.st_size,'mtime_ns':st.st_mtime_ns}
+    def _watch_snapshot(self, path, recursive=True, glob='*', max_entries=20000, *, allow_missing=False):
+        root = self._p(path)
+        rows = {}
+        try:
+            root_stat = root.stat()
+        except FileNotFoundError:
+            if allow_missing:
+                return rows, False
+            raise
+        root_is_dir = stat.S_ISDIR(root_stat.st_mode)
+
+        def add(relative, name, metadata):
+            is_dir = stat.S_ISDIR(metadata.st_mode)
+            if not is_dir and not fnmatch.fnmatch(name, glob):
+                return True
+            if len(rows) >= max_entries:
+                return False
+            rows[relative] = {
+                'kind': 'dir' if is_dir else 'file',
+                'size': metadata.st_size,
+                'mtime_ns': metadata.st_mtime_ns,
+            }
             return True
-        if root.is_file(): add(root)
+
+        add('.', root.name, root_stat)
+        if not root_is_dir:
+            return rows, False
+
+        def add_child(child):
+            try:
+                resolved = self._p(child)
+            except PathPolicyError:
+                return True
+            if not resolved.is_relative_to(root):
+                return True
+            return add(child.relative_to(root).as_posix(), resolved.name, resolved.stat())
+
+        if recursive:
+            for current, dirs, files in os.walk(root, followlinks=False, onerror=self._raise_walk_error):
+                directory = Path(current)
+                dirs[:] = [name for name in dirs if self._safe(directory / name)]
+                for name in sorted(dirs + files):
+                    if not add_child(directory / name):
+                        return rows, True
         else:
-            add(root)
-            if recursive:
-                for cur,dirs,files in os.walk(root,followlinks=False):
-                    cp=Path(cur); dirs[:]=[d for d in dirs if self._safe(cp/d)]
-                    for name in sorted(dirs+files):
-                        if not add(cp/name): return rows,True
-            else:
-                for q in sorted(root.iterdir()):
-                    if self._safe(q) and not add(q): return rows,True
-        return rows,False
-    def watch_start(self,path,recursive=True,glob='*',max_entries=20000):
-        if self.db is None: raise RuntimeError('persistent_watch_requires_database')
-        root=self._p(path); snap,truncated=self._watch_snapshot(root,recursive,glob,max_entries); wid=str(uuid.uuid4()); now=utc_ts()
-        self.db.connect().execute('INSERT INTO file_watches(watch_id,root_path,recursive,glob_pattern,snapshot,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',(wid,str(root),1 if recursive else 0,str(glob),json.dumps(snap,separators=(',',':'),sort_keys=True),'active',now,now))
-        return {'ok':True,'watch_id':wid,'path':str(root),'recursive':bool(recursive),'glob':str(glob),'entries':len(snap),'truncated':truncated}
+            for child in sorted(root.iterdir()):
+                if not add_child(child):
+                    return rows, True
+        return rows, False
+
+    def watch_start(self, path, recursive=True, glob='*', max_entries=20000):
+        if self.db is None:
+            raise RuntimeError('persistent_watch_requires_database')
+        if max_entries < 1:
+            raise ValueError('watch_invalid_scan_limit')
+        root = self._p(path)
+        snapshot, truncated = self._watch_snapshot(root, recursive, glob, max_entries)
+        if truncated:
+            raise ValueError('watch_baseline_incomplete_increase_max_entries')
+        watch_id = str(uuid.uuid4())
+        now = utc_ts()
+        self.db.connect().execute(
+            "INSERT INTO file_watches(watch_id,root_path,recursive,glob_pattern,snapshot,"
+            "snapshot_verified,status,created_at,updated_at) VALUES(?,?,?,?,?,1,'active',?,?)",
+            (watch_id, str(root), int(bool(recursive)), str(glob),
+             json.dumps(snapshot, separators=(',', ':'), sort_keys=True), now, now),
+        )
+        return {'ok': True, 'watch_id': watch_id, 'path': str(root), 'recursive': bool(recursive),
+                'glob': str(glob), 'entries': len(snapshot), 'truncated': False}
+
     def watch_list(self):
-        if self.db is None: raise RuntimeError('persistent_watch_requires_database')
-        return [dict(r) | {'recursive':bool(r['recursive'])} for r in self.db.connect().execute("SELECT watch_id,root_path,recursive,glob_pattern,status,created_at,updated_at FROM file_watches WHERE status='active' ORDER BY created_at")]
-    def watch_poll(self,watch_id,max_events=2000,max_entries=20000):
-        if self.db is None: raise RuntimeError('persistent_watch_requires_database')
-        r=self.db.connect().execute('SELECT * FROM file_watches WHERE watch_id=?',(watch_id,)).fetchone()
-        if not r: raise KeyError(watch_id)
-        if r['status']!='active': return {'ok':False,'watch_id':watch_id,'status':r['status'],'events':[]}
-        before=json.loads(r['snapshot'] or '{}'); after,truncated_scan=self._watch_snapshot(r['root_path'],bool(r['recursive']),r['glob_pattern'],max_entries)
-        events=[]
-        for key in sorted(before.keys()-after.keys()): events.append({'kind':'deleted','path':key,'before':before[key]})
-        for key in sorted(after.keys()-before.keys()): events.append({'kind':'created','path':key,'after':after[key]})
-        for key in sorted(before.keys() & after.keys()):
-            if before[key]!=after[key]: events.append({'kind':'modified','path':key,'before':before[key],'after':after[key]})
-        now=utc_ts(); self.db.connect().execute('UPDATE file_watches SET snapshot=?,updated_at=? WHERE watch_id=?',(json.dumps(after,separators=(',',':'),sort_keys=True),now,watch_id))
-        limit=max(1,min(int(max_events),10000)); return {'ok':True,'watch_id':watch_id,'events':events[:limit],'event_count':len(events),'truncated':len(events)>limit or truncated_scan,'updated_at':now}
+        if self.db is None:
+            raise RuntimeError('persistent_watch_requires_database')
+        watches = self.db.connect().execute(
+            "SELECT watch_id,root_path,recursive,glob_pattern,status,created_at,updated_at,"
+            "snapshot_verified FROM file_watches WHERE status='active' ORDER BY created_at"
+        )
+        return [dict(row) | {'recursive': bool(row['recursive']),
+                             'snapshot_verified': bool(row['snapshot_verified'])} for row in watches]
+
+    def watch_poll(self, watch_id, max_events=2000, max_entries=20000, *, receipt_lease=None, wordpress_page=False):
+        if self.db is None:
+            raise RuntimeError('persistent_watch_requires_database')
+        if max_entries < 1:
+            raise ValueError('watch_invalid_scan_limit')
+        limit = max(1, min(int(max_events), 10000))
+        conn = self.db.connect()
+        if receipt_lease is not None:
+            _, cached = self._watch_poll_receipt(conn, receipt_lease, watch_id)
+            if cached is not None:
+                return cached
+        # Scan without a SQLite write lock. Publish only if the watch has not changed.
+        for _ in range(8):
+            row = conn.execute('SELECT * FROM file_watches WHERE watch_id=?', (watch_id,)).fetchone()
+            if row is None:
+                raise KeyError(watch_id)
+            if row['status'] != 'active':
+                return {'ok': False, 'watch_id': watch_id, 'status': row['status'], 'events': []}
+            if not row['snapshot_verified']:
+                raise ValueError('watch_legacy_baseline_incomplete_or_unverified_recreate_watch')
+
+            events = json.loads(row['pending_events'])
+            snapshot = row['snapshot']
+            if not events:
+                before = json.loads(snapshot)
+                after, truncated = self._watch_snapshot(
+                    row['root_path'], bool(row['recursive']), row['glob_pattern'], max_entries, allow_missing=True,
+                )
+                if truncated:
+                    raise ValueError('watch_scan_incomplete_increase_max_entries')
+                for key in sorted(before.keys() - after.keys()):
+                    events.append({'kind': 'deleted', 'path': key, 'before': before[key]})
+                for key in sorted(after.keys() - before.keys()):
+                    events.append({'kind': 'created', 'path': key, 'after': after[key]})
+                for key in sorted(before.keys() & after.keys()):
+                    if before[key] != after[key]:
+                        events.append({'kind': 'modified', 'path': key, 'before': before[key], 'after': after[key]})
+                snapshot = json.dumps(after, separators=(',', ':'), sort_keys=True)
+
+            if wordpress_page:
+                page_size = min(limit, 128)
+                remaining_bytes = 65536
+                for index, event in enumerate(events[:page_size]):
+                    encoded_size = len(json.dumps(event, ensure_ascii=True, separators=(',', ':'))) + 1
+                    if encoded_size > remaining_bytes:
+                        page_size = index
+                        break
+                    remaining_bytes -= encoded_size
+                if events and not page_size:
+                    raise RuntimeError('watch_event_exceeds_wordpress_budget')
+            else:
+                page_size = limit
+            now = utc_ts()
+            result = {'ok': True, 'watch_id': watch_id, 'events': events[:page_size], 'event_count': len(events),
+                      'truncated': len(events) > page_size, 'updated_at': now}
+            pending = json.dumps(events[page_size:], separators=(',', ':'), sort_keys=True)
+            with (self.db.tx() if receipt_lease is not None else nullcontext(conn)) as writable:
+                if receipt_lease is not None:
+                    objective_id, cached = self._watch_poll_receipt(writable, receipt_lease, watch_id)
+                    if cached is not None:
+                        return cached
+                update = writable.execute(
+                    "UPDATE file_watches SET snapshot=?,pending_events=?,updated_at=?,revision=revision+1 "
+                    "WHERE watch_id=? AND status='active' AND revision=?",
+                    (snapshot, pending, now, watch_id, row['revision']),
+                )
+                if update.rowcount:
+                    if receipt_lease is not None:
+                        writable.execute(
+                            'INSERT INTO receipts(receipt_id,operation_id,objective_id,kind,payload,sha256,created_at) '
+                            'VALUES(?,?,?,?,?,?,?)',
+                            (str(uuid.uuid4()), receipt_lease[0], objective_id, WATCH_PAGE_RECEIPT,
+                             json.dumps(result, separators=(',', ':')), canonical_hash(result), now),
+                        )
+                    return result
+        raise RuntimeError('watch_poll_conflict_retry')
+
+    @staticmethod
+    def _watch_poll_receipt(conn, receipt_lease, watch_id):
+        operation_id, token, fence = receipt_lease
+        operation = conn.execute(
+            "SELECT objective_id FROM operations WHERE operation_id=? AND lease_token=? AND fence_version=? "
+            "AND opcode='local.fs.watch.poll' AND status='running' AND lease_expires_at>?",
+            (operation_id, token, fence, utc_ts()),
+        ).fetchone()
+        if operation is None:
+            raise RuntimeError('watch_poll_operation_lease_lost')
+        stored = conn.execute('SELECT payload,sha256 FROM receipts WHERE operation_id=? AND kind=?',
+                              (operation_id, WATCH_PAGE_RECEIPT)).fetchone()
+        if stored is None:
+            return operation['objective_id'], None
+        page = json.loads(stored['payload'])
+        if page['watch_id'] != watch_id or canonical_hash(page) != stored['sha256']:
+            raise RuntimeError('watch_poll_receipt_mismatch')
+        return operation['objective_id'], page
+
     def watch_stop(self,watch_id):
         if self.db is None: raise RuntimeError('persistent_watch_requires_database')
         cur=self.db.connect().execute("UPDATE file_watches SET status='stopped',updated_at=? WHERE watch_id=? AND status='active'",(utc_ts(),watch_id)); return {'ok':True,'watch_id':watch_id,'stopped':cur.rowcount==1}
