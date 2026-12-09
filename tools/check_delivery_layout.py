@@ -15,6 +15,8 @@ REQUIRED_FILES = (
     "BrowserExtension/manifest.json",
     "Dipendenze/Aggiorna-RpSuite-ProgramFiles.exe",
     "Dipendenze/INSTALLAZIONE.md",
+    "Dipendenze/Configura-RpConnector-ChatGPT.cmd",
+    "Dipendenze/configure_chatgpt.py",
     "Dipendenze/RELEASE-SOURCE.txt",
     "Dipendenze/SHA256SUMS.txt",
 )

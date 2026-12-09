@@ -32,6 +32,6 @@ Nel tuo WordPress apri **Strumenti → PR STUDIO → Collegamenti**. Seleziona *
 
 ![Pannello WordPress Collegamenti con i pulsanti Ping, Copia indirizzo e Genera codice pairing](images/installazione/04-wordpress-collegamenti.png)
 
-Nella stessa pagina seleziona **Copia indirizzo** nella sezione ChatGPT. In [ChatGPT web](https://chatgpt.com/plugins) scegli **Plugin → Aggiungi → Aggiungi server MCP personalizzato**. Incolla l'indirizzo HTTPS del tuo sito, scegli OAuth e completa il consenso su WordPress. Apri una nuova chat, seleziona **@RpConnector** e chiedi «Controlla lo stato di RpSuite usando prstudio_health». [Guida OpenAI al collegamento MCP](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
+Nella stessa pagina seleziona **Copia indirizzo** nella sezione ChatGPT. Apri `Dipendenze/Configura-RpConnector-ChatGPT.cmd`, incolla l'indirizzo e carica lo ZIP **RpConnector-ChatGPT-Collegato.zip** da **Plugin → Aggiungi → Carica l'archivio del plugin** su [ChatGPT web](https://chatgpt.com/plugins). Installa il plugin e autorizza il collegamento al tuo WordPress.
 
-Lo ZIP `RpConnector-ChatGPT.zip` contiene le skill e le istruzioni portatili. Per impostare l’MCP nel tuo account, segui la [guida al collegamento web](../integrations/chatgpt/INSTALLAZIONE-WEB.md).
+In una nuova chat seleziona il collegamento con `@` e chiedi «Esegui `prstudio_health`». Se la chat non espone i tool, apri **Aggiungi un server MCP personalizzato**, incolla lo stesso indirizzo HTTPS e completa OAuth. La [guida al collegamento web](../integrations/chatgpt/INSTALLAZIONE-WEB.md) mostra entrambi i percorsi.
