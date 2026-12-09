@@ -43,6 +43,7 @@ def main():
         ('test-gateway-continuity.php', [WP]),
         ('test-gateway-worker.php', [WP]),
         ('test-compound-routing.php', [WP]),
+        ('test-frontend-native-idempotency.php', [WP]),
         ('test-capability-inventory.php', [WP]),
         ('test-workflow-catalog.php', [WP]),
         ('test-workflow-dry-run.php', [WP]),

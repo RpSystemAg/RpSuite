@@ -777,7 +777,18 @@ final class PRSTUDIO_UC_Complete_Action_Executor {
 
 	private static function route_frontend_manage( string $action, array $args ) {
 		if ( in_array( $action, array( 'inject_script', 'remove_injected_script' ), true ) ) { $id = sanitize_key( (string) self::v( $args, 'id', self::v( $args, 'name', '' ) ) ); if ( ! $id ) { return new WP_Error( 'prstudio_frontend_script_id_required', 'id obbligatorio.', array( 'status' => 400 ) ); } if ( 'remove_injected_script' === $action ) { $r=self::update_runtime_map('frontend_scripts',$id,null,true); return self::mutation(array('id'=>$id,'removed'=>!isset($r['after'][$id])),$r['verified']); } $script=(string)self::v($args,'script',self::v($args,'content','')); if(''===trim($script)){return new WP_Error('prstudio_frontend_script_required','script/content obbligatorio.',array('status'=>400));} if(strlen($script)>262144){return new WP_Error('prstudio_frontend_script_too_large','Script oltre 256 KiB.',array('status'=>413));} $r=self::update_runtime_map('frontend_scripts',$id,array('script'=>$script,'enabled'=>true,'updated_at'=>gmdate(DATE_ATOM))); return self::mutation(array('id'=>$id,'enabled'=>isset($r['after'][$id])),$r['verified']); }
-		if ( in_array( $action, array( 'patch_asset', 'patch_template' ), true ) ) { $path=(string)self::v($args,'path','');$search=(string)self::v($args,'search',self::v($args,'old',''));$replace=(string)self::v($args,'replace',self::v($args,'new',''));if(!$path||''===$search){return new WP_Error('prstudio_frontend_patch_args_required','path e search obbligatori.',array('status'=>400));}$rel=self::rel_path($path);$abs=self::abs_path($rel,true);$text=file_get_contents($abs);if(false===$text||strlen($text)>self::MAX_TEXT_BYTES){return new WP_Error('prstudio_frontend_patch_read_failed','File non leggibile o troppo grande.',array('status'=>413));}$count=substr_count($text,$search);if(1!==$count&&!((bool)self::v($args,'allow_multiple',false)&&$count>0)){return new WP_Error('prstudio_frontend_patch_match_count','Il testo da sostituire deve avere corrispondenza deterministica.',array('status'=>409,'matches'=>$count));}$new=str_replace($search,$replace,$text,$replacements);$wr=self::write_text($rel,$new,hash_file('sha256',$abs));if(is_wp_error($wr))return $wr;$after=file_get_contents($abs);return self::mutation(array('path'=>$rel,'replacements'=>$replacements,'sha256'=>hash_file('sha256',$abs)),false!==$after&&$after===$new); }
+		if ( in_array( $action, array( 'patch_asset', 'patch_template' ), true ) ) {
+			$path = (string) self::v( $args, 'path', '' );
+			$search = (string) self::v( $args, 'search', self::v( $args, 'old', '' ) );
+			$replace = (string) self::v( $args, 'replace', self::v( $args, 'new', '' ) );
+			if ( '' === trim( $path ) || '' === $search ) { return new WP_Error( 'prstudio_frontend_patch_args_required', 'path e search obbligatori.', array( 'status'=>400 ) ); }
+			$count = self::v( $args, 'expected_replacements', null );
+			if ( null !== $count && ( ! is_int( $count ) || $count < 1 ) ) { return new WP_Error( 'prstudio_frontend_patch_count_invalid', 'expected_replacements must be a positive integer.', array( 'status'=>400 ) ); }
+			$r = WPAIB_Files::patch_frontend( $path, $search, $replace, (string)self::v($args,'expected_sha256',''), (bool)self::v($args,'allow_multiple',false), $count );
+			if ( is_wp_error( $r ) ) { return $r; }
+			if ( ! empty( $r['unchanged'] ) && ! empty( $r['verified'] ) ) { return self::verified_no_change( $r, 'frontend_patch_no_change' ); }
+			return self::mutation( $r, ! empty( $r['verified'] ), ! empty( $r['verified'] ) ? 'frontend_file_readback' : 'frontend_file_readback_mismatch' );
+		}
 		return new WP_Error( 'prstudio_frontend_action_unhandled', 'Azione frontend non gestita.', array( 'status' => 500 ) );
 	}
 

@@ -184,6 +184,19 @@ final class PRSTUDIO_UC_Execution_Gateway {
         // user-supplied capability arguments.
         $trusted_browser_client = (string) ( $request['_owner_client_id'] ?? '' );
         $invoke_args['_client_id'] = $trusted_browser_client;
+        // Native frontend writes have an atomic request guard in WPAIB_REST.
+        // Preserve the explicit top-level identity on the fast path, without
+        // applying a single identity to unrelated adaptive batch chunks.
+        $frontend_actions = array( 'set_custom_css', 'append_custom_css', 'patch_asset', 'patch_template', 'inject_script', 'remove_injected_script', 'purge_cache' );
+        $source = (array) ( $cap['source'] ?? array() );
+        if ( $is_write && 'legacy_action' === ($source['kind'] ?? '') && '/frontend-manage' === ($source['route'] ?? '') && in_array( $source['action'] ?? '', $frontend_actions, true ) ) {
+            $explicit = trim( (string) ( $request['idempotency_key'] ?? '' ) );
+            if ( '' === $explicit ) { $explicit = trim( (string) ( $request['request_id'] ?? '' ) ); }
+            if ( '' !== $explicit ) { $invoke_args['_idempotency_key'] = $explicit; }
+            if ( '' === $trusted_browser_client && function_exists( 'get_current_user_id' ) ) {
+                $invoke_args['_client_id'] = 'wp-user:' . get_current_user_id();
+            }
+        }
         unset( $invoke_args['_mcp_owner_hash'], $invoke_args['_prstudio_owner_hash'] );
         if ( '' !== $trusted_browser_client ) {
             $invoke_args['_mcp_owner_hash'] = hash_hmac( 'sha256', $trusted_browser_client, wp_salt( 'auth' ) . '|prstudio-mcp-task-owner' );

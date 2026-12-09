@@ -495,7 +495,7 @@ final class WPAIB_REST {
 		$urls = is_array( $urls ) ? array_values( array_unique( array_filter( array_map( 'esc_url_raw', $urls ) ) ) ) : array();
 		$object_flushed = false;
 		$opcache_only = ! empty( $args['opcache_only'] );
-		$opcache_available = function_exists( 'opcache_reset' );
+		$opcache_available = function_exists( 'opcache_reset' ) && ( ! function_exists( 'opcache_get_status' ) || is_array( opcache_get_status( false ) ) );
 		$opcache_flushed = false;
 
 		// Keep cache invalidation scoped to what the caller requested. A page/CDN
@@ -530,7 +530,7 @@ final class WPAIB_REST {
 		$external_cdn_purged = (bool) array_intersect( $providers, array( 'cloudflare', 'custom_cdn' ) );
 		$requested_effect_verified = $opcache_only
 			? ( ! $opcache_available || $opcache_flushed )
-			: ( 'flush_cdn_cache' !== $action || $external_cdn_purged );
+			: ( 'flush_all' === $action ? $object_flushed && ( ! $opcache_available || $opcache_flushed ) : ( 'flush_cdn_cache' !== $action || $external_cdn_purged ) );
 		return array(
 			'handler_executed'     => true,
 			'flushed'              => $requested_effect_verified,
@@ -925,7 +925,32 @@ final class WPAIB_REST {
 		$url = (string) self::value( $args, 'url', '/' );
 		if ( in_array( $action, array( 'fetch', 'inspect', 'headers', 'dom_snapshot', 'verify_url' ), true ) ) { $page = WPAIB_Site::fetch_page( $url ); if ( is_wp_error( $page ) ) { return $page; } if ( 'headers' === $action ) { return array( 'url' => $page['url'], 'status' => $page['status'], 'headers' => $page['headers'] ?? array() ); } return $page; }
 		if ( 'html_diff' === $action ) { $page = WPAIB_Site::fetch_page( $url ); if ( is_wp_error( $page ) ) { return $page; } $current = (string) ( $page['html'] ?? '' ); $expected = (string) self::value( $args, 'expected_html', '' ); $expected_hash = (string) self::value( $args, 'expected_sha256', '' ); return array( 'url' => $page['url'], 'current_sha256' => hash( 'sha256', $current ), 'expected_sha256' => $expected_hash ?: ( $expected ? hash( 'sha256', $expected ) : null ), 'matches' => $expected_hash ? hash_equals( $expected_hash, hash( 'sha256', $current ) ) : ( $expected ? $expected === $current : null ), 'current_bytes' => strlen( $current ), 'expected_bytes' => $expected ? strlen( $expected ) : null ); }
-		if ( in_array( $action, array( 'set_custom_css', 'append_custom_css' ), true ) ) { $css = (string) self::value( $args, 'css', '' ); if ( 'append_custom_css' === $action ) { $css = wp_get_custom_css() . "\n" . $css; } $r = wp_update_custom_css_post( $css ); return is_wp_error( $r ) ? $r : array( 'post_id' => $r->ID, 'sha256' => hash( 'sha256', $css ) ); }
+		if ( in_array( $action, array( 'set_custom_css', 'append_custom_css' ), true ) ) {
+			$before = wp_get_custom_css();
+			$css = (string) self::value( $args, 'css', '' );
+			if ( 'append_custom_css' === $action && '' !== $css ) { $css = $before . "\n" . $css; }
+			elseif ( 'append_custom_css' === $action ) { $css = $before; }
+			$expected = (string) self::value( $args, 'expected_sha256', '' );
+			if ( '' !== $expected && ! hash_equals( hash( 'sha256', $before ), strtolower( $expected ) ) ) {
+				return new WP_Error( 'prstudio_frontend_css_conflict', 'Custom CSS changed since the requested baseline.', array( 'status'=>409, 'executed'=>false, 'mutated'=>false ) );
+			}
+			$post = wp_get_custom_css_post();
+			if ( $before !== $css ) {
+				$post = wp_update_custom_css_post( $css );
+				if ( is_wp_error( $post ) ) { return $post; }
+			}
+			if ( $post instanceof WP_Post ) { clean_post_cache( $post->ID ); }
+			$after = wp_get_custom_css();
+			$stored = wp_get_custom_css_post();
+			$verified = $after === $css && ( $stored instanceof WP_Post ? $stored->post_content === $css : '' === $css );
+			return array(
+				'post_id' => $stored instanceof WP_Post ? $stored->ID : null,
+				'sha256' => hash( 'sha256', $after ),
+				'before_sha256' => hash( 'sha256', $before ),
+				'after_sha256' => hash( 'sha256', $after ),
+				'_control_outcome' => array( 'status'=>$verified?'completed':'degraded', 'executed'=>true, 'mutated'=>$before!==$after, 'verified'=>$verified, 'reason'=>$verified?'custom_css_readback':'custom_css_readback_mismatch' ),
+			);
+		}
 		if ( 'purge_cache' === $action ) { return self::control_cache( 'flush_all', $args ); }
 		if ( 0 === strpos( $action, 'playwright_' ) || in_array( $action, array( 'screenshot', 'create_visual_baseline', 'visual_diff', 'accessibility_tree', 'network_log', 'console_log' ), true ) ) { return null; }
 		return null;

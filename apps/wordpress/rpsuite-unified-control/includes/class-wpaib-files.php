@@ -713,6 +713,64 @@ final class WPAIB_Files {
 		);
 	}
 
+	/** Bounded literal frontend patch, using the same path and write authority as files-manage. */
+	public static function patch_frontend( string $path, string $search, string $replacement, string $expected_sha256 = '', bool $allow_multiple = false, ?int $expected_replacements = null ) {
+		$resolved = self::absolute( $path, true );
+		if ( is_wp_error( $resolved ) ) { return $resolved; }
+		$absolute = $resolved['absolute'];
+		if ( is_link( $absolute ) || ! is_file( $absolute ) || ! is_readable( $absolute ) ) {
+			return new WP_Error( 'prstudio_frontend_patch_path_invalid', 'Patch requires a readable regular file, not a symlink.', array( 'status'=>403 ) );
+		}
+		if ( '' === $search ) { return new WP_Error( 'prstudio_frontend_patch_args_required', 'path e search obbligatori.', array( 'status'=>400 ) ); }
+		$limit = self::MAX_SEARCH_BYTES;
+		clearstatcache( true, $absolute );
+		$handle = @fopen( $absolute, 'rb' );
+		if ( ! $handle ) { return new WP_Error( 'prstudio_frontend_patch_read_failed', 'File non leggibile.', array( 'status'=>403 ) ); }
+		try {
+			$before = fstat( $handle );
+			if ( ! is_array( $before ) || $before['size'] > $limit ) {
+				return new WP_Error( 'prstudio_frontend_patch_read_failed', 'File troppo grande.', array( 'status'=>413 ) );
+			}
+			$text = stream_get_contents( $handle, $limit + 1 );
+			$after = fstat( $handle );
+		} finally { fclose( $handle ); }
+		if ( ! is_string( $text ) || strlen( $text ) > $limit || ! is_array( $after ) || strlen( $text ) !== (int)$before['size'] || $before['size'] !== $after['size'] || $before['mtime'] !== $after['mtime'] || $before['ctime'] !== $after['ctime'] ) {
+			return new WP_Error( 'wpaib_file_conflict', 'File changed during the bounded patch read.', array( 'status'=>409 ) );
+		}
+		$hash = hash( 'sha256', $text );
+		clearstatcache( true, $absolute );
+		$current = hash_file( 'sha256', $absolute );
+		if ( ! is_string( $current ) || ! hash_equals( $hash, $current ) || ( '' !== $expected_sha256 && ! hash_equals( $hash, strtolower( $expected_sha256 ) ) ) ) {
+			return new WP_Error( 'wpaib_file_conflict', 'File changed since the requested baseline.', array( 'status'=>409, 'current_sha256'=>$current, 'executed'=>false, 'mutated'=>false ) );
+		}
+		$count = substr_count( $text, $search );
+		if ( $count < 1 || ( ! $allow_multiple && null === $expected_replacements && 1 !== $count ) || ( null !== $expected_replacements && $expected_replacements !== $count ) ) {
+			return new WP_Error( 'prstudio_frontend_patch_match_count', 'Il testo da sostituire deve avere corrispondenza deterministica.', array( 'status'=>409, 'matches'=>$count ) );
+		}
+		if ( strlen( $text ) + $count * ( strlen( $replacement ) - strlen( $search ) ) > $limit ) {
+			return new WP_Error( 'prstudio_frontend_patch_too_large', 'Patched file exceeds the bounded size.', array( 'status'=>413 ) );
+		}
+		$next = str_replace( $search, $replacement, $text );
+		$is_php = (bool) preg_match( '/\.(?:php[0-9]*|phtml|inc)$/i', $resolved['relative'] );
+		if ( $is_php ) {
+			try { token_get_all( $next, TOKEN_PARSE ); }
+			catch ( ParseError $error ) { return new WP_Error( 'wpaib_patch_php_invalid', 'Patched PHP does not parse.', array( 'status'=>400, 'validator'=>'token_parse', 'executed'=>false, 'mutated'=>false ) ); }
+		}
+		if ( $text === $next ) {
+			return array( 'path'=>$resolved['relative'], 'replacements'=>$count, 'sha256'=>$hash, 'verified'=>true, 'unchanged'=>true, 'php_syntax_checked'=>$is_php );
+		}
+		$write = self::write_raw( $resolved['relative'], $next, $hash );
+		if ( is_wp_error( $write ) ) { return $write; }
+		clearstatcache( true, $absolute );
+		$actual = hash_file( 'sha256', $absolute );
+		$verified = is_string( $actual ) && hash_equals( hash( 'sha256', $next ), $actual );
+		$opcache_active = $is_php && function_exists( 'opcache_get_status' ) && is_array( opcache_get_status( false ) );
+		$invalidated = $opcache_active && function_exists( 'opcache_invalidate' ) ? opcache_invalidate( $absolute, true ) : null;
+		return array( 'path'=>$resolved['relative'], 'replacements'=>$count, 'sha256'=>$actual, 'verified'=>$verified, 'unchanged'=>false,
+			'php_syntax_checked'=>$is_php, 'opcache_active'=>$opcache_active, 'opcache_invalidated'=>$invalidated,
+			'public_render_verified'=>false, 'public_readback_required'=>true );
+	}
+
 	public static function patch_exact(
 		string $path,
 		string $expected_sha256,
