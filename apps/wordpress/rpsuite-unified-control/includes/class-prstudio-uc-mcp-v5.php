@@ -271,7 +271,11 @@ final class PRSTUDIO_UC_MCP_V5 {
                 'instructions' => self::operator_instructions(),
                 // Used only by the bundled standalone gateway to migrate an
                 // already-authorized legacy bearer without silently widening scope.
-                '_meta' => array( 'rpsuite/oauthScope' => (string) ( $auth['scope'] ?? 'prstudio.read' ) ),
+                '_meta' => array( 'rpsuite/oauthScope' => (string) ( $auth['scope'] ?? 'prstudio.read' ) )
+                    + ( empty( $auth['internal_gateway'] ) ? array(
+                        'rpsuite/oauthClientId' => (string) ( $auth['client_id'] ?? '' ),
+                        'rpsuite/oauthAccessExpiresAt' => (int) ( $auth['access_exp'] ?? 0 ),
+                    ) : array() ),
             ) );
         }
         if ( 'ping' === $method ) {

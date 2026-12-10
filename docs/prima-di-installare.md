@@ -13,7 +13,7 @@ Se parti da zero, segui la [guida di prima installazione con screenshot](https:/
 | `RpConnector-ChatGPT.zip` | Pacchetto di partenza per il generatore ChatGPT. Configuralo per il tuo sito prima di caricarlo. |
 | `RpSuite-Local.exe` | Avvia il launcher dalla cartella estratta. |
 
-`Dipendenze/RELEASE-SOURCE.txt` identifica il commit della distribuzione. `Dipendenze/SHA256SUMS.txt` contiene gli hash dei file. I [sorgenti e i test esatti della distribuzione](https://github.com/RpSystemAg/RpSuite/blob/RpConnectorSystem/Dipendenze/RpSuite-sorgenti-rebuilt.44.zip) sono inclusi nella stessa pagina, dentro Dipendenze.
+`Dipendenze/RELEASE-SOURCE.txt` identifica il commit della distribuzione. `Dipendenze/SHA256SUMS.txt` contiene gli hash dei file. I [sorgenti e i test esatti della distribuzione](https://github.com/RpSystemAg/RpSuite/blob/RpConnectorSystem/Dipendenze/RpSuite-sorgenti-rebuilt.45.zip) sono inclusi nella stessa pagina, dentro Dipendenze.
 
 ## Regola di pubblicazione e manutenzione
 

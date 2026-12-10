@@ -701,6 +701,10 @@ function rpsg_token_access(string $token, bool $write = false): array {
         if (!is_array($record) || !hash_equals((string)($record['access_hash'] ?? ''), rpsg_hash($state, $token))
             || (int)($record['generation'] ?? 0) !== (int)($state['generation'] ?? 1)
             || '' === trim((string)($record['client_id'] ?? ''))) return ['status'=>'invalid_token'];
+        // Historical learned tokens collapsed every WordPress client to one
+        // principal. A valid cached verifier is not proof of that identity.
+        // Imported refresh grants with an already proven client_id are unchanged.
+        if (($record['client_id'] ?? '') === 'legacy-migrated') return ['status'=>'legacy_probe_required'];
         if ((int)($record['access_exp'] ?? 0) <= time()) return ['status'=>'expired_token'];
         $scopes = preg_split('/\s+/', (string)($record['scope'] ?? '')) ?: [];
         if ($write && !in_array('prstudio.write', $scopes, true)) return ['status'=>'insufficient_scope'];
@@ -1015,26 +1019,35 @@ function rpsg_proxy(array $state, string $body, string $protocol, ?string $beare
     return rpsg_http_post((string)($state['legacy_mcp_url'] ?? ''), $body, $headers, 12);
 }
 
-function rpsg_learn_legacy_token(array $state, string $token): string {
-    if (empty($state['legacy_mcp_url']) || !preg_match('/^prstudio_at_([a-zA-Z0-9-]+)_.+$/D', $token, $match)) return 'invalid_token';
-    $probe = json_encode(['jsonrpc' => '2.0', 'id' => 'gateway-auth-probe', 'method' => 'initialize', 'params' => ['protocolVersion' => '2025-06-18', 'capabilities' => [], 'clientInfo' => ['name' => 'RpSuiteGateway', 'version' => RPSG_VERSION]]], JSON_UNESCAPED_SLASHES);
-    $resp = rpsg_proxy($state, (string)$probe, '2025-06-18', $token);
-    if (in_array($resp['status'], [401, 403], true)) return 'invalid_token';
-    if (!$resp['ok'] || $resp['status'] < 200 || $resp['status'] >= 300) return 'auth_provider_unavailable';
-    $decoded = json_decode((string)$resp['body'], true);
-    if (!is_array($decoded) || !is_array($decoded['result'] ?? null) || isset($decoded['error'])) return 'auth_provider_unavailable';
-    $scope = rpsg_scope((string)($decoded['result']['_meta']['rpsuite/oauthScope'] ?? 'prstudio.read'));
-    $id = $match[1];
-    $saved = rpsg_with_state(static function(array &$s) use ($id, $token, $scope) {
-        if (array_key_exists($id, $s['tokens'])) return false;
-        $now = time(); $s['tokens'][$id] = [
-            'id' => $id, 'access_hash' => rpsg_hash($s, $token), 'access_exp' => $now + RPSG_ACCESS_TTL,
-            'refresh_hash' => '', 'refresh_exp' => 0, 'client_id' => 'legacy-migrated',
-            'scope' => $scope, 'resource' => (string)($s['mcp_url'] ?? ''),
-            'generation' => (int)($s['generation'] ?? 1), 'last_used' => $now, 'legacy_migrated' => true,
-        ]; return true;
-    }, true);
-    return $saved === null ? 'auth_store_unavailable' : 'check_local';
+// The upstream authenticate/initialize response is the authority for a
+// previously unknown legacy bearer. Do not cache an extended lifetime or a
+// shared owner. The OAuth client identifier is not a bearer secret; it is
+// used internally so learned grants and later validated refresh imports have
+// the same principal. rpsg_owner_binding signs its pseudonym for WordPress.
+function rpsg_legacy_probe_decision(array $resp, bool $write): array {
+    $status = (int)($resp['status'] ?? 0);
+    if (in_array($status, [401,403], true)) return ['status'=>'invalid_token'];
+    if (empty($resp['ok']) || $status < 200 || $status >= 300) return ['status'=>'auth_provider_unavailable'];
+    $decoded = json_decode((string)($resp['body'] ?? ''), true);
+    if (!is_array($decoded) || ($decoded['jsonrpc'] ?? '') !== '2.0'
+        || ($decoded['id'] ?? '') !== 'gateway-auth-probe' || isset($decoded['error'])) return ['status'=>'auth_provider_unavailable'];
+    $meta = $decoded['result']['_meta'] ?? null;
+    $client = is_array($meta) ? ($meta['rpsuite/oauthClientId'] ?? null) : null;
+    $scope = is_array($meta) ? ($meta['rpsuite/oauthScope'] ?? null) : null;
+    $expiry = is_array($meta) ? ($meta['rpsuite/oauthAccessExpiresAt'] ?? null) : null;
+    if (!is_string($client) || $client === '' || strlen($client)>2048 || preg_match('/[\x00-\x20\x7f]/',$client) !== 0
+        || $client === 'legacy-migrated' || !is_string($scope) || !is_int($expiry)) return ['status'=>'auth_provider_unavailable'];
+    if ($expiry <= time()) return ['status'=>'expired_token'];
+    $scopes = preg_split('/\s+/', trim($scope)) ?: [];
+    if (!in_array('prstudio.read',$scopes,true)) return ['status'=>'auth_provider_unavailable'];
+    if ($write && !in_array('prstudio.write',$scopes,true)) return ['status'=>'insufficient_scope'];
+    return ['status'=>'authorized','client_id'=>$client];
+}
+
+function rpsg_learn_legacy_token(array $state, string $token, bool $write = false): array {
+    if (empty($state['legacy_mcp_url']) || !preg_match('/^prstudio_at_([a-zA-Z0-9-]+)_.+$/D', $token)) return ['status'=>'invalid_token'];
+    $probe = json_encode(['jsonrpc'=>'2.0','id'=>'gateway-auth-probe','method'=>'initialize','params'=>['protocolVersion'=>'2025-06-18','capabilities'=>new stdClass(),'clientInfo'=>['name'=>'RpSuiteGateway','version'=>RPSG_VERSION]]], JSON_UNESCAPED_SLASHES);
+    return rpsg_legacy_probe_decision(rpsg_proxy($state,(string)$probe,'2025-06-18',$token),$write);
 }
 
 function rpsg_authenticate(array $state, bool $write = false): string {
@@ -1044,9 +1057,8 @@ function rpsg_authenticate(array $state, bool $write = false): string {
         rpsg_json(['error' => 'invalid_token', 'error_description' => 'Bearer token richiesto.'], 401, ['WWW-Authenticate' => 'Bearer resource_metadata="' . $meta . '"']);
     }
     $decision = rpsg_token_access($token, $write);
-    if ($decision['status'] === 'unknown_token') {
-        $migration = rpsg_learn_legacy_token($state, $token);
-        $decision = $migration === 'check_local' ? rpsg_token_access($token, $write) : ['status'=>$migration];
+    if (in_array($decision['status'], ['unknown_token','legacy_probe_required'], true)) {
+        $decision = rpsg_learn_legacy_token($state, $token, $write);
     }
     $status = $decision['status'];
     if ($status === 'authorized') return $decision['client_id'];
@@ -1877,6 +1889,15 @@ function rpsg_run_worker(array $state,string $jobId): array {
     }
     $effectId = (string)($job['effect_id'] ?? '');
     try {
+        // Never resume an old queued action under an ambiguous common owner.
+        // Preserve the receipt and require independent reconciliation.
+        if (hash_equals((string)($job['principal_hash'] ?? ''),hash('sha256','legacy-migrated'))) {
+            if ($effectId !== '') rpsg_effect_state($effectId,'UNKNOWN',['reason'=>'legacy_owner_unverified']);
+            return rpsg_job_view(rpsg_update_job($jobId,[
+                'status'=>'execution_result_unverified','error'=>['class'=>'legacy_owner_unverified','readback_required'=>true],
+                'next_action'=>null,'poll_after_ms'=>0,
+            ]) ?? $job);
+        }
         $nextAction = rpsg_job_backend_step($job);
         $effect = $effectId === '' ? null : rpsg_with_state(static fn(array &$s) => $s['effects'][$effectId] ?? null, false);
         $safeRepeat = $nextAction !== null && (($job['effect'] ?? 'write') === 'read'

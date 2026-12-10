@@ -154,6 +154,37 @@ foreach ([
     expect_gateway(rpsg_job_effect($mixed)==='write' && rpsg_public_call_requires_write('prstudio_command',$mixed,$commandDef),
         'mixed or noncanonical status command is not granted implicit read scope');
 }
+// Old installations may contain a bearer record with a shared pseudo-client.
+$legacy = rpsg_token_material($state, 'legacy-migrated', 'prstudio.read prstudio.write', 'https://fixture.invalid/mcp');
+rpsg_with_state(static function (array &$saved) use ($legacy): bool {
+    $saved['tokens'][$legacy['id']] = $legacy['record'] + ['legacy_migrated'=>true];
+    return true;
+}, true);
+expect_gateway(rpsg_token_access($legacy['response']['access_token'])['status']==='legacy_probe_required',
+    'cached shared legacy owner is never authorized from local state');
+$probe = static fn(string $client, string $scope, int $expiry): array => [
+    'ok'=>true,'status'=>200,'body'=>json_encode(['jsonrpc'=>'2.0','id'=>'gateway-auth-probe',
+        'result'=>['_meta'=>['rpsuite/oauthScope'=>$scope,'rpsuite/oauthClientId'=>$client,'rpsuite/oauthAccessExpiresAt'=>$expiry]]])
+];
+$first=rpsg_legacy_probe_decision($probe('fixture-a','prstudio.read',time()+60),false);
+$second=rpsg_legacy_probe_decision($probe('fixture-b','prstudio.read prstudio.write',time()+60),true);
+expect_gateway($first===['status'=>'authorized','client_id'=>'fixture-a'] && $second===['status'=>'authorized','client_id'=>'fixture-b']
+    && rpsg_owner_binding($state,$first['client_id'])!==rpsg_owner_binding($state,$second['client_id']),
+    'authenticated legacy clients retain distinct signed backend owners');
+expect_gateway(rpsg_legacy_probe_decision($probe('https://chatgpt.com/oauth/client-metadata.json','prstudio.read',time()+60),false)===['status'=>'authorized','client_id'=>'https://chatgpt.com/oauth/client-metadata.json'],
+    'URL-form MCP client identifiers retain their exact authenticated identity');
+expect_gateway(rpsg_legacy_probe_decision($probe('fixture-a','prstudio.read',time()+60),true)['status']==='insufficient_scope'
+    && rpsg_legacy_probe_decision($probe('fixture-a','prstudio.read',time()-1),false)['status']==='expired_token',
+    'legacy scope and real expiry never widen');
+foreach (['','legacy-migrated',"bad\nclient"] as $bad) {
+    expect_gateway(rpsg_legacy_probe_decision($probe($bad,'prstudio.read',time()+60),false)['status']==='auth_provider_unavailable',
+        'missing, shared or invalid attested owner fails closed');
+}
+expect_gateway(rpsg_legacy_probe_decision(['ok'=>false,'status'=>503,'body'=>''],false)['status']==='auth_provider_unavailable'
+    && rpsg_legacy_probe_decision(['ok'=>true,'status'=>401,'body'=>''],false)['status']==='invalid_token',
+    'legacy backend outage and revocation are distinguished');
+expect_gateway(!rpsg_job_owned(['principal_hash'=>hash('sha256','legacy-migrated')],$first['client_id']),
+    'old ambiguous jobs are not reassigned to an identified owner');
 $stateFile = $private . '/gateway-state.php';
 $savedState = file_get_contents($stateFile);
 $oversized = json_decode(substr($savedState, strlen(RPSG_RECEIPT_PREFIX)), true, 512, JSON_THROW_ON_ERROR);
@@ -246,6 +277,17 @@ $interruptedResult = rpsg_run_worker($state, $interruptedId);
 expect_gateway($interruptedResult['status'] === 'execution_result_unverified'
     && $interruptedResult['site_calls'] === 2
     && $interruptedResult['error']['class'] === 'dispatch_effect_unknown', 'an interrupted write stops even with a persisted continuation');
+
+$oldOwnerJobId='job_'.str_repeat('7',24);
+rpsg_with_state(static function(array &$value) use($seed,$oldOwnerJobId) {
+    $value['jobs'][$oldOwnerJobId]=array_replace($seed,[
+        'job_id'=>$oldOwnerJobId,'principal_hash'=>hash('sha256','legacy-migrated'),'fingerprint'=>str_repeat('7',64),
+    ]);
+},true);
+$quarantined=rpsg_run_worker($state,$oldOwnerJobId);
+expect_gateway($quarantined['status']==='execution_result_unverified' && $quarantined['site_calls']===0
+    && $quarantined['error']['class']==='legacy_owner_unverified' && !rpsg_acquire_job_lease($oldOwnerJobId),
+    'old shared-owner queued task cannot dispatch and is retained for reconciliation');
 
 foreach ([false, true] as $write) {
     expect_gateway(rpsg_worker_outcome(['ok'=>true,'status'=>'cancelled'], $write) === 'cancelled', 'upstream cancellation remains cancelled');
