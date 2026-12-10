@@ -26,6 +26,29 @@ foreach (array('launch','navigate','observe','click','fill','press','close') as 
     check_playwright(!$work->invoke(null, $route, array()), "Independent Local Playwright work isolation for $operation");
     if (!$read) check_playwright($work->invoke(null,$route,['work_id'=>'work_fixture']), "Explicit work binding retained for $operation");
 }
+foreach (['launch','navigate','observe','click','fill','press','close'] as $verb) {
+    $id='local.playwright.'.$verb;
+    foreach (['operation','intent'] as $field) {
+        $route=PRSTUDIO_UC_Command_Compiler::compile([$field=>$id]);
+        check_playwright(($route['action']??'')===$id && $route['executor_lane']==='local_core'
+            && $route['read_only']===($verb==='observe') && $route['mutation']!==($verb==='observe'),
+            "canonical $field preserves exact Local Playwright route $verb");
+    }
+    $route=PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$id,'operation_kind'=>'tool']);
+    check_playwright(($route['action']??'')===$id, "explicit tool kind accepts $id");
+    check_playwright(empty(PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$id,'domain'=>'wordpress'])['compiled']),
+        "foreign domain cannot redirect $id");
+    check_playwright(empty(PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$id,'entity'=>'filesystem'])['compiled']),
+        "foreign entity cannot redirect $id");
+    if ($verb!=='observe') check_playwright(empty(PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$id,'read_only'=>true])['compiled']),
+        "read-only cannot escalate $id");
+}
+check_playwright(empty(PRSTUDIO_UC_Command_Compiler::compile(['operation'=>'local.playwright.launch','operation_kind'=>'workflow'])['compiled']),
+    'canonical browser operation cannot be recast as workflow');
+check_playwright(empty(PRSTUDIO_UC_Command_Compiler::compile(['operation'=>'local.playwright.evaluate'])['compiled']),
+    'unlisted canonical browser opcode does not fall through');
+check_playwright(empty(PRSTUDIO_UC_Command_Compiler::compile(['operation'=>'local.playwright.launch','intent'=>'local.playwright.close'])['compiled']),
+    'conflicting canonical intent is rejected');
 $bad = PRSTUDIO_UC_Command_Compiler::compile($request + array('operation'=>'evaluate'));
 check_playwright(empty($bad['compiled']) && ($bad['error'] ?? null) === 'local_playwright_operation_unknown', 'unknown operation does not fall through to browser or shell');
 $writeRoute = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>'local.fs.write','operation_kind'=>'tool',
@@ -298,3 +321,47 @@ $task['result']['verified'] = true;
 $task['result']['local_browser_ref'] = $handle;
 $public = PRSTUDIO_UC_Bridge::local_task_response($task);
 check_playwright($public['status'] === 'execution_result_unverified' && !isset($public['result']['local_browser_ref']), 'cross-task or self-reported proof cannot expose a browser reference');
+
+foreach (['fill','click','press'] as $verb) {
+    $request=['session_id'=>$handle,'selector'=>'#entry'];
+    $result=['ok'=>true,'provider'=>'playwright_local','session_id'=>$handle,'applicationAccepted'=>true,
+        'target'=>['selector'=>'#entry']];
+    $rb=['method'=>'playwright_input_postcondition','action'=>$verb,'session_id'=>$handle,
+        'target'=>['selector'=>'#entry'],'present'=>true];
+    if ($verb==='fill') {
+        $request['value']='caffè 測試';$digest=hash('sha256',$request['value']);
+        $result['observed_sha256']=$digest;
+        $rb['expected_sha256']=$digest;$rb['observed_sha256']=$digest;
+    } else {
+        $request['postcondition']=['selector'=>'#marker','text'=>'Applied'];
+        $digest=hash('sha256','Applied');
+        $result['before_count']=1;$result['before_sha256']=hash('sha256','Before');
+        $result['observed_sha256']=$digest;
+        $rb['expected_sha256']=$digest;$rb['observed_sha256']=$digest;
+        $rb['postcondition_selector_sha256']=hash('sha256','#marker');
+        $rb['before_count']=1;$rb['before_sha256']=$result['before_sha256'];
+        if ($verb==='press') {
+            $request['key']='Enter';$rb['key_sha256']=hash('sha256','Enter');
+        }
+    }
+    $t=['action'=>'local.playwright.'.$verb,'arguments'=>$request,'task_uuid'=>'input-task','status'=>'completed'];
+    $r=array_replace($receipt,['task_id'=>'input-task','readback'=>$rb]);
+    check_playwright(PRSTUDIO_UC_Verifier::is_standalone_lifecycle($t['action']),"typed effect required for $verb");
+    $t['verification']=PRSTUDIO_UC_Verifier::standalone_lifecycle_receipt($t,$result,$r);
+    check_playwright($t['verification']['ok'],"typed exact input receipt for $verb");
+    $t['result']=$result;
+    check_playwright(PRSTUDIO_UC_Bridge::local_task_response($t)['status']==='completed',"verified $verb survives public result");
+    foreach (['session_id'=>'wrong','observed_sha256'=>str_repeat('0',64),'target'=>['selector'=>'#other']] as $field=>$bad) {
+        $modified=$r;$modified['readback'][$field]=$bad;
+        check_playwright(!PRSTUDIO_UC_Verifier::standalone_lifecycle_receipt($t,$result,$modified)['ok'],"$verb rejects mismatched $field");
+    }
+    $modified=$r;$modified['task_id']='different-task';
+    check_playwright(!PRSTUDIO_UC_Verifier::standalone_lifecycle_receipt($t,$result,$modified)['ok'],"$verb rejects foreign task receipt");
+    if ($verb!=='fill') {
+        $changed=$result;$changed['before_sha256']=$digest;
+        $modified=$r;$modified['readback']['before_sha256']=$digest;
+        check_playwright(!PRSTUDIO_UC_Verifier::standalone_lifecycle_receipt($t,$changed,$modified)['ok'],"$verb rejects already true postcondition");
+        $changed=$t;unset($changed['arguments']['postcondition']);
+        check_playwright(!PRSTUDIO_UC_Verifier::standalone_lifecycle_receipt($changed,$result,$r)['ok'],"$verb dispatch alone is not verified");
+    }
+}

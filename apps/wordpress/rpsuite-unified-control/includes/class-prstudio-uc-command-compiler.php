@@ -160,6 +160,11 @@ final class PRSTUDIO_UC_Command_Compiler {
         'local.fs.search.start', 'local.fs.search.results', 'local.fs.search.list', 'local.fs.search.cancel',
     );
 
+    private const EXACT_LOCAL_PLAYWRIGHT = array(
+        'local.playwright.launch', 'local.playwright.navigate', 'local.playwright.observe',
+        'local.playwright.click', 'local.playwright.fill', 'local.playwright.press', 'local.playwright.close',
+    );
+
     private static function structured_local_core_route( string $local_id, array $args, array $targets, bool $read_only, string $route_match ): array {
         $known_inventory = array(); $operation_contract = null;
         if ( class_exists( 'PRSTUDIO_UC_Complete_Runtime_Registry' ) ) {
@@ -1646,7 +1651,8 @@ final class PRSTUDIO_UC_Command_Compiler {
         }
         if(count($kinds)>1&&!$declared)return self::invalid_ir('command_operation_ownership_ambiguous',$envelope,array('candidates'=>$kinds));
         $local_tool = 'tool' === $declared && (in_array($raw, self::EXACT_LOCAL_READS, true)
-            || in_array($raw, array('local.fs.write', 'local.process.start'), true));
+            || in_array($raw, array('local.fs.write', 'local.process.start'), true)
+            || in_array($raw, self::EXACT_LOCAL_PLAYWRIGHT, true));
         $local_registry = in_array($declared, array('tool','capability'), true)
             && '' !== PRSTUDIO_UC_Local_Capabilities::action_for($raw);
         if($declared&&!isset($kinds[$declared])&&!isset($registry['routes'][$raw])&&!$local_tool&&!$local_registry)return self::invalid_ir('command_operation_kind_conflict',$envelope);
@@ -1936,11 +1942,17 @@ final class PRSTUDIO_UC_Command_Compiler {
         if ( $local_owner && 'filesystem' === $local_entity && 'read_many' === $local_status_operation ) {
             return self::structured_local_core_route( 'local.fs.read_many', $args, $targets, true, 'structured_local_filesystem_read' );
         }
-        if ( $local_owner && 'playwright' === $local_entity ) {
-            $operation = (string) ( $envelope['operation'] ?? '' );
-            if ( ! in_array( $operation, array( 'launch', 'navigate', 'observe', 'click', 'fill', 'press', 'close' ), true ) ) {
+        $local_browser_id = $local_status_operation !== '' ? $local_status_operation : self::normalize_intent((string)($envelope['intent']??''));
+        $canonical_browser = str_starts_with($local_browser_id,'local.playwright.');
+        if ( $canonical_browser || ( $local_owner && 'playwright' === $local_entity ) ) {
+            if ($canonical_browser && ((!$local_owner && $local_domain!=='') || ($local_entity!=='' && $local_entity!=='playwright') || !empty($envelope['facet']))) {
+                return self::invalid_ir('local_playwright_owner_conflict',$envelope);
+            }
+            $operation = $canonical_browser ? substr($local_browser_id,strlen('local.playwright.')) : (string)($envelope['operation']??'');
+            if ( ! in_array( 'local.playwright.'.$operation, self::EXACT_LOCAL_PLAYWRIGHT, true ) ) {
                 return array( 'compiled'=>false, 'error'=>'local_playwright_operation_unknown', 'operation'=>$operation );
             }
+            if ($operation!=='observe' && !empty($envelope['read_only'])) return self::invalid_ir('read_only_intent_cannot_escalate_to_mutation',$envelope);
             $route = self::structured_local_core_route( 'local.playwright.' . $operation, $args, $targets, 'observe' === $operation, 'structured_local_playwright' );
             $route['destructive'] = false;
             $route['mutation'] = 'observe' !== $operation;

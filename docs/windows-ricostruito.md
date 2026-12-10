@@ -1,6 +1,6 @@
 # RpSuite Local per Windows
 
-La build `3.1.0.83-rebuilt.46` usa il launcher e l’agente del repository, Python 3.15.2, Playwright 1.65.3 e il Native Host compilabile dai sorgenti. Il campo `release_version` di `/health` e `local.status` identifica la build in esecuzione. Il setup riporta **RpSystem** come editore e usa il monogramma RP del launcher.
+La build `3.1.0.83-rebuilt.47` usa il launcher e l’agente del repository, Python 3.15.2, Playwright 1.65.3 e il Native Host compilabile dai sorgenti. Il campo `release_version` di `/health` e `local.status` identifica la build in esecuzione. Il setup riporta **RpSystem** come editore e usa il monogramma RP del launcher.
 
 L’installer copia i file in `%LOCALAPPDATA%\Programs\RpSuite Local` e registra il Native Host per Chrome e Edge per l’utente corrente. Dal menu Start apri **RpSuite Local**. Il pulsante per Chrome copia negli appunti il percorso della cartella `BrowserExtension`. Da `chrome://extensions`, abilita **Modalità sviluppatore** e usa **Carica estensione non pacchettizzata** con quella cartella.
 
@@ -70,3 +70,11 @@ Le letture Local conservano caratteri UTF-8 anche con pagine di un byte; una pag
 Compact command routes; native read-only PDF/DOCX/XLSX via local.analysis.file; pinned parser dependencies; targeted driver security updates. PDF: offset page (zero-based), text_offset character. DOCX: offset character. XLSX: sheet, offset row, column_start, column_limit, data_only (cached values). Continue using returned offsets and expected_sha256. No OCR, rendering, formula recalculation or document writing. Parser subprocess timeout: 25 s. Legacy Office formats are explicitly unsupported.
 
 Il setup per utente registra l'avvio automatico di RpSuite nel registro dell'utente corrente. Sostituisce il vecchio percorso Program Files solo se il launcher storico non esiste; una registrazione estranea o attiva non viene sovrascritta. La disinstallazione rimuove soltanto la propria registrazione.
+
+### Browser isolato: contratto operativo MCP
+
+Usare `prstudio_command` con `operation: local.playwright.launch`. Conservare entrambi i riferimenti restituiti: `local_browser_ref` e `local_agent_device_id`, da passare in `args` a ogni operazione successiva. Le operazioni esatte sono `local.playwright.navigate`, `local.playwright.observe`, `local.playwright.fill`, `local.playwright.click`, `local.playwright.press`, `local.playwright.close`. Per `observe` impostare `read_only: true`.
+
+Per `fill` specificare un selettore univoco (o un locator role/name/text) e `value`. Per `click` o `press` specificare il bersaglio e, per poter attestare l'effetto, una postcondizione testuale esatta: `args.postcondition = {"selector":"#status","text":"Salvato"}`; per `press` indicare anche `key`. La postcondizione deve diventare vera dopo l'azione: un testo già presente non è prova di un nuovo effetto. L'assenza di evidenza produce un esito non verificato, non autorizza la ripetizione del comando. Leggere lo stato effettivo prima di un nuovo tentativo. Una ricevuta DOM non certifica la persistenza lato server, che deve essere verificata separatamente quando richiesta.
+
+Seguire sempre `next_action` sullo stesso job/task e rispettare `poll_after_ms` e l'eventuale `error.retry_at`.

@@ -2,7 +2,7 @@
   "prstudio_command": {
     "name": "prstudio_command",
     "title": "RpSuite exact structured execution",
-    "description": "Execute exact structured operations. For authorized PC paths use Local first: local.status, local.fs.read, local.fs.list, local.analysis.file, local.process.read/status/list. For page diagnostics choose browser.studio.page_health, debug_capture, inspect_element, responsive_matrix or site_scan with the browser.studio. prefix. For repeated multi-step work first search prstudio_workflow and the Local workflow registry. Continue with the original job handle.",
+    "description": "Execute exact structured operations. Isolated browser: local.playwright.launch/navigate/observe/click/fill/press/close; keep local_browser_ref and local_agent_device_id. Click/press: args.postcondition with selector and text; observe: read_only=true. For authorized PC paths use Local first: local.status, local.fs.read, local.fs.list, local.analysis.file, local.process.read/status/list. For page diagnostics choose browser.studio.page_health, debug_capture, inspect_element, responsive_matrix or site_scan with the browser.studio. prefix. For repeated multi-step work first search prstudio_workflow and the Local workflow registry. Continue with the original job handle.",
     "inputSchema": {
       "type": "object",
       "properties": {

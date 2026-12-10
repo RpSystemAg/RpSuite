@@ -4,7 +4,7 @@ if ( ! defined( 'ABSPATH' ) && ! defined( 'PRSTUDIO_UC_TESTING' ) ) { exit; }
 
 /** Evidence observer only. It classifies what happened after execution and never authorizes, vetoes or rolls back a mutation. */
 final class PRSTUDIO_UC_Verifier {
-	private const STANDALONE_LIFECYCLE = array( 'local.playwright.launch'=>'launch', 'local.playwright.navigate'=>'navigate', 'local.playwright.close'=>'close' );
+	private const STANDALONE_LIFECYCLE = array( 'local.playwright.launch'=>'launch', 'local.playwright.navigate'=>'navigate', 'local.playwright.close'=>'close', 'local.playwright.click'=>'click', 'local.playwright.fill'=>'fill', 'local.playwright.press'=>'press' );
 	private const REUSABLE_PROCEDURE = array( 'skill.register', 'workflow.register', 'workflow.execute', 'workflow.resume' );
 	private const LOCAL_REGISTRY_EFFECTS = array( 'skill.register', 'skill.delete', 'workflow.register', 'workflow.delete', 'workflow.execute', 'workflow.resume' );
 	private const LOCAL_READS = array(
@@ -93,13 +93,41 @@ final class PRSTUDIO_UC_Verifier {
 		return array( strtolower( $parts['host'] ), $parts['port'] ?? 443, $parts['path'] ?? '/', $parts['query'] ?? '', $parts['fragment'] ?? '' );
 	}
 
+	private static function standalone_input_matches(string $action, array $args, array $result, array $readback): bool {
+		$target=array();
+		foreach (array('selector','role','name','text','exact') as $key) {
+			if (array_key_exists($key,$args)) $target[$key]=$args[$key];
+		}
+		if ($action==='press' && !array_intersect_key($target,array_flip(array('selector','role','text')))) $target=array('selector'=>'body');
+		if (!$target || ($readback['target']??null)!==$target || ($result['target']??null)!==$target || ($readback['present']??null)!==true) return false;
+		if ($action==='fill') {
+			if (!is_string($args['value']??null)) return false;
+			$expected=hash('sha256',$args['value']);
+		} else {
+			$condition=$args['postcondition']??null;
+			if (!is_array($condition) || count($condition)!==2 || !is_string($condition['selector']??null)
+				|| $condition['selector']==='' || !is_string($condition['text']??null)) return false;
+			$expected=hash('sha256',$condition['text']);
+			$count=$readback['before_count']??null;$before=$readback['before_sha256']??null;
+			if (!in_array($count,array(0,1),true) || $count!==($result['before_count']??null)
+				|| $before!==($result['before_sha256']??null) || $before===$expected
+				|| ($count===0 ? $before!==null : !self::local_digest($before))
+				|| ($readback['postcondition_selector_sha256']??null)!==hash('sha256',$condition['selector'])) return false;
+			if ($action==='press' && (!is_string($args['key']??null)
+				|| ($readback['key_sha256']??null)!==hash('sha256',$args['key']))) return false;
+		}
+		return ($readback['expected_sha256']??null)===$expected && ($readback['observed_sha256']??null)===$expected
+			&& ($result['observed_sha256']??null)===$expected && ($result['ok']??null)===true;
+	}
+
 	public static function standalone_lifecycle_receipt( array $task, array $result, array $receipt ): array {
 		$action = self::STANDALONE_LIFECYCLE[$task['action'] ?? ''] ?? '';
 		$args = (array) ( $task['arguments'] ?? array() );
 		$readback = (array) ( $receipt['readback'] ?? array() );
 		$sid = self::text_value( $result['session_id'] ?? '' );
 		$task_id = self::text_value( $task['task_uuid'] ?? '' );
-		$proof = 'playwright_session_state' === ( $readback['method'] ?? '' ) && $action === ( $readback['action'] ?? '' )
+		$input=in_array($action,array('click','fill','press'),true);
+		$proof = ($input?'playwright_input_postcondition':'playwright_session_state') === ( $readback['method'] ?? '' ) && $action === ( $readback['action'] ?? '' )
 			&& $sid === ( $readback['session_id'] ?? '' ) && true === ( $result['applicationAccepted'] ?? false );
 		$matches = match ( $action ) {
 			'launch' => 'about:blank' === ( $readback['url'] ?? '' ) && 'about:blank' === ( $result['url'] ?? '' ) && true === ( $readback['present'] ?? null ),
@@ -109,6 +137,7 @@ final class PRSTUDIO_UC_Verifier {
 				&& null !== self::standalone_url_parts( $args['url'] ?? null )
 				&& self::standalone_url_parts( $args['url'] ) === self::standalone_url_parts( $readback['url'] ?? null ),
 			'close' => ( $args['session_id'] ?? '' ) === $sid && false === ( $readback['present'] ?? null ) && true === ( $result['ok'] ?? false ),
+			'click','fill','press' => ($args['session_id']??'')===$sid && self::standalone_input_matches($action,$args,$result,$readback),
 			default => false,
 		};
 		$valid = '' !== $task_id && $task_id === ( $receipt['task_id'] ?? '' )

@@ -11,7 +11,7 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 23293,
-      "sha256": "9cad7daa7780f0eb96c33e2ab5ae51e5ef7d5a963d2df72691685c13a8dd178b"
+      "sha256": "144d347ca9255d14f1f5b726f502c2fb55daa63b7fdb8003a2c87d72a2cb470c"
     },
     {
       "path": "CHANGELOG.md",
@@ -9890,8 +9890,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-command-compiler.php",
-      "bytes": 211144,
-      "sha256": "9173c099bb25e5317a6299ae4737580a3ff1c494be8ca957f5c25deecb945b44"
+      "bytes": 212202,
+      "sha256": "87bff2fc94ba6d5797c78904fd2ae08669cf720f734862464710b53a9e9020ec"
     },
     {
       "path": "includes/class-prstudio-uc-commerce-engine.php",
@@ -10115,8 +10115,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-mcp-v5.php",
-      "bytes": 407534,
-      "sha256": "0958d742eacc51b2ecc5445bb9a2fac7067ddd147722db030a9cae507c597b65"
+      "bytes": 407748,
+      "sha256": "4e0bdf4af22ba12aee27fddd9119773502890ccbf22816527940ea3b824d77a8"
     },
     {
       "path": "includes/class-prstudio-uc-memory.php",
@@ -10355,8 +10355,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-verifier.php",
-      "bytes": 74385,
-      "sha256": "f8f4a441755c47a01eb8c0bb27cab3b37b14a16ae418e17992ae8404969d7f58"
+      "bytes": 76472,
+      "sha256": "5b4304b5651a55f4b398b64b4d3f92b283f241b30aa9e585ecdfde6ad2c4347c"
     },
     {
       "path": "includes/class-prstudio-uc-wait-channel.php",
@@ -10506,12 +10506,12 @@
     {
       "path": "prstudio-unified-control.php",
       "bytes": 14773,
-      "sha256": "efe4235af6b6b97c1fbbadf4993ea1ec1ea0bc9831ada355162ef7539f5e0e68"
+      "sha256": "53eb76798e65a9fd9f708502e37be89185e05fbed4c3889a19a7b387e8532050"
     },
     {
       "path": "readme.txt",
-      "bytes": 9900,
-      "sha256": "0c8f36c17bf2c6e4ddf352c5202b4b64d22265756a22088d63c10c3e55f6cfab"
+      "bytes": 10121,
+      "sha256": "540a17eb3482c2d62311e6537f1eca586438ed57b9cef2c46ce69fed6f93a33f"
     },
     {
       "path": "runtime/observation_budget.py",
@@ -11090,8 +11090,8 @@
     },
     {
       "path": "standalone-gateway/public-tools.json",
-      "bytes": 83555,
-      "sha256": "201d31d3f70e06a5bf7fed430a5afb3cced99ce010b2b4e0b93fb66bb25d355e"
+      "bytes": 83769,
+      "sha256": "bee63b9a26b50ac684dbee3766b27668ecda051a1b8793e02ca44f69f201f92c"
     },
     {
       "path": "uninstall.php",
@@ -11108,8 +11108,8 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "0f59de6faf4fcaea43fe9faecbf57e220a89631a9a3d370b706e61c54c9510ba",
+  "tree_digest": "3318cb42c63e7073face2f04e5efcdb681453d2dc42c3ca2478ad80eb8b2b63a",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.58",
+  "version": "2.0.59",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }
