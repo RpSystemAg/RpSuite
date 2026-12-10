@@ -103,3 +103,8 @@ run is a scoped read; the static multiplexed contract stays conservative for
 scheduling and registered adapters. The aggregate model and configured rates
 share the existing bounded 128 KiB semantic-state storage; no order/customer
 records are persisted in the model.
+
+### Native data and HTTP effect fixtures
+
+- `test-shadow-data-wave4.php` requires the isolated WP/Woo wp-load.php. It verifies local chargeback dossier, deterministic local search, pending privacy request, technical compliance checks, provided reputation ratings and warehouse export with independent file hash. Unconfigured external provider modes must fail without claiming success. No provider submission is tested.
+- `test-shadow-http-wave5.php` requires the dedicated disposable fixture DB, a fresh state JSON path and explicit phase (`setup`, `verify`, `remove`, `cleanup`). Run `setup`; start a PHP HTTP server bound exclusively to 127.0.0.1:39474 with WordPress front controller and real request URI preserved. Read paths from the generated state file. Confirm WAF path returns 403 Forbidden and home returns 200. Request target with redirect following disabled and cookie persistence enabled; require 302 to either local variant, then repeat with same cookies and require identical destination. Request that variant twice with prstudio_ab_conversion equal to the experiment ID. Run `verify` to confirm one exposure, one conversion, and independent metrics. Run `remove` and confirm former blocked path no longer returns 403 or 5xx. Always run `cleanup` and shut down the isolated HTTP/DB services, restoring any fixture-only request URI override. Do not execute against production. A/B status is an additional native operation, not a separate shadow owner.
