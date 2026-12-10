@@ -1,0 +1,42 @@
+name: QA Reliability
+on:
+  push:
+    branches: ['qa/reliability']
+  pull_request:
+    branches: ['qa/reliability']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: qa-reliability-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  isolated:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Framework tests
+        run: python -B -m unittest discover -s tests/qa -v
+      - name: Build inventory (source only)
+        shell: pwsh
+        run: python -B tools/qa_campaign.py inventory --database "$env:RUNNER_TEMP/rpsuite-inventory.sqlite3"
+      - name: Run isolated worker scenarios
+        shell: pwsh
+        run: python -B tools/qa_campaign.py run --state "$env:RUNNER_TEMP/rpsuite-reliability" --report "$env:RUNNER_TEMP/rpsuite-reliability-report.json"
+      - name: Preserve scoped receipts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: rpsuite-reliability-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/rpsuite-reliability-report.json
+            ${{ runner.temp }}/rpsuite-reliability/receipts.sqlite3
+            ${{ runner.temp }}/rpsuite-reliability/logs/
+          if-no-files-found: warn

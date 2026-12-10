@@ -1,0 +1,64 @@
+# RpSuite QA & Reliability
+
+Permanent QA subsystem, source branch `qa/reliability`. It extends the existing
+incremental runner; it is not a production deployment.
+
+## First increment
+
+- Rebuild the static inventory from shipped catalogs and validate shard hashes,
+  counts, contract references, alias targets, workflow phases and SQLite integrity.
+  Registry-only capabilities are included as overlays, not duplicated.
+- Run explicitly allowlisted synthetic scenarios using the actual Local Agent
+  worker and independent filesystem observations. An in-process fixture replaces
+  network transport; this does NOT prove ChatGPT, public MCP, OAuth or pairing.
+- Store attempts and logs in the existing receipt format. A scoped pass requires a
+  valid successful receipt and scenario-specific structured oracle. A skipped
+  test, missing proof or invalid digest never advances effect coverage.
+- Keep the overall gate BLOCKED until all applicable acceptance evidence exists.
+
+## Usage (PowerShell)
+
+```powershell
+python -B tools/qa_campaign.py inventory --database C:/qa/inventory.sqlite3
+python -B tools/qa_campaign.py list
+python -B tools/qa_campaign.py run --state C:/qa/reliability --report C:/qa/wave-001.json
+python -B tools/qa_campaign.py run --state C:/qa/reliability --report C:/qa/wave-002.json
+```
+
+Choose new report/database paths; reuse state to resume. Retry terminal failures
+only with `--retry-failed`, after inspecting and correcting the cause.
+Use a dedicated state directory outside checkout. The coordinator lock protects
+one campaign; separate release locks protect distribution. Never remove live locks.
+Do not place real site data, personal paths, credentials or runtime databases in Git.
+
+## Evidence model
+
+| Level | Required evidence |
+|---|---|
+| Inventory | Source object/overlay and hash-checked catalog |
+| Discovery | Actual resolver output for exact ID/alias |
+| Contract/routing | Schema, owner and valid/invalid compiler cases |
+| Admission | Real authorization and denied attempt |
+| Execution | Identified executor and terminal receipt |
+| Effect | Independent readback, not acknowledgement |
+| Continuity | Replay, persistence, crash/restart where applicable |
+| Acceptance | Real ChatGPT/MCP chain on authorized isolated target |
+
+Each scenario names its actual layer and subject; a Local worker fixture does not
+certify the separate Local Core executor or WordPress route. The inventory never
+converts aliases or phase count into functional success. Historical external
+receipts must be reconciled with exact versions and proof artifacts separately.
+
+## Next milestones
+
+P0: exact .48 distribution preflight, OAuth/tools/list on isolated HTTP,
+compiler aliases/overlays, signed task delivery, recovery and disposable VM.
+P1: real Chrome/Playwright/Studio, isolated WordPress/WooCommerce fixtures with
+database oracles, owner resolution of browser shadows, skill registry.
+P2: parameterized workflow and phase checks, external integration sandbox,
+end-to-end acceptance and rollback. Record blocked prerequisites explicitly.
+Do not execute catalog examples automatically or mutate a live store.
+
+CI runs this increment on Linux and Windows on the QA branch, with artifacts
+retained by GitHub's configured retention; long-term local evidence remains in
+the QA state. The code and CI are permanent in Git, not all CI artifacts.

@@ -342,6 +342,10 @@ def catalog():
         name = path.name.removesuffix(".test.mjs")
         cases.append(Case(name, "chrome", ("node", "--test",
                           path.relative_to(ROOT).as_posix()), 180))
+    from qa_campaign import SCENARIOS, PREFIX
+    for name in SCENARIOS:
+        cases.append(Case(PREFIX + name, "distribution",
+                          (python, "-B", "tests/integration/test_reliability_scenarios.py", name), 60))
     names = [case.name for case in cases]
     if len(set(names)) != len(names):
         raise ValueError("duplicate QA case name")
