@@ -329,7 +329,8 @@ def catalog():
              (python, "-B", "-m", "unittest", "discover", "-s", "tests/qa", "-v"), 180),
     ]
     for name in (
-        "admission", "browser-status-page", "capability-inventory", "compound-routing",
+        "admission", "browser-status-page", "capability-inventory", "compiler-aliases",
+        "compound-routing",
         "core-maintenance", "frontend-native-idempotency", "gateway-continuity", "gateway-worker",
         "playwright-route", "workflow-catalog", "workflow-continuity", "workflow-dry-run",
     ):

@@ -11,7 +11,7 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 23293,
-      "sha256": "6c25389cef43836f744942a79b6dddd26bb132a884cb4536cf4b525ef51b3552"
+      "sha256": "d1a9b94381fbb1ef2f0751d32f60901d98614810af4b99fdcd02c511a8df19a6"
     },
     {
       "path": "CHANGELOG.md",
@@ -1465,13 +1465,13 @@
     },
     {
       "path": "contract/command-routes-compact.json",
-      "bytes": 407591,
-      "sha256": "5a5be7f0654198eb219e779dbd8bb6f8b11fb298adc82c66c8176b2edda0322f"
+      "bytes": 407582,
+      "sha256": "896573157a8602fd88ff97ecaf97d602473b5ab23e8f6866a1e0c3ad05b34c02"
     },
     {
       "path": "contract/command-routes.json.gz",
-      "bytes": 459066,
-      "sha256": "8cbb837cefd2eb6cb3e184f3c454685369d278ba55b6f22d6b44179975e1c95a"
+      "bytes": 459068,
+      "sha256": "50160248eefd73aaad14038c47cc2b3c328718cd3c529b7509a0a33a4a9450ac"
     },
     {
       "path": "contract/command-routes.php",
@@ -10506,12 +10506,12 @@
     {
       "path": "prstudio-unified-control.php",
       "bytes": 14773,
-      "sha256": "e3a09ac41f6dbf1c25492fa38c104baa7a8d6494b6565242ab7ea7406057fb2f"
+      "sha256": "859fe372b87a0ae74a615464cb5154ddd0cd772c27e0c7b792140553e6ae5eb1"
     },
     {
       "path": "readme.txt",
-      "bytes": 10540,
-      "sha256": "643f734ae27cad4921958e6c159e4d87209a31702133397fe3549b5817fee331"
+      "bytes": 10643,
+      "sha256": "b99cbeadd974635bc473238ec69ddaa4d36eff0a3c3417b012c59d4a6a14c94c"
     },
     {
       "path": "runtime/observation_budget.py",
@@ -11108,8 +11108,8 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "d3c38545e15d556e6961575faeeb66df84199ddc748f98e4cf2629a8e5e83c23",
+  "tree_digest": "d1fd606e34d8d047326996c407783a3f2d9dd098b1ae6e7f1a04de76f850ccb6",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.61",
+  "version": "2.0.62",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }
