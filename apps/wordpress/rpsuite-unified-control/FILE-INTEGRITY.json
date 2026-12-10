@@ -1465,13 +1465,13 @@
     },
     {
       "path": "contract/command-routes-compact.json",
-      "bytes": 407591,
-      "sha256": "5a5be7f0654198eb219e779dbd8bb6f8b11fb298adc82c66c8176b2edda0322f"
+      "bytes": 407582,
+      "sha256": "896573157a8602fd88ff97ecaf97d602473b5ab23e8f6866a1e0c3ad05b34c02"
     },
     {
       "path": "contract/command-routes.json.gz",
-      "bytes": 459066,
-      "sha256": "8cbb837cefd2eb6cb3e184f3c454685369d278ba55b6f22d6b44179975e1c95a"
+      "bytes": 459068,
+      "sha256": "50160248eefd73aaad14038c47cc2b3c328718cd3c529b7509a0a33a4a9450ac"
     },
     {
       "path": "contract/command-routes.php",
@@ -11108,7 +11108,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "ca074f2747d8fae3ea8243c755bada2ecc655e5a58a5cb3b26f9f045db43adf9",
+  "tree_digest": "41b75b446b7d282f95c93d98af6ef1744faac56b436514c08eca0cf0927d2cae",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.60",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
