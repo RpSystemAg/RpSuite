@@ -61,6 +61,7 @@ DEFERRED = {
     "test-shadow-http-wave5.php": "isolated WP/Woo database and loopback HTTP; setup/verify/remove/cleanup phases",
     "test-shadow-durable-records-wave6.php": "isolated WP/Woo database, durable record lifecycle, independent DB lock, setup/verify/verify2/cleanup phases",
     "test-shadow-report-http-wave7.php": "isolated WP/Woo database plus exact loopback HTTP fixture on 39475",
+    "test-shadow-contact-wave8.php": "isolated WP/Woo cron and blocked mail transport; setup/verify/cleanup phases",
     "test-work-recovery-wordpress.php": "isolated WordPress wp-load.php",
     "test_embedded_powershell.py": "isolated installed package",
     "test_job_engine.php": "isolated WordPress job fixture inputs",

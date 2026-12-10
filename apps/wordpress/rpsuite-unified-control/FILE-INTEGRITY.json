@@ -9790,8 +9790,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-agency-action-executor.php",
-      "bytes": 91006,
-      "sha256": "b8cecfba402e0ee1c2cfa7de62d9fa9a12f229613d7398c74f2fb9da6ddf894b"
+      "bytes": 92185,
+      "sha256": "dc2df0254bd6accef49974d008e02cd7ff58252a7605cf8d41ead3dde4709f67"
     },
     {
       "path": "includes/class-prstudio-uc-agency-capabilities.php",
@@ -10510,8 +10510,8 @@
     },
     {
       "path": "readme.txt",
-      "bytes": 10998,
-      "sha256": "f766b1993068b0aaf7136e3effa307b33617c1552555813e58af1086772845e0"
+      "bytes": 11177,
+      "sha256": "7fd6554a7bf40630bfa87e3a8cf887fdb86ccc019dc56f71e703e293b3805e20"
     },
     {
       "path": "runtime/observation_budget.py",
@@ -11108,7 +11108,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "19d3509dcfcc53770fc7c9e8062f0b7e4943159821d6e316bbfdde4b43737e64",
+  "tree_digest": "0a9009c2380356d77c68e5ff2d7d46a0bbed95616a4ecaa7305f5f50cbcbee67",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.63",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

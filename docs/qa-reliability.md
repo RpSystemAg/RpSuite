@@ -128,3 +128,8 @@ Serve /b as 200 with body:
     <html><head><title>Fixture B</title><script type="application/ld+json">{"price":"27.50"}</script></head><body>orchard rating 3.5</body></html>
 
 Serve /missing as 404. Content-Type text/html; charset=utf-8. Require all 11 assertions and 15 server requests (8 /a, 6 /b, 1 /missing), then shut down both services. The PHP fixture narrowly allows only these loopback URLs, rejects external HTTP and intercepts mail. The 404 is a verified negative measurement, not an HTTP success. The financial oracle uses two synthetic processing orders for EUR 70 and excludes a cancelled order. HTML trend extraction must preserve all three orchard tokens across title/body boundaries. Do not execute against production.
+
+
+### Order contact scheduling fixture
+
+Run test-shadow-contact-wave8.php only against the isolated WP/Woo wp-load.php, with a new fixture state JSON and phases setup, verify and always cleanup in separate PHP processes. The fixture retains one synthetic authenticated identity across phases, blocks all mail and outbound HTTP, verifies exact persisted cron timestamps, idempotent replay without mutation or duplicate events, near-future timing, and invalid/elapsed-time refusal. Delivery tracking must not claim success or record a sent note when mail transport refuses. No real email delivery is established. Cleanup removes only its own synthetic order, events and work container.

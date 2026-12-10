@@ -307,8 +307,34 @@ final class PRSTUDIO_UC_Agency_Action_Executor {
 	private static function refund(array $p){$o=self::order($p);if(is_wp_error($o))return $o;if(!function_exists('wc_create_refund'))return new WP_Error('prstudio_wc_refund_required','wc_create_refund non disponibile.',array('status'=>503));$amount=(float)self::v($p,'amount',$o->get_remaining_refund_amount());if($amount<=0)return new WP_Error('prstudio_refund_amount','amount deve essere > 0.',array('status'=>400));$refund=wc_create_refund(array('order_id'=>$o->get_id(),'amount'=>$amount,'reason'=>sanitize_text_field((string)self::v($p,'reason','PR STUDIO refund')),'refund_payment'=>(bool)self::v($p,'refund_payment',false),'restock_items'=>(bool)self::v($p,'restock_items',false)));if(is_wp_error($refund))return $refund;$loaded=wc_get_order($refund->get_id());return self::write_result(array('order_id'=>$o->get_id(),'refund_id'=>$refund->get_id(),'amount'=>(float)$refund->get_amount()),(bool)$loaded,'refund_order_readback');}
 	private static function email_order_contact(array $p,string $type){
 		$o=self::order($p);if(is_wp_error($o))return $o;
-		$send_at=(int)self::v($p,'send_at',0);if(!$send_at&&!empty($p['send_at_iso']))$send_at=(int)strtotime((string)$p['send_at_iso']);
-		if($send_at>time()+30&&empty($p['_scheduled_execution'])){ $payload=$p;$payload['_scheduled_execution']=true;$event=wp_schedule_single_event($send_at,'prstudio_agency_send_order_contact',array($o->get_id(),$type,$payload),true);if(is_wp_error($event))return $event;$next=wp_next_scheduled('prstudio_agency_send_order_contact',array($o->get_id(),$type,$payload));return self::write_result(array('order_id'=>$o->get_id(),'kind'=>$type,'scheduled_at'=>gmdate(DATE_ATOM,$send_at),'next_run'=>$next),false!==$next,'wp_cron_readback'); }
+		$raw_send_at=self::v($p,'send_at',0);
+		if(!is_numeric($raw_send_at)||(float)$raw_send_at<0||(float)$raw_send_at!==(float)(int)$raw_send_at)return new WP_Error('prstudio_contact_schedule_invalid','Invalid scheduled contact timestamp.',array('status'=>400));
+		$send_at=(int)$raw_send_at;
+		if(!$send_at&&!empty($p['send_at_iso'])){
+			$parsed=strtotime((string)$p['send_at_iso']);
+			if(false===$parsed||$parsed<=0)return new WP_Error('prstudio_contact_schedule_invalid','Invalid scheduled contact timestamp.',array('status'=>400));
+			$send_at=$parsed;
+		}
+		if($send_at>0&&empty($p['_scheduled_execution'])){
+			$payload=$p;$payload['_scheduled_execution']=true;
+			$hook='prstudio_agency_send_order_contact';
+			$args=array($o->get_id(),$type,$payload);
+			$existing=wp_get_scheduled_event($hook,$args,$send_at);
+			$reused=(bool)$existing;
+			if(!$existing){
+				if($send_at<=time())return new WP_Error('prstudio_contact_schedule_expired','Requested contact time has elapsed; no immediate send was attempted.',array('status'=>409));
+				$event=wp_schedule_single_event($send_at,$hook,$args,true);
+				if(is_wp_error($event)){
+					if('duplicate_event'!==$event->get_error_code()||!wp_get_scheduled_event($hook,$args,$send_at))return $event;
+					$reused=true;
+				}
+			}
+			$after=wp_get_scheduled_event($hook,$args,$send_at);
+			$verified=is_object($after)&&($after->hook??null)===$hook&&(int)($after->timestamp??0)===$send_at&&($after->args??null)===$args&&false===($after->schedule??null);
+			$data=array('order_id'=>$o->get_id(),'kind'=>$type,'scheduled_at'=>gmdate(DATE_ATOM,$send_at),'next_run'=>$verified?$send_at:false,'idempotent_reuse'=>$reused);
+			if($reused&&$verified)return self::read_result($data,'wp_cron_exact_reuse');
+			return self::write_result($data,$verified,'wp_cron_exact_readback');
+		}
 		$to=sanitize_email((string)self::v($p,'email',$o->get_billing_email()));if(!$to)return new WP_Error('prstudio_contact_email','Email non disponibile.',array('status'=>400));$subject=sanitize_text_field((string)self::v($p,'subject',$type==='review'?'Come valuti il tuo ordine?':'Questionario soddisfazione'));$url=esc_url_raw((string)self::v($p,'url',''));$body=sanitize_textarea_field((string)self::v($p,'message',$type==='review'?'Grazie per il tuo acquisto. Lascia una recensione.':'Ci aiuti con un breve feedback?'));if($url)$body.="\n".$url;$sent=wp_mail($to,$subject,$body);if($sent){$o->add_order_note('PR STUDIO: '.$type.' request inviata a '.$to);}return self::write_result(array('order_id'=>$o->get_id(),'recipient'=>$to,'kind'=>$type,'sent'=>$sent),(bool)$sent,'wp_mail_result');
 	}
 
