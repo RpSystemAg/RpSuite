@@ -260,6 +260,27 @@ class ArchiveEffectTests(unittest.TestCase):
                 self.assertEqual(proof['observed_sha256'], proof['expected_sha256'])
                 self.assertTrue(self.destination.is_dir())
 
+    def test_commented_empty_zip_binds_container_and_extracted_manifest(self):
+        # A ZIP with a comment follows the end-record search path instead of
+        # the no-comment shortcut, but both must prove the same empty output.
+        proofs = []
+        for comment in (b"customer fixture A", b"customer fixture B"):
+            with zipfile.ZipFile(self.archive, 'w') as archive:
+                archive.comment = comment
+            self.destination = self.root / str(len(proofs))
+            args = self.extract_args()
+            state = archive_effect.prepare(self.fs, 'local.fs.extract', args)
+            result = self.fs.extract(**args)
+            proof = archive_effect.verify(self.fs, 'local.fs.extract', args, result, state)
+            self.assertIsNotNone(proof)
+            self.assertEqual(proof['entry_count'], 0)
+            self.assertEqual(proof['archive_sha256'], hashlib.sha256(self.archive.read_bytes()).hexdigest())
+            self.assertEqual(proof['observed_sha256'], hashlib.sha256(b'[]').hexdigest())
+            self.assertEqual(list(self.destination.iterdir()), [])
+            proofs.append(proof)
+        self.assertNotEqual(proofs[0]['archive_sha256'], proofs[1]['archive_sha256'])
+        self.assertEqual(proofs[0]['observed_sha256'], proofs[1]['observed_sha256'])
+
     def test_extract_allows_existing_entries_and_rejects_new_unexpected_entries(self):
         self.fs.archive(**self.archive_args())
         self.destination.mkdir()
