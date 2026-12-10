@@ -1064,9 +1064,104 @@ final class PRSTUDIO_UC_Complete_Action_Executor {
 
 	private static function order_snapshot( $order ): array { return array('id'=>$order->get_id(),'status'=>$order->get_status(),'currency'=>$order->get_currency(),'total'=>$order->get_total(),'payment_method'=>$order->get_payment_method(),'date_created'=>$order->get_date_created()?$order->get_date_created()->date(DATE_ATOM):null,'billing_email'=>$order->get_billing_email(),'items'=>count($order->get_items()),'refunded_total'=>$order->get_total_refunded()); }
 
+    /** Validate every explicit line before creating an order; never silently drop one. */
+    private static function create_order_verified(array $args) {
+        $reject = static fn($code, $message, $details=array()) =>
+            new WP_Error($code, $message, array('status'=>400,'executed'=>false,'mutated'=>false)+$details);
+        $items = self::v($args,'items',null);
+        $line_items = self::v($args,'line_items',null);
+        if ($items !== null && $line_items !== null && $items !== $line_items) {
+            return $reject('prstudio_order_items_conflict','Provide one unambiguous set of order lines.');
+        }
+        $rows = $items ?? $line_items ?? array();
+        if (!is_array($rows) || !array_is_list($rows)) {
+            return $reject('prstudio_order_items_invalid','Order lines must be a list.');
+        }
+        $positive = static fn($value) => (is_int($value)||is_string($value))
+            && preg_match('/^[1-9][0-9]*$/D',(string)$value)
+            && (string)(int)$value === (string)$value;
+        $plan = array();
+        foreach ($rows as $index => $row) {
+            if (!is_array($row) || !$positive($row['product_id']??null) || !$positive(array_key_exists('quantity',$row)?$row['quantity']:1)) {
+                return $reject('prstudio_order_line_invalid','Every line requires a positive product ID and quantity.',array('line'=>$index));
+            }
+            $product_id=(int)$row['product_id'];
+            $product=wc_get_product($product_id);
+            if (!$product) {
+                return $reject('prstudio_order_product_missing','A selected product does not exist.',array('line'=>$index));
+            }
+            if (isset($row['variation_id']) && $row['variation_id'] !== 0 && $row['variation_id'] !== '0') {
+                if (!$positive($row['variation_id'])) {
+                    return $reject('prstudio_order_variation_invalid','Variation ID is invalid.',array('line'=>$index));
+                }
+                $variation=wc_get_product((int)$row['variation_id']);
+                if (!$variation || !$variation->is_type('variation') || (int)$variation->get_parent_id()!==$product_id) {
+                    return $reject('prstudio_order_variation_invalid','Variation does not belong to the selected product.',array('line'=>$index));
+                }
+                $product=$variation;
+            }
+            $overrides=array();
+            if (array_key_exists('total',$row)) {
+                $total=$row['total'];
+                if (!is_numeric($total) || !is_finite((float)$total) || (float)$total<0) {
+                    return $reject('prstudio_order_total_invalid','Line total must be finite and nonnegative.',array('line'=>$index));
+                }
+                $overrides['total']=(float)$total;
+            }
+            $quantity=(int)($row['quantity']??1);
+            $expected_total=$overrides['total']??wc_get_price_excluding_tax($product,array('qty'=>$quantity));
+            $plan[]=array($product,$quantity,$overrides,$expected_total);
+        }
+        $status=self::v($args,'status',null);
+        if ($status!==null && (!is_string($status)||!array_key_exists('wc-'.preg_replace('/^wc-/','',$status),wc_get_order_statuses()))) {
+            return $reject('prstudio_order_status_invalid','Unknown order status.');
+        }
+        $billing=self::v($args,'billing',array());
+        $shipping=self::v($args,'shipping',array());
+        if (!is_array($billing)||!is_array($shipping)) {
+            return $reject('prstudio_order_address_invalid','Billing and shipping must be objects.');
+        }
+        $order=wc_create_order(array('customer_id'=>absint(self::v($args,'customer_id',0))));
+        if (is_wp_error($order)) return $order;
+        $id=$order->get_id();
+        $expected=array();
+        try {
+            foreach ($plan as [$product,$quantity,$overrides,$expected_total]) {
+                $item_id=$order->add_product($product,$quantity,$overrides);
+                if (!$item_id) throw new RuntimeException('order line not saved');
+                $expected[$item_id]=array($product->get_id(),$quantity,$expected_total);
+            }
+            if ($billing) $order->set_address($billing,'billing');
+            if ($shipping) $order->set_address($shipping,'shipping');
+            if ($status!==null) $order->set_status($status);
+            $order->calculate_totals();
+            $id=$order->save();
+            $fresh=wc_get_order($id);
+            if (!$fresh) throw new RuntimeException('order readback unavailable');
+            $actual=$fresh->get_items();
+            $verified=count($actual)===count($expected);
+            foreach ($expected as $item_id=>[$product_id,$quantity,$expected_total]) {
+                $item=$actual[$item_id]??null;
+                if (!$item || (int)($item->get_variation_id()?:$item->get_product_id())!==(int)$product_id
+                    || (int)$item->get_quantity()!==$quantity
+                    || wc_format_decimal($item->get_total(),wc_get_price_decimals())!==wc_format_decimal($expected_total,wc_get_price_decimals())) {
+                    $verified=false;
+                }
+            }
+            if ($status!==null && $fresh->get_status()!==preg_replace('/^wc-/','',$status)) $verified=false;
+            $result=self::mutation(array('order'=>self::order_snapshot($fresh)), $verified, 'order_line_readback');
+            if (!$verified) $result['readback_required_before_retry']=true;
+            return $result;
+        } catch (Throwable $error) {
+            // WooCommerce may already have persisted an order or fired hooks.
+            // Report its identity; never claim it was rolled back or retry blindly.
+            return self::mutation(array('order_id'=>$id,'readback_required_before_retry'=>true),false,'order_creation_incomplete');
+        }
+    }
+
 	private static function route_orders_manage( string $action, array $args ) {
 		$wc=self::require_woocommerce();if(is_wp_error($wc))return $wc;
-		if('create'===$action){$order=wc_create_order(array('customer_id'=>absint(self::v($args,'customer_id',0))));if(is_wp_error($order))return $order;foreach((array)self::v($args,'items',array()) as $row){if(!is_array($row))continue;$p=wc_get_product(absint($row['product_id']??0));if($p)$order->add_product($p,max(1,absint($row['quantity']??1)),isset($row['total'])?array('total'=>(float)$row['total']):array());}$billing=(array)self::v($args,'billing',array());$shipping=(array)self::v($args,'shipping',array());if($billing)$order->set_address($billing,'billing');if($shipping)$order->set_address($shipping,'shipping');if(self::v($args,'status',null))$order->set_status(sanitize_key((string)self::v($args,'status','pending')));$order->calculate_totals();$id=$order->save();return self::mutation(array('order'=>self::order_snapshot(wc_get_order($id))),(bool)wc_get_order($id));}
+        if ('create' === $action) return self::create_order_verified($args);
 		$order_id=absint(self::v($args,'order_id',self::v($args,'id',0)));
 		if('bulk_update'===$action){$ids=self::ids($args,'order_id','order_ids');$changes=(array)self::v($args,'changes',array());if(!$ids)return new WP_Error('prstudio_order_ids_required','order_ids obbligatori.',array('status'=>400));$items=[];$ok=0;foreach($ids as $id){$o=wc_get_order($id);if(!$o){$items[]=array('id'=>$id,'verified'=>false);continue;}if(isset($changes['status']))$o->set_status(sanitize_key((string)$changes['status']));if(isset($changes['billing']))$o->set_address((array)$changes['billing'],'billing');if(isset($changes['shipping']))$o->set_address((array)$changes['shipping'],'shipping');foreach((array)($changes['meta']??array()) as $k=>$v)$o->update_meta_data(sanitize_key((string)$k),$v);$o->save();$verified=(bool)wc_get_order($id);if(isset($changes['status']))$verified=$verified&&wc_get_order($id)->get_status()===sanitize_key((string)$changes['status']);if($verified)$ok++;$items[]=array('id'=>$id,'verified'=>$verified);}return self::mutation(array('processed'=>count($ids),'succeeded'=>$ok,'items'=>$items),$ok===count($ids));}
 		if('export'===$action){$ids=self::ids($args,'order_id','order_ids');if(!$ids&&function_exists('wc_get_orders'))$ids=wc_get_orders(array('limit'=>self::limit($args,50,self::MAX_BATCH),'return'=>'ids','status'=>'any'));$items=[];foreach($ids as $id){$o=wc_get_order($id);if($o)$items[]=self::order_snapshot($o);}return self::verified_no_change(array('orders'=>$items,'count'=>count($items),'exported_at'=>gmdate(DATE_ATOM)),'orders_export');}
