@@ -21,7 +21,7 @@ LOG = logging.getLogger(__name__)
 EFFECT_SCHEMA = 'rpsuite.task-effect.v1'
 EFFECT_RECEIPT_KIND = 'wordpress_effect'
 OUTBOX_MAX_ATTEMPTS = 8
-BROWSER_LIFECYCLE_ACTIONS = frozenset(('local.playwright.launch', 'local.playwright.navigate', 'local.playwright.close'))
+BROWSER_LIFECYCLE_ACTIONS = frozenset(('local.playwright.launch', 'local.playwright.navigate', 'local.playwright.close', 'local.playwright.click', 'local.playwright.fill', 'local.playwright.press'))
 PROCEDURE_READS = frozenset(('local.fs.read', 'local.fs.read_many', 'local.fs.stat', 'local.fs.hash', 'local.fs.list', 'local.fs.find'))
 
 

@@ -105,6 +105,8 @@ class BrowserProvider:
         if (page is None or page.is_closed() or owner is None
                 or not compare_digest(owner, args['_prstudio_owner_hash'])):
             return None
+        if operation in ('click', 'fill', 'press'):
+            return self._standalone_input_readback(page, operation, args, result, sid)
         observed_url = page.url
         if operation == 'launch' and observed_url != 'about:blank':
             return None
@@ -147,21 +149,108 @@ class BrowserProvider:
         locator = {key: args[key] for key in ('selector', 'role', 'name', 'text', 'exact') if key in args}
         if operation == 'observe':
             return self._act_impl(sid, 'observe', {**locator, 'timeout_ms': timeout_ms, 'max_chars': args.get('max_chars', 6000)})
-        if operation == 'click':
-            result = self._act_impl(sid, 'click', {**locator, 'timeout_ms': timeout_ms})
-            return {**result, 'session_id': sid, 'provider': 'playwright_local'}
-        if operation in ('fill', 'press'):
-            field = 'value' if operation == 'fill' else 'key'
-            value = args.get(field)
-            if not isinstance(value, str) or len(value) > (4000 if field == 'value' else 80):
-                raise ValueError('standalone_browser_invalid_input')
-            result = self._act_impl(sid, operation, {**locator, field: value, 'timeout_ms': timeout_ms})
-            return {**result, 'session_id': sid, 'provider': 'playwright_local'}
+        if operation in ('click', 'fill', 'press'):
+            return self._standalone_input(sid, operation, args, locator, timeout_ms)
         if operation == 'close':
             result = self._close_impl(sid)
             self._standalone_owners.pop(sid, None)
             return {**result, 'session_id': sid, 'provider': 'playwright_local', 'applicationAccepted': True}
         raise ValueError('standalone_browser_operation_unknown')
+
+    @staticmethod
+    def _input_digest(value):
+        return sha256(value.encode('utf-8')).hexdigest()
+
+    @staticmethod
+    def _input_target(operation, args):
+        target = {key: args[key] for key in ('selector', 'role', 'name', 'text', 'exact') if key in args}
+        if operation == 'press' and not any(k in target for k in ('selector','role','text')):
+            target = {'selector':'body'}
+        return target
+
+    @staticmethod
+    def _input_postcondition(args):
+        condition = args.get('postcondition')
+        if condition is None:
+            return None
+        if (not isinstance(condition, dict) or set(condition) != {'selector','text'}
+                or not isinstance(condition['selector'], str) or not 1 <= len(condition['selector']) <= 1000
+                or not isinstance(condition['text'], str) or len(condition['text']) > 4000):
+            raise ValueError('standalone_browser_invalid_postcondition')
+        return condition
+
+    def _input_text_state(self, page, condition, timeout):
+        loc = page.locator(condition['selector'])
+        count = loc.count()
+        return count, self._input_digest(loc.inner_text(timeout=timeout)) if count == 1 else None
+
+    def _standalone_input(self, sid, operation, args, locator, timeout):
+        page = self._page(sid)
+        target = self._input_target(operation,args)
+        loc = self._locator(page,target)
+        condition = self._input_postcondition(args) if operation != 'fill' else None
+        result = {'ok':True,'session_id':sid,'provider':'playwright_local','target':target,
+                  'applicationAccepted':False}
+        if operation in ('fill','press'):
+            field = 'value' if operation == 'fill' else 'key'
+            value = args.get(field)
+            if not isinstance(value,str) or len(value) > (4000 if operation=='fill' else 80):
+                raise ValueError('standalone_browser_invalid_input')
+        # A fill is proven by the exact input value, without returning plaintext.
+        if operation == 'fill':
+            loc.fill(value,timeout=timeout)
+            if loc.count()==1:
+                result['observed_sha256']=self._input_digest(loc.input_value(timeout=timeout))
+                result['applicationAccepted']=result['observed_sha256']==self._input_digest(value)
+            return result
+        # A click/keypress dispatch is not proof of an application effect.
+        # The caller can name an exact visible text postcondition; it must
+        # become true rather than merely have been true before the action.
+        before_count,before_digest=(self._input_text_state(page,condition,timeout) if condition else (0,None))
+        if operation=='click':
+            loc.click(timeout=timeout)
+        else:
+            loc.press(value,timeout=timeout)
+        if condition:
+            expected=self._input_digest(condition['text'])
+            result.update(before_count=before_count,before_sha256=before_digest)
+            deadline=time.monotonic()+min(timeout/1000,3.0)
+            while True:
+                count,digest=self._input_text_state(page,condition,timeout)
+                if (count==1 and digest==expected) or time.monotonic()>=deadline:
+                    break
+                page.wait_for_timeout(50)
+            result['observed_sha256']=digest
+            result['applicationAccepted']=(before_count in (0,1) and before_digest!=expected
+                and count==1 and digest==expected)
+        return result
+
+    def _standalone_input_readback(self,page,operation,args,result,sid):
+        target=self._input_target(operation,args)
+        if result.get('target')!=target:
+            return None
+        timeout=min(max(int(args.get('timeout_ms',15000)),500),25000)
+        evidence={'method':'playwright_input_postcondition','action':operation,
+                  'session_id':sid,'target':target,'present':True}
+        if operation=='fill':
+            loc=self._locator(page,target)
+            if loc.count()!=1:return None
+            expected=self._input_digest(args['value'])
+            observed=self._input_digest(loc.input_value(timeout=timeout))
+        else:
+            condition=self._input_postcondition(args)
+            if condition is None:return None
+            expected=self._input_digest(condition['text'])
+            count,observed=self._input_text_state(page,condition,timeout)
+            before_count=result.get('before_count')
+            before_digest=result.get('before_sha256')
+            if count!=1 or before_count not in (0,1) or before_digest==expected:return None
+            evidence.update(postcondition_selector_sha256=self._input_digest(condition['selector']),
+                            before_count=before_count,before_sha256=before_digest)
+            if operation=='press':evidence['key_sha256']=self._input_digest(args['key'])
+        if expected!=observed or result.get('observed_sha256')!=observed:return None
+        evidence.update(expected_sha256=expected,observed_sha256=observed)
+        return evidence
 
     def shutdown(self):
         if not (self._owner_thread and self._owner_thread.is_alive()):return {'ok':True}
