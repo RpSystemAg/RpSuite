@@ -265,14 +265,36 @@ final class PRSTUDIO_UC_Agency_Action_Executor {
 	private static function subscription(array $p){if(!function_exists('wcs_get_subscription'))return new WP_Error('prstudio_subscriptions_required','WooCommerce Subscriptions non disponibile.',array('status'=>503,'dependency'=>'woocommerce-subscriptions'));$id=absint(self::v($p,'subscription_id',self::v($p,'id',0)));$s=wcs_get_subscription($id);if(!$s)return new WP_Error('prstudio_subscription_not_found','Subscription non trovata.',array('status'=>404));$mode=sanitize_key((string)self::v($p,'mode','get'));if('get'===$mode)return self::read_result(array('id'=>$id,'status'=>$s->get_status(),'dates'=>$s->get_dates()),'subscription_read');if(in_array($mode,array('active','on-hold','cancelled','pending-cancel'),true)){$s->update_status($mode,'PR STUDIO enterprise action');$after=wcs_get_subscription($id);return self::write_result(array('id'=>$id,'status'=>$after->get_status()),$after->get_status()===$mode,'subscription_status_readback');}return new WP_Error('prstudio_subscription_mode','mode non supportato.',array('status'=>400));}
 	private static function chargeback(array $p){$o=self::order($p);if(is_wp_error($o))return $o;$submit=(bool)self::v($p,'submit_external',false);if($submit&&!has_filter('prstudio_enterprise_provider_execute_chargeback_dispute_handle'))return new WP_Error('prstudio_chargeback_provider_required','L’invio della contestazione al gateway richiede un provider reale. Senza submit_external viene gestito soltanto il fascicolo locale verificato.',array('status'=>503,'adapter_hook'=>'prstudio_enterprise_provider_execute_chargeback_dispute_handle'));$record=array('status'=>sanitize_key((string)self::v($p,'status','open')),'reference'=>sanitize_text_field((string)self::v($p,'reference','')),'reason'=>sanitize_textarea_field((string)self::v($p,'reason','')),'external_submitted'=>false,'updated_at'=>gmdate(DATE_ATOM));$o->update_meta_data('_prstudio_chargeback',$record);$o->add_order_note('PR STUDIO chargeback: '.$record['status'].' '.$record['reference']);$o->save();$after=(array)wc_get_order($o->get_id())->get_meta('_prstudio_chargeback',true);if($after!=$record)return self::write_result(array('order_id'=>$o->get_id(),'chargeback'=>$after),false,'chargeback_readback');if($submit){$ext=self::external_provider('chargeback_dispute_handle',array_merge($p,array('order_id'=>$o->get_id(),'local_record'=>$after)));if(is_wp_error($ext))return $ext;$record['external_submitted']=true;$record['external_verified']=true;$record['external_result']=self::redact_sensitive($ext);$o=wc_get_order($o->get_id());$o->update_meta_data('_prstudio_chargeback',$record);$o->save();$after=(array)wc_get_order($o->get_id())->get_meta('_prstudio_chargeback',true);return self::write_result(array('order_id'=>$o->get_id(),'chargeback'=>$after),!empty($after['external_submitted'])&&!empty($after['external_verified']),'chargeback_provider_and_readback');}return self::write_result(array('order_id'=>$o->get_id(),'chargeback'=>$after,'external_submitted'=>false),true,'chargeback_local_readback');}
 	private static function currency_rates(array $p){$rates=(array)self::v($p,'rates',array());if(!$rates)return new WP_Error('prstudio_currency_rates_required','rates obbligatorio; PR STUDIO non inventa tassi di cambio.',array('status'=>400));$clean=[];foreach($rates as $c=>$v){$code=strtoupper(preg_replace('/[^A-Z]/i','',(string)$c));if(strlen($code)===3&&is_numeric($v)&&$v>0)$clean[$code]=(float)$v;}if(!$clean)return new WP_Error('prstudio_currency_rates_invalid','Nessun tasso valido.',array('status'=>400));$record=array('base'=>strtoupper(sanitize_text_field((string)self::v($p,'base','EUR'))),'rates'=>$clean,'as_of'=>sanitize_text_field((string)self::v($p,'as_of',gmdate(DATE_ATOM))));$ok=self::set_state('finance','currency_rates',$record);return self::write_result($record,$ok&&self::get_state('finance','currency_rates')===$record,'currency_rate_readback');}
-	private static function support_ticket(array $p){$id=sanitize_key((string)self::v($p,'ticket_id',''));if(!$id)$id='ticket-'.substr(wp_generate_uuid4(),0,12);$record=array('id'=>$id,'subject'=>sanitize_text_field((string)self::v($p,'subject','')),'message'=>sanitize_textarea_field((string)self::v($p,'message','')),'customer_id'=>absint(self::v($p,'customer_id',0)),'order_id'=>absint(self::v($p,'order_id',0)),'priority'=>sanitize_key((string)self::v($p,'priority','normal')),'status'=>sanitize_key((string)self::v($p,'status','open')),'route'=>sanitize_key((string)self::v($p,'route','support')),'updated_at'=>gmdate(DATE_ATOM));$ok=self::set_state('support_tickets',$id,$record);return self::write_result(array('ticket'=>$record),$ok&&self::get_state('support_tickets',$id)===$record,'ticket_state_readback');}
+	private static function support_ticket(array $p){$id=sanitize_key((string)self::v($p,'ticket_id',''));if(!$id)$id='ticket-'.substr(wp_generate_uuid4(),0,12);$record=array('id'=>$id,'subject'=>sanitize_text_field((string)self::v($p,'subject','')),'message'=>sanitize_textarea_field((string)self::v($p,'message','')),'customer_id'=>absint(self::v($p,'customer_id',0)),'order_id'=>absint(self::v($p,'order_id',0)),'priority'=>sanitize_key((string)self::v($p,'priority','normal')),'status'=>sanitize_key((string)self::v($p,'status','open')),'route'=>sanitize_key((string)self::v($p,'route','support')),'updated_at'=>gmdate(DATE_ATOM));$stored=self::put_record('support_tickets',$id,$record);if(is_wp_error($stored))return $stored;return self::write_result(array('ticket'=>$stored),$stored===$record,'durable_ticket_readback');}
 	private static function chatbot(array $p){$q=sanitize_text_field((string)self::v($p,'query',self::v($p,'message','')));if(!$q)return new WP_Error('prstudio_chatbot_query','query/message obbligatorio.',array('status'=>400));$posts=get_posts(array('post_type'=>'any','post_status'=>'publish','s'=>$q,'posts_per_page'=>self::limit($p,5,20)));$sources=[];foreach($posts as $post)$sources[]=array('post_id'=>$post->ID,'title'=>$post->post_title,'url'=>get_permalink($post),'excerpt'=>wp_trim_words(wp_strip_all_tags($post->post_content),50));$answer=$sources?('Risultati locali pertinenti: '.implode('; ',array_map(fn($x)=>$x['title'],$sources))):'Nessun contenuto locale corrispondente trovato.';return self::read_result(array('query'=>$q,'answer'=>$answer,'sources'=>$sources,'generation'=>'deterministic_local_search'),'local_content_search');}
 	private static function chat_handoff(array $p){
 		if ( has_filter( 'prstudio_enterprise_provider_execute_live_chat_handoff' ) ) { return self::external_provider( 'live_chat_handoff', $p ); }
-		$id='handoff-'.substr(wp_generate_uuid4(),0,12);$record=array('id'=>$id,'customer_id'=>absint(self::v($p,'customer_id',0)),'channel'=>sanitize_key((string)self::v($p,'channel','manual')),'target'=>sanitize_text_field((string)self::v($p,'target','support')),'context'=>sanitize_textarea_field((string)self::v($p,'context','')),'status'=>'queued','created_at'=>gmdate(DATE_ATOM));$ok=self::set_state('chat_handoffs',$id,$record);
-		$notify = sanitize_email( (string) self::v( $p, 'notify_email', get_option( 'admin_email' ) ) ); $sent = $notify ? wp_mail( $notify, 'PR STUDIO live chat handoff '.$id, $record['target']."\n".$record['context'] ) : false;
-		$record['notification_sent']=(bool)$sent;$record['notification_email']=$notify;$record['delivery']='local_queue_and_email';self::set_state('chat_handoffs',$id,$record);
-		return self::write_result(array('handoff'=>$record),$ok&&self::get_state('chat_handoffs',$id)===$record&&($notify?(bool)$sent:true),'handoff_state_and_notification');
+		$id=sanitize_key((string)self::v($p,'handoff_id',''));if(!$id)$id='handoff-'.substr(wp_generate_uuid4(),0,12);
+		$notify=sanitize_email((string)self::v($p,'notify_email',get_option('admin_email')));
+		$record=array('id'=>$id,'customer_id'=>absint(self::v($p,'customer_id',0)),'channel'=>sanitize_key((string)self::v($p,'channel','manual')),'target'=>sanitize_text_field((string)self::v($p,'target','support')),'context'=>sanitize_textarea_field((string)self::v($p,'context','')),'status'=>'queued','created_at'=>gmdate(DATE_ATOM),'notification_sent'=>false,'notification_email'=>$notify,'delivery'=>'local_queue_and_email','notification_status'=>$notify?'pending':'not_requested');
+		$created=self::record_mutate('chat_handoffs',static function($rows)use($id,$record){
+			if(isset($rows[$id])){
+				$existing=$rows[$id];
+				foreach(array('customer_id','channel','target','context','notification_email') as $key){
+					if(($existing[$key]??null)!==$record[$key])return new WP_Error('prstudio_handoff_id_conflict','Handoff ID already used for different data.',array('status'=>409));
+				}
+				return array('records'=>$rows,'result'=>array('created'=>false,'record'=>$existing));
+			}
+			$rows[$id]=$record;return array('records'=>$rows,'result'=>array('created'=>true,'record'=>$record));
+		});
+		if(is_wp_error($created))return $created;
+		if(!$created['created']){
+			$existing=$created['record'];$verified=in_array($existing['notification_status']??'',array('not_requested','sent'),true);
+			return self::write_result(array('handoff'=>$existing,'idempotent_reuse'=>true),$verified,'durable_handoff_reuse');
+		}
+		if(!$notify)return self::write_result(array('handoff'=>$record),true,'durable_handoff_queue');
+		// Once claimed, notification retries require separate reconciliation:
+		// never resend a pending/failed notification on reuse of the same ID.
+		$sent=wp_mail($notify,'PR STUDIO live chat handoff '.$id,$record['target']."\n".$record['context']);
+		$record['notification_sent']=(bool)$sent;$record['notification_status']=$sent?'sent':'failed';
+		$stored=self::put_record('chat_handoffs',$id,$record);
+		if(is_wp_error($stored))return self::write_result(array('handoff'=>$record,'verification_warning'=>'handoff_notification_readback_failed'),false,'handoff_state_and_notification');
+		return self::write_result(array('handoff'=>$stored),$stored===$record&&(bool)$sent,'durable_handoff_state_and_notification');
 	}
 
 	private static function refund(array $p){$o=self::order($p);if(is_wp_error($o))return $o;if(!function_exists('wc_create_refund'))return new WP_Error('prstudio_wc_refund_required','wc_create_refund non disponibile.',array('status'=>503));$amount=(float)self::v($p,'amount',$o->get_remaining_refund_amount());if($amount<=0)return new WP_Error('prstudio_refund_amount','amount deve essere > 0.',array('status'=>400));$refund=wc_create_refund(array('order_id'=>$o->get_id(),'amount'=>$amount,'reason'=>sanitize_text_field((string)self::v($p,'reason','PR STUDIO refund')),'refund_payment'=>(bool)self::v($p,'refund_payment',false),'restock_items'=>(bool)self::v($p,'restock_items',false)));if(is_wp_error($refund))return $refund;$loaded=wc_get_order($refund->get_id());return self::write_result(array('order_id'=>$o->get_id(),'refund_id'=>$refund->get_id(),'amount'=>(float)$refund->get_amount()),(bool)$loaded,'refund_order_readback');}
@@ -310,29 +332,87 @@ final class PRSTUDIO_UC_Agency_Action_Executor {
 	}
 	private static function policy_page(array $p,string $kind){$id=absint(self::v($p,'post_id',0));if('privacy'===$kind&&!$id)$id=(int)get_option('wp_page_for_privacy_policy');$title=sanitize_text_field((string)self::v($p,'title',$kind==='privacy'?'Privacy Policy':'Termini e Condizioni'));$content=(string)self::v($p,'content','');if(!$content)return new WP_Error('prstudio_policy_content','content obbligatorio; PR STUDIO non inventa testo legale.',array('status'=>400));$content=wp_kses_post($content);$data=array('post_type'=>'page','post_status'=>sanitize_key((string)self::v($p,'status','draft')),'post_title'=>$title,'post_content'=>$content);if($id)$data['ID']=$id;$r=$id?wp_update_post(wp_slash($data),true):wp_insert_post(wp_slash($data),true);if(is_wp_error($r))return $r;$id=(int)$r;if('privacy'===$kind)update_option('wp_page_for_privacy_policy',$id);$after=get_post($id);return self::write_result(array('post_id'=>$id,'kind'=>$kind,'status'=>$after?$after->post_status:null,'url'=>get_permalink($id)),(bool)$after&&$after->post_content===$content,'policy_page_readback');}
 	private static function privacy_request(array $p){if(!function_exists('wp_create_user_request'))return new WP_Error('prstudio_privacy_api_required','WordPress privacy request API non disponibile.',array('status'=>503));$email=sanitize_email((string)self::v($p,'email',''));$type=sanitize_key((string)self::v($p,'type','export_personal_data'));if(!$email||!in_array($type,array('export_personal_data','remove_personal_data'),true))return new WP_Error('prstudio_privacy_args','email e type export_personal_data/remove_personal_data obbligatori.',array('status'=>400));$id=wp_create_user_request($email,$type);if(is_wp_error($id))return $id;$post=get_post($id);return self::write_result(array('request_id'=>$id,'email'=>$email,'type'=>$type,'status'=>$post?$post->post_status:null),(bool)$post,'privacy_request_readback');}
-	private static function state_record( string $section, array $p, string $idkey ) {
-		$operation = sanitize_key( (string) self::v( $p, 'operation', 'upsert' ) );
-		$records = self::get_state( $section ); $records = is_array( $records ) ? $records : array();
-		$id = sanitize_key( (string) self::v( $p, $idkey, self::v( $p, 'id', '' ) ) );
-		if ( 'list' === $operation ) { return self::read_result( array( 'items' => array_values( $records ), 'count' => count( $records ), 'section' => $section ), 'state_collection_readback' ); }
-		if ( 'get' === $operation ) { if ( ! $id || ! isset( $records[ $id ] ) ) { return new WP_Error( 'prstudio_state_record_missing', 'Record non trovato.', array( 'status' => 404, 'section' => $section, $idkey => $id ) ); } return self::read_result( array( $idkey => $id, 'record' => $records[ $id ] ), 'state_record_readback' ); }
-		if ( 'delete' === $operation ) {
-			if ( ! $id || ! isset( $records[ $id ] ) ) { return new WP_Error( 'prstudio_state_record_missing', 'Record non trovato.', array( 'status' => 404, 'section' => $section, $idkey => $id ) ); }
-			$state = self::state(); unset( $state[ $section ][ $id ] ); if ( empty( $state[ $section ] ) ) { $state[ $section ] = array(); } $ok = self::save_state( $state ); $after = self::get_state( $section, $id );
-			return self::write_result( array( $idkey => $id, 'deleted' => true, 'section' => $section ), $ok && null === $after, 'state_delete_readback' );
-		}
-		if ( 'transition' === $operation ) {
-			if ( ! $id || ! isset( $records[ $id ] ) ) { return new WP_Error( 'prstudio_state_record_missing', 'Record non trovato per la transizione.', array( 'status' => 404, 'section' => $section, $idkey => $id ) ); }
-			$status = sanitize_key( (string) self::v( $p, 'status', '' ) ); if ( ! $status ) { return new WP_Error( 'prstudio_state_status_required', 'status è obbligatorio per transition.', array( 'status' => 400 ) ); }
-			$record = $records[ $id ]; $record['status'] = $status; $record['updated_at'] = gmdate( DATE_ATOM ); $record['history'] = is_array( $record['history'] ?? null ) ? $record['history'] : array(); $record['history'][] = array( 'status' => $status, 'at' => $record['updated_at'], 'note' => sanitize_text_field( (string) self::v( $p, 'note', '' ) ) );
-			$ok = self::set_state( $section, $id, $record ); return self::write_result( array( $idkey => $id, 'record' => $record ), $ok && self::get_state( $section, $id ) === $record, 'state_transition_readback' );
-		}
-		if ( ! in_array( $operation, array( 'upsert','set' ), true ) ) { return new WP_Error( 'prstudio_state_operation_invalid', 'Operazione lifecycle non valida.', array( 'status' => 400, 'operation' => $operation, 'section' => $section ) ); }
-		if ( ! $id ) { $id = sanitize_key( $section . '-' . substr( wp_generate_uuid4(), 0, 12 ) ); }
-		$current = is_array( $records[ $id ] ?? null ) ? $records[ $id ] : array(); $data = self::redact_sensitive( $p ); unset( $data['operation'], $data[ $idkey ], $data['id'] );
-		$record = array_replace( $current, array( 'id' => $id, 'data' => array_replace( is_array( $current['data'] ?? null ) ? $current['data'] : array(), $data ), 'status' => sanitize_key( (string) self::v( $p, 'status', $current['status'] ?? 'active' ) ), 'created_at' => $current['created_at'] ?? gmdate( DATE_ATOM ), 'updated_at' => gmdate( DATE_ATOM ) ) );
-		$ok = self::set_state( $section, $id, $record ); return self::write_result( array( $idkey => $id, 'record' => $record, 'lifecycle_operations' => array( 'list','get','upsert','transition','delete' ) ), $ok && self::get_state( $section, $id ) === $record, 'state_lifecycle_readback' );
+
+	// Actual business records are not operational job history. Keep separate,
+	// non-autoloaded, bounded collections; never evict a confirmed record.
+	private const RECORD_SECTIONS = array('marketplaces','affiliate_programs','influencer_collabs','vendor_contracts','support_tickets','chat_handoffs');
+	private const RECORD_MAX_BYTES = 131072;
+	private const RECORD_MAX_ROWS = 256;
+	private static function record_option(string $section): string {
+		if (!in_array($section,self::RECORD_SECTIONS,true)) throw new InvalidArgumentException('Unknown business record section');
+		return 'prstudio_agency_records_v1_'.$section;
 	}
+	private static function record_read(string $section) {
+		global $wpdb;
+		$option=self::record_option($section);
+		$row=$wpdb->get_row($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1",$option),ARRAY_A);
+		if ($wpdb->last_error) return new WP_Error('prstudio_record_read_failed','Business record store unavailable.',array('status'=>503));
+		if (!is_array($row)) return array('raw'=>null,'records'=>array());
+		$raw=(string)$row['option_value'];$records=maybe_unserialize($raw);
+		if (!is_array($records)) return new WP_Error('prstudio_record_store_invalid','Business record store is invalid.',array('status'=>500));
+		return array('raw'=>$raw,'records'=>$records);
+	}
+	private static function record_mutate(string $section,callable $mutate) {
+		global $wpdb;
+		$option=self::record_option($section);
+		$lock='rpsuite_records_'.substr(hash('sha256',DB_NAME.'|'.$wpdb->options.'|'.$section),0,40);
+		if ('1'!==(string)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, %d)',$lock,2))) return new WP_Error('prstudio_record_busy','Business record store busy or unavailable.',array('status'=>409));
+		try {
+			$before=self::record_read($section);if(is_wp_error($before))return $before;
+			$change=$mutate($before['records']);if(is_wp_error($change))return $change;
+			$records=$change['records'];$raw=maybe_serialize($records);
+			if(count($records)>self::RECORD_MAX_ROWS||strlen($raw)>self::RECORD_MAX_BYTES) return new WP_Error('prstudio_record_capacity','Business record capacity reached; existing records preserved.',array('status'=>409,'max_rows'=>self::RECORD_MAX_ROWS,'max_bytes'=>self::RECORD_MAX_BYTES));
+			if($raw!==$before['raw']){
+				if(null===$before['raw']){
+					$changed=$wpdb->query($wpdb->prepare("INSERT IGNORE INTO {$wpdb->options} (option_name,option_value,autoload) VALUES (%s,%s,%s)",$option,$raw,'no'));
+				}else{
+					$changed=$wpdb->query($wpdb->prepare("UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND BINARY option_value = BINARY %s",$raw,$option,$before['raw']));
+				}
+				if(1!==(int)$changed)return new WP_Error('prstudio_record_conflict','Business record write failed or changed concurrently.',array('status'=>409));
+				wp_cache_delete($option,'options');wp_cache_delete('notoptions','options');
+			}
+			$after=self::record_read($section);
+			if(is_wp_error($after)||$after['raw']!==$raw)return new WP_Error('prstudio_record_readback_failed','Business record readback differs.',array('status'=>503));
+			return $change['result'];
+		}finally{$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock));}
+	}
+	private static function put_record(string $section,string $id,array $record) {
+		return self::record_mutate($section,static function($rows)use($id,$record){$rows[$id]=$record;return array('records'=>$rows,'result'=>$record);});
+	}
+	private static function state_record( string $section, array $p, string $idkey ) {
+		$operation=sanitize_key((string)self::v($p,'operation','upsert'));
+		$id=sanitize_key((string)self::v($p,$idkey,self::v($p,'id','')));
+		if(in_array($operation,array('list','get'),true)){
+			$state=self::record_read($section);if(is_wp_error($state))return $state;$records=$state['records'];
+			if('list'===$operation)return self::read_result(array('items'=>array_values($records),'count'=>count($records),'section'=>$section),'durable_record_collection');
+			if(!$id||!isset($records[$id]))return new WP_Error('prstudio_state_record_missing','Record not found.',array('status'=>404,'section'=>$section));
+			return self::read_result(array($idkey=>$id,'record'=>$records[$id]),'durable_record_readback');
+		}
+		if(!in_array($operation,array('upsert','set','transition','delete'),true))return new WP_Error('prstudio_state_operation_invalid','Invalid lifecycle operation.',array('status'=>400));
+		if(!$id&&in_array($operation,array('upsert','set'),true))$id=sanitize_key($section.'-'.substr(wp_generate_uuid4(),0,12));
+		$result=self::record_mutate($section,static function($records)use($section,$p,$idkey,$id,$operation){
+			$current=$records[$id]??null;
+			if(in_array($operation,array('delete','transition'),true)&&(!$id||!is_array($current)))return new WP_Error('prstudio_state_record_missing','Record not found.',array('status'=>404,'section'=>$section));
+			if('delete'===$operation){unset($records[$id]);return array('records'=>$records,'result'=>array($idkey=>$id,'deleted'=>true,'section'=>$section));}
+			if('transition'===$operation){
+				$status=sanitize_key((string)self::v($p,'status',''));if(!$status)return new WP_Error('prstudio_state_status_required','status required.',array('status'=>400));
+				$record=$current;$record['status']=$status;$record['updated_at']=gmdate(DATE_ATOM);
+				$note=sanitize_text_field((string)self::v($p,'note',''));
+				$history=is_array($current['history']??null)?$current['history']:array();
+				$last=$history?end($history):null;
+				if(is_array($last)&&($last['status']??null)===$status&&($last['note']??null)===$note&&($current['status']??null)===$status){$record=$current;}
+				else{$history[]=array('status'=>$status,'at'=>$record['updated_at'],'note'=>$note);$record['history']=$history;}
+			}else{
+				$current=is_array($current)?$current:array();$data=self::redact_sensitive($p);unset($data['operation'],$data[$idkey],$data['id']);
+				$record=array_replace($current,array('id'=>$id,'data'=>array_replace(is_array($current['data']??null)?$current['data']:array(),$data),'status'=>sanitize_key((string)self::v($p,'status',$current['status']??'active')),'created_at'=>$current['created_at']??gmdate(DATE_ATOM),'updated_at'=>gmdate(DATE_ATOM)));
+			}
+			$records[$id]=$record;
+			return array('records'=>$records,'result'=>array($idkey=>$id,'record'=>$record,'lifecycle_operations'=>array('list','get','upsert','transition','delete')));
+		});
+		if(is_wp_error($result))return $result;
+		return self::write_result($result,true,'durable_record_readback');
+	}
+
 	private static function keyword_monitor(array $p,string $kind){$keywords=array_values(array_filter(array_map('sanitize_text_field',(array)self::v($p,'keywords',array()))));if(!$keywords)return new WP_Error('prstudio_keywords_required','keywords obbligatorio.',array('status'=>400));$f=self::fetch_sources($p);if(isset($f['error']))return $f['error'];$hits=[];foreach($f['items'] as $i){$text=mb_strtolower(self::text_from_html((string)($i['body']??'')));$found=[];foreach($keywords as $kw)if(str_contains($text,mb_strtolower($kw)))$found[]=$kw;$hits[]=array('url'=>$i['url'],'status'=>$i['status']??0,'keywords'=>$found,'match_count'=>count($found));}return self::read_result(array('kind'=>$kind,'keywords'=>$keywords,'sources'=>$hits),'bounded_source_keyword_scan');}
 	private static function compliance(array $p){$issues=[];$privacy=(int)get_option('wp_page_for_privacy_policy');if(!$privacy||!get_post($privacy))$issues[]='privacy_policy_missing';if(!is_ssl())$issues[]='https_not_detected';$consent=self::get_state('legal','cookie_consent');if(!is_array($consent)||empty($consent['enabled']))$issues[]='managed_cookie_consent_not_enabled';$admin=get_option('admin_email');if(!is_email($admin))$issues[]='admin_email_invalid';return self::read_result(array('issues'=>$issues,'passed'=>!$issues,'scope'=>'technical_configuration_check_not_legal_advice','requested_framework'=>sanitize_text_field((string)self::v($p,'framework','general'))),'wordpress_compliance_checks');}
 	private static function waf(array $p){$mode=sanitize_key((string)self::v($p,'mode','list'));$rules=(array)self::get_state('security','waf_rules');if('list'===$mode)return self::read_result(array('rules'=>$rules,'count'=>count($rules)),'waf_state');$id=sanitize_key((string)self::v($p,'rule_id',''));if('remove'===$mode){if(!$id||!isset($rules[$id]))return new WP_Error('prstudio_waf_rule_not_found','rule_id non trovato.',array('status'=>404));unset($rules[$id]);$ok=self::set_state('security','waf_rules',$rules);return self::write_result(array('removed'=>$id,'remaining'=>count($rules)),$ok&&!isset(((array)self::get_state('security','waf_rules'))[$id]),'waf_readback');}if(!$id)$id='rule-'.substr(wp_generate_uuid4(),0,10);$kind=sanitize_key((string)self::v($p,'kind','ip'));$value=sanitize_text_field((string)self::v($p,'value',''));if(!$value||!in_array($kind,array('ip','path','user_agent'),true))return new WP_Error('prstudio_waf_rule_args','kind ip/path/user_agent e value obbligatori.',array('status'=>400));$rules[$id]=array('id'=>$id,'kind'=>$kind,'value'=>$value,'enabled'=>(bool)self::v($p,'enabled',true));$ok=self::set_state('security','waf_rules',$rules);return self::write_result(array('rule'=>$rules[$id]),$ok,'waf_readback');}

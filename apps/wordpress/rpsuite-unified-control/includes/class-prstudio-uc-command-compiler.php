@@ -2628,20 +2628,35 @@ final class PRSTUDIO_UC_Command_Compiler {
         // The multiplexed static capability remains conservative (schedule
         // can write). Only the reviewed native run reads the persisted model.
         // Never reclassify another capability or a registered adapter.
-        if ( 'legacy.direct.recommendation-engine-serve' === $canonical
+        $native_record_reads = array(
+            'legacy.direct.marketplace-onboarding'=>'marketplace_onboarding',
+            'legacy.direct.affiliate-program-manage'=>'affiliate_program_manage',
+            'legacy.direct.influencer-collab-track'=>'influencer_collab_track',
+            'legacy.direct.vendor-contract-manage'=>'vendor_contract_manage',
+        );
+        $native_action=$native_record_reads[$canonical]??null;
+        $payload=$arguments['payload']??null;
+        $is_native_record_read=$native_action!==null && is_array($payload)
+            && in_array($payload['operation']??null,array('get','list'),true)
+            && function_exists('has_filter') && !has_filter('prstudio_ai_bridge_execute_'.$native_action)
+            && class_exists('PRSTUDIO_UC_Agency_Action_Executor')
+            && PRSTUDIO_UC_Agency_Action_Executor::supports($native_action);
+        if ( ( 'legacy.direct.recommendation-engine-serve' === $canonical || $is_native_record_read )
             && 'capability' === $kind && $out['capability'] === $canonical
             && 'wordpress_native' === $out['executor_lane']
             && 'run' === ($arguments['execution_mode'] ?? '')
             && class_exists('PRSTUDIO_Agency') && function_exists('has_filter')
-            && !has_filter('prstudio_ai_bridge_execute_recommendation_engine_serve')
-            && class_exists('PRSTUDIO_UC_Agency_Action_Executor') && PRSTUDIO_UC_Agency_Action_Executor::supports('recommendation_engine_serve') ) {
+            && ( $is_native_record_read || ( !has_filter('prstudio_ai_bridge_execute_recommendation_engine_serve')
+                && class_exists('PRSTUDIO_UC_Agency_Action_Executor') && PRSTUDIO_UC_Agency_Action_Executor::supports('recommendation_engine_serve') ) ) ) {
             $out['read_only'] = true;
             $out['mutation'] = false;
+            $out['destructive'] = false;
             $out['site_effect'] = 'read';
             $out['runtime_effect'] = 'read';
             if (is_array($out['operation_contract'] ?? null)) {
                 $out['operation_contract']['read_only'] = true;
                 $out['operation_contract']['mutation'] = false;
+                $out['operation_contract']['destructive'] = false;
                 $out['operation_contract']['effect_scope'] = 'native_run_only';
             }
         }

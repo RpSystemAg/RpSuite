@@ -332,7 +332,17 @@ final class PRSTUDIO_Agency {
 		// Legacy Agency queue mode is deliberately coerced to same-request execution.
 		// Durable continuation belongs to the unified Local Core / Store path, never wp_options.
 		$created = self::create_job( $action, $payload, (string) ( $args['idempotency_key'] ?? '' ), (int) ( $args['priority'] ?? 10 ), 'running' );
-		if ( ! empty( $created['idempotent_reuse'] ) ) { return $created + array( 'storage_scope' => 'request' ); }
+		if ( ! empty( $created['idempotent_reuse'] ) ) {
+			$prior = $created['job'];
+			if ( ($prior['action'] ?? '') !== $action || ($prior['payload_hash'] ?? '') !== $hash ) {
+				return new WP_Error('prstudio_agency_idempotency_conflict','Idempotency key already used for a different action or payload.',array('status'=>409));
+			}
+			$outcome = $prior['result']['outcome'] ?? null;
+			if ( is_array($outcome) && 'completed' === ($prior['status'] ?? '') ) {
+				return array_merge($created,self::normalize_job_outcome($outcome),array('storage_scope'=>'request','queue_mode_coerced_inline'=>'queue' === $mode));
+			}
+			return $created + array('storage_scope'=>'request');
+		}
 		$job = $created['job']; $result = self::run_job( $job, $payload );
 		if ( is_array( $result ) ) { $result['storage_scope'] = 'request'; $result['queue_mode_coerced_inline'] = ( 'queue' === $mode ); }
 		return $result;

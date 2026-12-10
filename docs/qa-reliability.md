@@ -5,6 +5,10 @@ technical source tags `rpsuite-qa-<commit-prefix>`, preserving the single public
 RpConnectorSystem delivery branch and its repository rules. It extends the existing
 incremental runner; it is not a production deployment.
 
+## Mandatory completion policy
+
+Read [AGENTS.md](../AGENTS.md) before any QA, development or publication. Known fixable defects must be corrected and independently retested within the current consolidation task, not deferred to a later review. The overall acceptance gate stays blocked until evidence is complete.
+
 ## First increment
 
 - Rebuild the static inventory from shipped catalogs and validate shard hashes,
@@ -108,3 +112,7 @@ records are persisted in the model.
 
 - `test-shadow-data-wave4.php` requires the isolated WP/Woo wp-load.php. It verifies local chargeback dossier, deterministic local search, pending privacy request, technical compliance checks, provided reputation ratings and warehouse export with independent file hash. Unconfigured external provider modes must fail without claiming success. No provider submission is tested.
 - `test-shadow-http-wave5.php` requires the dedicated disposable fixture DB, a fresh state JSON path and explicit phase (`setup`, `verify`, `remove`, `cleanup`). Run `setup`; start a PHP HTTP server bound exclusively to 127.0.0.1:39474 with WordPress front controller and real request URI preserved. Read paths from the generated state file. Confirm WAF path returns 403 Forbidden and home returns 200. Request target with redirect following disabled and cookie persistence enabled; require 302 to either local variant, then repeat with same cookies and require identical destination. Request that variant twice with prstudio_ab_conversion equal to the experiment ID. Run `verify` to confirm one exposure, one conversion, and independent metrics. Run `remove` and confirm former blocked path no longer returns 403 or 5xx. Always run `cleanup` and shut down the isolated HTTP/DB services, restoring any fixture-only request URI override. Do not execute against production. A/B status is an additional native operation, not a separate shadow owner.
+
+### Durable local business records
+
+Run test-shadow-durable-records-wave6.php with isolated wp-load.php, phase and a new fixture state JSON path outside source. Run setup, verify, verify2 and always cleanup; each is a separate PHP process. Covers local marketplace, affiliate, influencer, vendor, support and handoff records, read-only admission, explicit-ID replay, capacity and independent DB lock refusal. Email is forbidden by fixture; provider absence is not a successful integration. The non-autoloaded collections have explicit 256-record and 128 KiB limits per section; saturation must preserve existing records. No production data is used.
