@@ -1,7 +1,7 @@
 name: QA Factory
 on:
   push:
-    tags: ['rpsuite-qa-factory-*']
+    tags: ['rpsuite-qa-factory-*', 'rpsuite-build-*']
   workflow_dispatch:
 permissions:
   contents: read
@@ -92,3 +92,102 @@ jobs:
           path: ${{ runner.temp }}/factory-summary/
           if-no-files-found: error
           retention-days: 14
+
+  system:
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        include:
+          - {group: catalog, os: ubuntu-24.04}
+          - {group: security, os: ubuntu-24.04}
+          - {group: workflow, os: ubuntu-24.04}
+          - {group: resilience, os: ubuntu-24.04}
+          - {group: windows, os: windows-2025}
+          - {group: browser-bridge, os: ubuntu-24.04}
+          - {group: release, os: ubuntu-24.04}
+          - {group: acceptance-wire, os: ubuntu-24.04}
+          - {group: chrome-0, os: ubuntu-24.04}
+          - {group: chrome-1, os: ubuntu-24.04}
+          - {group: chrome-2, os: ubuntu-24.04}
+          - {group: chrome-3, os: ubuntu-24.04}
+          - {group: browser-real, os: ubuntu-24.04}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - name: Preserve source bytes on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24
+      - name: Isolated document readers and 7-Zip
+        if: matrix.group == 'windows'
+        shell: pwsh
+        run: |
+          python -m pip --isolated install --only-binary=:all: --require-hashes -r apps/windows/install/requirements-document-readers.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $tool = Join-Path $env:ProgramFiles '7-Zip/7z.exe'
+          if (!(Test-Path $tool)) { throw '7-Zip is unavailable on the hosted Windows runner.' }
+          "RPSUITE_7ZIP=$tool" >> $env:GITHUB_ENV
+      - name: Pinned generative testing engine
+        if: matrix.group == 'resilience'
+        run: python -m pip --isolated install --only-binary=:all: --require-hashes -r tools/qa-stateful-requirements.txt
+      - name: Pinned Playwright and actual Chromium
+        if: matrix.group == 'browser-real'
+        run: |
+          python -m pip --isolated install --only-binary=:all: --require-hashes -r tools/qa-browser-requirements.txt
+          python -m playwright install --with-deps chromium
+      - name: Execute system group with durable receipts
+        shell: pwsh
+        run: python -B tools/qa_system.py run --group "${{ matrix.group }}" --out "$env:RUNNER_TEMP/system-receipts"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: system-${{ matrix.group }}
+          path: ${{ runner.temp }}/system-receipts/
+          if-no-files-found: error
+          retention-days: 14
+  system-evidence:
+    if: always()
+    needs: system
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        continue-on-error: true
+        with:
+          pattern: system-*
+          path: ${{ runner.temp }}/system-results
+      - run: python3 -B tools/qa_system.py merge --artifacts "$RUNNER_TEMP/system-results" --out "$RUNNER_TEMP/system-summary/summary.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: system-summary
+          path: ${{ runner.temp }}/system-summary/
+          if-no-files-found: error
+          retention-days: 14
+  campaign-gate:
+    if: always()
+    needs: [evidence, system-evidence]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every hosted campaign gate
+        env:
+          WP_GATE: ${{ needs.evidence.result }}
+          SYSTEM_GATE: ${{ needs.system-evidence.result }}
+        run: |
+          echo "WordPress campaign: $WP_GATE; system campaign: $SYSTEM_GATE"
+          test "$WP_GATE" = success
+          test "$SYSTEM_GATE" = success
+          echo "Hosted scopes passed. Operational product acceptance remains a separate required gate."

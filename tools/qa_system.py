@@ -1,0 +1,164 @@
+"""System-wide campaign: reuse qa_runner receipts, add real-runtime and generative probes.
+
+No source fixture is promoted to operational acceptance. The result enumerates
+all deferred integration prerequisites, even if every runnable case succeeds.
+"""
+import argparse
+from collections import Counter
+import json
+import os
+from pathlib import Path
+import subprocess as sp
+import sys
+import time
+
+import qa_factory as factory
+import qa_runner as runner
+
+ROOT=runner.ROOT
+BASE_GROUPS={
+    "catalog": ("capability-inventory","compiler-aliases","compound-routing","qa-self"),
+    "security": ("admission","oauth-refresh"),
+    "workflow": ("workflow-index","workflow-catalog","workflow-continuity","workflow-dry-run","workflow_receipts"),
+    "resilience": ("gateway-continuity","gateway-worker","frontend-native-idempotency","reliability-write-read","reliability-stale-write","reliability-outside-root","reliability-append-recovery"),
+    "windows": ("archive_effect","build_paths","document_reader","fs_read_integrity","fs_watch","path_policy","process_effect_evidence","process_output","wordpress_worker"),
+    "browser-bridge": ("browser-status-page","playwright-route","browser_bridge"),
+    "release": ("chatgpt-distribution",),
+    "acceptance-wire": ("local-effect-wire","core-maintenance","term-meta"),
+}
+EXTRAS={
+    "catalog": ("inventory","discovery"),
+    "resilience": ("stateful-worker",),
+    "browser-real": ("browser-runtime","php-receipt-verifier"),
+    "release": ("component-packages",),
+}
+OS_GROUPS={"windows","browser-bridge"}
+GROUPS=tuple(BASE_GROUPS)+tuple("chrome-"+str(i) for i in range(4))+("browser-real",)
+GAPS={
+    "shadow": "Every one of 95 effects must be independently tested; external provider modes remain distinct.",
+    "wordpress": "Full capability families, real checkout, and provider-specific fixtures beyond current tests.",
+    "browser": "All declared CDP/Playwright operations, actual Chrome extension and native host, not only JS fixtures.",
+    "windows": "Exact distributed installer, full Windows reboot and actual user-machine environment.",
+    "security": "Full OAuth/HTTP admission with real installed plugin and cross-client negative cases.",
+    "resilience": "Real process crash, reboot, concurrent leases, timeout and retry coverage for each effect class.",
+    "workflow": "Real execution of independent workflow families; dry-run is not effect verification.",
+    "release": "Exact source-linked installer/attestations and distribution preflight; never substitute source package checks.",
+    "acceptance": "Actual ChatGPT through authorized isolated RpConnector and live provider integrations where authorized.",
+}
+SCOPE="system source and isolated runtime fixtures; not full operational acceptance"
+
+def assignment():
+    cases=runner.catalog()
+    mapping={name:list(names) for name,names in BASE_GROUPS.items()}
+    for i in range(4):
+        mapping["chrome-"+str(i)]=[c.name for c in sorted((c for c in cases if c.scope=="chrome"),key=lambda c:c.name)[i::4]]
+    mapping["browser-real"]=[]
+    all_names=[x for names in mapping.values() for x in names]
+    factory.require(len(all_names)==len(set(all_names)) and set(all_names)=={c.name for c in cases},"fixture assignment incomplete or duplicate")
+    return mapping
+def check_report(out, group):
+    r=json.loads((out/"report.json").read_text(encoding="utf-8"))
+    factory.require(r["source"]==factory.head() and r["group"]==group and r["scope"]==SCOPE,"system report identity")
+    expected=set(assignment()[group])
+    expected_extras=set(EXTRAS.get(group,()))
+    factory.require(set(r["cases"])==expected and set(r["extras"])==expected_extras,"missing or unexpected system test")
+    for name,row in r["cases"].items():
+        rec=row.get("receipt")
+        factory.require(row["case"]==name and row["status"] in ("PASS","CACHED"),"source fixture not fully passed: "+name)
+        factory.require(runner.reusable(out/"state",rec) and rec["status"]=="PASS" and not rec["skips"] and not rec["todos"],"invalid or skipped source receipt: "+name)
+    for name,row in r["extras"].items():
+        log=out/(name+".log")
+        factory.require(row["exit"]==0 and log.is_file() and log.stat().st_size>0 and factory.sha(log)==row["sha256"],"invalid runtime receipt: "+name)
+    if group=="catalog":
+        d=out/"discovery"
+        report=json.loads((d/"report.json").read_text(encoding="utf-8"))
+        factory.require(report["head"]==factory.head() and report["status"]=="PASS" and report["missing_receipts"]==0 and report["source_unchanged"],"discovery report invalid")
+        for worker in report["workers"]:
+            factory.require(worker["exit"]==0 and factory.sha(d/worker["evidence"])==worker["sha256"] and factory.sha(d/worker["log"])==worker["log_sha256"],"discovery receipt hash")
+    if group=="release":
+        packages=r.get("packages",{})
+        actual={x.name:factory.sha(x) for x in (out/"packages").glob("*.zip")}
+        factory.require(packages==actual and len(actual)==4,"package inventory or hash mismatch")
+    if group=="browser-real":
+        lines=(out/"browser-runtime.log").read_text(encoding="utf-8").splitlines()
+        proofs=[json.loads(line) for line in lines if line.startswith("{")]
+        factory.require(len(proofs)>=8 and all("task" in x and "receipt" in x for x in proofs),"browser runtime produced no complete proofs")
+        factory.require(any(x["task"]["action"]=="local.playwright.navigate" for x in proofs) and any(x["task"]["action"]=="workflow.resume" for x in proofs),"browser or workflow proof absent")
+    factory.require(r["status"]=="SCOPED_PASS","system group failed")
+    return r
+def run(group,out):
+    factory.clean()
+    out.mkdir(parents=True)
+    spec=assignment()[group]
+    r={"source":factory.head(),"scope":SCOPE,"group":group,"cases":{},"extras":{},"status":"FAIL"}
+    py=sys.executable
+    wp=str(ROOT/runner.WP)
+    php=os.environ.get("RPSUITE_PHP","php")
+    def cmd(name,argv,timeout=420):
+        log=out/(name+".log")
+        started=time.monotonic()
+        with log.open("xb") as f:
+            try:code=sp.run(argv,cwd=ROOT,env=runner.fixture_env(),stdout=f,stderr=sp.STDOUT,timeout=timeout,stdin=sp.DEVNULL).returncode
+            except sp.TimeoutExpired:code=124
+            except OSError as exc:
+                f.write(str(exc).encode());code=127
+        r["extras"][name]={"exit":code,"sha256":factory.sha(log),"seconds":round(time.monotonic()-started,2)}
+        print(group,name,code,flush=True)
+        return code
+    try:
+        if spec:
+            raw=out/"runner.json"
+            args=[py,"-B",str(ROOT/"tools/qa_runner.py"),"--state",str(out/"state"),"--report",str(raw),"--workers","2"]
+            for name in spec:args.extend(["--case",name])
+            with (out/"runner.log").open("xb") as f:
+                sp.run(args,cwd=ROOT,stdout=f,stderr=sp.STDOUT,timeout=1000)
+            if raw.is_file():
+                data=json.loads(raw.read_text(encoding="utf-8"))
+                r["cases"]={x["case"]:x for x in data["cases"]}
+        if group=="catalog":
+            cmd("inventory",[py,"-B","tools/qa_campaign.py","inventory","--database",str(out/"inventory.sqlite3")])
+            cmd("discovery",[py,"-B","tools/qa_discovery.py","--output",str(out/"discovery"),"--workers","4"],900)
+        elif group=="resilience":
+            cmd("stateful-worker",[py,"-B","tests/integration/test_qa_stateful_worker.py"],600)
+        elif group=="browser-real":
+            cmd("browser-runtime",[py,"-B","tests/integration/test_runtime.py",str(ROOT/"apps/windows/agent")],420)
+            cmd("php-receipt-verifier",[php,"-n","tests/integration/test_job_engine.php",wp,wp,str(out/"browser-runtime.log")],180)
+        elif group=="release":
+            cmd("component-packages",[py,"-B","tools/release.py","--output",str(out/"packages")],300)
+            r["packages"]={x.name:factory.sha(x) for x in (out/"packages").glob("*.zip")}
+        factory.clean()
+        r["status"]="SCOPED_PASS" if set(r["cases"])==set(spec) and all(row["status"] in ("PASS","CACHED") for row in r["cases"].values()) and set(r["extras"])==set(EXTRAS.get(group,())) and all(x["exit"]==0 for x in r["extras"].values()) else "FAIL"
+    except Exception as exc:r["error"]=f"{type(exc).__name__}: {exc}"
+    finally:
+        factory.save(out/"report.json",r)
+    if r["status"]=="SCOPED_PASS":
+        try:check_report(out,group)
+        except Exception as exc:
+            print("receipt rejected",str(exc),flush=True);return 1
+    print(json.dumps({"group":group,"status":r["status"],"cases":Counter(x["status"] for x in r["cases"].values()),"extras":r["extras"],"error":r.get("error")}),flush=True)
+    return int(r["status"]!="SCOPED_PASS")
+def merge(artifacts,output):
+    errors=[]
+    results={}
+    for group in GROUPS:
+        try:results[group]=check_report(artifacts/("system-"+group),group)
+        except Exception as exc:errors.append({"group":group,"error":str(exc)})
+    counts=Counter(row["status"] for r in results.values() for row in r["cases"].values())
+    summary={"source":factory.head(),"scope":SCOPE,"status":"FAIL" if errors else "SCOPED_PASS","product_gate":"BLOCKED","groups_passed":len(results),"groups_required":len(GROUPS),"source_cases_passed":sum(counts.values()),"source_cases_required":sum(map(len,assignment().values())),"extras_passed":sum(len(r["extras"]) for r in results.values()),"errors":errors,"open_acceptance_gates":GAPS,"results":results}
+    output.parent.mkdir(parents=True,exist_ok=True)
+    factory.save(output,summary)
+    print(json.dumps({k:v for k,v in summary.items() if k!="results"}),flush=True)
+    return int(bool(errors))
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    sub=p.add_subparsers(dest="action",required=True)
+    sub.add_parser("plan")
+    r=sub.add_parser("run");r.add_argument("--group",choices=GROUPS,required=True);r.add_argument("--out",type=Path,required=True)
+    m=sub.add_parser("merge");m.add_argument("--artifacts",type=Path,required=True);m.add_argument("--out",type=Path,required=True)
+    a=p.parse_args()
+    if a.action=="plan":
+        print(json.dumps(assignment(),indent=2));return 0
+    if a.action=="run":return run(a.group,a.out.resolve())
+    return merge(a.artifacts.resolve(),a.out.resolve())
+if __name__=="__main__":
+    raise SystemExit(main())
