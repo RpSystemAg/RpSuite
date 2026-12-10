@@ -1,7 +1,7 @@
 name: QA Factory
 on:
   push:
-    tags: ['rpsuite-qa-factory-*', 'rpsuite-build-*']
+    tags: ['rpsuite-qa-factory-*', 'rpsuite-build-*', 'rpsuite-iteration-*']
   workflow_dispatch:
 permissions:
   contents: read
@@ -9,7 +9,35 @@ concurrency:
   group: qa-factory-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      wordpress: ${{ steps.plan.outputs.wordpress }}
+      system: ${{ steps.plan.outputs.system }}
+      system_groups: ${{ steps.plan.outputs.system_groups }}
+      want_wp: ${{ steps.plan.outputs.want_wp }}
+      want_system: ${{ steps.plan.outputs.want_system }}
+      mode: ${{ steps.plan.outputs.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ startsWith(github.ref, 'refs/tags/rpsuite-iteration-') && '2' || '1' }}
+      - id: plan
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          python3 -B tools/qa_iteration.py plan --ref "$REF_NAME" --output "$GITHUB_OUTPUT" --report "$RUNNER_TEMP/qa-plan.json"
+          {
+            echo '### QA Factory execution plan'
+            echo '```json'
+            cat "$RUNNER_TEMP/qa-plan.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
   inputs:
+    needs: plan
+    if: needs.plan.outputs.want_wp == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -25,14 +53,15 @@ jobs:
           retention-days: 7
           compression-level: 0
   wordpress:
-    needs: inputs
+    needs: [plan, inputs]
+    if: needs.plan.outputs.want_wp == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix:
-        group: [commerce, data, persistence, records, contacts, http-effects, http-reports, routing, native-rest, lease-recovery]
+        group: ${{ fromJSON(needs.plan.outputs.wordpress) }}
     services:
       mariadb:
         image: mariadb:11.8.8@sha256:24e76fcec8c003a0362d0dd53f4806e7e79458d7fdeaf47437760e19496f5a9c
@@ -71,8 +100,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   evidence:
-    if: always()
-    needs: [inputs, wordpress]
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.want_wp == 'true'
+    needs: [plan, inputs, wordpress]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -84,7 +113,9 @@ jobs:
         with:
           pattern: factory-*
           path: ${{ runner.temp }}/factory-results
-      - run: python3 -B tools/qa_factory.py merge --artifacts "$RUNNER_TEMP/factory-results" --out "$RUNNER_TEMP/factory-summary/summary.json"
+      - env:
+          GROUPS_JSON: ${{ needs.plan.outputs.wordpress }}
+        run: python3 -B tools/qa_factory.py merge --groups-json "$GROUPS_JSON" --artifacts "$RUNNER_TEMP/factory-results" --out "$RUNNER_TEMP/factory-summary/summary.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -94,24 +125,12 @@ jobs:
           retention-days: 14
 
   system:
+    needs: plan
+    if: needs.plan.outputs.want_system == 'true'
     strategy:
       fail-fast: false
       max-parallel: 6
-      matrix:
-        include:
-          - {group: catalog, os: ubuntu-24.04}
-          - {group: security, os: ubuntu-24.04}
-          - {group: workflow, os: ubuntu-24.04}
-          - {group: resilience, os: ubuntu-24.04}
-          - {group: windows, os: windows-2025}
-          - {group: browser-bridge, os: ubuntu-24.04}
-          - {group: release, os: ubuntu-24.04}
-          - {group: acceptance-wire, os: ubuntu-24.04}
-          - {group: chrome-0, os: ubuntu-24.04}
-          - {group: chrome-1, os: ubuntu-24.04}
-          - {group: chrome-2, os: ubuntu-24.04}
-          - {group: chrome-3, os: ubuntu-24.04}
-          - {group: browser-real, os: ubuntu-24.04}
+      matrix: ${{ fromJSON(needs.plan.outputs.system) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -156,8 +175,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   system-evidence:
-    if: always()
-    needs: system
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.want_system == 'true'
+    needs: [plan, system]
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
@@ -169,7 +188,9 @@ jobs:
         with:
           pattern: system-*
           path: ${{ runner.temp }}/system-results
-      - run: python3 -B tools/qa_system.py merge --artifacts "$RUNNER_TEMP/system-results" --out "$RUNNER_TEMP/system-summary/summary.json"
+      - env:
+          GROUPS_JSON: ${{ needs.plan.outputs.system_groups }}
+        run: python3 -B tools/qa_system.py merge --groups-json "$GROUPS_JSON" --artifacts "$RUNNER_TEMP/system-results" --out "$RUNNER_TEMP/system-summary/summary.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -178,6 +199,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   postgres-native:
+    needs: plan
+    if: needs.plan.outputs.mode == 'full' || needs.plan.outputs.mode == 'fallback-full'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     services:
@@ -228,17 +251,21 @@ jobs:
           retention-days: 14
   campaign-gate:
     if: always()
-    needs: [evidence, system-evidence, postgres-native]
+    needs: [plan, evidence, system-evidence, postgres-native]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require every hosted campaign gate
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Require all selected hosted campaign gates
         env:
+          MODE: ${{ needs.plan.outputs.mode }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          WANT_WP: ${{ needs.plan.outputs.want_wp }}
+          WANT_SYSTEM: ${{ needs.plan.outputs.want_system }}
           WP_GATE: ${{ needs.evidence.result }}
           SYSTEM_GATE: ${{ needs.system-evidence.result }}
-        run: |
-          echo "WordPress campaign: $WP_GATE; system campaign: $SYSTEM_GATE"
-          test "$WP_GATE" = success
-          test "$SYSTEM_GATE" = success
-          test "${{ needs.postgres-native.result }}" = success
-          echo "Hosted scopes passed. Operational product acceptance remains a separate required gate."
+          POSTGRES_GATE: ${{ needs.postgres-native.result }}
+        run: python3 -B tools/qa_iteration.py gate

@@ -8,9 +8,10 @@ class GateTests(unittest.TestCase):
     def setUp(self):
         self.sha="a"*40
         self.run={"id":1,"head_sha":self.sha,"name":"QA Factory","path":g.PATH,
-                  "status":"completed","conclusion":"success"}
+                  "status":"completed","conclusion":"success",
+                  "event":"push","head_branch":"rpsuite-qa-factory-abc"}
         self.jobs=[{"name":n,"status":"completed","conclusion":"success"}
-                   for n in sorted(g.expected_jobs())]
+                   for n in sorted(g.REQUIRED)]
     def test_exact(self):
         self.assertEqual(g.verify(self.run,self.jobs,self.sha),1)
     def test_newest_failure_blocks_old(self):
@@ -29,6 +30,17 @@ class GateTests(unittest.TestCase):
     def test_unrelated_workflow_not_selected(self):
         with self.assertRaises(ValueError):
             g.select_run([{"workflow_runs":[dict(self.run,path="other.yml")]}],self.sha)
+
+    def test_iteration_never_promotes_even_with_all_green_jobs(self):
+        delta = dict(self.run, id=2, head_branch="rpsuite-iteration-example")
+        self.assertEqual(g.select_run([{"workflow_runs":[self.run,delta]}],self.sha),self.run)
+        with self.assertRaises(ValueError):
+            g.verify(delta,self.jobs,self.sha)
+
+    def test_missing_one_matrix_group_blocks_release(self):
+        jobs = [job for job in self.jobs if job["name"] != "wordpress (routing)"]
+        with self.assertRaises(ValueError):
+            g.verify(self.run,jobs,self.sha)
 
 if __name__ == "__main__":
     unittest.main()
