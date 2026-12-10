@@ -23,7 +23,8 @@ foreach (array('launch','navigate','observe','click','fill','press','close') as 
     check_playwright($route['read_only'] === $read && $route['mutation'] !== $read, "effect for $operation");
     check_playwright(PRSTUDIO_UC_Control_Plane_V2::admit('read', $route)['allowed'] === $read, "read admission for $operation");
     check_playwright(PRSTUDIO_UC_Control_Plane_V2::admit('write', $route)['allowed'], "execute admission for $operation");
-    check_playwright($work->invoke(null, $route, array()) === in_array($operation, array('click','fill','press'), true), "WordPress work isolation for $operation");
+    check_playwright(!$work->invoke(null, $route, array()), "Independent Local Playwright work isolation for $operation");
+    if (!$read) check_playwright($work->invoke(null,$route,['work_id'=>'work_fixture']), "Explicit work binding retained for $operation");
 }
 $bad = PRSTUDIO_UC_Command_Compiler::compile($request + array('operation'=>'evaluate'));
 check_playwright(empty($bad['compiled']) && ($bad['error'] ?? null) === 'local_playwright_operation_unknown', 'unknown operation does not fall through to browser or shell');
@@ -88,6 +89,15 @@ foreach ($studio_tests as $operation => $evidence) {
     check_playwright(PRSTUDIO_UC_Verifier::browser_result($observation, $result)['ok'], "Studio $operation verifies its actual response");
     $result['tabId'] = 82;
     check_playwright(!PRSTUDIO_UC_Verifier::browser_result($observation, $result)['ok'], "Studio $operation cannot verify a different tab");
+}
+$route = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>'browser.studio.page_health','args'=>['tab_id'=>81,'device_id'=>'executor-fixture','browser_family'=>'chrome']]);
+check_playwright(($route['arguments']['browser_family']??null)==='chrome' && ($route['arguments']['device_id']??null)==='executor-fixture', 'Studio preserves explicit browser family and executor identity');
+$bad = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>'browser.studio.page_health','args'=>['tab_id'=>81,'browser_family'=>'unknown']]);
+check_playwright(($bad['error']??'')==='browser_studio_family_invalid', 'Studio rejects invalid browser family without selecting a fallback');
+foreach (['browser_scroll','browser_fill','browser_click','browser_close'] as $name) {
+    $route=PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$name,'operation_kind'=>'tool','args'=>['tab_id'=>81,'selector'=>'#fixture','text'=>'fixture','to'=>'bottom']]);
+    check_playwright(($route['executor_lane']??'')==='browser' && !$work->invoke(null,$route,[]), "Independent browser task $name never acquires the site work lock");
+    check_playwright(!PRSTUDIO_UC_Control_Plane_V2::admit('read',$route)['allowed'], "$name retains effect admission");
 }
 $bad = PRSTUDIO_UC_Command_Compiler::compile(array('operation'=>'browser.studio.page_health'));
 check_playwright(($bad['error'] ?? '') === 'browser_studio_target_required', 'Studio requires a bound tab or explicit URL');
@@ -254,7 +264,18 @@ check_playwright($pickLocal->invoke(null, [$stale, $online, $second], '')->code 
 check_playwright($pickLocal->invoke(null, [$stale], '') === 'registered-stale', 'a sole paired Local keeps its queued dispatch behavior');
 check_playwright($pickLocal->invoke(null, [$stale, ['device_uuid'=>'also-offline']], '')->code === 'prstudio_local_agent_unavailable', 'multiple offline registrations are reported offline');
 $handle = 'd8abfccc-2f72-4c8a-9477-bf528a04959f';
+$normalize = new ReflectionMethod(PRSTUDIO_UC_Bridge::class,'normalize_local_browser_reference');
+$alias=$normalize->invoke(null,'local.playwright.navigate',['local_browser_ref'=>$handle,'url'=>'https://example.test/']);
+check_playwright($alias['session_id']===$handle && !isset($alias['local_browser_ref']), 'public Local browser reference becomes the exact worker session ID');
+foreach (['navigate','observe','fill','click','press','close'] as $action) {
+    check_playwright($normalize->invoke(null,'local.playwright.'.$action,['local_browser_ref'=>$handle])['session_id']===$handle, "public reference accepted by $action");
+}
+check_playwright($normalize->invoke(null,'local.playwright.observe',['session_id'=>$handle])['session_id']===$handle,'legacy exact session ID remains accepted');
+check_playwright($normalize->invoke(null,'local.playwright.navigate',['session_id'=>'[REDACTED]'])->code==='prstudio_local_browser_reference_invalid','redacted reference rejected before enqueue');
+check_playwright($normalize->invoke(null,'local.playwright.navigate',['local_browser_ref'=>$handle,'session_id'=>'11111111-1111-4111-8111-111111111111'])->code==='prstudio_local_browser_reference_conflict','conflicting reference aliases rejected before enqueue');
+check_playwright($normalize->invoke(null,'local.playwright.close',[])->code==='prstudio_local_browser_reference_required','missing reference rejected before enqueue');
 $task = [
+    'device_uuid'=>'device-fixture',
     'action'=>'local.playwright.launch',
     'status'=>'completed',
     'task_uuid'=>'task-fixture',
@@ -270,6 +291,7 @@ $task['verification'] = PRSTUDIO_UC_Verifier::standalone_lifecycle_receipt($task
 $public = PRSTUDIO_UC_Memory::redact(PRSTUDIO_UC_Bridge::local_task_response($task));
 check_playwright($public['status'] === 'completed' && $public['_control_outcome']['verified'] === true, 'verified lifecycle status survives public task response');
 check_playwright($public['result']['local_browser_ref'] === $handle && $public['result']['session_id'] === '[REDACTED]', 'owner-bound browser reference survives transport with session redaction intact');
+check_playwright($public['result']['local_agent_device_id']==='device-fixture','verified launch exposes the exact Local device binding');
 
 $task['verification']['receipt']['task_id'] = 'other-task';
 $task['result']['verified'] = true;

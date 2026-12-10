@@ -92,7 +92,7 @@ final class PRSTUDIO_UC_Work_Session {
     }
 
     public static function active(): array {
-        $all=self::all_works();$id=get_option(self::ACTIVE_OPTION,'');if(is_array($id))$id=(string)($id['work_id']??'');$id=self::clean_id((string)$id);if(''!==$id&&isset($all[$id])&&is_array($all[$id]))return$all[$id];
+        $all=self::all_works();$id=get_option(self::ACTIVE_OPTION,'');if(is_array($id))$id=(string)($id['work_id']??'');$id=self::clean_id((string)$id);if(''!==$id&&isset($all[$id])&&is_array($all[$id])&&'active'===($all[$id]['status']??''))return$all[$id];
         foreach($all as $wid=>$work){if(is_array($work)&&'active'===(string)($work['status']??'')){update_option(self::ACTIVE_OPTION,(string)$wid,false);return$work;}}return array();
     }
     public static function get( string $work_id ): array { $work_id=self::clean_id($work_id);if(''===$work_id)return array();$all=self::all_works();return is_array($all[$work_id]??null)?$all[$work_id]:array(); }
@@ -170,6 +170,11 @@ final class PRSTUDIO_UC_Work_Session {
             $active_other=$c;break;
         }
         if($active_other){
+            if(!self::matches_owner($active_other,$owner_hash)){
+                return new WP_Error('prstudio_foreign_work_conflict',
+                    'Another authorization has an overlapping, unfinished persistent change. Inspect it using the original authorization or the WordPress administrator; unrelated browser and Local operations remain available.',
+                    array('status'=>409,'executed'=>false,'mutated'=>false,'committed'=>false,'retryable'=>false,'administrator_review_required'=>true,'automatic_rollback'=>false));
+            }
             return new WP_Error(
                 'prstudio_active_work_requires_verification',
                 'Esiste già un lavoro attivo non finalizzato. Verificarlo/finalizzarlo o abortirlo esplicitamente prima di iniziare una nuova objective.',
@@ -201,7 +206,7 @@ final class PRSTUDIO_UC_Work_Session {
     public static function set_completion_contract( string $work_id, array $contract ): array { $w=self::resolve($work_id);if(!$w)return array();$w['completion_contract']=$contract;if('active'===(string)($w['status']??''))self::save($w,false);return$w; }
     public static function checkpoint( string $step_id,string $state,array $details=array(),string $idempotency_key='' ): array { return self::checkpoint_for((string)(self::active()['work_id']??''),$step_id,$state,$details,$idempotency_key); }
     public static function checkpoint_for( string $work_id,string $step_id,string $state,array $details=array(),string $idempotency_key='',string $owner_hash='' ): array {
-        $w=self::resolve($work_id);if(!$w||'active'!==(string)($w['status']??''))return$w;$step_id=sanitize_key($step_id);$state=sanitize_key($state);if(!isset($w['step_journal'])||!is_array($w['step_journal']))$w['step_journal']=array();$key=''!==$idempotency_key?hash('sha256',$step_id.'|'.$idempotency_key):hash('sha256',$step_id);$w['step_journal'][$key]=array('step_id'=>$step_id,'state'=>$state,'details'=>$details,'gmt'=>gmdate('c'));if(count($w['step_journal'])>32)$w['step_journal']=array_slice($w['step_journal'],-32,null,true);
+        $w=self::get($work_id);if(!$w||'active'!==(string)($w['status']??'')||!self::matches_owner($w,$owner_hash))return array();$step_id=sanitize_key($step_id);$state=sanitize_key($state);if(!isset($w['step_journal'])||!is_array($w['step_journal']))$w['step_journal']=array();$key=''!==$idempotency_key?hash('sha256',$step_id.'|'.$idempotency_key):hash('sha256',$step_id);$w['step_journal'][$key]=array('step_id'=>$step_id,'state'=>$state,'details'=>$details,'gmt'=>gmdate('c'));if(count($w['step_journal'])>32)$w['step_journal']=array_slice($w['step_journal'],-32,null,true);
         foreach((array)($w['plan']??array()) as $i=>$stream){if((string)($stream['id']??'')!==$step_id)continue;$w['plan'][$i]['status']=$state;if(in_array($state,array('completed','verified','skipped'),true))$w['checkpoint']['next_index']=max((int)($w['checkpoint']['next_index']??0),$i+1);break;}$w['checkpoint']['last_step']=$step_id;$w['checkpoint']['last_state']=$state;$w['checkpoint']['last_details']=$details;$w['checkpoint']['updated_gmt']=gmdate('c');self::save($w,false);
         // A definitive pre-execution failure owns no persistent effect and must
         // not poison the next objective with an active work lock.
@@ -255,9 +260,22 @@ final class PRSTUDIO_UC_Work_Session {
         }
         self::save($w,false);
     }
+    public static function owned_file_work(string $resource,string $owner_hash): string {
+        if($owner_hash==='')return '';
+        $resource=self::normalize_resource($resource);
+        $matches=array();
+        foreach(self::all_works() as $id=>$work){
+            if(!is_array($work)||'active'!==($work['status']??'')||empty($work['_owner_hash'])||!self::matches_owner($work,$owner_hash))continue;
+            foreach((array)($work['finalization_gate']['files']??array()) as $row){
+                if(is_array($row)&&self::normalize_resource((string)($row['resource']??''))===$resource){$matches[]=(string)$id;break;}
+            }
+        }
+        return count($matches)===1?$matches[0]:'';
+    }
+
     public static function register_file_readback( string $work_id,string $resource,string $sha256,bool $complete=true,bool $consistent=true,string $owner_hash='' ): array {
         $wid=self::clean_id($work_id);if(''===$wid)return array('recognized'=>false,'reason'=>'work_id_required');$w=self::get($wid);
-        if(!$w||'active'!==(string)($w['status']??''))return array('recognized'=>false,'reason'=>'work_not_active','work_id'=>$wid);
+        if(!$w||'active'!==(string)($w['status']??'')||!self::matches_owner($w,$owner_hash))return array('recognized'=>false,'reason'=>'work_not_active_or_not_owned');
         $resource=self::normalize_resource($resource);$sha256=strtolower(trim($sha256));$gate=(array)($w['finalization_gate']??array());$files=(array)($gate['files']??array());$match='';
         foreach($files as $key=>$row){if(is_array($row)&&hash_equals(self::normalize_resource((string)($row['resource']??'')),$resource)){$match=(string)$key;break;}}
         if(''===$match)return array('recognized'=>false,'reason'=>'resource_not_modified','work_id'=>$wid,'resource'=>$resource);

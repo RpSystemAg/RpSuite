@@ -1892,6 +1892,11 @@ final class PRSTUDIO_UC_Command_Compiler {
             $arguments = array('operation'=>$studio_action, 'payload'=>$payload);
             if ($tab !== null) $arguments['tab_id'] = $tab;
             if (!empty($args['device_id'])) $arguments['device_id'] = $args['device_id'];
+            if (isset($args['browser_family'])) {
+                $family = is_string($args['browser_family']) ? strtolower(trim($args['browser_family'])) : '';
+                if (!in_array($family,array('chrome','edge'),true)) return array('compiled'=>false,'error'=>'browser_studio_family_invalid');
+                $arguments['browser_family']=$family;
+            }
             return array(
                 'compiled'=>true, 'compiler_version'=>self::VERSION, 'kind'=>'tool', 'tool'=>'local_studio', 'intent'=>$studio_id,
                 'arguments'=>$arguments, 'targets'=>$targets, 'executor_lane'=>'browser', 'verification'=>'executor_readback',

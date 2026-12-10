@@ -30,7 +30,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: dbfeb3e69f402921ca95d2dbfc090a9b535a0b78
+          ref: 0ad563b1fa13db9a46c8102cabb7450e8efffd86
           path: legacy
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1

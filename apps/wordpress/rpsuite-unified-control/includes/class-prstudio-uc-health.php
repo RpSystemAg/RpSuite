@@ -126,10 +126,12 @@ final class PRSTUDIO_UC_Health {
 		);
 		$jobs = PRSTUDIO_UC_Store::recent_jobs( $recent_limit );
 		$tasks = PRSTUDIO_UC_Store::recent_tasks( $recent_limit );
-		if ( 'compact' === $detail ) {
-			$jobs = array_map( array( __CLASS__, 'compact_job' ), $jobs );
-			$tasks = array_map( array( __CLASS__, 'compact_task' ), $tasks );
-		}
+        $history_mode='full';
+        if ('compact' === $detail || strlen((string)wp_json_encode(array($jobs,$tasks))) > 65536) {
+            $history_mode='compact';
+            $jobs = array_map(array(__CLASS__,'compact_job'),$jobs);
+            $tasks = array_map(array(__CLASS__,'compact_task'),$tasks);
+        }
 		$browser_actions = class_exists( 'PRSTUDIO_UC_Contract' ) ? array_values( array_filter( PRSTUDIO_UC_Contract::domain_actions( 'browser' ), static fn( $meta ) => 'browser_agent' === (string) ( $meta['executor'] ?? '' ) ) ) : array();
 		$index = class_exists( 'PRSTUDIO_UC_Complete_Runtime_Registry' ) ? PRSTUDIO_UC_Complete_Runtime_Registry::unified_status() : array();
 		$result = array(
@@ -143,6 +145,9 @@ final class PRSTUDIO_UC_Health {
 			'build_identity' => self::build_identity( $integrity_status ),
 			'tables' => $tables,
 			'devices' => array( 'total'=>count( $devices ), 'active'=>$active, 'dispatchable'=>$active, 'online'=>$online, 'revoked'=>$revoked ),
+            'history_detail'=>$history_mode,
+            'history_limit'=>$recent_limit,
+            'history_note'=>'compact'===$history_mode?'Use prstudio_job with an authorized job or task UUID for individual results.':'Recent result bodies are within the bounded history budget.',
 			'recent_jobs' => $jobs,
 			'recent_browser_tasks' => $tasks,
 			'screenshot_storage' => $artifact_status,

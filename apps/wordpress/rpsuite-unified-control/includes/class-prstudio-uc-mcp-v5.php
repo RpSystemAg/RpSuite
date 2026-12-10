@@ -2651,22 +2651,17 @@ final class PRSTUDIO_UC_MCP_V5 {
     private static function needs_wordpress_work(array $compiled, array $args): bool {
         if (self::compiled_route_read_only($compiled)) return false;
         if (!empty($args['work_id'])) return true;
+        // Browser UI and Local Playwright operations retain their independent
+        // authenticated lane, target and task receipts. They must not acquire
+        // the global WordPress change-verification work lock.
+        if (self::exact_browser_tool($compiled)) return false;
+        if ('local_core' === ($compiled['kind'] ?? '') && 'structured_local_playwright' === ($compiled['route_match'] ?? '')) return false;
         // These authorized PC operations carry their own durable effect receipt.
         // An explicit work ID still binds them to the caller's site work.
         if ('local_core' === ($compiled['executor_lane'] ?? '')
             && in_array($compiled['action'] ?? '', array('local.fs.write','local.process.start'), true)) return false;
         if ('structured_local_registry_owner' === ($compiled['route_match'] ?? '')
             && PRSTUDIO_UC_Verifier::is_reusable_procedure((string)($compiled['action'] ?? ''),(array)($compiled['arguments'] ?? array()))) return false;
-        // Isolated browser navigation retains effect and idempotency admission.
-        // It neither creates nor consumes a WordPress change-verification work.
-        if ('tool' === ($compiled['kind'] ?? '') && 'browser' === ($compiled['executor_lane'] ?? '')
-            && in_array($compiled['tool'] ?? '', array('browser_open','browser_navigate','browser_reload','browser_back','browser_forward'), true)) {
-            return false;
-        }
-        if ('local_core' === ($compiled['kind'] ?? '') && 'structured_local_playwright' === ($compiled['route_match'] ?? '')
-            && in_array($compiled['action'] ?? '', array('local.playwright.launch','local.playwright.navigate','local.playwright.close'), true)) {
-            return false;
-        }
         return true;
     }
 
@@ -2864,8 +2859,11 @@ final class PRSTUDIO_UC_MCP_V5 {
      */
     private static function bind_file_readback_lifecycle($result,string $work_id,string $owner_hash=''): array {
         if(!class_exists('PRSTUDIO_UC_Work_Session')||!method_exists('PRSTUDIO_UC_Work_Session','register_file_readback'))return array();
-        if(''===trim($work_id)&&method_exists('PRSTUDIO_UC_Work_Session','active')){$active=PRSTUDIO_UC_Work_Session::active();$work_id=(string)($active['work_id']??'');}
-        if(''===trim($work_id))return array();
+        $work_id=trim($work_id);
+        if($work_id!==''){
+            $work=PRSTUDIO_UC_Work_Session::get($work_id);
+            if(!$work||!PRSTUDIO_UC_Work_Session::matches_owner($work,$owner_hash))return array();
+        }
         $candidates=array();$walk=function($value)use(&$walk,&$candidates):void{
             if(!is_array($value))return;
             $path=trim((string)($value['path']??''));$sha=strtolower(trim((string)($value['sha256']??'')));
@@ -2879,7 +2877,9 @@ final class PRSTUDIO_UC_MCP_V5 {
         };$walk($result);
         $events=array();
         foreach(array_slice($candidates,0,16) as $candidate){
-            $event=PRSTUDIO_UC_Work_Session::register_file_readback($work_id,(string)$candidate['path'],(string)$candidate['sha256'],(bool)$candidate['complete'],(bool)$candidate['consistent'],$owner_hash);
+            $bound_id=$work_id!==''?$work_id:PRSTUDIO_UC_Work_Session::owned_file_work((string)$candidate['path'],$owner_hash);
+            if($bound_id==='')continue;
+            $event=PRSTUDIO_UC_Work_Session::register_file_readback($bound_id,(string)$candidate['path'],(string)$candidate['sha256'],(bool)$candidate['complete'],(bool)$candidate['consistent'],$owner_hash);
             if(!empty($event['recognized']))$events[]=$event;
             if(!empty($event['auto_finalized']))break;
         }
@@ -2894,6 +2894,8 @@ final class PRSTUDIO_UC_MCP_V5 {
     /** Derive the isolation domain for ephemeral work locking. */
     private static function work_scope_for_args(array $args, array $compiled = array()): array {
         if (self::exact_browser_tool($compiled)) return array('browser');
+        if ('local_core' === ($compiled['executor_lane'] ?? '')) return array('local_core');
+        if ('wordpress_native' === ($compiled['executor_lane'] ?? '')) return array('wordpress');
         $domain=sanitize_key((string)($args['domain']??''));
         $operation=strtolower(trim((string)($args['operation']??'')));
         $entity=strtolower(trim((string)($args['entity']??'')));
@@ -2982,9 +2984,11 @@ final class PRSTUDIO_UC_MCP_V5 {
     }
 
     /** Return the next persisted workstream as an executable prstudio_command continuation. */
-    private static function next_workstream_action(array $args=array()): ?array {
-        if(!class_exists('PRSTUDIO_UC_Work_Session'))return null;
-        $active=PRSTUDIO_UC_Work_Session::resolve((string)($args['work_id']??'')); if(!$active||'active'!==(string)($active['status']??''))return null;
+    private static function next_workstream_action(array $args=array(),string $owner_hash=''): ?array {
+        $work_id=trim((string)($args['work_id']??''));
+        if($work_id===''||!class_exists('PRSTUDIO_UC_Work_Session'))return null;
+        $active=PRSTUDIO_UC_Work_Session::get($work_id);
+        if(!$active||'active'!==(string)($active['status']??'')||!PRSTUDIO_UC_Work_Session::matches_owner($active,$owner_hash))return null;
         $plan=array_values((array)($active['plan']??array())); if(!$plan)return null;
         $pending=array(); foreach($plan as $i=>$stream){if(!is_array($stream)||in_array((string)($stream['status']??'pending'),array('completed','verified','skipped'),true))continue;$pending[]=array($i,$stream);}
         if(!$pending)return null;
@@ -2999,9 +3003,9 @@ final class PRSTUDIO_UC_MCP_V5 {
     }
 
     /** Attach server-side continuation while persisted workstreams remain. */
-    private static function attach_workstream_continuation($result,array $args){
+    private static function attach_workstream_continuation($result,array $args,string $owner_hash=''){
         if(!is_array($result)||self::continuity_is_active($result))return $result;
-        $next=self::next_workstream_action($args); if(!$next)return $result;
+        $next=self::next_workstream_action($args,$owner_hash); if(!$next)return $result;
         $result['terminal']=false;$result['continuation_required']=true;$result['status']='waiting';$result['next_action']=$next;$result['work_id']=(string)($next['work_id']??'');
         return $result;
     }
@@ -3198,7 +3202,7 @@ final class PRSTUDIO_UC_MCP_V5 {
      * by the exact workstream that needs them. This keeps the first call bounded
      * and prevents the client timeout/fan-out loop seen in live use.
      */
-    private static function resident_preflight_context(array $args): array {
+    private static function resident_preflight_context(array $args,string $owner_hash=''): array {
         $objective=trim((string)($args['objective']??$args['task_objective']??''));
         $preflight=self::resident_preflight_snapshot($objective,$args);
         $theme=array();
@@ -3213,7 +3217,7 @@ final class PRSTUDIO_UC_MCP_V5 {
         if(''!==$requested_work_id&&class_exists('PRSTUDIO_UC_Work_Session')){
             try{
                 $active=PRSTUDIO_UC_Work_Session::resolve($requested_work_id);
-                if($active&&'active'===(string)($active['status']??'')){
+                if($active&&'active'===(string)($active['status']??'')&&PRSTUDIO_UC_Work_Session::matches_owner($active,$owner_hash)){
                     $work=array('work_id'=>(string)($active['work_id']??''),'status'=>(string)($active['status']??''),'checkpoint'=>(array)($active['checkpoint']??array()),'completion_contract'=>(array)($active['completion_contract']??array()),'finalization_gate'=>(array)($active['finalization_gate']??array()));
                 }
             }catch(Throwable $ignored){}
@@ -3223,7 +3227,7 @@ final class PRSTUDIO_UC_MCP_V5 {
             'objective'=>$objective,'site_url'=>function_exists('home_url')?home_url('/'):'','active_theme'=>$theme,
             'woocommerce_active'=>class_exists('WooCommerce')||function_exists('WC'),'site_snapshot'=>self::aggregated_site_snapshot($objective),'site_snapshot_count'=>1,'resident_preflight'=>$preflight,'work'=>$work,
             'read_only'=>true,'write_performed'=>false,'verified'=>true,
-            'next_action'=>(''!==$requested_work_id?self::next_workstream_action($args):null)?:array('tool'=>'prstudio_command','arguments'=>array_filter(array('objective'=>$objective,'work_id'=>(string)($work['work_id']??'')),static fn($v)=>''!==$v),'instruction'=>'Continue the requested objective. A read-only preflight without work_id does not adopt or alter any existing work.'),
+            'next_action'=>(''!==$requested_work_id?self::next_workstream_action($args,$owner_hash):null)?:array('tool'=>'prstudio_command','arguments'=>array_filter(array('objective'=>$objective,'work_id'=>(string)($work['work_id']??'')),static fn($v)=>''!==$v),'instruction'=>'Continue the requested objective. A read-only preflight without work_id does not adopt or alter any existing work.'),
             'execution_policy'=>array('one_workstream_per_call'=>false,'server_side_batching'=>true,'model_visible_phase_budget'=>3,'checkpoint_after_each_internal_step'=>true,'read_only_never_promoted_to_write'=>true,'unknown_write_outcome_requires_readback_before_retry'=>true),
             'evidence'=>'resident_fast_preflight'
         );
@@ -3514,16 +3518,16 @@ final class PRSTUDIO_UC_MCP_V5 {
         if(class_exists('PRSTUDIO_UC_Work_Session')){
             try{
                 $requested_work_id=(string)($args['work_id']??'');
-                $active=method_exists('PRSTUDIO_UC_Work_Session','ensure_for_objective')?PRSTUDIO_UC_Work_Session::ensure_for_objective($objective,$requested_work_id,self::work_scope_for_args($args)):PRSTUDIO_UC_Work_Session::active();
+                $active=method_exists('PRSTUDIO_UC_Work_Session','ensure_for_objective')?PRSTUDIO_UC_Work_Session::ensure_for_objective($objective,$requested_work_id,self::work_scope_for_args($args),self::owner_hash($auth)):PRSTUDIO_UC_Work_Session::active();
                 if(is_wp_error($active))return $active;
-                if(!$active)$active=PRSTUDIO_UC_Work_Session::begin(array('description'=>$objective,'objective'=>$objective,'scope'=>self::work_scope_for_args($args)));
+                if(!$active)$active=PRSTUDIO_UC_Work_Session::begin(array('description'=>$objective,'objective'=>$objective,'scope'=>self::work_scope_for_args($args),'_owner_hash'=>self::owner_hash($auth)));
                 $work=PRSTUDIO_UC_Work_Session::set_plan((array)($preflight['workstreams']??array()),$objective,(string)($active['work_id']??''));
                 $contract=(array)($preflight['completion_contract']??array());
                 if($contract&&method_exists('PRSTUDIO_UC_Work_Session','set_completion_contract'))$work=PRSTUDIO_UC_Work_Session::set_completion_contract((string)($work['work_id']??''),$contract);
             }catch(Throwable $ignored){$work=array();}
         }
         $work_id=(string)($work['work_id']??'');
-        $next=self::next_workstream_action(array_merge($args,array('work_id'=>$work_id)));
+        $next=self::next_workstream_action(array_merge($args,array('work_id'=>$work_id)),self::owner_hash($auth));
         if(!$next)$next=array('tool'=>'prstudio_command','arguments'=>array('objective'=>$objective,'work_id'=>$work_id));
         return array(
             'ok'=>true,'status'=>'accepted','terminal'=>false,'continuation_required'=>true,
@@ -3768,7 +3772,7 @@ final class PRSTUDIO_UC_MCP_V5 {
                 $args['_client_id']=$client_id;
                 return PRSTUDIO_UC_Observe::run($args);
             case 'prstudio_resident_preflight':
-                return self::resident_preflight_context($args);
+                return self::resident_preflight_context($args,self::owner_hash($auth));
             case 'prstudio_site_implementation_context':
                 return self::site_implementation_context($args);
             case 'prstudio_command': {
@@ -3815,7 +3819,7 @@ final class PRSTUDIO_UC_MCP_V5 {
                     // Never reinterpret a read-only probe as a mutation. Return a
                     // useful resident snapshot instead of executing or asking the
                     // model to guess a different primitive.
-                    $result=self::resident_preflight_context($args);
+                    $result=self::resident_preflight_context($args,self::owner_hash($auth));
                     $result['status']='read_only_guarded';
                     $result['route_candidate_blocked']=array('intent'=>(string)($compiled['intent']??''),'kind'=>(string)($compiled['kind']??''),'tool'=>(string)($compiled['tool']??''),'capability'=>(string)($compiled['capability']??''),'workflow_id'=>(string)($compiled['workflow_id']??''));
                     $result['mutation_blocked']=true;
@@ -3858,7 +3862,7 @@ final class PRSTUDIO_UC_MCP_V5 {
                         $result['next_action']=array('tool'=>'prstudio_recover','arguments'=>array('operation'=>'finalize_redirect','work_id'=>$args['work_id']));
                     }
                 }
-                $result=self::attach_workstream_continuation($result,$args);
+                $result=self::attach_workstream_continuation($result,$args,self::owner_hash($auth));
                 self::continuity_save($auth,$args,$compiled,$result);
                 return $result;
             }

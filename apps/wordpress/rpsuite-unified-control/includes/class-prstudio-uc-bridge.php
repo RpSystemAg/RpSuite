@@ -200,12 +200,18 @@ final class PRSTUDIO_UC_Bridge {
 			$caps = is_array( $selected_device['capabilities'] ?? null ) ? (array) $selected_device['capabilities'] : array();
 			$browser_family = sanitize_key( (string) ( $caps['browserFamily'] ?? $caps['browser_family'] ?? '' ) );
 		}
-		if ( $requires_real_browser && '' === $browser_family ) {
+        $selected_online = is_array( $selected_device ) && ! empty( $selected_device['online'] );
+        // A unique already-online extension can execute family-neutral page
+        // diagnostics even when older pairing metadata lacks browserFamily.
+        // A family remains mandatory if we must wake/launch a browser.
+		if ( $requires_real_browser && '' === $browser_family && ! $selected_online ) {
 			return new WP_Error( 'prstudio_browser_family_required', 'Per avviare un browser reale senza un executor univoco è necessario specificare chrome oppure edge.', array( 'status'=>409, 'retryable'=>false ) );
 		}
-		if ( $requires_real_browser ) { $arguments['browser_family'] = $browser_family; $arguments['real_browser_required'] = true; }
+		if ( $requires_real_browser ) {
+            if ( '' !== $browser_family ) $arguments['browser_family'] = $browser_family;
+            $arguments['real_browser_required'] = true;
+        }
 		$wake = null;
-		$selected_online = is_array( $selected_device ) && ! empty( $selected_device['online'] );
 		if ( $requires_real_browser && ! $selected_online ) {
 			$wake_args = array( 'browser_family'=>$browser_family, 'timeout'=>20, '_prstudio_idempotency_key'=>hash( 'sha256', 'browser-wake:' . $browser_family . ':' . $job_uuid . ':' . (string) ( $arguments['_prstudio_idempotency_key'] ?? '' ) ) );
 			if ( is_array( $selected_device ) ) {
@@ -236,7 +242,30 @@ final class PRSTUDIO_UC_Bridge {
         return $response;
 	}
 
+    private static function normalize_local_browser_reference(string $action, array $arguments) {
+        if (!str_starts_with($action,'local.playwright.')) return $arguments;
+        $reference=$arguments['local_browser_ref']??null;
+        $session=$arguments['session_id']??null;
+        if ($action==='local.playwright.launch') {
+            if ($reference!==null || $session!==null) return new WP_Error('prstudio_local_browser_launch_reference_invalid','Launch creates a new isolated context; do not supply a previous reference.',array('status'=>400,'executed'=>false,'mutated'=>false));
+            return $arguments;
+        }
+        foreach(array($reference,$session) as $value) {
+            if ($value!==null && (!is_string($value)||!preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/D',$value))) {
+                return new WP_Error('prstudio_local_browser_reference_invalid','Use the exact local_browser_ref from a verified launch, not a redacted session_id.',array('status'=>400,'executed'=>false,'mutated'=>false));
+            }
+        }
+        if ($reference!==null && $session!==null && !hash_equals($reference,$session)) return new WP_Error('prstudio_local_browser_reference_conflict','The two browser references differ.',array('status'=>400,'executed'=>false,'mutated'=>false));
+        if ($reference===null && $session===null) return new WP_Error('prstudio_local_browser_reference_required','Provide local_browser_ref from the verified launch result.',array('status'=>400,'executed'=>false,'mutated'=>false));
+        $arguments['session_id']=$reference??$session;
+        unset($arguments['local_browser_ref']);
+        return $arguments;
+    }
+
 	public static function dispatch_local( string $action, array $arguments = array() ) {
+        $normalized=self::normalize_local_browser_reference(strtolower(trim($action)),$arguments);
+        if (is_wp_error($normalized)) return $normalized;
+        $arguments=$normalized;
         if(PRSTUDIO_UC_Execution_Guard::simulation($arguments))return array('ok'=>true,'status'=>'preflight','simulation'=>true,'executed'=>false,'mutated'=>false,'verified'=>false,'plan'=>array('action'=>$action,'arguments'=>$arguments),'task_id'=>'');
         if(!class_exists('PRSTUDIO_UC_Command_Compiler'))require_once __DIR__.'/class-prstudio-uc-command-compiler.php';
         $contract=PRSTUDIO_UC_Command_Compiler::compile(array('operation'=>$action));
@@ -362,6 +391,9 @@ final class PRSTUDIO_UC_Bridge {
                 // This UUID identifies an automation context. Local still checks the
                 // OAuth-derived owner on every operation that receives it as session_id.
                 $result['local_browser_ref'] = $result['session_id'];
+                // A public caller can pin subsequent commands to this exact Local
+                // device instead of selecting another live PC by accident.
+                if (!empty($task['device_uuid'])) $result['local_agent_device_id']=(string)$task['device_uuid'];
             }
         } elseif ( 'local.fs.write' === $action ) {
             $verified = $verified && class_exists( 'PRSTUDIO_UC_Verifier' )
