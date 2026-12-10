@@ -210,12 +210,12 @@ jobs:
           fi
           docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U rpsuite_fixture -d rpsuite_fixture <<'SQL'
           CREATE TABLE audit_products (id integer PRIMARY KEY, title text NOT NULL);
-          INSERT INTO audit_products VALUES (1, 'Prodotto A'), (2, 'Prodotto ?'), (3, 'Prodotto C');
+          INSERT INTO audit_products VALUES (1, 'Prodotto A'), (2, 'Prodotto β'), (3, 'Prodotto C');
           SQL
           php tests/integration/test-postgres-budget.php apps/wordpress/rpsuite-unified-control 2>&1 | tee "$RUNNER_TEMP/postgres-native/test.log"
           test "$(grep -c '^PASS ' "$RUNNER_TEMP/postgres-native/test.log")" = 9
           docker exec "$PG_CONTAINER" psql -At -U rpsuite_fixture -d rpsuite_fixture -c "SELECT id || ':' || title FROM audit_products ORDER BY id" > "$RUNNER_TEMP/postgres-native/readback.txt"
-          printf '1:Prodotto A\n2:Prodotto ?\n3:Prodotto C\n' | cmp - "$RUNNER_TEMP/postgres-native/readback.txt"
+          printf '1:Prodotto A\n2:Prodotto β\n3:Prodotto C\n' | cmp - "$RUNNER_TEMP/postgres-native/readback.txt"
           printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/postgres-native/source.txt"
           cd "$RUNNER_TEMP/postgres-native"
           sha256sum test.log readback.txt source.txt > SHA256SUMS

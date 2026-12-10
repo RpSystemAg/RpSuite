@@ -128,6 +128,37 @@ class WorkflowReceiptTests(unittest.TestCase):
             finally:
                 db.close_all()
 
+    def test_real_append_workflow_requires_hash_and_never_repeats(self):
+        for good in (True, False):
+            with self.subTest(good=good), TemporaryDirectory() as directory:
+                root=Path(directory)
+                path=root/'sample.txt'
+                path.write_bytes(b'created')
+                db=Database(root/'state.sqlite3')
+                try:
+                    registry=SkillWorkflowRegistry(db)
+                    dispatcher=Dispatcher(FilesystemProvider(RootPolicy((root,))), None, None, None, registry)
+                    dispatcher.workflow_executor=WorkflowExecutor(registry, DurableObjectiveSupervisor(db), dispatcher)
+                    expected=hashlib.sha256(b'created!' if good else b'wrong').hexdigest()
+                    dispatcher.execute('workflow.register', {'manifest':{'id':'append','version':'1','steps':[
+                        {'opcode':'local.fs.append','arguments':{'path':str(path),'data':'!'},
+                         'verification':{'opcode':'local.fs.hash','arguments':{'path':str(path)},'expect':{'digest':expected}}}]}})
+                    plan=dispatcher.execute('workflow.plan',{'workflow_id':'append'})
+                    identity={'workflow_id':'append','objective_id':plan['objective_id']}
+                    if good:
+                        result=dispatcher.execute('workflow.execute',identity)
+                        self.assertTrue(result['ok'])
+                        self.assertEqual(dispatcher.execute('workflow.resume',identity),result)
+                    else:
+                        with self.assertRaises(WorkflowExecutionError):
+                            dispatcher.execute('workflow.execute',identity)
+                        self.assertEqual(path.read_bytes(),b'created!')
+                        with self.assertRaises(WorkflowExecutionError):
+                            dispatcher.execute('workflow.resume',identity)
+                    self.assertEqual(path.read_bytes(),b'created!')
+                finally:
+                    db.close_all()
+
     def test_incomplete_nested_effect_prevents_workflow_completion(self):
         for result in (
             {'status': 'waiting_for_browser'}, {'complete': False},
