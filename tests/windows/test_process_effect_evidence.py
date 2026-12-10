@@ -136,3 +136,92 @@ class ProcessEffectEvidenceTests(unittest.TestCase):
         with patch.object(child, 'stdin', ShortPipe(child.stdin, stall=True)):
             with self.assertRaisesRegex(RuntimeError, 'process_stdin_incomplete_write'):
                 self.provider.stdin(process_id, 'abcd')
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows job containment')
+    def test_exec_timeout_terminates_descendant_and_releases_logs(self):
+        import ctypes
+        from ctypes import wintypes
+        import subprocess
+        grandchild = 'import os,sys,time; print(os.getpid(), flush=True); sys.stderr.write("child\\n"); sys.stderr.flush(); time.sleep(20)'
+        parent = 'import subprocess,sys,time; subprocess.Popen([sys.executable,"-B","-c",'+repr(grandchild)+']); time.sleep(20)'
+        result = self.provider.exec([sys.executable, '-B', '-c', parent], timeout=2)
+        self.assertTrue(result['timeout'])
+        self.assertFalse(result['ok'])
+        pid = int(result['stdout'].strip())
+        self.assertIn(result['stderr'], ('child\n', 'child\r\n'))
+        self.assertEqual(result['process_effect']['stderr_sha256'], hashlib.sha256(Path(result['stderr_path']).read_bytes()).hexdigest())
+        k = ctypes.WinDLL('kernel32', use_last_error=True)
+        k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        k.OpenProcess.restype = wintypes.HANDLE
+        k.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        k.WaitForSingleObject.restype = wintypes.DWORD
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        handle = k.OpenProcess(0x00100000, False, pid)
+        if handle:
+            try:
+                self.assertEqual(k.WaitForSingleObject(handle, 0), 0)
+            finally:
+                k.CloseHandle(handle)
+        else:
+            self.assertEqual(ctypes.get_last_error(), 87)
+        Path(result['stdout_path']).unlink()
+        Path(result['stderr_path']).unlink()
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows job containment')
+    def test_exec_waits_for_descendant_after_parent_exits(self):
+        child = 'import sys,time; time.sleep(.2); sys.stdout.write("late"); sys.stdout.flush()'
+        parent = 'import subprocess,sys; subprocess.Popen([sys.executable,"-B","-c",'+repr(child)+'])'
+        result = self.provider.exec([sys.executable, '-B', '-c', parent], timeout=5)
+        self.assertTrue(result['ok'])
+        self.assertEqual(result['stdout'], 'late')
+        self.assertEqual(result['process_effect']['stdout_sha256'], hashlib.sha256(b'late').hexdigest())
+        Path(result['stdout_path']).unlink()
+        Path(result['stderr_path']).unlink()
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows file share semantics')
+    def test_exec_log_release_probe_fails_closed_for_open_writer(self):
+        from rp_local_agent.windows_exec_job import wait_logs_released
+        log = self.root / 'held.log'
+        with log.open('wb') as writer:
+            writer.write(b'evidence')
+            writer.flush()
+            with self.assertRaisesRegex(RuntimeError, 'windows_exec_log_handle_not_released'):
+                wait_logs_released([log], timeout=.05)
+        wait_logs_released([log], timeout=.5)
+        self.assertEqual(log.read_bytes(), b'evidence')
+        log.unlink()
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows job containment')
+    def test_spawn_kill_terminates_descendant_and_releases_logs(self):
+        child = 'import os,sys,time; print(os.getpid(), flush=True); sys.stdin.buffer.read(4); time.sleep(20)'
+        parent = 'import subprocess,sys,time; subprocess.Popen([sys.executable,"-B","-c",'+repr(child)+']); time.sleep(20)'
+        launched = self.launch(parent)
+        ident = launched['process_id']
+        deadline = time.monotonic() + 8
+        pid = None
+        while time.monotonic() < deadline:
+            value = self.provider.read(ident)['text'].strip()
+            if value.isdecimal():
+                pid = int(value)
+                break
+            time.sleep(.025)
+        self.assertIsNotNone(pid)
+        self.assertTrue(self.provider.kill(ident, force=True)['ok'])
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.WinDLL('kernel32', use_last_error=True)
+        k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        k.OpenProcess.restype = wintypes.HANDLE
+        k.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        k.WaitForSingleObject.restype = wintypes.DWORD
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        handle = k.OpenProcess(0x00100000, False, pid)
+        if handle:
+            try:
+                self.assertEqual(k.WaitForSingleObject(handle, 0), 0)
+            finally:
+                k.CloseHandle(handle)
+        else:
+            self.assertEqual(ctypes.get_last_error(), 87)
+        Path(launched['stdout_path']).unlink()
+        Path(launched['stderr_path']).unlink()

@@ -10,7 +10,7 @@ class ProcessProvider:
     EXEC_PREVIEW_BYTES=1024*1024
     def __init__(self,db:Database,state_dir:Path):
         self.db=db; self.state_dir=Path(state_dir); self.state_dir.mkdir(parents=True,exist_ok=True)
-        self._live={};self._watchers={};self._lock=threading.RLock();self._adopt_existing()
+        self._live={};self._jobs={};self._watchers={};self._lock=threading.RLock();self._adopt_existing()
     def _pid_alive(self,pid):
         try:
             if os.name=='nt':
@@ -69,17 +69,39 @@ class ProcessProvider:
         return {'start_new_session':True}
     def spawn(self,command,cwd=None,env=None,shell=False,interactive=True):
         pid_id=str(uuid.uuid4());out=self.state_dir/f'{pid_id}.stdout.log';err=self.state_dir/f'{pid_id}.stderr.log'
-        fout=open(out,'ab',buffering=0);ferr=open(err,'ab',buffering=0)
-        try:p=subprocess.Popen(command,cwd=cwd,env={**os.environ,**(env or {})},shell=shell,stdin=subprocess.PIPE if interactive else subprocess.DEVNULL,stdout=fout,stderr=ferr,bufsize=0,**self._popen_group_kwargs())
-        except Exception:
-            fout.close();ferr.close();raise
-        now=utc_ts();meta={'identity':self._process_identity(p.pid),'process_group':p.pid if os.name!='nt' else None}
-        self.db.connect().execute("INSERT INTO processes(process_id,pid,command,cwd,status,started_at,stdin_capable,stdout_path,stderr_path,metadata) VALUES(?,?,?,?,?,?,?,?,?,?)",(pid_id,p.pid,json.dumps(command),cwd,'running',now,1 if interactive else 0,str(out),str(err),json.dumps(meta,separators=(',',':'))))
-        stdin_lock=threading.Lock()
-        with self._lock:self._live[pid_id]=(p,stdin_lock)
-        t=threading.Thread(target=self._watch,args=(pid_id,p,fout,ferr,stdin_lock),daemon=True,name='rp-process-'+pid_id[:8])
-        with self._lock:self._watchers[pid_id]=t
-        t.start();return self.status(pid_id)
+        job=None
+        p=None
+        try:
+            # Popen duplicates the redirected file handles into the child.
+            # The agent does not need to retain separate writer handles.
+            with out.open('ab',buffering=0) as fout, err.open('ab',buffering=0) as ferr:
+                kwargs=dict(cwd=cwd,env={**os.environ,**(env or {})},shell=shell,stdin=subprocess.PIPE if interactive else subprocess.DEVNULL,stdout=fout,stderr=ferr,bufsize=0,**self._popen_group_kwargs())
+                if os.name=='nt':
+                    from .windows_exec_job import spawn
+                    p,job=spawn(command,**kwargs)
+                else:
+                    p=subprocess.Popen(command,**kwargs)
+            now=utc_ts();meta={'identity':self._process_identity(p.pid),'process_group':p.pid if os.name!='nt' else None}
+            self.db.connect().execute("INSERT INTO processes(process_id,pid,command,cwd,status,started_at,stdin_capable,stdout_path,stderr_path,metadata) VALUES(?,?,?,?,?,?,?,?,?,?)",(pid_id,p.pid,json.dumps(command),cwd,'running',now,1 if interactive else 0,str(out),str(err),json.dumps(meta,separators=(',',':'))))
+            stdin_lock=threading.Lock()
+            t=threading.Thread(target=self._watch,args=(pid_id,p,out,err,stdin_lock,job),daemon=True,name='rp-process-'+pid_id[:8])
+            with self._lock:
+                self._live[pid_id]=(p,stdin_lock)
+                if job:self._jobs[pid_id]=job
+                self._watchers[pid_id]=t
+            t.start()
+        except BaseException:
+            with self._lock:
+                self._live.pop(pid_id,None);self._jobs.pop(pid_id,None);self._watchers.pop(pid_id,None)
+            if p is not None:
+                try:
+                    if job:job.kill(p)
+                    else:self._terminate_popen(p,True)
+                finally:
+                    if job:job.close()
+                    if p.stdin:p.stdin.close()
+            raise
+        return self.status(pid_id)
     def _terminate_popen(self,p,force=False):
         if p.poll() is not None:return p.returncode
         try:
@@ -132,18 +154,24 @@ class ProcessProvider:
         out = self.state_dir / f'{exec_id}.stdout.log'
         err = self.state_dir / f'{exec_id}.stderr.log'
         with out.open('wb', buffering=0) as fo, err.open('wb', buffering=0) as fe:
-            process = subprocess.Popen(
-                command, cwd=cwd, env={**os.environ, **(env or {})}, shell=shell,
-                stdin=subprocess.DEVNULL, stdout=fo, stderr=fe, **self._popen_group_kwargs(),
-            )
-            timed_out = False
-            try:
-                return_code = process.wait(timeout=max(.1, float(timeout)))
-            except subprocess.TimeoutExpired:
-                timed_out = True
-                return_code = self._terminate_popen(process, True)
+            kwargs = dict(cwd=cwd, env={**os.environ, **(env or {})}, shell=shell,
+                          stdin=subprocess.DEVNULL, stdout=fo, stderr=fe, **self._popen_group_kwargs())
+            if os.name == 'nt':
+                from .windows_exec_job import execute
+                process, return_code, timed_out = execute(command, timeout=max(.1, float(timeout)), **kwargs)
+            else:
+                process = subprocess.Popen(command, **kwargs)
+                timed_out = False
+                try:
+                    return_code = process.wait(timeout=max(.1, float(timeout)))
+                except subprocess.TimeoutExpired:
+                    timed_out = True
+                    return_code = self._terminate_popen(process, True)
             stdout_handle = os.fstat(fo.fileno())
             stderr_handle = os.fstat(fe.fileno())
+        if os.name == 'nt':
+            from .windows_exec_job import wait_logs_released
+            wait_logs_released((out, err))
         stdout, stdout_bytes, stdout_truncated, stdout_sha256 = self._observe_exec_log(out, stdout_handle)
         stderr, stderr_bytes, stderr_truncated, stderr_sha256 = self._observe_exec_log(err, stderr_handle)
         effect = None
@@ -161,25 +189,28 @@ class ProcessProvider:
             'duration_ms': int((time.monotonic() - started) * 1000), 'process_effect': effect,
         }
 
-    def _watch(self,id,p,fo,fe,stdin_lock):
+    def _watch(self,id,p,out,err,stdin_lock,job):
+        rc=None
+        status='cleanup_failed'
         try:
-            rc=p.wait();now=utc_ts()
-            try:self.db.connect().execute("UPDATE processes SET status=?,ended_at=?,return_code=? WHERE process_id=?",('completed' if rc==0 else 'crashed',now,rc,id))
-            except Exception:pass
+            rc=p.wait()
+            # Release stdin before waiting for descendants that may inherit it.
+            with stdin_lock:
+                if p.stdin:p.stdin.close()
+            if job:
+                job.finish()
+                from .windows_exec_job import wait_logs_released
+                wait_logs_released((out,err))
+            status='completed' if rc==0 else 'crashed'
         finally:
-            # The watcher owns its thread-local SQLite connection. Release it
-            # before another thread tears down the temporary database.
-            try:self.db.close_thread()
-            except Exception:pass
             try:
-                with stdin_lock:
-                    if p.stdin:p.stdin.close()
-            except Exception:pass
-            try:fo.close()
-            except Exception:pass
-            try:fe.close()
-            except Exception:pass
-            with self._lock:self._live.pop(id,None);self._watchers.pop(id,None)
+                self.db.connect().execute("UPDATE processes SET status=?,ended_at=?,return_code=? WHERE process_id=?",(status,utc_ts(),rc,id))
+            finally:
+                # The watcher owns its thread-local SQLite connection.
+                try:self.db.close_thread()
+                finally:
+                    if job:job.close()
+                    with self._lock:self._live.pop(id,None);self._jobs.pop(id,None);self._watchers.pop(id,None)
     def stdin(self,id,data):
         with self._lock:
             item = self._live.get(id)
@@ -251,12 +282,12 @@ class ProcessProvider:
         r=self.db.connect().execute("SELECT * FROM processes WHERE process_id=?",(id,)).fetchone()
         if not r:raise KeyError(id)
         d=dict(r);pid=int(d.get('pid') or 0);meta=self._meta(d.get('metadata'))
-        with self._lock:live=self._live.get(id)
+        with self._lock:live=self._live.get(id);job=self._jobs.get(id)
         attached = False
         if live:
             rc=live[0].poll()
             attached = live[0].stdin is not None and rc is None
-            if rc is not None:d['status']='completed' if rc==0 else 'crashed'
+            if rc is not None and job is None:d['status']='completed' if rc==0 else 'crashed'
         elif d['status'] in ('running','adopted','waiting_input') and pid:
             if not self._pid_alive(pid):
                 self.db.connect().execute("UPDATE processes SET status='crashed',ended_at=? WHERE process_id=?",(utc_ts(),id));d['status']='crashed'
@@ -280,15 +311,21 @@ class ProcessProvider:
         return rows
     def kill(self,id,force=False):
         st=self.status(id);pid=int(st.get('pid') or 0)
-        with self._lock:item=self._live.get(id);watcher=self._watchers.get(id)
+        with self._lock:item=self._live.get(id);job=self._jobs.get(id);watcher=self._watchers.get(id)
         if item:
-            self._terminate_popen(item[0],force)
-            if watcher and watcher is not threading.current_thread():watcher.join(timeout=12)
+            if job:job.kill(item[0])
+            else:self._terminate_popen(item[0],force)
+            if watcher and watcher is not threading.current_thread():
+                watcher.join(timeout=12)
+                if watcher.is_alive():raise RuntimeError('process_cleanup_not_completed')
+            if self.status(id)['status']=='cleanup_failed':raise RuntimeError('process_cleanup_failed')
         elif st['status']=='adopted' and pid:
             meta=self._meta(st.get('metadata'))
             if not self._identity_matches(pid,meta):raise RuntimeError('process_identity_mismatch_pid_reuse')
             if os.name=='nt':subprocess.run(['taskkill','/PID',str(pid),'/T']+(['/F'] if force else []),capture_output=True,timeout=20)
             else:os.killpg(pid,signal.SIGKILL if force else signal.SIGTERM)
+        elif st['status']=='cleanup_failed':
+            raise RuntimeError('process_cleanup_failed')
         elif st['status'] in ('pid_reused','orphaned_unverified'):
             raise RuntimeError('process_identity_mismatch_pid_reuse')
         elif st['status'] in ('running','waiting_input'):
