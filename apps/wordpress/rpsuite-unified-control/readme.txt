@@ -27,6 +27,7 @@ For explicit Chrome/Edge/real-browser requests, the Browser Extension controls o
 == Changelog ==
 
 = 2.0.63 =
+* Preserve visible text boundaries in bounded HTML source analysis, preventing concatenated title/body words.
 * Preserve six native business record collections across requests with explicit capacity, database locking and independent readback; restrict native read-only lifecycle operations; recover verified same-request idempotency receipts.
 
 = 2.0.62 =

@@ -122,7 +122,14 @@ final class PRSTUDIO_UC_Agency_Action_Executor {
 		if(!$urls)return array('error'=>new WP_Error('prstudio_sources_required','source_urls/urls obbligatorio per una ricerca esterna senza API.',array('status'=>400)),'items'=>array());
 		$items=[];foreach($urls as $url){$r=wp_safe_remote_get($url,array('timeout'=>8,'redirection'=>3,'limit_response_size'=>self::MAX_HTTP_BYTES,'user-agent'=>'PR-STUDIO/1.0.0'));if(is_wp_error($r)){$items[]=array('url'=>$url,'ok'=>false,'error'=>$r->get_error_code());continue;}$code=wp_remote_retrieve_response_code($r);$body=(string)wp_remote_retrieve_body($r);$items[]=array('url'=>$url,'ok'=>$code>=200&&$code<400,'status'=>$code,'body'=>$body,'bytes'=>strlen($body));}return array('items'=>$items);
 	}
-	private static function text_from_html( string $html, int $max=50000 ): string { $text=html_entity_decode(wp_strip_all_tags($html),ENT_QUOTES|ENT_HTML5,'UTF-8');$text=preg_replace('/\s+/u',' ',trim($text));return mb_substr((string)$text,0,$max); }
+	private static function text_from_html( string $html, int $max=50000 ): string {
+        // Preserve word boundaries at structural elements; do not split words
+        // inside inline markup or include script/style contents.
+        $html=preg_replace('/<\/?(?:html|head|title|body|address|article|aside|blockquote|br|caption|dd|details|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|li|main|nav|ol|p|pre|section|summary|table|tbody|td|tfoot|th|thead|tr|ul)\b[^>]*>/i',' ',$html);
+        $text=html_entity_decode(wp_strip_all_tags((string)$html),ENT_QUOTES|ENT_HTML5,'UTF-8');
+        $text=preg_replace('/\s+/u',' ',$text);
+        return mb_substr(trim((string)$text),0,$max);
+    }
 	private static function price_from_html( string $html ): ?float {
 		if(preg_match('/["\']price["\']\s*:\s*["\']?([0-9]+(?:[\.,][0-9]{1,2})?)/i',$html,$m))return (float)str_replace(',','.',$m[1]);
 		if(preg_match('/(?:€|EUR\s*)\s*([0-9]{1,6}(?:[\.,][0-9]{1,2})?)/i',$html,$m))return (float)str_replace(',','.',$m[1]);

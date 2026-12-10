@@ -116,3 +116,15 @@ records are persisted in the model.
 ### Durable local business records
 
 Run test-shadow-durable-records-wave6.php with isolated wp-load.php, phase and a new fixture state JSON path outside source. Run setup, verify, verify2 and always cleanup; each is a separate PHP process. Covers local marketplace, affiliate, influencer, vendor, support and handoff records, read-only admission, explicit-ID replay, capacity and independent DB lock refusal. Email is forbidden by fixture; provider absence is not a successful integration. The non-autoloaded collections have explicit 256-record and 128 KiB limits per section; saturation must preserve existing records. No production data is used.
+
+### Report and real HTTP fixture
+
+Run test-shadow-report-http-wave7.php with the isolated wp-load.php and an HTTP server bound only to 127.0.0.1:39475. Serve /a as 200 with body:
+
+    <html><head><title>Fixture A</title><script type="application/ld+json">{"price":"12.50"}</script></head><body>Fixturemark orchard orchard rating 4.5</body></html>
+
+Serve /b as 200 with body:
+
+    <html><head><title>Fixture B</title><script type="application/ld+json">{"price":"27.50"}</script></head><body>orchard rating 3.5</body></html>
+
+Serve /missing as 404. Content-Type text/html; charset=utf-8. Require all 11 assertions and 15 server requests (8 /a, 6 /b, 1 /missing), then shut down both services. The PHP fixture narrowly allows only these loopback URLs, rejects external HTTP and intercepts mail. The 404 is a verified negative measurement, not an HTTP success. The financial oracle uses two synthetic processing orders for EUR 70 and excludes a cancelled order. HTML trend extraction must preserve all three orchard tokens across title/body boundaries. Do not execute against production.
