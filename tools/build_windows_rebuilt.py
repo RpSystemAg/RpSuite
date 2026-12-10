@@ -17,7 +17,7 @@ from check_delivery_layout import verify_layout
 
 
 WINDOWS = ROOT / "apps/windows"
-VERSION = "3.1.0.83-rebuilt.41"
+VERSION = "3.1.0.83-rebuilt.42"
 PLAYWRIGHT_VERSION = "1.65.3"
 PYTHON_HASH = "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62"
 SEVENZIP_VERSION = "26.06"
@@ -232,7 +232,7 @@ def build_portable(destination, payload, installer, legacy_installer, release):
         shutil.copytree(payload / "BrowserExtension", staged / "BrowserExtension")
         for name in ("native-host", "rp_local_agent", "runtime"):
             shutil.copytree(payload / name, dependencies / name)
-        for name in ("McpLink.py", "RpSuite.ico"):
+        for name in ("McpLink.py", "RpSuite.ico", "Stop-LocalLifecycle.ps1"):
             shutil.copyfile(payload / name, dependencies / name)
         shutil.copyfile(payload / "LICENSE", dependencies / "LICENSE")
         chrome_archive, = release.glob("RpSuite-Chrome-[0-9]*.zip")
@@ -267,7 +267,24 @@ def compile_installer(iscc, payload, output, *, legacy_upgrade=False, sign_comma
     if legacy_upgrade:
         common.append("/DLegacyUpgrade=1")
     script = WINDOWS / "install/RpSuite-Rebuilt.iss"
-    run(*common, script)
+    if legacy_upgrade:
+        run(*common, script)
+        return
+    # Inno Setup cannot extract a dontcopy file from the uninstaller. Embed
+    # the exact PowerShell source in the compiled Pascal script so uninstall
+    # still works when the installed helper is missing or damaged.
+    source = (WINDOWS / "install/Stop-LocalLifecycle.ps1").read_text(encoding="ascii")
+    pascal = ["function EmbeddedLocalLifecycle: AnsiString;", "begin", "  Result := '';"]
+    for line in source.splitlines():
+        for offset in range(0, len(line), 120):
+            chunk = line[offset:offset + 120].replace("'", "''")
+            pascal.append(f"  Result := Result + '{chunk}';")
+        pascal.append("  Result := Result + #13#10;")
+    pascal.append("end;")
+    with TemporaryDirectory(prefix="rpsuite-iss-") as folder:
+        include = Path(folder) / "RpSuiteLocalLifecycle.inc"
+        include.write_text("\n".join(pascal) + "\n", encoding="ascii", newline="\n")
+        run(*common, f"/I{folder}", script)
 
 
 def main():
@@ -292,7 +309,7 @@ def main():
         source = version_file.read_text(encoding="utf-8")
         version_file.write_text(source.replace("__release__ = __version__", f"__release__ = {VERSION!r}"),
                                 encoding="utf-8", newline="\n")
-        for name in ("McpLink.py", "RpSuite.ico"):
+        for name in ("McpLink.py", "RpSuite.ico", "Stop-LocalLifecycle.ps1"):
             shutil.copyfile(WINDOWS / "install" / name, payload / name)
         shutil.copyfile(ROOT / "LICENSE", payload / "LICENSE")
         bundle_python(args.python_zip, args.wheels, payload)

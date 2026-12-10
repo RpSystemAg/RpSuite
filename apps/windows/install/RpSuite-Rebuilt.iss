@@ -11,15 +11,15 @@ DisableDirPage=yes
 UsePreviousAppDir=no
 PrivilegesRequired=admin
 ArchitecturesInstallIn64BitMode=x64compatible
-OutputBaseFilename=RpSuite-Upgrade-ProgramFiles-3.1.0.83-rebuilt.41
+OutputBaseFilename=RpSuite-Upgrade-ProgramFiles-3.1.0.83-rebuilt.42
 #else
 AppId={{396781E3-2868-4A5D-ABDA-A3BE86726DB2}
 AppName=RpSuite Local
 DefaultDirName={%LOCALAPPDATA}\Programs\RpSuite Local
 PrivilegesRequired=lowest
-OutputBaseFilename=RpSuite-Setup-3.1.0.83-rebuilt.41
+OutputBaseFilename=RpSuite-Setup-3.1.0.83-rebuilt.42
 #endif
-AppVersion=3.1.0.83-rebuilt.41
+AppVersion=3.1.0.83-rebuilt.42
 AppPublisher=RpSystem
 DefaultGroupName=RpSuite
 DisableProgramGroupPage=yes
@@ -33,6 +33,9 @@ UninstallDisplayIcon={app}\RpSuite-Local.exe
 VersionInfoVersion=3.1.0.83
 VersionInfoCompany=RpSystem
 CloseApplications=no
+RestartApplications=no
+SetupLogging=yes
+UninstallLogging=yes
 #ifdef SignedRelease
 SignTool=RpSuiteSign
 SignedUninstaller=yes
@@ -43,8 +46,23 @@ Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
+#ifdef LegacyUpgrade
 Source: "Stop-RebuiltProcesses.ps1"; Flags: dontcopy
+#else
+Source: "Stop-LocalLifecycle.ps1"; Flags: dontcopy
+#endif
 Source: "{#PayloadDir}\*"; DestDir: "{app}"; Excludes: "agent-config.json"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+#ifndef LegacyUpgrade
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\rp_local_agent\__pycache__"
+Type: filesandordirs; Name: "{app}\runtime"
+Type: filesandordirs; Name: "{app}\rp_local_agent"
+Type: filesandordirs; Name: "{app}\native-host"
+Type: filesandordirs; Name: "{app}\BrowserExtension"
+Type: filesandordirs; Name: "{app}\Resources"
+Type: dirifempty; Name: "{app}"
+#endif
 
 [Icons]
 #ifndef LegacyUpgrade
@@ -61,6 +79,9 @@ Root: HKCU32; Subkey: "Software\Microsoft\Edge\NativeMessagingHosts\com.rpsuite.
 Filename: "{app}\RpSuite-Local.exe"; Description: "Avvia RpSuite Local"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [Code]
+#ifndef LegacyUpgrade
+#include "RpSuiteLocalLifecycle.inc"
+#endif
 #ifdef LegacyUpgrade
 const
   LegacyUninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{2AFB069B-1D23-599C-B3AF-ED4F3C5498D6}_is1';
@@ -108,7 +129,8 @@ var
   Manifest: AnsiString;
 begin
   Base := ExtractFileDir(ExtractFileDir(ExtractFileDir(Path)));
-  Result := (CompareText(ExtractFileName(Base), 'RpConnectorSystem') = 0) and
+  Result := ((CompareText(ExtractFileName(Base), 'RpConnectorSystem') = 0) or
+    (CompareText(ExtractFileName(Base), 'RpSuite-RpConnectorSystem') = 0)) and
     (CompareText(Path, Base + '\Dipendenze\native-host\com.rpsuite.browser_bridge.json') = 0) and
     FileExists(Base + '\RpSuite-Local.exe') and
     FileExists(Base + '\Dipendenze\native-host\RpSuite-NativeHost.exe') and
@@ -121,6 +143,7 @@ var
   Existing: String;
 begin
   Result := RegQueryStringValue(Root, Key, '', Existing) and
+    (Existing <> '') and FileExists(Existing) and
     (CompareText(Existing, OwnManifest) <> 0) and not DesktopManifest(Existing);
 end;
 
@@ -167,16 +190,20 @@ begin
     Result := 'Esiste già una registrazione RpSuite in un altro percorso.';
   if Result <> '' then Exit;
 #endif
+#ifdef LegacyUpgrade
   ExtractTemporaryFile('Stop-RebuiltProcesses.ps1');
   Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
     ExpandConstant('{tmp}\Stop-RebuiltProcesses.ps1') + '" -InstallDir "' +
     ExpandConstant('{app}') + '"';
-#ifdef LegacyUpgrade
   Parameters := Parameters + ' -LegacyUpgrade';
   if Repair then
     Parameters := Parameters + ' -LegacyRepair';
   PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
 #else
+  ExtractTemporaryFile('Stop-LocalLifecycle.ps1');
+  Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
+    ExpandConstant('{tmp}\Stop-LocalLifecycle.ps1') + '" -InstallDir "' +
+    ExpandConstant('{app}') + '" -Mode Install';
   PowerShell := ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe');
 #endif
   if not ExecAndLogOutput(PowerShell, Parameters, '', SW_HIDE, ewWaitUntilTerminated, ExitCode, nil) then
@@ -190,26 +217,77 @@ begin
       Result := 'Impossibile verificare o arrestare l''installazione incompleta di RpSuite. Nessun file sostituito. Consulta il log del setup.'
     else
 #endif
-      Result := 'RpSuite Local non si e'' arrestato correttamente. Nessun file sostituito.';
+      Result := 'Arresto dei processi RpSuite non completato (codice ' + IntToStr(ExitCode) + '). Nessun file sostituito. Consulta il log del setup.';
   if Result <> '' then Log(Result);
 end;
 
 #ifndef LegacyUpgrade
-procedure RemoveRegistration(Key: String);
+procedure RemoveRegistration(Root: Integer; Key: String);
 var
   Existing: String;
 begin
-  if RegQueryStringValue(HKCU32, Key, '', Existing) and
+  if RegQueryStringValue(Root, Key, '', Existing) and
     (CompareText(Existing, OwnManifest) = 0) then
-    RegDeleteValue(HKCU32, Key, '');
+  begin
+    RegDeleteValue(Root, Key, '');
+    RegDeleteKeyIfEmpty(Root, Key);
+  end;
 end;
 
 procedure CurUninstallStepChanged(Step: TUninstallStep);
+var
+  ExitCode: Integer;
+  Parameters: String;
+  PowerShell: String;
+  Helper: String;
+  Purge: Boolean;
+  I: Integer;
 begin
   if Step = usUninstall then
   begin
-    RemoveRegistration(ChromeHostKey);
-    RemoveRegistration(EdgeHostKey);
+    { This runs before Inno removes any runtime or manifest. The same helper
+      is used by setup to recover old partial uninstalls. }
+    Helper := ExpandConstant('{tmp}\RpSuite-Stop-LocalLifecycle.ps1');
+    PowerShell := ExpandConstant('{sysnative}\WindowsPowerShell\v1.0\powershell.exe');
+    Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
+      Helper + '" -InstallDir "' + ExpandConstant('{app}') + '" -Mode Uninstall';
+    Purge := False;
+    for I := 1 to ParamCount do
+      if CompareText(ParamStr(I), '/PURGELOCALSTATE') = 0 then Purge := True;
+    if not UninstallSilent then
+      Purge := Purge or (MsgBox('Rimuovere anche configurazione, associazione WordPress e stato locale condiviso con la versione portatile? I file del tuo spazio di lavoro saranno conservati.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES);
+    if Purge then Parameters := Parameters + ' -PurgeLocalState';
+    { The uninstaller contains its own copy of the exact source script:
+      it remains usable even if the installed helper or manifest was removed. }
+    if not SaveStringToFile(Helper, EmbeddedLocalLifecycle(), False) then
+    begin
+      Log('RpSuite uninstall stopped: could not extract embedded lifecycle helper.');
+      SuppressibleMsgBox('Impossibile estrarre il controllo arresto Local.', mbError, MB_OK, IDOK);
+      Abort;
+    end;
+    try
+      if not ExecAndLogOutput(PowerShell, Parameters, '', SW_HIDE, ewWaitUntilTerminated, ExitCode, nil) then
+      begin
+        Log('RpSuite uninstall stopped: cannot start lifecycle helper.');
+        SuppressibleMsgBox('Impossibile avviare il controllo arresto Local: ' + SysErrorMessage(ExitCode), mbError, MB_OK, IDOK);
+        Abort;
+      end;
+    finally
+      DeleteFile(Helper);
+    end;
+    if ExitCode <> 0 then
+    begin
+      Log('RpSuite uninstall stopped: lifecycle helper failed.');
+      SuppressibleMsgBox('Arresto Local non completato (codice ' + IntToStr(ExitCode) + '). Nessun file rimosso; consulta il log di disinstallazione.', mbError, MB_OK, IDOK);
+      Abort;
+    end;
+    RemoveRegistration(HKCU32, ChromeHostKey);
+    RemoveRegistration(HKCU32, EdgeHostKey);
+    if IsWin64 then
+    begin
+      RemoveRegistration(HKCU64, ChromeHostKey);
+      RemoveRegistration(HKCU64, EdgeHostKey);
+    end;
   end;
 end;
 #endif

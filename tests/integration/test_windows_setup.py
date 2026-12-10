@@ -303,17 +303,118 @@ def main():
     check_payload(install, delivery)
     assert sha256(secret_file.read_bytes()).digest() == previous_secret_hash
     assert all(Path(value) == manifest for _, view, value in registrations() if view == winreg.KEY_WOW64_32KEY)
-    uninstall, = install.glob("unins*.exe")
-    subprocess.run([uninstall, *flags], check=True, timeout=120)
-    until = monotonic() + 25
-    while install.exists() and monotonic() < until:
-        sleep(0.5)
-    if install.exists():
-        raise AssertionError("Uninstall left installed paths: " + ", ".join(
-            p.relative_to(install).as_posix() for p in list(install.rglob("*"))[:12]))
-    assert sha256(secret_file.read_bytes()).digest() == previous_secret_hash
-    assert not any(value for _, _, value in registrations())
-    print("Clean install, browser registrations, launcher, native bridge, reinstall, uninstall and retained identity passed")
+    def wait_live(process):
+        until = monotonic() + 45
+        while monotonic() < until:
+            if process.poll() is not None:
+                raise AssertionError(f"Local agent exited early: {process.returncode}")
+            try:
+                with urlopen("http://127.0.0.1:19487/health", timeout=3) as response:
+                    observed = json.load(response)
+                assert observed["component"] == "rp_local_agent"
+                assert observed["release_version"] == expected_release
+                return
+            except URLError:
+                sleep(.25)
+        raise AssertionError("Local agent did not become ready")
+
+    def assert_released(process=None, *, clean_files=True):
+        if process is not None:
+            process.wait(timeout=45)
+        if clean_files:
+            until = monotonic() + 25
+            while install.exists() and monotonic() < until:
+                sleep(.5)
+            if install.exists():
+                raise AssertionError("Uninstall left installed paths: " + ", ".join(
+                    p.relative_to(install).as_posix() for p in list(install.rglob("*"))[:12]))
+            assert not any(value for _, _, value in registrations())
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 19487))
+        assert not (suite_state / "state/controller-stop.request").exists()
+
+    # Real uninstallation while the actual embedded agent owns the listening
+    # socket and DLLs. A system Python process must not be stopped.
+    unrelated = subprocess.Popen([sys.executable, "-c", "import time;time.sleep(1200)"])
+    proc = subprocess.Popen([python, "-B", "-c", command], env=env, cwd=install)
+    try:
+        wait_live(proc)
+        # No dependency on an installed script that might already be missing.
+        (install / "Stop-LocalLifecycle.ps1").unlink()
+        uninstall, = install.glob("unins*.exe")
+        subprocess.run([uninstall, *flags], check=True, timeout=180)
+        assert_released(proc)
+        assert proc.returncode == 0, proc.returncode
+        assert unrelated.poll() is None
+        assert sha256(secret_file.read_bytes()).digest() == previous_secret_hash
+        print("Uninstall while the real Local agent was active passed; unrelated Python survived", flush=True)
+
+        # Reproduce old releases' partial uninstall: the live embedded agent
+        # keeps its interpreter/DLLs open while the launcher and manifest
+        # have already been removed. The new installer must recover.
+        subprocess.run([delivery / "Setup.exe", *flags], check=True, timeout=180)
+        check_payload(install, delivery)
+        proc = subprocess.Popen([python, "-B", "-c", command], env=env, cwd=install)
+        wait_live(proc)
+        (install / "FILE-INTEGRITY.json").unlink()
+        (install / "RpSuite-Local.exe").unlink()
+        (install / "rp_local_agent/main.py").unlink()
+        assert proc.poll() is None
+        subprocess.run([delivery / "Setup.exe", *flags], check=True, timeout=180)
+        assert_released(proc, clean_files=False)
+        check_payload(install, delivery)
+        assert unrelated.poll() is None
+        print("Setup recovered a real orphan with launcher, main.py and manifest removed", flush=True)
+
+        # An application-owned embedded interpreter with no Local listener
+        # can retain runtime DLLs. The fallback must stop it, without
+        # terminating the unrelated system Python sentinel.
+        orphan = subprocess.Popen([python, "-B", "-c",
+            "import ctypes,time; ctypes.CDLL('libffi-8.dll'); time.sleep(1200)"],
+            cwd=python.parent, env=env)
+        try:
+            sleep(1)
+            assert orphan.poll() is None
+            subprocess.run([delivery / "Setup.exe", *flags], check=True, timeout=180)
+            orphan.wait(timeout=30)
+            assert unrelated.poll() is None
+            check_payload(install, delivery)
+        finally:
+            if orphan.poll() is None:
+                orphan.kill()
+                orphan.wait(timeout=10)
+
+        # Explicit full state removal never removes the user's workspace.
+        (suite_state / "workspace").mkdir(exist_ok=True)
+        user_file = suite_state / "workspace/user-fixture.txt"
+        user_file.write_text("user data", encoding="ascii")
+        proc = subprocess.Popen([python, "-B", "-c", command], env=env, cwd=install)
+        wait_live(proc)
+        uninstall, = install.glob("unins*.exe")
+        subprocess.run([uninstall, *flags, "/PURGELOCALSTATE"], check=True, timeout=180)
+        assert_released(proc)
+        assert not (suite_state / "state").exists()
+        assert user_file.read_text(encoding="ascii") == "user data"
+        assert unrelated.poll() is None
+
+        # Clean reinstall after full uninstall and state purge.
+        subprocess.run([delivery / "Setup.exe", *flags], check=True, timeout=180)
+        check_payload(install, delivery)
+        proc = subprocess.Popen([python, "-B", "-c", command], env=env, cwd=install)
+        wait_live(proc)
+        uninstall, = install.glob("unins*.exe")
+        subprocess.run([uninstall, *flags], check=True, timeout=180)
+        assert_released(proc)
+        assert (suite_state / "state/native-host-secret.txt").is_file()
+        assert unrelated.poll() is None
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=10)
+        if unrelated.poll() is None:
+            unrelated.terminate()
+            unrelated.wait(timeout=10)
+    print("Clean install, running-agent update, active uninstall, partial-orphan recovery, full state purge and reinstall passed")
 
 
 if __name__ == "__main__":
