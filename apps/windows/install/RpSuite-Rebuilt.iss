@@ -11,15 +11,15 @@ DisableDirPage=yes
 UsePreviousAppDir=no
 PrivilegesRequired=admin
 ArchitecturesInstallIn64BitMode=x64compatible
-OutputBaseFilename=RpSuite-Upgrade-ProgramFiles-3.1.0.83-rebuilt.45
+OutputBaseFilename=RpSuite-Upgrade-ProgramFiles-3.1.0.83-rebuilt.46
 #else
 AppId={{396781E3-2868-4A5D-ABDA-A3BE86726DB2}
 AppName=RpSuite Local
 DefaultDirName={%LOCALAPPDATA}\Programs\RpSuite Local
 PrivilegesRequired=lowest
-OutputBaseFilename=RpSuite-Setup-3.1.0.83-rebuilt.45
+OutputBaseFilename=RpSuite-Setup-3.1.0.83-rebuilt.46
 #endif
-AppVersion=3.1.0.83-rebuilt.45
+AppVersion=3.1.0.83-rebuilt.46
 AppPublisher=RpSystem
 DefaultGroupName=RpSuite
 DisableProgramGroupPage=yes
@@ -117,6 +117,70 @@ end;
 const
   ChromeHostKey = 'Software\Google\Chrome\NativeMessagingHosts\com.rpsuite.browser_bridge';
   EdgeHostKey = 'Software\Microsoft\Edge\NativeMessagingHosts\com.rpsuite.browser_bridge';
+  AutorunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  AutorunName = 'RpSuiteM11Local';
+
+function AutorunRoot: Integer;
+begin
+  if IsWin64 then Result := HKCU64 else Result := HKCU32;
+end;
+
+function OwnAutorun: String;
+begin
+  Result := '"' + ExpandConstant('{app}\RpSuite-Local.exe') + '"';
+end;
+
+function AutorunConflict: Boolean;
+var
+  Existing: String;
+  LegacyPath: String;
+begin
+  Result := False;
+  if not RegValueExists(AutorunRoot, AutorunKey, AutorunName) then Exit;
+  { Never overwrite a non-string value or an unrelated installation. }
+  Result := True;
+  if not RegQueryStringValue(AutorunRoot, AutorunKey, AutorunName, Existing) then Exit;
+  if (Existing = '') or (CompareText(Existing, OwnAutorun) = 0) then
+  begin
+    Result := False;
+    Exit;
+  end;
+  LegacyPath := ExpandConstant('{commonpf64}\RpSuite\RpSuite-Local.exe');
+  { Only the exact historical path may be replaced, and only if absent. }
+  Result := not ((CompareText(Existing, '"' + LegacyPath + '"') = 0) and
+    not FileExists(LegacyPath));
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Existing: String;
+begin
+  if CurStep <> ssPostInstall then Exit;
+  { Recheck after file installation, in case another installation changed
+    this user's registration. Do not silently report successful autostart. }
+  if AutorunConflict then
+    RaiseException('Registrazione avvio automatico RpSuite in conflitto con un altro percorso.');
+  if not RegWriteStringValue(AutorunRoot, AutorunKey, AutorunName, OwnAutorun) then
+    RaiseException('Scrittura avvio automatico RpSuite non riuscita.');
+  if not RegQueryStringValue(AutorunRoot, AutorunKey, AutorunName, Existing) or
+    (CompareText(Existing, OwnAutorun) <> 0) then
+    RaiseException('Verifica avvio automatico RpSuite non riuscita.');
+end;
+
+procedure RemoveOwnAutorun;
+var
+  Existing: String;
+begin
+  if RegQueryStringValue(AutorunRoot, AutorunKey, AutorunName, Existing) and
+    (CompareText(Existing, OwnAutorun) = 0) then
+  begin
+    if not RegDeleteValue(AutorunRoot, AutorunKey, AutorunName) then
+      RaiseException('Rimozione avvio automatico RpSuite non riuscita.');
+    if RegQueryStringValue(AutorunRoot, AutorunKey, AutorunName, Existing) and
+      (CompareText(Existing, OwnAutorun) = 0) then
+      RaiseException('Verifica rimozione avvio automatico RpSuite non riuscita.');
+  end;
+end;
 
 function OwnManifest: String;
 begin
@@ -188,6 +252,8 @@ begin
     Result := 'Esiste già una registrazione RpSuite in un altro percorso.';
   if IsWin64 and (OtherRegistration(HKCU64, ChromeHostKey) or OtherRegistration(HKCU64, EdgeHostKey)) then
     Result := 'Esiste già una registrazione RpSuite in un altro percorso.';
+  if AutorunConflict then
+    Result := 'Esiste già una registrazione di avvio automatico RpSuite in un altro percorso attivo o non riconosciuto.';
   if Result <> '' then Exit;
 #endif
 #ifdef LegacyUpgrade
@@ -281,6 +347,7 @@ begin
       SuppressibleMsgBox('Arresto Local non completato (codice ' + IntToStr(ExitCode) + '). Nessun file rimosso; consulta il log di disinstallazione.', mbError, MB_OK, IDOK);
       Abort;
     end;
+    RemoveOwnAutorun;
     RemoveRegistration(HKCU32, ChromeHostKey);
     RemoveRegistration(HKCU32, EdgeHostKey);
     if IsWin64 then

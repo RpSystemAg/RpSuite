@@ -219,6 +219,30 @@ with TemporaryDirectory() as state:
     print("Portable Playwright passed Chromium input, JPEG and trace URL policy over MAX_PATH", flush=True)
 
 
+def autorun_value():
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run",
+                            0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+            return winreg.QueryValueEx(key, "RpSuiteM11Local")[0]
+    except FileNotFoundError:
+        return None
+
+
+def set_autorun_fixture(value):
+    import winreg
+    # Called only by main(), whose disposable-runner guard is mandatory.
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run",
+                           0, winreg.KEY_SET_VALUE | winreg.KEY_WOW64_64KEY) as key:
+        if value is None:
+            try:
+                winreg.DeleteValue(key, "RpSuiteM11Local")
+            except FileNotFoundError:
+                pass
+        else:
+            winreg.SetValueEx(key, "RpSuiteM11Local", 0, winreg.REG_SZ, value)
+
+
 def main():
     import winreg
     if os.name != "nt" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
@@ -234,8 +258,26 @@ def main():
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 19487))
     flags = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
+    expected_autorun = f'"{install / "RpSuite-Local.exe"}"'
+    assert autorun_value() is None
+    # Reproduce the observed migration failure: the old Program Files launcher
+    # no longer exists, but its exact startup registration survived.
+    stale_path = Path(os.environ["ProgramFiles"]) / "RpSuite/RpSuite-Local.exe"
+    assert not stale_path.exists()
+    foreign = f'"{Path(os.environ["SystemRoot"]) / "System32/notepad.exe"}"'
+    set_autorun_fixture(foreign)
+    try:
+        rejected = subprocess.run([delivery / "Setup.exe", *flags], timeout=180)
+        assert rejected.returncode != 0 and autorun_value() == foreign
+        assert not (install / "RpSuite-Local.exe").exists() and not (install / "FILE-INTEGRITY.json").exists()
+    finally:
+        set_autorun_fixture(None)
+    set_autorun_fixture(f'"{stale_path}"')
     subprocess.run([delivery / "Setup.exe", *flags], check=True, timeout=180)
+    assert autorun_value() == expected_autorun
+    print("Stale legacy startup repaired; foreign startup protected", flush=True)
     check_payload(install, delivery)
+    assert autorun_value() == expected_autorun
     verify_playwright_on_long_path(install, delivery)
     expected_release = json.loads((install / "FILE-INTEGRITY.json").read_bytes())["version"]
     test_embedded_powershell(install)
@@ -287,6 +329,7 @@ def main():
         subprocess.run([delivery / "Setup.exe", *flags], check=True, timeout=180)
         assert proc.wait(timeout=30) == 0
         check_payload(install, delivery)
+        assert autorun_value() == expected_autorun
         assert sha256(secret_file.read_bytes()).digest() == previous_secret_hash
         print("Running-agent upgrade passed with retained identity", flush=True)
     finally:
@@ -301,6 +344,7 @@ def main():
     previous_secret_hash = sha256(secret_file.read_bytes()).digest()
     subprocess.run([delivery / "Setup.exe", *flags], check=True, timeout=180)
     check_payload(install, delivery)
+    assert autorun_value() == expected_autorun
     assert sha256(secret_file.read_bytes()).digest() == previous_secret_hash
     assert all(Path(value) == manifest for _, view, value in registrations() if view == winreg.KEY_WOW64_32KEY)
     def wait_live(process):
@@ -318,7 +362,7 @@ def main():
                 sleep(.25)
         raise AssertionError("Local agent did not become ready")
 
-    def assert_released(process=None, *, clean_files=True):
+    def assert_released(process=None, *, clean_files=True, expected_startup=None):
         if process is not None:
             process.wait(timeout=45)
         if clean_files:
@@ -329,6 +373,7 @@ def main():
                 raise AssertionError("Uninstall left installed paths: " + ", ".join(
                     p.relative_to(install).as_posix() for p in list(install.rglob("*"))[:12]))
             assert not any(value for _, _, value in registrations())
+            assert autorun_value() == expected_startup
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 19487))
         assert not (suite_state / "state/controller-stop.request").exists()
@@ -354,6 +399,7 @@ def main():
         # have already been removed. The new installer must recover.
         subprocess.run([delivery / "Setup.exe", *flags], check=True, timeout=180)
         check_payload(install, delivery)
+        assert autorun_value() == expected_autorun
         proc = subprocess.Popen([python, "-B", "-c", command], env=env, cwd=install)
         wait_live(proc)
         (install / "FILE-INTEGRITY.json").unlink()
@@ -363,6 +409,7 @@ def main():
         subprocess.run([delivery / "Setup.exe", *flags], check=True, timeout=180)
         assert_released(proc, clean_files=False)
         check_payload(install, delivery)
+        assert autorun_value() == expected_autorun
         assert unrelated.poll() is None
         print("Setup recovered a real orphan with launcher, main.py and manifest removed", flush=True)
 
@@ -379,6 +426,7 @@ def main():
             orphan.wait(timeout=30)
             assert unrelated.poll() is None
             check_payload(install, delivery)
+            assert autorun_value() == expected_autorun
         finally:
             if orphan.poll() is None:
                 orphan.kill()
@@ -400,11 +448,17 @@ def main():
         # Clean reinstall after full uninstall and state purge.
         subprocess.run([delivery / "Setup.exe", *flags], check=True, timeout=180)
         check_payload(install, delivery)
+        assert autorun_value() == expected_autorun
         proc = subprocess.Popen([python, "-B", "-c", command], env=env, cwd=install)
         wait_live(proc)
         uninstall, = install.glob("unins*.exe")
-        subprocess.run([uninstall, *flags], check=True, timeout=180)
-        assert_released(proc)
+        # An independently replaced startup value must survive uninstall.
+        set_autorun_fixture(foreign)
+        try:
+            subprocess.run([uninstall, *flags], check=True, timeout=180)
+            assert_released(proc, expected_startup=foreign)
+        finally:
+            set_autorun_fixture(None)
         assert (suite_state / "state/native-host-secret.txt").is_file()
         assert unrelated.poll() is None
     finally:
