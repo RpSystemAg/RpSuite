@@ -133,3 +133,8 @@ Serve /missing as 404. Content-Type text/html; charset=utf-8. Require all 11 ass
 ### Order contact scheduling fixture
 
 Run test-shadow-contact-wave8.php only against the isolated WP/Woo wp-load.php, with a new fixture state JSON and phases setup, verify and always cleanup in separate PHP processes. The fixture retains one synthetic authenticated identity across phases, blocks all mail and outbound HTTP, verifies exact persisted cron timestamps, idempotent replay without mutation or duplicate events, near-future timing, and invalid/elapsed-time refusal. Delivery tracking must not claim success or record a sent note when mail transport refuses. No real email delivery is established. Cleanup removes only its own synthetic order, events and work container.
+
+
+### Hosted QA Factory
+
+Run the QA Factory workflow on an immutable rpsuite-qa-factory-<commit-prefix> tag. This is a technical QA source tag, not a distribution. It prepares the exact plugin package and checks upstream WordPress/WooCommerce content against pinned official manifests; seven independent Linux/MariaDB groups execute the permanent fixtures and merge verified logs. Failure, absent groups, mismatched hashes or missing phases fail the campaign. The global product gate remains BLOCKED until all acceptance evidence is acquired. Hosted PHP 8.3 is a distinct environment from local Windows PHP 8.5; no provider delivery, personal Chrome or Windows reboot is certified. Start with max-parallel four; do not run against production. Reuse this workflow for future QA waves, adding independent oracles rather than blanket pass labels.
