@@ -80,8 +80,11 @@ def check_report(out, group):
         actual={x.name:factory.sha(x) for x in (out/"packages").glob("*.zip")}
         factory.require(packages==actual and len(actual)==4,"package inventory or hash mismatch")
     if group=="browser-real":
+        proof_row=r["extras"]["browser-runtime"]
+        stderr=out/"browser-runtime.stderr.log"
+        factory.require(stderr.is_file() and factory.sha(stderr)==proof_row["stderr_sha256"],"browser diagnostics hash mismatch")
         lines=(out/"browser-runtime.log").read_text(encoding="utf-8").splitlines()
-        proofs=[json.loads(line) for line in lines if line.startswith("{")]
+        proofs=[json.loads(line) for line in lines if line.strip()]
         factory.require(len(proofs)>=8 and all("task" in x and "receipt" in x for x in proofs),"browser runtime produced no complete proofs")
         factory.require(any(x["task"]["action"]=="local.playwright.navigate" for x in proofs) and any(x["task"]["action"]=="workflow.resume" for x in proofs),"browser or workflow proof absent")
     factory.require(r["status"]=="SCOPED_PASS","system group failed")
@@ -94,15 +97,20 @@ def run(group,out):
     py=sys.executable
     wp=str(ROOT/runner.WP)
     php=os.environ.get("RPSUITE_PHP","php")
-    def cmd(name,argv,timeout=420):
+    def cmd(name,argv,timeout=420,separate_stderr=False):
         log=out/(name+".log")
         started=time.monotonic()
-        with log.open("xb") as f:
-            try:code=sp.run(argv,cwd=ROOT,env=runner.fixture_env(),stdout=f,stderr=sp.STDOUT,timeout=timeout,stdin=sp.DEVNULL).returncode
+        from contextlib import ExitStack
+        with ExitStack() as stack:
+            f=stack.enter_context(log.open("xb"))
+            stderr_path=out/(name+".stderr.log") if separate_stderr else None
+            err=stack.enter_context(stderr_path.open("xb")) if stderr_path else sp.STDOUT
+            try:code=sp.run(argv,cwd=ROOT,env=runner.fixture_env(),stdout=f,stderr=err,timeout=timeout,stdin=sp.DEVNULL).returncode
             except sp.TimeoutExpired:code=124
             except OSError as exc:
-                f.write(str(exc).encode());code=127
+                (err if separate_stderr else f).write(str(exc).encode());code=127
         r["extras"][name]={"exit":code,"sha256":factory.sha(log),"seconds":round(time.monotonic()-started,2)}
+        if stderr_path:r["extras"][name]["stderr_sha256"]=factory.sha(stderr_path)
         print(group,name,code,flush=True)
         return code
     try:
@@ -121,7 +129,7 @@ def run(group,out):
         elif group=="resilience":
             cmd("stateful-worker",[py,"-B","tests/integration/test_qa_stateful_worker.py"],600)
         elif group=="browser-real":
-            cmd("browser-runtime",[py,"-B","tests/integration/test_runtime.py",str(ROOT/"apps/windows/agent")],420)
+            cmd("browser-runtime",[py,"-B","tests/integration/test_runtime.py",str(ROOT/"apps/windows/agent")],420,separate_stderr=True)
             cmd("php-receipt-verifier",[php,"-n","tests/integration/test_job_engine.php",wp,wp,str(out/"browser-runtime.log")],180)
         elif group=="release":
             cmd("component-packages",[py,"-B","tools/release.py","--output",str(out/"packages")],300)

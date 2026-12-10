@@ -1,4 +1,5 @@
 import hashlib
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -226,6 +227,21 @@ class ArchiveEffectTests(unittest.TestCase):
         self.fs.extract(str(self.archive), str(self.destination))
         self.assertTrue((self.destination / 'empty').is_dir())
         self.assertEqual(proof['observed_sha256'], proof['expected_sha256'])
+
+    def test_bounded_reader_negative_zip64_probe_uses_file_seek_error(self):
+        # Python 3.12 ZIP64 probing catches OSError for files too small
+        # to contain the locator. A bounded reader must have that contract.
+        with zipfile.ZipFile(self.archive, 'w'):
+            pass
+        with self.archive.open('rb') as stream:
+            reader = archive_effect._BoundedArchiveReader(stream, self.archive.stat().st_size, known_size=True)
+            with self.assertRaises(OSError):
+                reader.seek(-42, os.SEEK_END)
+            self.assertEqual(reader.tell(), 0)
+            reader.seek(0)
+            self.assertTrue(zipfile.is_zipfile(reader))
+            with self.assertRaises((ValueError, OSError)):
+                reader.seek(reader.end + 1)
 
     def test_empty_zip_and_tar_extraction_have_verified_manifests(self):
         for format, archive_writer in (('zip', zipfile.ZipFile), ('tar', tarfile.open)):
