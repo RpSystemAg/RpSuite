@@ -50,7 +50,7 @@ final class PRSTUDIO_UC_Agency_Action_Executor {
 	public static function external_dependency( string $action ): bool { return in_array( sanitize_key( $action ), array( 'accounting_software_sync','ad_campaign_create','ad_budget_pacing_adjust','bid_optimize','creative_ab_test','retargeting_audience_sync','press_release_distribute','marketplace_catalog_sync','data_warehouse_sync' ), true ); }
 	private static function v( array $a, string $k, $d = null ) { return array_key_exists( $k, $a ) ? $a[ $k ] : $d; }
 	private static function limit( array $a, int $default = 50, int $max = 100 ): int { return max( 1, min( $max, absint( self::v( $a, 'limit', $default ) ) ) ); }
-	private const PERSISTENT_STATE_SECTIONS = array( 'promotions','legal','security','commerce','ab_tests','international','partner_apis' );
+	private const PERSISTENT_STATE_SECTIONS = array( 'promotions','legal','security','commerce','ab_tests','international','partner_apis','finance','recommendation' );
 	private static array $request_state = array();
 	private static function strip_operational_history( $value ) {
 		if ( ! is_array( $value ) ) { return $value; }

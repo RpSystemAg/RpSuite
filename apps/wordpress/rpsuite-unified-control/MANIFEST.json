@@ -11,7 +11,7 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 23293,
-      "sha256": "841fe193ab9934b59ac7ddf33d591a403b169cfb24e8635cf9f704faa138097b"
+      "sha256": "6c25389cef43836f744942a79b6dddd26bb132a884cb4536cf4b525ef51b3552"
     },
     {
       "path": "CHANGELOG.md",
@@ -9790,8 +9790,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-agency-action-executor.php",
-      "bytes": 86065,
-      "sha256": "3024c68d10d072de8b605cc0a3820bd846ec0b32af111aee8213eeed54d73a60"
+      "bytes": 86092,
+      "sha256": "484b623a246c50d4b9c6b22dbe103856dd24d4ec9d0ac6c382c520fd00e95051"
     },
     {
       "path": "includes/class-prstudio-uc-agency-capabilities.php",
@@ -9890,8 +9890,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-command-compiler.php",
-      "bytes": 212202,
-      "sha256": "87bff2fc94ba6d5797c78904fd2ae08669cf720f734862464710b53a9e9020ec"
+      "bytes": 213491,
+      "sha256": "f32becec379ab96c296a2a7ea33acbd601b85d5fe1f1f29991d5e659c513e511"
     },
     {
       "path": "includes/class-prstudio-uc-commerce-engine.php",
@@ -10506,12 +10506,12 @@
     {
       "path": "prstudio-unified-control.php",
       "bytes": 14773,
-      "sha256": "c1fe18a8cb57b3a3247e8c6ed48eb016359771dfab4c44f7d3388a4189d64e0c"
+      "sha256": "e3a09ac41f6dbf1c25492fa38c104baa7a8d6494b6565242ab7ea7406057fb2f"
     },
     {
       "path": "readme.txt",
-      "bytes": 10302,
-      "sha256": "5dd6c24b7e8172ea4057c80b5713588e928cd0f49cd455b6f20130df8a206816"
+      "bytes": 10540,
+      "sha256": "643f734ae27cad4921958e6c159e4d87209a31702133397fe3549b5817fee331"
     },
     {
       "path": "runtime/observation_budget.py",
@@ -11108,8 +11108,8 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "ca074f2747d8fae3ea8243c755bada2ecc655e5a58a5cb3b26f9f045db43adf9",
+  "tree_digest": "d3c38545e15d556e6961575faeeb66df84199ddc748f98e4cf2629a8e5e83c23",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.60",
+  "version": "2.0.61",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }

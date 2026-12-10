@@ -93,3 +93,13 @@ The wave2 fixture tests bundle metadata, persisted dynamic prices, effective
 currency prices, loyalty, churn heuristic, cohorts, attribution and COD gateway
 configuration. It restores the isolated gateway option and removes its test data.
 No external provider charge or real checkout is performed.
+
+The wave3 persistence fixture is run on the guarded synthetic WP/Woo database in
+three separate PHP processes: setup, verify, cleanup. Each takes wp-load.php,
+phase, and a new fixture state JSON path outside source. Always run cleanup if the
+state file exists, even after failure. The scheduler check invokes the recorded
+cron callback explicitly, not a real elapsed-time cron daemon. Recommendation
+run is a scoped read; the static multiplexed contract stays conservative for
+scheduling and registered adapters. The aggregate model and configured rates
+share the existing bounded 128 KiB semantic-state storage; no order/customer
+records are persisted in the model.

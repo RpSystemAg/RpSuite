@@ -2625,6 +2625,26 @@ final class PRSTUDIO_UC_Command_Compiler {
         elseif ( 'workflow' === $kind ) { $out['workflow_id'] = (string) ( $route['workflow_id'] ?? $route['id'] ?? '' ); }
         elseif ( 'tool' === $kind ) { $out['tool'] = (string) ( $route['tool'] ?? $route['id'] ?? '' ); }
         elseif ( 'builtin' === $kind ) { $out['handler'] = (string) ( $route['handler'] ?? '' ); }
+        // The multiplexed static capability remains conservative (schedule
+        // can write). Only the reviewed native run reads the persisted model.
+        // Never reclassify another capability or a registered adapter.
+        if ( 'legacy.direct.recommendation-engine-serve' === $canonical
+            && 'capability' === $kind && $out['capability'] === $canonical
+            && 'wordpress_native' === $out['executor_lane']
+            && 'run' === ($arguments['execution_mode'] ?? '')
+            && class_exists('PRSTUDIO_Agency') && function_exists('has_filter')
+            && !has_filter('prstudio_ai_bridge_execute_recommendation_engine_serve')
+            && class_exists('PRSTUDIO_UC_Agency_Action_Executor') && PRSTUDIO_UC_Agency_Action_Executor::supports('recommendation_engine_serve') ) {
+            $out['read_only'] = true;
+            $out['mutation'] = false;
+            $out['site_effect'] = 'read';
+            $out['runtime_effect'] = 'read';
+            if (is_array($out['operation_contract'] ?? null)) {
+                $out['operation_contract']['read_only'] = true;
+                $out['operation_contract']['mutation'] = false;
+                $out['operation_contract']['effect_scope'] = 'native_run_only';
+            }
+        }
         return $out;
     }
 
