@@ -138,7 +138,8 @@ jobs:
           "RPSUITE_7ZIP=$tool" >> $env:GITHUB_ENV
       - name: Pinned generative testing engine
         if: matrix.group == 'resilience'
-        run: python -m pip --isolated install --only-binary=:all: --require-hashes -r tools/qa-stateful-requirements.txt
+        run: |
+          python -m pip --isolated install --only-binary=:all: --require-hashes -r tools/qa-stateful-requirements.txt
       - name: Pinned Playwright and actual Chromium
         if: matrix.group == 'browser-real'
         run: |
