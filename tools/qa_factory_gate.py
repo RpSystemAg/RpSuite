@@ -5,7 +5,14 @@ import re
 import subprocess as sp
 
 PATH = ".github/workflows/qa-factory.yml"
-REQUIRED = {"inputs", "evidence", "system-evidence", "campaign-gate"}
+REQUIRED = {"inputs", "evidence", "system-evidence", "campaign-gate", "postgres-native"}
+
+def expected_jobs():
+    import qa_factory
+    import qa_system
+    return REQUIRED | {"wordpress ("+name+")" for name in qa_factory.GROUPS} | {
+        "system ("+name+", "+("windows-2025" if name=="windows" else "ubuntu-24.04")+")"
+        for name in qa_system.GROUPS}
 
 def require(ok, message):
     if not ok:
@@ -22,9 +29,7 @@ def verify(run, jobs, sha):
             "Wrong source or workflow")
     require(run["status"] == "completed" and run["conclusion"] == "success", "Latest factory run not successful")
     names = [j["name"] for j in jobs]
-    require(len(names) == len(set(names)) and REQUIRED.issubset(names), "Missing or duplicate required jobs")
-    require(any(n.startswith("wordpress (") for n in names) and any(n.startswith("system (") for n in names),
-            "No matrix evidence")
+    require(len(names) == len(set(names)) and set(names)==expected_jobs(), "Incomplete, unexpected or duplicate exact job inventory")
     require(all(j["status"] == "completed" and j["conclusion"] == "success" for j in jobs), "Job failed or skipped")
     return run["id"]
 

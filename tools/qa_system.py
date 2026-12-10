@@ -28,7 +28,8 @@ BASE_GROUPS={
 }
 EXTRAS={
     "catalog": ("inventory","discovery"),
-    "resilience": ("stateful-worker",),
+    "resilience": ("stateful-worker","process-crash"),
+    "windows": ("process-crash",),
     "browser-real": ("browser-runtime","php-receipt-verifier"),
     "release": ("component-packages",),
 }
@@ -86,7 +87,9 @@ def check_report(out, group):
         lines=(out/"browser-runtime.log").read_text(encoding="utf-8").splitlines()
         proofs=[json.loads(line) for line in lines if line.strip()]
         factory.require(len(proofs)>=8 and all("task" in x and "receipt" in x for x in proofs),"browser runtime produced no complete proofs")
-        factory.require(any(x["task"]["action"]=="local.playwright.navigate" for x in proofs) and any(x["task"]["action"]=="workflow.resume" for x in proofs),"browser or workflow proof absent")
+        actions=Counter(x["task"]["action"] for x in proofs)
+        factory.require({"local.playwright."+x for x in ("launch","navigate","observe","fill","click","press","close")}.issubset(actions)
+                        and actions["workflow.execute"]>=2 and actions["workflow.resume"]>=2,"browser input or mutating workflow proof absent")
     factory.require(r["status"]=="SCOPED_PASS","system group failed")
     return r
 def run(group,out):
@@ -128,6 +131,9 @@ def run(group,out):
             cmd("discovery",[py,"-B","tools/qa_discovery.py","--output",str(out/"discovery"),"--workers","4"],900)
         elif group=="resilience":
             cmd("stateful-worker",[py,"-B","tests/integration/test_qa_stateful_worker.py"],600)
+            cmd("process-crash",[py,"-B","tests/integration/test_qa_process_recovery.py"],100)
+        elif group=="windows":
+            cmd("process-crash",[py,"-B","tests/integration/test_qa_process_recovery.py"],100)
         elif group=="browser-real":
             cmd("browser-runtime",[py,"-B","tests/integration/test_runtime.py",str(ROOT/"apps/windows/agent")],420,separate_stderr=True)
             cmd("php-receipt-verifier",[php,"-n","tests/integration/test_job_engine.php",wp,wp,str(out/"browser-runtime.log")],180)

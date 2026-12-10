@@ -32,7 +32,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        group: [commerce, data, persistence, records, contacts, http-effects, http-reports, routing]
+        group: [commerce, data, persistence, records, contacts, http-effects, http-reports, routing, native-rest, lease-recovery]
     services:
       mariadb:
         image: mariadb:11.8.8@sha256:24e76fcec8c003a0362d0dd53f4806e7e79458d7fdeaf47437760e19496f5a9c
@@ -177,9 +177,58 @@ jobs:
           path: ${{ runner.temp }}/system-summary/
           if-no-files-found: error
           retention-days: 14
+  postgres-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:19.0-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
+        env:
+          POSTGRES_USER: rpsuite_fixture
+          POSTGRES_PASSWORD: disposable-fixture
+          POSTGRES_DB: rpsuite_fixture
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U rpsuite_fixture -d rpsuite_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Native PostgreSQL queries, denial and database cancellation
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+          DATABASE_URI: postgresql://rpsuite_fixture:disposable-fixture@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/rpsuite_fixture
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/postgres-native"
+          if ! php -r 'exit(in_array("pgsql", PDO::getAvailableDrivers(), true) ? 0 : 1);'; then
+            php_version="$(php -r 'echo PHP_MAJOR_VERSION, ".", PHP_MINOR_VERSION;')"
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends "php${php_version}-pgsql"
+          fi
+          docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U rpsuite_fixture -d rpsuite_fixture <<'SQL'
+          CREATE TABLE audit_products (id integer PRIMARY KEY, title text NOT NULL);
+          INSERT INTO audit_products VALUES (1, 'Prodotto A'), (2, 'Prodotto ?'), (3, 'Prodotto C');
+          SQL
+          php tests/integration/test-postgres-budget.php apps/wordpress/rpsuite-unified-control 2>&1 | tee "$RUNNER_TEMP/postgres-native/test.log"
+          test "$(grep -c '^PASS ' "$RUNNER_TEMP/postgres-native/test.log")" = 9
+          docker exec "$PG_CONTAINER" psql -At -U rpsuite_fixture -d rpsuite_fixture -c "SELECT id || ':' || title FROM audit_products ORDER BY id" > "$RUNNER_TEMP/postgres-native/readback.txt"
+          printf '1:Prodotto A\n2:Prodotto ?\n3:Prodotto C\n' | cmp - "$RUNNER_TEMP/postgres-native/readback.txt"
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/postgres-native/source.txt"
+          cd "$RUNNER_TEMP/postgres-native"
+          sha256sum test.log readback.txt source.txt > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: postgres-native
+          path: ${{ runner.temp }}/postgres-native/
+          if-no-files-found: error
+          retention-days: 14
   campaign-gate:
     if: always()
-    needs: [evidence, system-evidence]
+    needs: [evidence, system-evidence, postgres-native]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -191,4 +240,5 @@ jobs:
           echo "WordPress campaign: $WP_GATE; system campaign: $SYSTEM_GATE"
           test "$WP_GATE" = success
           test "$SYSTEM_GATE" = success
+          test "${{ needs.postgres-native.result }}" = success
           echo "Hosted scopes passed. Operational product acceptance remains a separate required gate."

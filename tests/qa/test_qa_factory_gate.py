@@ -10,7 +10,7 @@ class GateTests(unittest.TestCase):
         self.run={"id":1,"head_sha":self.sha,"name":"QA Factory","path":g.PATH,
                   "status":"completed","conclusion":"success"}
         self.jobs=[{"name":n,"status":"completed","conclusion":"success"}
-                   for n in sorted(g.REQUIRED|{"wordpress (x)","system (y)"})]
+                   for n in sorted(g.expected_jobs())]
     def test_exact(self):
         self.assertEqual(g.verify(self.run,self.jobs,self.sha),1)
     def test_newest_failure_blocks_old(self):

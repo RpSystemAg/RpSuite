@@ -146,3 +146,7 @@ The hosted QA Factory now schedules the seven WP/Woo groups and thirteen system 
 ### Exact-source distribution gate and routing
 
 The distribution-layout preflight now requires a successful latest QA Factory run for the exact source SHA, including every matrix job and the three evidence gates. Missing, running, failed, skipped or unrelated runs block the preflight. This does not bypass the installed Windows preflight or operational acceptance. Wave9 is registered as an isolated routing group (setup, verify and cleanup in distinct PHP processes).
+
+### Expanded runtime proofs
+
+QA Factory additionally exercises installed WP REST metadata and lease recovery, actual process death after a durable append and before receipt delivery on Linux and Windows, real Chromium fill/click/press with owner and no-op negative cases, a mutating filesystem workflow with independently expected hashes, and a pinned disposable PostgreSQL service with independent row readback. The distribution gate requires the exact complete job inventory. Scope remains isolated; no external provider or production acceptance.

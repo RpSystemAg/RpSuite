@@ -131,6 +131,31 @@ with TemporaryDirectory(dir=Path(__file__).resolve().parent) as directory:
         browser.act(sid, 'click', {**target, 'click_count': 3})
         assert browser.act(sid, 'content')['title'] == '3'
 
+        # Actual Chromium inputs, independent DOM readback, and negative owner checks.
+        browser.act(sid, 'set_content', {'html': """<input id="field"><button id="apply" onclick="document.querySelector('#out').textContent='clicked'">Apply</button><output id="out">initial</output><script>document.querySelector('#field').addEventListener('keydown',e=>{if(e.key==='Enter')document.querySelector('#out').textContent='submitted:'+e.target.value})</script>"""})
+        def expect_input(action, **arguments):
+            original = task(action, session_id=sid, **arguments)
+            worker._handle(original)
+            assert original['task_uuid'] not in transport.failures, transport.failures
+            proof = transport.completions[original['task_uuid']]
+            assert proof['receipt']['verified'] is True
+            return original
+        value = 'fixture text'
+        filled = expect_input('fill', selector='#field', value=value)
+        assert browser._call(lambda: browser._pages[sid].locator('#field').input_value()) == value
+        clicked = expect_input('click', selector='#apply', postcondition={'selector':'#out','text':'clicked'})
+        assert browser._call(lambda: browser._pages[sid].locator('#out').inner_text()) == 'clicked'
+        pressed = expect_input('press', selector='#field', key='Enter', postcondition={'selector':'#out','text':'submitted:'+value})
+        assert browser._call(lambda: browser._pages[sid].locator('#out').inner_text()) == 'submitted:'+value
+        foreign = task('fill', session_id=sid, selector='#field', value='foreign', _prstudio_owner_hash='b'*64)
+        worker._handle(foreign)
+        assert foreign['task_uuid'] in transport.failures and foreign['task_uuid'] not in transport.completions
+        assert browser._call(lambda: browser._pages[sid].locator('#field').input_value()) == value
+        noop = task('press', session_id=sid, selector='#field', key='Enter', postcondition={'selector':'#out','text':'submitted:'+value})
+        worker._handle(noop)
+        assert noop['task_uuid'] in transport.failures and noop['task_uuid'] not in transport.completions
+        assert transport.failures[noop['task_uuid']]['do_not_replay'] is True
+
         close = task('close', session_id=sid)
         worker._handle(close)
         assert transport.completions[close['task_uuid']]['receipt']['readback']['present'] is False
@@ -160,7 +185,24 @@ with TemporaryDirectory(dir=Path(__file__).resolve().parent) as directory:
         assert registry_task('workflow.delete', workflow_id=manifest['id'])['deleted'] == 1
         assert registry_task('skill.delete', skill_id=skill['id'])['deleted'] == 1
         assert registry_task('skill.delete', skill_id=skill['id'])['deleted'] == 0
-        for original in (launch, navigation, observation, close, *registry_tasks):
+        # Execute a two-step mutating workflow with separately specified file hash oracles.
+        target = root / 'workflow-effect.txt'
+        expected = hashlib.sha256(b'created!').hexdigest()
+        created = hashlib.sha256(b'created').hexdigest()
+        def verify_bytes(digest):
+            return {'opcode':'local.fs.hash','arguments':{'path':str(target)},'expect':{'digest':digest}}
+        mutation = {'id':'mutation-fixture','version':'1','steps':[
+            {'opcode':'local.fs.write','arguments':{'path':str(target),'data':'created'},'verification':verify_bytes(created)},
+            {'opcode':'local.fs.append','arguments':{'path':str(target),'data':'!'},'verification':verify_bytes(expected)}]}
+        registry_task('workflow.register', manifest=mutation)
+        plan = registry_task('workflow.plan', workflow_id=mutation['id'])
+        identity = {'workflow_id':mutation['id'],'objective_id':plan['objective_id']}
+        result = registry_task('workflow.execute', **identity)
+        assert target.read_bytes() == b'created!'
+        assert registry_task('workflow.resume', **identity) == result
+        assert target.read_bytes() == b'created!'
+        assert registry_task('workflow.delete', workflow_id=mutation['id'])['deleted'] == 1
+        for original in (launch, navigation, observation, filled, clicked, pressed, close, *registry_tasks):
             reply = transport.completions[original['task_uuid']]
             print(json.dumps({'task': original, 'result': reply['result'], 'receipt': reply['receipt']}))
     finally:
