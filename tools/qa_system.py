@@ -14,6 +14,7 @@ import time
 
 import qa_factory as factory
 import qa_runner as runner
+from qa_iteration import group_subset
 
 ROOT=runner.ROOT
 BASE_GROUPS={
@@ -145,14 +146,15 @@ def run(group,out):
             print("receipt rejected",str(exc),flush=True);return 1
     print(json.dumps({"group":group,"status":r["status"],"cases":Counter(x["status"] for x in r["cases"].values()),"extras":r["extras"],"error":r.get("error")}),flush=True)
     return int(r["status"]!="SCOPED_PASS")
-def merge(artifacts,output):
+def merge(artifacts,output,groups=None):
+    groups = tuple(GROUPS) if groups is None else groups
     errors=[]
     results={}
-    for group in GROUPS:
+    for group in groups:
         try:results[group]=check_report(artifacts/("system-"+group),group)
         except Exception as exc:errors.append({"group":group,"error":str(exc)})
     counts=Counter(row["status"] for r in results.values() for row in r["cases"].values())
-    summary={"source":factory.head(),"scope":SCOPE,"status":"FAIL" if errors else "SCOPED_PASS","product_gate":"BLOCKED","groups_passed":len(results),"groups_required":len(GROUPS),"source_cases_passed":sum(counts.values()),"source_cases_required":sum(map(len,assignment().values())),"extras_passed":sum(len(r["extras"]) for r in results.values()),"errors":errors,"open_acceptance_gates":GAPS,"results":results}
+    summary={"source":factory.head(),"scope":SCOPE,"status":"FAIL" if errors else "SCOPED_PASS","product_gate":"BLOCKED","groups_passed":len(results),"groups_required":len(groups),"source_cases_passed":sum(counts.values()),"source_cases_required":sum(len(assignment()[g]) for g in groups),"extras_passed":sum(len(r["extras"]) for r in results.values()),"errors":errors,"open_acceptance_gates":GAPS,"results":results}
     output.parent.mkdir(parents=True,exist_ok=True)
     factory.save(output,summary)
     print(json.dumps({k:v for k,v in summary.items() if k!="results"}),flush=True)
@@ -162,11 +164,11 @@ def main():
     sub=p.add_subparsers(dest="action",required=True)
     sub.add_parser("plan")
     r=sub.add_parser("run");r.add_argument("--group",choices=GROUPS,required=True);r.add_argument("--out",type=Path,required=True)
-    m=sub.add_parser("merge");m.add_argument("--artifacts",type=Path,required=True);m.add_argument("--out",type=Path,required=True)
+    m=sub.add_parser("merge");m.add_argument("--artifacts",type=Path,required=True);m.add_argument("--out",type=Path,required=True);m.add_argument("--groups-json")
     a=p.parse_args()
     if a.action=="plan":
         print(json.dumps(assignment(),indent=2));return 0
     if a.action=="run":return run(a.group,a.out.resolve())
-    return merge(a.artifacts.resolve(),a.out.resolve())
+    return merge(a.artifacts.resolve(),a.out.resolve(),group_subset(a.groups_json,GROUPS))
 if __name__=="__main__":
     raise SystemExit(main())

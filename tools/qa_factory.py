@@ -23,6 +23,8 @@ import urllib.parse
 import urllib.request
 from zipfile import ZipFile
 
+from qa_iteration import group_subset
+
 ROOT = Path(__file__).resolve().parents[1]
 GROUPS = {
     "commerce": [("test-woocommerce-trade-lifecycle.php", ()), ("test-woocommerce-product-batch.php", ()), ("test-shadow-commerce-native.php", ()), ("test-shadow-commerce-wave2.php", ())],
@@ -371,11 +373,12 @@ def campaign(source, work, out, group, php):
         save(out/"report.json",result)
         print(json.dumps({"group":group,"status":result["status"],"error":result.get("error"),"phases":len(result["phases"])}),flush=True)
     return int(result["status"]!="SCOPED_PASS")
-def merge(artifacts, output):
+def merge(artifacts, output, groups=None):
+    groups = tuple(GROUPS) if groups is None else groups
     results = {}
     errors = []
     identities = set()
-    for group in GROUPS:
+    for group in groups:
         path = artifacts / ("factory-" + group)
         try:
             r = json.loads((path/"report.json").read_text(encoding="utf-8"))
@@ -392,7 +395,7 @@ def merge(artifacts, output):
         except Exception as exc:
             errors.append({"group":group,"error":str(exc)})
     if len(identities)!=1: errors.append({"group":"all","error":"inconsistent or missing exact input identity"})
-    summary={"source":head(),"scope":SCOPE,"product_gate":"BLOCKED","status":"FAIL" if errors else "SCOPED_PASS","groups_passed":len(results),"groups_required":len(GROUPS),"phases_passed":sum(len(r["phases"]) for r in results.values()),"markers":dict(sum((Counter(v["markers"]) for r in results.values() for v in r["phases"].values()),Counter())),"errors":errors,"results":results}
+    summary={"source":head(),"scope":SCOPE,"product_gate":"BLOCKED","status":"FAIL" if errors else "SCOPED_PASS","groups_passed":len(results),"groups_required":len(groups),"phases_passed":sum(len(r["phases"]) for r in results.values()),"markers":dict(sum((Counter(v["markers"]) for r in results.values() for v in r["phases"].values()),Counter())),"errors":errors,"results":results}
     output.parent.mkdir(parents=True,exist_ok=True)
     save(output,summary)
     print(json.dumps({k:v for k,v in summary.items() if k!="results"}),flush=True)
@@ -402,10 +405,10 @@ def main():
     subs=parser.add_subparsers(dest="action",required=True)
     p=subs.add_parser("prepare");p.add_argument("--out",type=Path,required=True)
     p=subs.add_parser("run");p.add_argument("--inputs",type=Path,required=True);p.add_argument("--work",type=Path,required=True);p.add_argument("--out",type=Path,required=True);p.add_argument("--group",choices=GROUPS,required=True);p.add_argument("--php",default="php")
-    p=subs.add_parser("merge");p.add_argument("--artifacts",type=Path,required=True);p.add_argument("--out",type=Path,required=True)
+    p=subs.add_parser("merge");p.add_argument("--artifacts",type=Path,required=True);p.add_argument("--out",type=Path,required=True);p.add_argument("--groups-json")
     args=parser.parse_args()
     if args.action=="prepare":prepare(args.out.resolve());return 0
     if args.action=="run":return campaign(args.inputs.resolve(),args.work.resolve(),args.out.resolve(),args.group,args.php)
-    return merge(args.artifacts.resolve(),args.out.resolve())
+    return merge(args.artifacts.resolve(),args.out.resolve(),group_subset(args.groups_json,GROUPS))
 if __name__=="__main__":
     raise SystemExit(main())
