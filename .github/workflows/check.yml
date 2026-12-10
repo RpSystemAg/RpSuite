@@ -41,7 +41,17 @@ jobs:
           curl --fail --location --silent --show-error https://github.com/ip7z/7zip/releases/download/26.06/7z2606-linux-x64.tar.xz -o "$RUNNER_TEMP/rpsuite-7zip/tool.tar.xz"
           echo "2b539cf067b2ad48e1baa5093dbaa8818b73542d1222a0ffde9dc5f2922ea62e  $RUNNER_TEMP/rpsuite-7zip/tool.tar.xz" | sha256sum -c
           tar -xJf "$RUNNER_TEMP/rpsuite-7zip/tool.tar.xz" -C "$RUNNER_TEMP/rpsuite-7zip"
-          RPSUITE_7ZIP="$RUNNER_TEMP/rpsuite-7zip/7zz" "$RUNNER_TEMP/rpsuite-verify/bin/python" tools/check.py
+          RPSUITE_QA_STATE="$RUNNER_TEMP/rpsuite-source-receipts" RPSUITE_QA_REPORT="$RUNNER_TEMP/rpsuite-source-report.json" RPSUITE_7ZIP="$RUNNER_TEMP/rpsuite-7zip/7zz" "$RUNNER_TEMP/rpsuite-verify/bin/python" tools/check.py
+      - name: Preserve source QA receipts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: rpsuite-source-qa
+          path: |
+            ${{ runner.temp }}/rpsuite-source-report.json
+            ${{ runner.temp }}/rpsuite-source-receipts/receipts.sqlite3
+            ${{ runner.temp }}/rpsuite-source-receipts/logs/
+          if-no-files-found: warn
       - name: Verify component packages
         run: python3 tools/release.py --output dist
       - name: Verify the native PostgreSQL read path
@@ -71,6 +81,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Exercise Windows process containment in virtualenv
+        shell: pwsh
+        run: |
+          python -m venv "$env:RUNNER_TEMP/rpsuite-process-qa"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $py = Join-Path $env:RUNNER_TEMP 'rpsuite-process-qa/Scripts/python.exe'
+          & $py -B tools/qa_runner.py --state "$env:RUNNER_TEMP/rpsuite-process-receipts" --case process_output --case process_effect_evidence --workers 2 --report "$env:RUNNER_TEMP/rpsuite-process-report.json"
+          exit $LASTEXITCODE
+      - name: Preserve Windows process QA receipts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: rpsuite-windows-process-qa
+          path: |
+            ${{ runner.temp }}/rpsuite-process-report.json
+            ${{ runner.temp }}/rpsuite-process-receipts/receipts.sqlite3
+            ${{ runner.temp }}/rpsuite-process-receipts/logs/
+          if-no-files-found: warn
       - name: Check out the previously verified distribution fixture
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
