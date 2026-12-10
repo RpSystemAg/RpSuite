@@ -54,6 +54,7 @@ DEFERRED = {
     "test-rest-response-wordpress.php": "isolated WordPress wp-load.php",
     "test-woocommerce-product-batch.php": "isolated WordPress/WooCommerce wp-load.php",
     "test-woocommerce-trade-lifecycle.php": "isolated WordPress/WooCommerce wp-load.php",
+    "test-shadow-commerce-native.php": "isolated WooCommerce native MCP owner effects; synthetic auth",
     "test-work-recovery-wordpress.php": "isolated WordPress wp-load.php",
     "test_embedded_powershell.py": "isolated installed package",
     "test_job_engine.php": "isolated WordPress job fixture inputs",

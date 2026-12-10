@@ -79,3 +79,12 @@ checked through the current capability registry. This does not execute tools.
 The HTTP loopback OAuth fixture additionally checks all nine public wire
 descriptors after refresh, including the fallback source label, pagination,
 invalid cursor and anonymous denial. This does not certify the live endpoint.
+
+## Native commerce owner fixture
+
+The tests/integration/test-shadow-commerce-native.php fixture requires a disposable local
+WordPress/WooCommerce installation with database name rpsuite_fixture.
+Invoke with PHP CLI and the isolated wp-load.php path. It creates synthetic
+products and an order, dispatches native MCP capabilities with synthetic auth,
+checks independent effects and rejects an excessive refund. No payment or
+carrier purchase is performed. This is not a public OAuth/HTTP acceptance test.
