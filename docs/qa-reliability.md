@@ -88,3 +88,8 @@ Invoke with PHP CLI and the isolated wp-load.php path. It creates synthetic
 products and an order, dispatches native MCP capabilities with synthetic auth,
 checks independent effects and rejects an excessive refund. No payment or
 carrier purchase is performed. This is not a public OAuth/HTTP acceptance test.
+
+The wave2 fixture tests bundle metadata, persisted dynamic prices, effective
+currency prices, loyalty, churn heuristic, cohorts, attribution and COD gateway
+configuration. It restores the isolated gateway option and removes its test data.
+No external provider charge or real checkout is performed.
