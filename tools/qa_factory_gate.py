@@ -1,0 +1,57 @@
+"""Fail closed unless the latest exact-source QA Factory run passed all required gates."""
+import argparse
+import json
+import re
+import subprocess as sp
+
+PATH = ".github/workflows/qa-factory.yml"
+REQUIRED = {"inputs", "evidence", "system-evidence", "campaign-gate"}
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+def select_run(pages, sha):
+    runs = [row for page in pages for row in page["workflow_runs"]
+            if row["head_sha"] == sha and row["path"] == PATH and row["name"] == "QA Factory"]
+    require(bool(runs), "No exact-source QA Factory run")
+    return max(runs, key=lambda row: row["id"])
+
+def verify(run, jobs, sha):
+    require(run["head_sha"] == sha and run["path"] == PATH and run["name"] == "QA Factory",
+            "Wrong source or workflow")
+    require(run["status"] == "completed" and run["conclusion"] == "success", "Latest factory run not successful")
+    names = [j["name"] for j in jobs]
+    require(len(names) == len(set(names)) and REQUIRED.issubset(names), "Missing or duplicate required jobs")
+    require(any(n.startswith("wordpress (") for n in names) and any(n.startswith("system (") for n in names),
+            "No matrix evidence")
+    require(all(j["status"] == "completed" and j["conclusion"] == "success" for j in jobs), "Job failed or skipped")
+    return run["id"]
+
+def api(endpoint):
+    return json.loads(sp.check_output(["gh", "api", "--paginate", "--slurp", endpoint], text=True, timeout=90))
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo", required=True)
+    parser.add_argument("--source", required=True)
+    args = parser.parse_args()
+    require(re.fullmatch(r"[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+", args.repo), "Invalid repository")
+    require(re.fullmatch(r"[0-9a-f]{40}", args.source), "Invalid source SHA")
+    base = "repos/" + args.repo + "/actions/runs"
+    def latest():
+        return select_run(api(base + "?head_sha=" + args.source + "&per_page=100"), args.source)
+    run = latest()
+    pages = api(base + "/" + str(run["id"]) + "/jobs?filter=latest&per_page=100")
+    jobs = [job for page in pages for job in page["jobs"]]
+    require(len(jobs) == pages[0]["total_count"], "Incomplete job inventory")
+    run_id = verify(run, jobs, args.source)
+    current = latest()
+    require(current["id"] == run_id and current["run_attempt"] == run["run_attempt"]
+            and current["status"] == "completed" and current["conclusion"] == "success",
+            "Factory run changed during verification")
+    print(json.dumps({"source": args.source, "qa_factory_run": run_id, "jobs": len(jobs),
+                      "status": "HOSTED_SCOPES_PASS", "operational_acceptance": "separate"}, sort_keys=True))
+
+if __name__ == "__main__":
+    main()

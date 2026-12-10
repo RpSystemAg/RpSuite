@@ -1,0 +1,34 @@
+import sys
+import unittest
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+import qa_factory_gate as g
+
+class GateTests(unittest.TestCase):
+    def setUp(self):
+        self.sha="a"*40
+        self.run={"id":1,"head_sha":self.sha,"name":"QA Factory","path":g.PATH,
+                  "status":"completed","conclusion":"success"}
+        self.jobs=[{"name":n,"status":"completed","conclusion":"success"}
+                   for n in sorted(g.REQUIRED|{"wordpress (x)","system (y)"})]
+    def test_exact(self):
+        self.assertEqual(g.verify(self.run,self.jobs,self.sha),1)
+    def test_newest_failure_blocks_old(self):
+        failed=dict(self.run,id=2,conclusion="failure")
+        latest=g.select_run([{"workflow_runs":[self.run,failed]}],self.sha)
+        with self.assertRaises(ValueError):
+            g.verify(latest,self.jobs,self.sha)
+    def test_fail_closed(self):
+        for run,jobs,sha in [(self.run,self.jobs[:-1],self.sha),
+                             (self.run,self.jobs+self.jobs[:1],self.sha),
+                             (self.run,self.jobs,"b"*40),
+                             (dict(self.run,status="in_progress"),self.jobs,self.sha),
+                             (self.run,[dict(self.jobs[0],conclusion="skipped")]+self.jobs[1:],self.sha)]:
+            with self.assertRaises(ValueError):
+                g.verify(run,jobs,sha)
+    def test_unrelated_workflow_not_selected(self):
+        with self.assertRaises(ValueError):
+            g.select_run([{"workflow_runs":[dict(self.run,path="other.yml")]}],self.sha)
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1387,6 +1387,8 @@ final class PRSTUDIO_UC_Store {
 		global $wpdb; $job=self::get_job($job_uuid); if(!$job){return null;}
 		$allowed=array('PLANNED','READY','RUNNING','COMPLETED','TECHNICAL_ERROR','INTERRUPTED','WAITING_FOR_BROWSER','CANCELLED','DEAD_LETTER');
 		$from=self::canonical_job_state((string)$job['status']);$state=self::canonical_job_state($state); if(!in_array($state,$allowed,true)||!self::job_transition_allowed($from,$state)){return null;}
+		// Inline route execution cannot be requeued or interrupted for blind replay.
+		if('agency.native_route_inline'===($job['capability']??'')&&!(('PLANNED'===$from&&'CANCELLED'===$state)||('RUNNING'===$from&&'TECHNICAL_ERROR'===$state)))return null;
 		$data=array('status'=>$state,'updated_gmt'=>self::now());$formats=array('%s','%s');
 		if(isset($patch['progress'])){$data['progress']=max(0,min(100,(int)$patch['progress']));$formats[]='%d';}
 		if(isset($patch['attempts'])){$data['attempts']=max(0,(int)$patch['attempts']);$formats[]='%d';}
@@ -1420,7 +1422,7 @@ final class PRSTUDIO_UC_Store {
 		global $wpdb; self::recover_stale_jobs(); $table=self::jobs_table(); $lease=bin2hex(random_bytes(16)); $expires=gmdate('Y-m-d H:i:s',time()+self::JOB_LEASE_SECONDS);
 		$wpdb->query('START TRANSACTION');
 		try{
-			$where="status IN ('READY','INTERRUPTED','queued','interrupted') AND (available_gmt IS NULL OR available_gmt <= UTC_TIMESTAMP()) AND attempts < max_attempts";
+			$where="status IN ('READY','INTERRUPTED','queued','interrupted') AND (available_gmt IS NULL OR available_gmt <= UTC_TIMESTAMP()) AND attempts < max_attempts AND (capability IS NULL OR capability <> 'agency.native_route_inline')";
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table/column identifier only, from a fixed helper or the identifier() allowlist + SHOW TABLES check -- never external input; values are parameterized via $wpdb->prepare()
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- intentional: bulk/admin database maintenance and job-queue operations documented as set-based by design (see PR-STUDIO final release notes -- e.g. 128-table optimize stays 2 SQL statements, not one WP_Query per table); object-cache and WP_Query overhead is inappropriate for this bulk/schema path.
 			if(''!==$job_uuid){$sql=$wpdb->prepare("SELECT * FROM $table WHERE job_uuid = %s AND $where LIMIT 1 FOR UPDATE",$job_uuid);}else{$sql="SELECT * FROM $table WHERE $where ORDER BY priority DESC, available_gmt ASC, id ASC LIMIT 1 FOR UPDATE";}
@@ -1431,6 +1433,23 @@ final class PRSTUDIO_UC_Store {
 		}catch(Throwable $e){$wpdb->query('ROLLBACK');throw $e;}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- intentional: bulk/admin database maintenance and job-queue operations documented as set-based by design (see PR-STUDIO final release notes -- e.g. 128-table optimize stays 2 SQL statements, not one WP_Query per table); object-cache and WP_Query overhead is inappropriate for this bulk/schema path.
 		self::append_journal_event((string)$row['job_uuid'],'job.claimed',array('mission_id'=>(string)($row['mission_id']??''),'logical_attempt'=>(int)($row['attempts']??0),'state_from'=>self::canonical_job_state((string)$row['status']),'state_to'=>'RUNNING','worker_id'=>$worker_id)); $job=self::get_job((string)$row['job_uuid']); if($job)$job['lease_token']=$lease; return $job;
+	}
+
+	/**
+	 * Native routing is synchronous under the original verified authorization.
+	 * A PLANNED receipt contains only the input fingerprint, not replayable
+	 * credentials or a background mutation. The generic queue cannot claim it.
+	 */
+	public static function claim_inline_route_job( string $job_uuid, string $owner ): ?array {
+		global $wpdb;
+		if(''===$owner)return null;
+		$job=self::get_owned_agency_job($job_uuid,$owner);
+		if(!$job||'agency.native_route_inline'!==($job['capability']??'')||'PLANNED'!==($job['status']??''))return null;
+		$lease=bin2hex(random_bytes(16));$now=self::now();
+		$updated=$wpdb->update(self::jobs_table(),array('status'=>'RUNNING','lease_token'=>$lease,'lease_expires_gmt'=>gmdate('Y-m-d H:i:s',time()+self::JOB_LEASE_SECONDS),'heartbeat_gmt'=>$now,'worker_id'=>'agency-inline-route','updated_gmt'=>$now,'attempts'=>1),array('job_uuid'=>$job_uuid,'owner_client_id'=>$owner,'domain'=>'agency','capability'=>'agency.native_route_inline','status'=>'PLANNED'),array('%s','%s','%s','%s','%s','%s','%d'),array('%s','%s','%s','%s','%s'));
+		if(1!==(int)$updated)return null;
+		self::append_journal_event($job_uuid,'job.claimed',array('state_from'=>'PLANNED','state_to'=>'RUNNING','worker_id'=>'agency-inline-route','logical_attempt'=>1));
+		return self::get_owned_agency_job($job_uuid,$owner);
 	}
 
 	public static function claim_next_job( string $worker_id ): ?array { return self::claim_job_internal($worker_id); }

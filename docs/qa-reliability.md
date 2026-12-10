@@ -142,3 +142,7 @@ Run the QA Factory workflow on an immutable rpsuite-qa-factory-<commit-prefix> t
 ### System-wide factory
 
 The hosted QA Factory now schedules the seven WP/Woo groups and thirteen system groups on QA factory tags and every build tag. The system campaign assigns every registered qa_runner case exactly once, shards Chrome suites, executes catalog discovery and workflow preflight, real Windows component tests, isolated OAuth and wire tests, actual Chromium, a PHP receipt verifier and Hypothesis-generated Local worker state transitions. Packages and all receipt logs are hashed and merged fail-closed. The campaign gate is separate from exact distribution preflight on rpsuite-verify tags. It is not complete operational acceptance: the system report lists remaining prerequisites and must never promote mocked transport or dry-run to live effect. Any known defect blocks publication; preserve the current working tree and technical tags.
+
+### Exact-source distribution gate and routing
+
+The distribution-layout preflight now requires a successful latest QA Factory run for the exact source SHA, including every matrix job and the three evidence gates. Missing, running, failed, skipped or unrelated runs block the preflight. This does not bypass the installed Windows preflight or operational acceptance. Wave9 is registered as an isolated routing group (setup, verify and cleanup in distinct PHP processes).

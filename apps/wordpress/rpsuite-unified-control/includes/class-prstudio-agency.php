@@ -449,6 +449,73 @@ final class PRSTUDIO_Agency {
 		return array( 'job' => $failed, 'accepted' => true, 'executed' => false, 'mutated' => false, 'verified' => false, 'degraded'=>false, 'blocking'=>true, 'status' => 'technical_error', 'error' => $error_data );
 	}
 
+	/** Only the authenticated HTTP/administrator boundary may supply ownership. */
+	private static function route_owner(bool $write=true) {
+		$permission=WPAIB_Auth::bridge_permission($write);
+		if(is_wp_error($permission))return $permission;
+		$auth=PRSTUDIO_UC_Execution_Guard::authorized_context($write);
+		$owner=is_array($auth)?(string)($auth['client_id']??''):'bridge:'.(string)($permission['id']??'');
+		return ''!==$owner&&strlen($owner)<=190?$owner:new WP_Error('prstudio_route_owner_required','Authenticated route owner required.',array('status'=>403));
+	}
+
+	private static function route_target(string $source,string $target,array $payload,string $key,int $priority,string $owner,bool $sitewide=false) {
+		$catalog=self::actions();
+		if(!isset($catalog[$target])||in_array($target,array('task_assign_route','escalation_handle'),true))return new WP_Error('prstudio_route_target_required','A non-recursive enterprise target is required.',array('status'=>400));
+		$cap=PRSTUDIO_UC_Capability_Registry::get('legacy.direct.'.str_replace('_','-',$target));
+		if(!$cap||'legacy_direct_tool'!==($cap['source']['kind']??'')||$target!==($cap['source']['tool_name']??''))return new WP_Error('prstudio_route_target_unavailable','Exact target capability is unavailable.',array('status'=>503));
+		// All routing metadata is server-owned. Never accept a nested client/lane.
+		foreach(array('_client_id','_mcp_owner_hash','_prstudio_owner_hash','lane_token','lane_handle','work_id','_prstudio_job_uuid','_idempotency_key') as $field)unset($payload[$field]);
+		$input_hash=hash_hmac('sha256',PRSTUDIO_UC_Idempotency::canonical_json(array($target,$payload)),wp_salt('auth').'|native-route-input');
+		$priority=max(0,min(255,$priority));
+		$plan=array('type'=>'native_route_inline','version'=>1,'source'=>$source,'target'=>$target,'division'=>(string)($catalog[$target]['division']??''),'target_role'=>(string)($payload['_prstudio_agent_affinity']??''),'input_hash'=>$input_hash,'priority'=>$priority);
+		$plan_hash=hash('sha256',PRSTUDIO_UC_Idempotency::canonical_json($plan));
+		$key=trim($key);
+		if(''===$key)$key=$input_hash;
+		$identity=hash('sha256','agency.native_route_inline|'.PRSTUDIO_UC_Memory::site_identity()['key'].'|'.$source.'|'.($sitewide?'site':$owner).'|'.$key);
+		$job=PRSTUDIO_UC_Store::create_job('route '.$target,'agency',array('source'=>$source,'target'=>$target,'division'=>$plan['division'],'target_role'=>$plan['target_role'],'input_hash'=>$input_hash),$plan,$identity,$plan_hash,array('status'=>'PLANNED','priority'=>$priority,'capability'=>'agency.native_route_inline','owner_client_id'=>$owner,'max_attempts'=>1));
+		if(!empty($job['error']))return new WP_Error((string)$job['error']['code'],(string)$job['error']['message'],array('status'=>409,'retryable'=>false));
+		$id=(string)($job['job_uuid']??'');
+		if(''===$id)return new WP_Error('prstudio_route_store_failed','Durable route receipt was not created.',array('status'=>503,'retryable'=>false));
+		$reused=!empty($job['idempotent_replay']);
+		if('PLANNED'===($job['status']??'')){
+			$claimed=PRSTUDIO_UC_Store::claim_inline_route_job($id,$owner);
+			if($claimed){
+				$lease=(string)($claimed['lease_token']??'');
+				if(''===$lease)return new WP_Error('prstudio_route_lease_missing','Durable route lease is unavailable.',array('status'=>409,'job_id'=>$id,'retryable'=>false));
+				$envelope=array('execution_mode'=>'run','payload'=>$payload,'idempotency_key'=>'route:'.$id,'priority'=>$priority);
+				$errors=PRSTUDIO_UC_Schema_Validator::validate($envelope,(array)($cap['input_schema']??array()));
+				if($errors)$result=new WP_Error('prstudio_route_target_schema','Target arguments do not satisfy the registered schema.',array('status'=>400,'errors'=>$errors));
+				else{
+					try{$result=WPAIB_MCP::call_tool_compat($target,$envelope+array('_client_id'=>$owner));}
+					catch(Throwable $e){$result=new WP_Error('prstudio_route_executor_exception','Target execution failed; do not blindly repeat.',array('status'=>500));}
+				}
+				if(is_wp_error($result)||!is_array($result)||empty($result['executed'])){
+					$error=array('code'=>is_wp_error($result)?$result->get_error_code():(string)($result['error']['code']??'prstudio_route_target_failed'),'message'=>is_wp_error($result)?$result->get_error_message():(string)($result['error']['message']??'Target did not report execution.'),'retryable'=>false);
+					PRSTUDIO_UC_Store::dead_letter_job($id,$error,'native_route_target_failed',$lease);
+					return new WP_Error($error['code'],$error['message'],array('status'=>409,'job_id'=>$id,'retryable'=>false));
+				}
+				$outcome=(array)($result['job']['result']['outcome']??array());
+				$output=self::clean($result['job']['result']['output']??array());
+				$verified=true===($result['verified']??null)&&true===($outcome['verified']??null)&&'completed'===($result['status']??'');
+				$verification=array('ok'=>$verified,'verifier'=>'native_route_target_outcome','target'=>$target,'input_hash'=>$input_hash,'output_hash'=>hash('sha256',PRSTUDIO_UC_Idempotency::canonical_json($output)));
+				$job=PRSTUDIO_UC_Store::complete_leased_job($id,$lease,array('target_action'=>$target,'division'=>$plan['division'],'target_role'=>$plan['target_role'],'output'=>$output,'outcome'=>self::clean($outcome)),$verification);
+				if(!$job)return new WP_Error('prstudio_route_receipt_unknown','Target may have executed; durable completion could not be confirmed.',array('status'=>409,'job_id'=>$id,'retryable'=>false));
+				$reused=false;
+			}else{$job=PRSTUDIO_UC_Store::get_owned_agency_job($id,$owner);}
+		}
+		if(!$job||'COMPLETED'!==($job['status']??'')){
+			$state=(string)($job['status']??'unknown');
+			if($job&&PRSTUDIO_UC_Store::terminal_job_state($state)){
+				$failure=(array)($job['error']??array());
+				return new WP_Error((string)($failure['code']??'prstudio_route_target_terminal_failure'),(string)($failure['message']??'Prior target is terminal without verified success.'),array('status'=>409,'job_id'=>$id,'job_status'=>$state,'retryable'=>false));
+			}
+			return new WP_Error('prstudio_route_outcome_pending','Prior target is not durably completed; do not blindly repeat.',array('status'=>409,'job_id'=>$id,'job_status'=>$state,'retryable'=>false));
+		}
+		$stored=$job['result']??array();$verification=$job['verification']??array();
+		$verified=true===($verification['ok']??null)&&$target===($stored['target_action']??'')&&$input_hash===($verification['input_hash']??'')&&isset($stored['output'])&&hash_equals((string)($verification['output_hash']??''),hash('sha256',PRSTUDIO_UC_Idempotency::canonical_json($stored['output'])));
+		return array('job'=>array('id'=>$id,'job_uuid'=>$id,'action'=>$target,'status'=>$job['status'],'result'=>$stored,'verification'=>$verification),'verified'=>$verified,'idempotent_reuse'=>$reused,'storage_scope'=>'sql');
+	}
+
 	private static function native_fallback( string $action, array $payload ) {
 		switch ( $action ) {
 			case 'search_console_status': return WPAIB_Enterprise::search_console_status();
@@ -471,9 +538,11 @@ final class PRSTUDIO_Agency {
 				$target_role = sanitize_key( (string) ( $payload['target_role'] ?? '' ) );
 				$target_payload = is_array( $payload['payload'] ?? null ) ? $payload['payload'] : array();
 				if ( $target_role ) { $target_payload['_prstudio_agent_affinity'] = $target_role; }
-				$created = self::create_job( $target, $target_payload, (string) ( $payload['idempotency_key'] ?? '' ), (int) ( $payload['priority'] ?? 10 ), 'queued' );
-				$reused = ! empty( $created['idempotent_reuse'] );
-				return self::with_outcome( array( 'routed' => true, 'target_action' => $target, 'target_role' => $target_role ?: null, 'target_job' => $created ), $reused ? 'verified' : 'completed', true, ! $reused, true );
+				$owner=self::route_owner();if(is_wp_error($owner))return $owner;
+				$created=self::route_target('task_assign_route',$target,$target_payload,(string)($payload['idempotency_key']??''),(int)($payload['priority']??10),$owner);
+				if(is_wp_error($created))return $created;
+				$verified=!empty($created['verified']);$reused=!empty($created['idempotent_reuse']);
+				return self::with_outcome(array('routed'=>true,'target_action'=>$target,'target_role'=>$target_role?:null,'target_job'=>$created),$verified?'completed':'degraded',true,!$reused,$verified);
 			case 'agent_role_define': return self::manage_agent_roles( $payload );
 			case 'org_chart_config': return self::manage_org_chart( $payload );
 			case 'feature_flag_manage': return self::manage_feature_flags( $payload );
@@ -660,17 +729,35 @@ final class PRSTUDIO_Agency {
 		return is_array( $record ) && is_array( $record['data'] ?? null ) ? $record['data'] : $default;
 	}
 
-	private static function store_config_data( string $key, array $data, $before = null ): array {
-		$all = (array) get_option( self::CONFIG, array() );
-		if ( null === $before ) { $before = $all[ $key ]['data'] ?? null; }
-		$record = array( 'data' => self::clean( $data ), 'updated_at' => current_time( 'mysql', true ) );
-		$all[ $key ] = $record;
-		update_option( self::CONFIG, $all, false );
-		$stored = (array) get_option( self::CONFIG, array() );
-		$verified = isset( $stored[ $key ] ) && $stored[ $key ] === $record;
-		WPAIB_Audit::log( 'agency.config.' . $key, $verified ? 'stored' : 'degraded', $key, array( 'before' => self::clean( $before ), 'after' => $record, 'verified'=>$verified ) );
-		PRSTUDIO_Report::record_change( 'Configurazione PR STUDIO', $key, self::clean( $before ), $record );
-		return array( 'record'=>$record, 'verified'=>$verified, 'degraded'=>!$verified, 'blocking'=>false );
+	private static function config_lock_name(): string {
+		global $wpdb;
+		return 'rpsuite_agency_cfg_'.substr(hash('sha256',DB_NAME.'|'.$wpdb->options),0,40);
+	}
+	private static function store_config_data( string $key, array $data, $before = null, bool $already_locked=false ): array {
+		global $wpdb;
+		$lock=self::config_lock_name();
+		$record=array('data'=>self::clean($data),'updated_at'=>current_time('mysql',true));
+		if($already_locked){
+			$held=$wpdb->get_var($wpdb->prepare('SELECT IS_USED_LOCK(%s)',$lock));
+			if((string)$held!==(string)$wpdb->get_var('SELECT CONNECTION_ID()'))return array('record'=>$record,'verified'=>false,'degraded'=>true,'blocking'=>false,'reason'=>'config_lock_lost');
+		}elseif('1'!==(string)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, %d)',$lock,2))){
+			return array('record'=>$record,'verified'=>false,'degraded'=>true,'blocking'=>false,'reason'=>'config_store_busy');
+		}
+		try{
+			wp_cache_delete(self::CONFIG,'options');wp_cache_delete('alloptions','options');wp_cache_delete('notoptions','options');
+			$all=(array)get_option(self::CONFIG,array());
+			$current=$all[$key]['data']??null;
+			if(null!==$before&&null!==$current&&$before!==$current)return array('record'=>$record,'verified'=>false,'degraded'=>true,'blocking'=>false,'reason'=>'config_write_conflict');
+			if(null===$before)$before=$current;
+			$all[$key]=$record;
+			update_option(self::CONFIG,$all,false);
+			wp_cache_delete(self::CONFIG,'options');wp_cache_delete('alloptions','options');wp_cache_delete('notoptions','options');
+			$stored=(array)get_option(self::CONFIG,array());
+			$verified=isset($stored[$key])&&$stored[$key]===$record;
+		}finally{if(!$already_locked)$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock));}
+		WPAIB_Audit::log('agency.config.'.$key,$verified?'stored':'degraded',$key,array('before'=>self::clean($before),'after'=>$record,'verified'=>$verified));
+		PRSTUDIO_Report::record_change('Configurazione PR STUDIO',$key,self::clean($before),$record);
+		return array('record'=>$record,'verified'=>$verified,'degraded'=>!$verified,'blocking'=>false);
 	}
 
 	private static function manage_collection( string $config_key, string $label, array $payload ) {
@@ -798,15 +885,58 @@ final class PRSTUDIO_Agency {
 
 
 	private static function manage_escalation( array $payload ) {
-		$operation = sanitize_key( (string) ( $payload['operation'] ?? 'create' ) ); $state = self::config_data( 'escalation_handle', array( 'items' => array() ) ); $items = is_array( $state['items'] ?? null ) ? $state['items'] : array(); $id = sanitize_text_field( (string) ( $payload['escalation_id'] ?? $payload['id'] ?? '' ) );
-		if ( 'list' === $operation ) { return self::with_outcome( array( 'items' => array_values( $items ), 'count' => count( $items ) ), 'verified', true, false, true ); }
-		if ( 'resolve' === $operation ) { if ( '' === $id || ! isset( $items[ $id ] ) ) { return new WP_Error( 'prstudio_escalation_missing', 'Escalation non trovata.', array( 'status' => 404 ) ); } $before = $state; $items[ $id ]['status'] = 'resolved'; $items[ $id ]['resolution'] = sanitize_textarea_field( (string) ( $payload['resolution'] ?? '' ) ); $items[ $id ]['resolved_at'] = current_time( 'mysql', true ); $state['items'] = $items; $write = self::store_config_data( 'escalation_handle', $state, $before ); return self::with_outcome( array( 'escalation' => $items[ $id ], 'resolved' => true, 'degraded'=>empty($write['verified']), 'blocking'=>false ), !empty($write['verified'])?'completed':'degraded', true, true, !empty($write['verified']) ); }
-		if ( 'create' !== $operation ) { return new WP_Error( 'prstudio_escalation_operation_invalid', 'Operazione escalation non valida.', array( 'status' => 400 ) ); }
-		$target = sanitize_key( (string) ( $payload['target_action'] ?? '' ) ); if ( '' === $target || 'escalation_handle' === $target || ! isset( self::actions()[ $target ] ) ) { return new WP_Error( 'prstudio_escalation_target_required', 'target_action deve essere un’azione enterprise valida.', array( 'status' => 400 ) ); }
-		$severity = sanitize_key( (string) ( $payload['severity'] ?? 'high' ) ); if ( ! in_array( $severity, array( 'low','medium','high','critical' ), true ) ) { return new WP_Error( 'prstudio_escalation_severity_invalid', 'severity non valida.', array( 'status' => 400 ) ); }
-		$id = $id ?: self::id( 'escalation' ); $routed_payload = is_array( $payload['payload'] ?? null ) ? $payload['payload'] : array(); $routed_payload['_prstudio_escalation'] = array( 'id' => $id, 'severity' => $severity, 'reason' => sanitize_textarea_field( (string) ( $payload['reason'] ?? '' ) ) ); $created = self::create_job( $target, $routed_payload, (string) ( $payload['idempotency_key'] ?? 'escalation:' . $id ), (int) ( $payload['priority'] ?? ( 'critical' === $severity ? 200 : 100 ) ), 'queued' ); $job_id = (string) ( $created['job']['id'] ?? '' );
-		$record = array( 'id' => $id, 'status' => 'routed', 'severity' => $severity, 'reason' => sanitize_textarea_field( (string) ( $payload['reason'] ?? '' ) ), 'target_action' => $target, 'target_job_id' => $job_id, 'created_at' => current_time( 'mysql', true ) ); $before = $state; $items[ $id ] = $record; $state['items'] = $items; $write = self::store_config_data( 'escalation_handle', $state, $before );
-		return self::with_outcome( array( 'escalation' => $record, 'target_job' => $created, 'routed' => true, 'degraded'=>empty($write['verified']), 'blocking'=>false ), !empty($write['verified'])?'completed':'degraded', true, true, !empty($write['verified']) );
+		$operation=sanitize_key((string)($payload['operation']??'create'));
+		if(!in_array($operation,array('list','resolve','create'),true))return new WP_Error('prstudio_escalation_operation_invalid','Invalid escalation operation.',array('status'=>400));
+		$owner=self::route_owner('list'!==$operation);if(is_wp_error($owner))return $owner;
+		$owner_hash=hash_hmac('sha256',$owner,wp_salt('auth').'|agency-escalation-owner');
+		$admin=WPAIB_Auth::can_administer();
+		$id=sanitize_text_field((string)($payload['escalation_id']??$payload['id']??''));
+		global $wpdb;
+		$lock=self::config_lock_name();
+		if('1'!==(string)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, %d)',$lock,2)))return new WP_Error('prstudio_escalation_busy','Escalation store is busy.',array('status'=>409));
+		try{
+			wp_cache_delete(self::CONFIG,'options');
+			wp_cache_delete('alloptions','options');
+			$state=self::config_data('escalation_handle',array('items'=>array()));
+			$items=(array)($state['items']??array());
+			$owned=static fn($item)=>is_array($item)&&($admin||hash_equals($owner_hash,(string)($item['owner_hash']??'')));
+			if('list'===$operation){
+				$list=array_values(array_filter($items,$owned));foreach($list as &$item)unset($item['owner_hash']);unset($item);
+				return self::with_outcome(array('items'=>$list,'count'=>count($list)),'verified',true,false,true);
+			}
+			if('resolve'===$operation){
+				if(''===$id||!isset($items[$id])||!$owned($items[$id]))return new WP_Error('prstudio_escalation_missing','Escalation not found.',array('status'=>404));
+				$before=$state;$record=$items[$id];$resolution=sanitize_textarea_field((string)($payload['resolution']??''));
+				$reused='resolved'===($record['status']??'')&&$resolution===($record['resolution']??null);
+				if(!$reused){$record['status']='resolved';$record['resolution']=$resolution;$record['resolved_at']=current_time('mysql',true);$items[$id]=$record;$state['items']=$items;$write=self::store_config_data('escalation_handle',$state,$before,true);$verified=!empty($write['verified']);}else{$verified=true;}
+				unset($record['owner_hash']);
+				return self::with_outcome(array('escalation'=>$record,'resolved'=>$verified,'idempotent_reuse'=>$reused),$verified?'completed':'degraded',true,!$reused,$verified);
+			}
+			$target=sanitize_key((string)($payload['target_action']??''));
+			if(''===$target||in_array($target,array('task_assign_route','escalation_handle'),true)||!isset(self::actions()[$target]))return new WP_Error('prstudio_escalation_target_required','A non-recursive enterprise target is required.',array('status'=>400));
+			$severity=sanitize_key((string)($payload['severity']??'high'));
+			if(!in_array($severity,array('low','medium','high','critical'),true))return new WP_Error('prstudio_escalation_severity_invalid','Invalid severity.',array('status'=>400));
+			$reason=sanitize_textarea_field((string)($payload['reason']??''));
+			$routed_payload=is_array($payload['payload']??null)?$payload['payload']:array();
+			$id=$id?:'escalation_'.substr(hash_hmac('sha256',(string)($payload['idempotency_key']??PRSTUDIO_UC_Idempotency::canonical_json(array($target,$severity,$reason,$routed_payload))),$owner_hash),0,32);
+			$existing=$items[$id]??null;
+			if(is_array($existing)&&!hash_equals($owner_hash,(string)($existing['owner_hash']??'')))return new WP_Error('prstudio_escalation_owner_conflict','Escalation identity belongs to another or legacy owner.',array('status'=>409));
+			if(!$existing&&count($items)>=256)return new WP_Error('prstudio_escalation_capacity','Escalation capacity reached; resolve/archive existing records explicitly.',array('status'=>409));
+			$routed_payload['_prstudio_escalation']=array('id'=>$id,'severity'=>$severity,'reason'=>$reason);
+			$created=self::route_target('escalation_handle',$target,$routed_payload,'escalation:'.$id,(int)($payload['priority']??('critical'===$severity?200:100)),$owner,true);
+			if(is_wp_error($created))return $created;
+			$job_id=(string)($created['job']['job_uuid']??'');
+			$target_verified=!empty($created['verified']);
+			if(is_array($existing)){
+				if($job_id!==($existing['target_job_id']??''))return new WP_Error('prstudio_escalation_receipt_conflict','Escalation already references another target.',array('status'=>409));
+				$record=$existing;$persisted=true;
+			}else{
+				$record=array('id'=>$id,'status'=>$target_verified?'routed':'target_unverified','severity'=>$severity,'reason'=>$reason,'target_action'=>$target,'target_job_id'=>$job_id,'owner_hash'=>$owner_hash,'created_at'=>current_time('mysql',true));
+				$before=$state;$items[$id]=$record;$state['items']=$items;$write=self::store_config_data('escalation_handle',$state,$before,true);$persisted=!empty($write['verified']);
+			}
+			$verified=$target_verified&&$persisted;unset($record['owner_hash']);
+			return self::with_outcome(array('escalation'=>$record,'target_job'=>$created,'routed'=>$target_verified,'idempotent_reuse'=>is_array($existing)&&!empty($created['idempotent_reuse'])),$verified?'completed':'degraded',true,!is_array($existing)||empty($created['idempotent_reuse']),$verified);
+		}finally{$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock));}
 	}
 	private static function save_research( string $action, array $payload, array $result = array() ): array { $key = 'pr_studio_research_' . $action; $safe_payload = self::clean( $payload ); unset( $safe_payload['persist_research'] ); $state = WPAIB_Enterprise::work_state( array( 'action' => 'append', 'key' => $key, 'data' => array( 'market' => array( 'country' => 'Italia', 'region' => 'Sicilia', 'province' => 'Agrigento' ), 'request' => $safe_payload, 'evidence' => self::clean( $result ), 'recorded_at' => current_time( 'mysql', true ) ) ) ); return array( 'recorded' => true, 'state' => $state, 'note' => 'Persistenza opzionale dell’evidenza già prodotta dall’executor semantico; nessun risultato esterno viene inventato.' ); }
 	private static function security_scan_native( array $payload ): array { $path = sanitize_text_field( (string) ( $payload['path'] ?? 'wp-content' ) ); $patterns = array( 'eval' . '(base64_decode' => 'possible_obfuscation', 'gzinflate' . '(base64_decode' => 'possible_obfuscation', 'shell_exec' . '(' => 'shell_execution', 'passthru' . '(' => 'shell_execution' ); $findings = array(); foreach ( $patterns as $needle => $type ) { $result = WPAIB_Files::search( $needle, $path, array( 'php' ), 0, 30 ); if ( ! is_wp_error( $result ) && ! empty( $result['matches'] ) ) { foreach ( $result['matches'] as $match ) { $match['type'] = $type; $findings[] = $match; } } } return array( 'path' => $path, 'findings' => $findings, 'count' => count( $findings ), 'automated_verdict' => $findings ? 'findings_detected' : 'no_known_pattern_found' ); }

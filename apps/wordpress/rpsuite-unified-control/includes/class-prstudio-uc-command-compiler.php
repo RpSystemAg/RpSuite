@@ -2636,17 +2636,20 @@ final class PRSTUDIO_UC_Command_Compiler {
         );
         $native_action=$native_record_reads[$canonical]??null;
         $payload=$arguments['payload']??null;
+        $is_native_escalation_read='legacy.direct.escalation-handle'===$canonical&&is_array($payload)&&'list'===($payload['operation']??null)
+            && function_exists('has_filter')&&!has_filter('prstudio_ai_bridge_execute_escalation_handle')
+            && class_exists('PRSTUDIO_Agency');
         $is_native_record_read=$native_action!==null && is_array($payload)
             && in_array($payload['operation']??null,array('get','list'),true)
             && function_exists('has_filter') && !has_filter('prstudio_ai_bridge_execute_'.$native_action)
             && class_exists('PRSTUDIO_UC_Agency_Action_Executor')
             && PRSTUDIO_UC_Agency_Action_Executor::supports($native_action);
-        if ( ( 'legacy.direct.recommendation-engine-serve' === $canonical || $is_native_record_read )
+        if ( ( 'legacy.direct.recommendation-engine-serve' === $canonical || $is_native_record_read || $is_native_escalation_read )
             && 'capability' === $kind && $out['capability'] === $canonical
             && 'wordpress_native' === $out['executor_lane']
             && 'run' === ($arguments['execution_mode'] ?? '')
             && class_exists('PRSTUDIO_Agency') && function_exists('has_filter')
-            && ( $is_native_record_read || ( !has_filter('prstudio_ai_bridge_execute_recommendation_engine_serve')
+            && ( $is_native_record_read || $is_native_escalation_read || ( !has_filter('prstudio_ai_bridge_execute_recommendation_engine_serve')
                 && class_exists('PRSTUDIO_UC_Agency_Action_Executor') && PRSTUDIO_UC_Agency_Action_Executor::supports('recommendation_engine_serve') ) ) ) {
             $out['read_only'] = true;
             $out['mutation'] = false;

@@ -29,6 +29,7 @@ GROUPS = {
     "data": [("test-shadow-data-wave4.php", ())],
     "persistence": [("test-shadow-persistence-wave3.php", ("setup", "verify", "cleanup"))],
     "records": [("test-shadow-durable-records-wave6.php", ("setup", "verify", "verify2", "cleanup"))],
+    "routing": [("test-shadow-routing-wave9.php", ("setup", "verify", "cleanup"))],
     "contacts": [("test-shadow-contact-wave8.php", ("setup", "verify", "cleanup"))],
     "http-effects": [("test-shadow-http-wave5.php", ("setup", "verify", "remove", "cleanup"))],
     "http-reports": [("test-shadow-report-http-wave7.php", ())],
