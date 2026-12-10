@@ -141,6 +141,49 @@ def main():
             except HTTPError as result:
                 return result.code
 
+        def tool_page(access, cursor=None):
+            params = {} if cursor is None else {'cursor':cursor}
+            body = json.dumps({'jsonrpc':'2.0','id':27,'method':'tools/list','params':params}).encode()
+            headers = {'Content-Type':'application/json','MCP-Protocol-Version':'2025-11-25'}
+            if access is not None:
+                headers['Authorization'] = f'Bearer {access}'
+            try:
+                with urlopen(Request(resource,body,headers),timeout=12) as result:
+                    return result.status,json.load(result)
+            except HTTPError as result:
+                return result.code,json.load(result)
+
+        def verify_public_catalog(access):
+            expected = json.loads((GATEWAY/'public-tools.json').read_text(encoding='utf-8'))
+            seen = {}
+            cursors = set()
+            cursor = None
+            for _ in range(len(expected)+1):
+                status,wire = tool_page(access,cursor)
+                assert status==200 and wire['id']==27
+                result = wire['result']
+                assert result['_meta']['rpsuite.catalog_source']=='packaged_local_fallback'
+                assert result['_meta']['rpsuite.wordpress_backend_available'] is False
+                assert isinstance(result['tools'],list) and result['tools']
+                for tool in result['tools']:
+                    name = tool['name']
+                    assert name in expected and name not in seen
+                    wanted = {k:v for k,v in expected[name].items() if k!='outputSchema'}
+                    assert tool==wanted, f'wire descriptor mismatch: {name}'
+                    assert isinstance(tool['inputSchema'],dict)
+                    seen[name]=tool
+                cursor=result.get('nextCursor')
+                if not cursor:
+                    break
+                assert cursor not in cursors
+                cursors.add(cursor)
+            else:
+                raise AssertionError('tools/list pagination did not terminate')
+            assert set(seen)==set(expected)
+            assert tool_page(access,'!invalid!')[0]==400
+            assert tool_page(None)[0]==401
+            print(f'PASS HTTP public tools/list: {len(seen)} exact descriptors, {len(cursors)+1} pages, invalid cursor and anonymous denied')
+
         def image_job(access, tool, job=job_id):
             body = json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
                                'params': {'name': tool, 'arguments': {'job_id': job}}}).encode()
@@ -221,6 +264,7 @@ def main():
             renewed = first[1]
             assert renewed['scope'] == scope and renewed['access_token'] != access
             assert tools_status(renewed['access_token']) == 200
+            verify_public_catalog(renewed['access_token'])
             assert renew(refresh, 'foreign-client')[0] == 400
             assert renew(refresh, target=resource + '/foreign')[0] == 400
             print('PASS expiry, silent refresh, concurrent retries and unchanged connection scope')

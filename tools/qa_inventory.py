@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import sqlite3
 import tempfile
-import shutil
+import os
 
 def require(ok, message):
     if not ok:
@@ -126,6 +126,7 @@ def create(root,destination):
             require(not db.execute("PRAGMA foreign_key_check").fetchall(),"foreign keys")
         finally:
             db.close()
-        with destination.open("xb") as out,partial.open("rb") as src:
-            shutil.copyfileobj(src,out)
+        # Publish only a completed database; hard-link creation is atomic and
+        # refuses an existing destination. Temp and destination are same volume.
+        os.link(partial,destination)
     return summary

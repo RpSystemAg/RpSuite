@@ -1,9 +1,7 @@
 name: QA Reliability
 on:
   push:
-    branches: ['qa/reliability']
-  pull_request:
-    branches: ['qa/reliability']
+    tags: ['rpsuite-qa-*']
   workflow_dispatch:
 permissions:
   contents: read

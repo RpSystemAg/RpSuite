@@ -1,6 +1,8 @@
 # RpSuite QA & Reliability
 
-Permanent QA subsystem, source branch `qa/reliability`. It extends the existing
+Permanent QA subsystem. Develop on an isolated local worktree; publish immutable
+technical source tags `rpsuite-qa-<commit-prefix>`, preserving the single public
+RpConnectorSystem delivery branch and its repository rules. It extends the existing
 incremental runner; it is not a production deployment.
 
 ## First increment
@@ -59,6 +61,6 @@ P2: parameterized workflow and phase checks, external integration sandbox,
 end-to-end acceptance and rollback. Record blocked prerequisites explicitly.
 Do not execute catalog examples automatically or mutate a live store.
 
-CI runs this increment on Linux and Windows on the QA branch, with artifacts
+CI runs this increment on Linux and Windows on technical QA tags, with artifacts
 retained by GitHub's configured retention; long-term local evidence remains in
 the QA state. The code and CI are permanent in Git, not all CI artifacts.
