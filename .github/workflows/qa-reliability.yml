@@ -28,6 +28,12 @@ jobs:
       - name: Run isolated worker scenarios
         shell: pwsh
         run: python -B tools/qa_campaign.py run --state "$env:RUNNER_TEMP/rpsuite-reliability" --report "$env:RUNNER_TEMP/rpsuite-reliability-report.json"
+      - name: Actual PHP discovery and overlay resolution
+        if: runner.os == 'Linux'
+        run: python -B tools/qa_discovery.py --output "$RUNNER_TEMP/rpsuite-discovery"
+      - name: HTTP MCP catalog and OAuth refresh
+        if: runner.os == 'Linux'
+        run: python -B tests/integration/test-oauth-refresh.py
       - name: Preserve scoped receipts
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -37,4 +43,5 @@ jobs:
             ${{ runner.temp }}/rpsuite-reliability-report.json
             ${{ runner.temp }}/rpsuite-reliability/receipts.sqlite3
             ${{ runner.temp }}/rpsuite-reliability/logs/
+            ${{ runner.temp }}/rpsuite-discovery/
           if-no-files-found: warn

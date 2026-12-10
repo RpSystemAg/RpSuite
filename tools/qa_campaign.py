@@ -1,6 +1,7 @@
 """Resumable scenario campaigns with scoped evidence, not product certification."""
 from collections import Counter
 import argparse
+from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -42,7 +43,7 @@ def evidence(state,row):
     name=row["case"].removeprefix(PREFIX)
     spec=SCENARIOS[name]
     result={"scenario":name,**spec,"status":row["status"],"evidence_scope":"isolated_windows_agent_worker",
-            "receipt":row.get("receipt"),"fingerprint":row["fingerprint"]}
+            "receipt":row.get("receipt"),"fingerprint":row["fingerprint"],"runner_status":row["status"]}
     if row["status"] not in ("PASS","CACHED"):
         return result
     receipt=row.get("receipt")
@@ -95,7 +96,7 @@ def run(state,report,workers,retry=False):
             raise ValueError("scenario report case set")
         results=[evidence(state,row) for row in data["cases"]]
         counts=dict(Counter(row["status"] for row in results))
-        output={"schema":1,"scope":"isolated worker; not live MCP/ChatGPT acceptance",
+        output={"schema":1,"campaign_utc":datetime.now(timezone.utc).isoformat(),"scope":"isolated worker; not live MCP/ChatGPT acceptance",
                 "gate":"BLOCKED","counts":counts,"scenarios":results,
                 "source_dirty":bool(subprocess.check_output(["git","-C",str(ROOT),"status","--porcelain"]).strip()),
                 "source_head":subprocess.check_output(["git","-C",str(ROOT),"rev-parse","HEAD"],text=True).strip()}

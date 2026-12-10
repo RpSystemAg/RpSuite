@@ -64,3 +64,18 @@ Do not execute catalog examples automatically or mutate a live store.
 CI runs this increment on Linux and Windows on technical QA tags, with artifacts
 retained by GitHub's configured retention; long-term local evidence remains in
 the QA state. The code and CI are permanent in Git, not all CI artifacts.
+
+
+## Discovery and HTTP transport
+
+Run the actual PHP resolver against the hashed source catalog:
+
+    python -B tools/qa_discovery.py --output C:/qa/discovery-001
+
+One JSONL row per object and alias selection is verified independently against
+the source catalog. Alternatives not selected by the same-kind policy are
+reported separately, not counted as passed aliases. Overlay capabilities are
+checked through the current capability registry. This does not execute tools.
+The HTTP loopback OAuth fixture additionally checks all nine public wire
+descriptors after refresh, including the fallback source label, pagination,
+invalid cursor and anonymous denial. This does not certify the live endpoint.
