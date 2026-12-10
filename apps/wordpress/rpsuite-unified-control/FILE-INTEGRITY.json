@@ -11,7 +11,7 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 23293,
-      "sha256": "9aff02eeeb0d452577c58d93804d792de0dfe39d86e593aaf130ea60d6bc639c"
+      "sha256": "b54b1ef43613e645f899540379a07780ae1bf4d1c0c83a510deee3217bec4ef5"
     },
     {
       "path": "CHANGELOG.md",
@@ -10506,12 +10506,12 @@
     {
       "path": "prstudio-unified-control.php",
       "bytes": 14773,
-      "sha256": "dc78adf4ea7d5b2c79ac20e8ff0c0617199cfdf24b2c167ca9c45645dedb00db"
+      "sha256": "23cb4f869e6ba64acb0d39c7264e7e8beb3172fcd160b662241795b9a27a06cf"
     },
     {
       "path": "readme.txt",
-      "bytes": 9414,
-      "sha256": "8b0916317c4c2f655b1874f0c43f1a3e4aed12d7dc64d97bcad290ae7f4db3b6"
+      "bytes": 9626,
+      "sha256": "95def2c8f162cb8d475c85b17383c5dac61d2eb83cc2a66037cd15482a02e18c"
     },
     {
       "path": "runtime/observation_budget.py",
@@ -11080,8 +11080,8 @@
     },
     {
       "path": "standalone-gateway/index.php",
-      "bytes": 153584,
-      "sha256": "f61539b055234f80a20488ea652fdf04a83fd060ddfc5ec0ac16eb40b339e75b"
+      "bytes": 155214,
+      "sha256": "3518ba605bda310887ca1cf535d9a427a9d173546516f136a7b440cdc8dda390"
     },
     {
       "path": "standalone-gateway/mcp-http.php",
@@ -11108,8 +11108,8 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "3e981d674a8ec564f77b648c043224f1f5e03a84279a17115864ee03a2d90543",
+  "tree_digest": "fae98498f5cd69d2a1a6f6fb60e89e6c5deb3336644b7664932450c03dbf6e56",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.56",
+  "version": "2.0.57",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }

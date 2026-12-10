@@ -128,6 +128,32 @@ expect_gateway(!rpsg_public_call_requires_write('prstudio_recover', ['operation'
     && rpsg_public_call_requires_write('prstudio_recover', ['operation'=>'finalize','job_id'=>'work_fixture','read_only'=>true], [])
     && rpsg_public_call_requires_write('prstudio_cancel', ['job_id'=>'work_fixture'], []),
     'work inspection is read-only and a handle or read-only flag cannot authorize cancellation or finalization');
+// A fresh canonical status query must not return the same expired read.
+$statusArgs=['operation'=>'local.status'];
+$commandDef=['annotations'=>['readOnlyHint'=>false]];
+expect_gateway(rpsg_job_effect($statusArgs)==='read', 'exact local.status is a read at gateway admission');
+expect_gateway(!rpsg_public_call_requires_write('prstudio_command',$statusArgs,$commandDef), 'read-only bearer can request canonical status');
+$f1=rpsg_job_fingerprint($state,'fixture-client',$statusArgs);
+$f2=rpsg_job_fingerprint($state,'fixture-client',$statusArgs);
+expect_gateway($f1!==$f2, 'independent unkeyed status queries get fresh identities');
+$explicit=$statusArgs+['idempotency_key'=>'status-occurrence'];
+expect_gateway(rpsg_job_fingerprint($state,'fixture-client',$explicit)===rpsg_job_fingerprint($state,'fixture-client',$explicit)
+    && rpsg_job_fingerprint($state,'other-client',$explicit)!==rpsg_job_fingerprint($state,'fixture-client',$explicit),
+    'explicit occurrence preserves replay identity and principal isolation');
+$mutating=['operation'=>'local.fs.write','args'=>['path'=>'fixture.txt','content'=>'x']];
+expect_gateway(rpsg_job_effect($mutating)==='write'
+    && rpsg_job_fingerprint($state,'fixture-client',$mutating)===rpsg_job_fingerprint($state,'fixture-client',$mutating)
+    && rpsg_public_call_requires_write('prstudio_command',$mutating,$commandDef),
+    'unkeyed mutations retain payload deduplication and write scope');
+foreach ([
+    $statusArgs+['commands'=>[$mutating]],
+    $statusArgs+['intent'=>'local.fs.write'],
+    $statusArgs+['operation_kind'=>'workflow'],
+    $statusArgs+['args'=>['path'=>'fixture.txt','content'=>'x']],
+] as $mixed) {
+    expect_gateway(rpsg_job_effect($mixed)==='write' && rpsg_public_call_requires_write('prstudio_command',$mixed,$commandDef),
+        'mixed or noncanonical status command is not granted implicit read scope');
+}
 $stateFile = $private . '/gateway-state.php';
 $savedState = file_get_contents($stateFile);
 $oversized = json_decode(substr($savedState, strlen(RPSG_RECEIPT_PREFIX)), true, 512, JSON_THROW_ON_ERROR);

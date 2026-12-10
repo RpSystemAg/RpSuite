@@ -1232,7 +1232,7 @@ function rpsg_public_call_requires_write(string $tool, array $args, array $defin
         $operation = strtolower(trim((string)($args['operation'] ?? '')));
         return !in_array($operation, ['', 'status', 'inspect', 'work_status', 'read_work', 'gateway.capacity.inspect'], true);
     }
-    if ($tool === 'prstudio_command' && rpsg_read_only_requested($args)) return false;
+    if ($tool === 'prstudio_command' && (rpsg_read_only_requested($args) || rpsg_exact_local_status($args))) return false;
     return $definition && empty($definition['annotations']['readOnlyHint']) && !rpsg_simulation_requested($args);
 }
 
@@ -1349,6 +1349,17 @@ function rpsg_objective(array $args): string {
     return trim(implode(' ', $parts));
 }
 
+// The WordPress compiler resolves this canonical health operation before
+// semantic routing (EXACT_LOCAL_READS). Restrict implicit read admission to
+// the unambiguous single-operation shape; never infer it from prose or suffixes.
+function rpsg_exact_local_status(array $args): bool {
+    if (($args['operation'] ?? null) !== 'local.status') return false;
+    if (array_diff(array_keys($args), ['operation','read_only','idempotency_key','request_id','correlation_id','objective','args'])) return false;
+    if (array_key_exists('read_only',$args) && $args['read_only'] !== true) return false;
+    if (array_key_exists('args',$args) && $args['args'] !== []) return false;
+    return true;
+}
+
 function rpsg_read_only_requested(array $args): bool {
     if (!empty($args['read_only'])) { return true; }
     $mode = strtolower(trim((string)($args['mode'] ?? $args['execution_intent'] ?? '')));
@@ -1401,7 +1412,7 @@ function rpsg_job_effect(array $args, int $depth = 0): string {
     // Preserve the hard read lock: the WordPress execution guard rejects any
     // mutation inside it. In auto mode, only an exact packaged contract can
     // establish a read; narrative text and operation-name suffixes never can.
-    if ($depth === 0 && rpsg_read_only_requested($args)) { return 'read'; }
+    if ($depth === 0 && (rpsg_read_only_requested($args) || rpsg_exact_local_status($args))) { return 'read'; }
     if ($depth > 16) { return 'write'; }
     if (array_key_exists('commands', $args)) {
         $commands = $args['commands'];
@@ -1468,7 +1479,12 @@ function rpsg_job_fingerprint(array $state,string $principal,array $args): strin
         && ($args['domain']??'')==='browser' && ($args['entity']??'')==='browser'
         && ($args['operation_kind']??'')==='tool' && !array_key_exists('commands',$args)
         && in_array(($args['operation']??''),['browser_viewport','browser_back','browser_forward','browser_tabs','browser_scroll'],true);
-    $identity=$key!==''?'key:'.$key:($navigation?'browser-request:'.$request:'payload:'.rpsg_job_plan_hash($args));
+    // A new observation is not a request to replay an old observation.
+    // Keep explicit idempotency keys and all mutation identities unchanged.
+    $freshStatus=rpsg_exact_local_status($args);
+    $identity=$key!==''?'key:'.$key:($freshStatus
+        ? ($request!=='' && strlen($request)<=256 ? 'status-request:'.$request : 'status-occurrence:'.rpsg_id(16))
+        : ($navigation?'browser-request:'.$request:'payload:'.rpsg_job_plan_hash($args)));
     return hash('sha256',(string)($state['installation_id']??'').'|'.hash('sha256',$principal).'|'.$identity);
 }
 function rpsg_job_owned(array $job,string $client): bool {
@@ -2074,6 +2090,14 @@ function rpsg_handle_mcp(array $state): never {
     if (!$definition || ($definition['name'] ?? null) !== $name) { rpsg_json(rpsg_rpc_error($id, -32602, 'Tool non consentito.'), 200); }
     $args = is_array($params['arguments'] ?? null) ? $params['arguments'] : [];
     if(in_array($name,['prstudio_capability_search','prstudio_capability_describe','prstudio_tool_manual','prstudio_workflow','prstudio_health'],true)){$up=rpsg_proxy_lifecycle_to_wordpress($state,$raw,$protocol,$clientId);if(!empty($up['handled']))rpsg_json(rpsg_decode_wire_response((string)$up['upstream']['body']),(int)$up['http_status']);rpsg_json(rpsg_rpc_result($id,rpsg_tool_result(['ok'=>false,'status'=>'technical_error','error'=>['code'=>'exact_tool_backend_unavailable'],'executed'=>false,'mutated'=>false],true)),503);}
+    // Apply the same hard read lock used by explicit read-only requests.
+    // Decode as objects to preserve nested JSON wire types.
+    if ($name==='prstudio_command' && rpsg_exact_local_status($args) && !rpsg_read_only_requested($args)) {
+        $forward=json_decode($raw,false,512,JSON_THROW_ON_ERROR);
+        $forward->params->arguments->read_only=true;
+        $raw=json_encode($forward,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
+        $args['read_only']=true;
+    }
     if ($name === 'prstudio_introspect') {
         $result = rpsg_local_registry_summary((string)($args['query'] ?? ''), (int)($args['limit'] ?? 40));
         rpsg_telemetry('discovery.local',['operation'=>'introspect','site_calls'=>0]);

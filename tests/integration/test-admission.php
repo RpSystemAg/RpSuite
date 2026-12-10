@@ -14,7 +14,7 @@ function extract_function_block($source, $first, $next) {
     if ($start === false || $end === false) throw new RuntimeException('Missing source block');
     return substr($source, $start, $end - $start);
 }
-eval(extract_function_block($gateway, 'rpsg_read_only_requested', 'rpsg_recovery'));
+eval(extract_function_block($gateway, 'rpsg_exact_local_status', 'rpsg_recovery'));
 eval(str_replace('dirname(__DIR__)', var_export($plugin, true),
     extract_function_block($gateway, 'rpsg_simulation_requested', 'rpsg_job_resources')));
 
