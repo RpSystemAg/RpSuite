@@ -150,3 +150,19 @@ The distribution-layout preflight now requires a successful latest QA Factory ru
 ### Expanded runtime proofs
 
 QA Factory additionally exercises installed WP REST metadata and lease recovery, actual process death after a durable append and before receipt delivery on Linux and Windows, real Chromium fill/click/press with owner and no-op negative cases, a mutating filesystem workflow with independently expected hashes, and a pinned disposable PostgreSQL service with independent row readback. The distribution gate requires the exact complete job inventory. Scope remains isolated; no external provider or production acceptance.
+
+## QA Factory iteration mode
+
+For a single-parent diagnostic change, create a technical
+`rpsuite-iteration-<40-character-parent-SHA>-<12-character-head-prefix>` tag.
+The planner records the exact source, base, mode, reason and selected groups in
+the Actions summary. Only explicitly mapped leaf fixture paths select a subset.
+Unknown or shared files (including product code), malformed identity, merge
+commits, missing history and empty diffs run the full matrix instead. Add new
+leaf mappings only when their fixture ownership is understood.
+
+Iteration runs reuse the same runner jobs and artifact checkers, but never
+satisfy distribution, even when all groups run in fallback mode. A release must
+use the exact source's full QA Factory run on a normal build/QA Factory tag.
+The distribution check requires every expected job by name, all successful.
+Operational product acceptance remains separate.

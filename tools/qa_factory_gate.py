@@ -4,15 +4,17 @@ import json
 import re
 import subprocess as sp
 
-PATH = ".github/workflows/qa-factory.yml"
-REQUIRED = {"inputs", "evidence", "system-evidence", "campaign-gate", "postgres-native"}
+from qa_iteration import SYSTEM_GROUPS, WP_GROUPS, os_for
 
-def expected_jobs():
-    import qa_factory
-    import qa_system
-    return REQUIRED | {"wordpress ("+name+")" for name in qa_factory.GROUPS} | {
-        "system ("+name+", "+("windows-2025" if name=="windows" else "ubuntu-24.04")+")"
-        for name in qa_system.GROUPS}
+PATH = ".github/workflows/qa-factory.yml"
+REQUIRED = ({"plan", "inputs", "evidence", "system-evidence", "campaign-gate", "postgres-native"}
+            | {f"wordpress ({group})" for group in WP_GROUPS}
+            | {f"system ({group}, {os_for(group)})" for group in SYSTEM_GROUPS})
+
+
+def full_source_run(row):
+    return (row.get("event") == "push" and isinstance(row.get("head_branch"), str)
+            and row["head_branch"].startswith(("rpsuite-qa-factory-", "rpsuite-build-")))
 
 def require(ok, message):
     if not ok:
@@ -20,16 +22,16 @@ def require(ok, message):
 
 def select_run(pages, sha):
     runs = [row for page in pages for row in page["workflow_runs"]
-            if row["head_sha"] == sha and row["path"] == PATH and row["name"] == "QA Factory"]
+            if row["head_sha"] == sha and row["path"] == PATH and row["name"] == "QA Factory" and full_source_run(row)]
     require(bool(runs), "No exact-source QA Factory run")
     return max(runs, key=lambda row: row["id"])
 
 def verify(run, jobs, sha):
-    require(run["head_sha"] == sha and run["path"] == PATH and run["name"] == "QA Factory",
+    require(run["head_sha"] == sha and run["path"] == PATH and run["name"] == "QA Factory" and full_source_run(run),
             "Wrong source or workflow")
     require(run["status"] == "completed" and run["conclusion"] == "success", "Latest factory run not successful")
     names = [j["name"] for j in jobs]
-    require(len(names) == len(set(names)) and set(names)==expected_jobs(), "Incomplete, unexpected or duplicate exact job inventory")
+    require(len(names) == len(set(names)) and REQUIRED == set(names), "Missing or duplicate required jobs")
     require(all(j["status"] == "completed" and j["conclusion"] == "success" for j in jobs), "Job failed or skipped")
     return run["id"]
 
