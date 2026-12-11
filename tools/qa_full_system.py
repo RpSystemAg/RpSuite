@@ -316,9 +316,11 @@ def build_report(artifacts,out,*,local=False):
         for n in ('system','factory'):
             try:
                 d=load(artifacts/(n+'-summary')/'summary.json')
-                need(d['source']==source() and d['status']=='SCOPED_PASS' and d['groups_passed']==d['groups_required'],'incomplete scoped report: '+n)
+                need(d['source']==source(),'stale scoped report: '+n)
                 if n=='system':system=d
                 else:wp=d
+                if d['status']!='SCOPED_PASS' or d['groups_passed']!=d['groups_required']:
+                    errors.append('incomplete scoped report: '+n)
             except (OSError,ValueError,KeyError,TypeError) as e:errors.append(n+': '+str(e))
     # Preserve each verified observation as a candidate, not an operation PASS.
     observed=defaultdict(set)
@@ -374,11 +376,18 @@ def build_report(artifacts,out,*,local=False):
              'measurement_groups_required':len(groups),'measurement_errors':errors,
              'file_sha256':digest(out/'files.jsonl'),'obligation_sha256':digest(out/'obligations.jsonl'),
              'instrumentation':{'python':'coverage.py line/branch/function when available','javascript':'Node LCOV line/branch/function',
-                                'php':'Xdebug line/function/control-flow edge on installed WP',
+                                'php':'Xdebug installed-plugin line coverage; branch/function only when an explicit bounded branch profile is collected',
                                 'csharp':'UNMEASURED','powershell':'UNMEASURED','inno':'UNMEASURED','batch':'UNMEASURED'},
              'scope':'code measurement and per-requirement evidence, not product certification'}
     save(out/'summary.json',summary)
     print(json.dumps(summary,ensure_ascii=True,sort_keys=True),flush=True)
+    if os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:
+            f.write('## Whole-system operational acceptance: '+status+'\n\n')
+            f.write('This is not the scoped regression result. Missing or partial obligations block publication.\n\n')
+            f.write('| Obligation state | Count |\n|---|---:|\n')
+            for key in ('PASS','PARTIAL','MISSING'):f.write('| '+key+' | '+str(counts[key])+' |\n')
+            f.write('\nSee full-system-coverage/files.jsonl and obligations.jsonl for exact paths and identifiers.\n')
     return int(bool(errors))
 def verify(out,expected_source):
     summary=load(out/'summary.json')

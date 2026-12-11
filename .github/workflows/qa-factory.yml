@@ -92,7 +92,7 @@ jobs:
             sudo apt-get install -y --no-install-recommends php8.3-cli php8.3-mysql php8.3-curl php8.3-xml php8.3-mbstring php8.3-zip php8.3-gd php8.3-intl
           fi
           /usr/bin/php8.3 -r 'foreach(["mysqli","curl","dom","mbstring","zip","gd","intl","pdo_mysql"] as $e)if(!extension_loaded($e))exit(1);'
-      - name: Enable PHP branch and function coverage in hosted fixture
+      - name: Enable bounded PHP line coverage in hosted fixture
         run: |
           if ! /usr/bin/php8.3 -r 'exit(extension_loaded("xdebug") ? 0 : 1);'; then
             sudo apt-get update -qq

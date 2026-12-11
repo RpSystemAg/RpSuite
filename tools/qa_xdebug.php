@@ -10,7 +10,21 @@ if (!$root || !$dir || !is_dir($root) || !is_dir($dir) ||
 }
 $root = rtrim(realpath($root), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
 xdebug_set_filter(XDEBUG_FILTER_CODE_COVERAGE, XDEBUG_PATH_INCLUDE, [$root]);
-xdebug_start_code_coverage(XDEBUG_CC_UNUSED | XDEBUG_CC_DEAD_CODE | XDEBUG_CC_BRANCH_CHECK);
+// Full path enumeration for the entire plugin can exhaust hundreds of
+// megabytes at export. Use bounded line coverage on the real full-package
+// fixtures. Branch profiling remains available for an explicitly selected,
+// exact source file and must never be inferred from line execution.
+$flags = XDEBUG_CC_UNUSED | XDEBUG_CC_DEAD_CODE;
+$branch = getenv('RPSUITE_PHP_BRANCH_FILE');
+if ($branch !== false && $branch !== '') {
+    $candidate = realpath($root . $branch);
+    if (!$candidate || !is_file($candidate) || !str_starts_with($candidate, $root)) {
+        throw new RuntimeException('Invalid bounded branch coverage file');
+    }
+    xdebug_set_filter(XDEBUG_FILTER_CODE_COVERAGE, XDEBUG_PATH_INCLUDE, [$candidate]);
+    $flags |= XDEBUG_CC_BRANCH_CHECK;
+}
+xdebug_start_code_coverage($flags);
 register_shutdown_function(static function() use ($root, $dir, $source) {
     $data = xdebug_get_code_coverage();
     $files = [];
