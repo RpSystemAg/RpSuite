@@ -292,6 +292,9 @@ final class PRSTUDIO_UC_Work_Session {
     public static function checkpoint( string $step_id,string $state,array $details=array(),string $idempotency_key='' ): array { return self::checkpoint_for((string)(self::active()['work_id']??''),$step_id,$state,$details,$idempotency_key); }
     public static function checkpoint_for( string $work_id,string $step_id,string $state,array $details=array(),string $idempotency_key='',string $owner_hash='' ): array {
         $w=self::get($work_id);if(!$w||'active'!==(string)($w['status']??'')||!self::matches_owner($w,$owner_hash))return array();
+        // Legacy unowned records acquire the authenticated mutation owner,
+        // never the identity of an unrelated read or later foreign recovery.
+        if(empty($w['_owner_hash'])&&empty($details['read_only'])&&preg_match('/^[a-f0-9]{64}$/D',$owner_hash))$w['_owner_hash']=$owner_hash;
         $step_id=sanitize_key($step_id);$state=sanitize_key($state);
         if(!isset($w['step_journal'])||!is_array($w['step_journal']))$w['step_journal']=array();
         if(count($w['step_journal'])>=32&&!array_key_exists('journal_history_incomplete',$w))$w['journal_history_incomplete']=true;

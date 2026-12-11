@@ -195,4 +195,11 @@ $send($id,$write,['ok'=>true,'status'=>'execution_result_unverified','executed'=
 for($i=1;$i<40;$i++)$send($id,$write,$verified,'phase'.$i,'dispatch'.$i);
 expect_lifecycle((bool)PRSTUDIO_UC_Work_Session::get($id)&&is_wp_error($foreign()),'eviction of uncertain earlier phase never authorizes release');
 
+$GLOBALS['work_options']=[];
+$legacy=PRSTUDIO_UC_Work_Session::begin(['objective'=>'legacy unowned fixture','force'=>true,'scope'=>['wordpress']]);
+$id=$legacy['work_id'];
+$send($id,$write,['ok'=>true,'status'=>'completed','terminal'=>true,'verified'=>true],'','legacy-verified-dispatch');
+expect_lifecycle(!PRSTUDIO_UC_Work_Session::get($id) && !empty(PRSTUDIO_UC_Work_Session::completion_receipt($id,$owner)['work_released']),'legacy unowned work closes with receipt bound to original authenticated mutation');
+expect_lifecycle(!PRSTUDIO_UC_Work_Session::completion_receipt($id,$other),'legacy closure receipt remains inaccessible to foreign authorization');
+
 exit($failures ? 1 : 0);
