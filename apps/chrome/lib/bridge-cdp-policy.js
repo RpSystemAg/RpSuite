@@ -188,11 +188,35 @@ function cdpSafeJson(v,depth=0) {
     Object.keys(v).every(k=>!['__proto__','prototype','constructor'].includes(k)
       && cdpSafeJson(v[k],depth+1));
 }
+function cdpPlaywrightValue(v,depth=0) {
+  if(depth>32) return false;
+  if(v===null || typeof v==='string' || typeof v==='boolean') return true;
+  if(typeof v==='number') return Number.isFinite(v);
+  if(!cdpPlainObject(v)) return false;
+  const keys=Object.keys(v);
+  if(keys.length===2 && Number.isSafeInteger(v.id) && v.id>0) {
+    if(Object.hasOwn(v,'a') && Array.isArray(v.a) && v.a.length<=4096)
+      return v.a.every(x=>cdpPlaywrightValue(x,depth+1));
+    if(Object.hasOwn(v,'o') && Array.isArray(v.o) && v.o.length<=1024)
+      return v.o.every(x=>cdpPlainObject(x) && Object.keys(x).length===2
+        && Object.hasOwn(x,'k') && Object.hasOwn(x,'v')
+        && typeof x.k==='string' && !['__proto__','prototype','constructor'].includes(x.k)
+        && cdpPlaywrightValue(x.v,depth+1));
+    return false;
+  }
+  if(keys.length!==1) return false;
+  if(Object.hasOwn(v,'v')) return ['undefined','null','NaN','Infinity','-Infinity','-0'].includes(v.v);
+  if(Object.hasOwn(v,'ref')) return Number.isSafeInteger(v.ref) && v.ref>0;
+  if(Object.hasOwn(v,'h')) return Number.isSafeInteger(v.h) && v.h>=0;
+  return false;
+}
 function cdpMatches(v,s,depth=0) {
   if(depth > 16) return false;
   if(typeof s === 'string') {
     switch(s) {
-      case 'json': return cdpSafeJson(v,depth);
+      case 'json': return cdpSafeJson(v,depth) ||
+        (cdpPlainObject(v) && (Object.hasOwn(v,'a') || Object.hasOwn(v,'o'))
+          && cdpPlaywrightValue(v));
       case 'string': return typeof v === 'string';
       case 'boolean': return typeof v === 'boolean';
       case 'number': return typeof v === 'number' && Number.isFinite(v);

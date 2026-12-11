@@ -4,7 +4,7 @@
   "files": {
     "BUILD-INFO.json": {
       "size": 2664,
-      "sha256": "cb586c66585bbf69d399493c426af56c6688ec2684b34b8eb4ba9bc1e8b7f935"
+      "sha256": "d2fb40ee7c7f26a955beac9e8d288a0008da3b380a9c2736ef7bcd84c8485076"
     },
     "CHANGELOG.md": {
       "size": 27755,
@@ -12,7 +12,7 @@
     },
     "COMPONENT-MANIFEST.json": {
       "size": 77362,
-      "sha256": "32721f26db0da12a7ab9200ef227a4e5b8597246f6e4d889a7337a4e374e3cff"
+      "sha256": "e293b5fafc2cd753c338ce6be000f6203722ed86da69b6e09d5aaf8c8db6cb80"
     },
     "LICENSE": {
       "size": 1077,
@@ -1371,8 +1371,8 @@
       "sha256": "92eceeac6123bed9fb0571a1afe0fbf9931fb683b01ddd879f3e38161b307eb1"
     },
     "lib/bridge-cdp-policy.js": {
-      "size": 29449,
-      "sha256": "642083c190c078084b771c89a5630e8bb1b643fe7be73bcbf314b38e78ad5a80"
+      "size": 30711,
+      "sha256": "b6d95f251f22878e69895b8d9331e435680f46ac4d2a8447e3d7e27d5f96c15e"
     },
     "lib/browser-failure-taxonomy.js": {
       "size": 6055,
@@ -1616,7 +1616,7 @@
     },
     "manifest.json": {
       "size": 1864,
-      "sha256": "b5c5379f94fe971ba9de3886f5b914789e16a9538d8fddb5e27ca0197c03b900"
+      "sha256": "7ec1cd1ae27587a10ca5b0d77f2c738c509fdd9c73f1f688ca5c48f0389d7258"
     },
     "page-runtime-main.js": {
       "size": 640,

@@ -55,3 +55,14 @@ test('R22 rejects nested recursive attack depths, cyclic JSON, unknown types and
  assert.equal(auth('Input.dispatchKeyEvent',{commands:Array.from({length:4097},()=> 'a')},scopes[0]).ok,false);
  assert.equal(auth('Network.setExtraHTTPHeaders',{headers:{'X-Good':'value\r\nX-Bad:x'}},scopes[0]).ok,false);
 });
+
+test('Playwright encoded locator arguments have a bounded separate grammar',()=>{
+ const wrap=(v,id)=>({o:[{k:'selector',v}],id});
+ let v='fixture';for(let i=1;i<=12;i++)v=wrap(v,i);
+ const params={functionDeclaration:'function(){}',objectId:'fixture-id',arguments:[{value:v}],returnByValue:true};
+ for(const scope of scopes)assert.equal(auth('Runtime.callFunctionOn',params,scope).ok,true);
+ let deep='fixture';for(let i=1;i<=35;i++)deep=wrap(deep,i);
+ assert.equal(auth('Runtime.callFunctionOn',{arguments:[{value:deep}]},scopes[0]).ok,false);
+ v.o[0].k='__proto__';
+ assert.equal(auth('Runtime.callFunctionOn',params,scopes[0]).ok,false);
+});

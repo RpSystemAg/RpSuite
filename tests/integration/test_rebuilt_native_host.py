@@ -67,7 +67,7 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         self.send_response(200);self.send_header('Content-Type','text/html');self.send_header('Content-Length',str(len(HTML)));self.end_headers();self.wfile.write(HTML)
     def log_message(self,*args):pass
 
-def exercise_native_wire(context,worker,session,url,foreign,previous=None):
+def exercise_native_wire(context,worker,session,url,foreign,previous=None,*,request_fn=signed):
     from playwright.sync_api import expect
     config=worker.evaluate("async()=> (await chrome.storage.local.get('prstudioLocalCoreConfig')).prstudioLocalCoreConfig")
     assert config and config['deviceId'] and config.get('sessionToken'),'native bridge credentials absent'
@@ -82,14 +82,14 @@ def exercise_native_wire(context,worker,session,url,foreign,previous=None):
                 'arguments':args,'binding':binding,'profile_instance_id':profile,
                 'browser_family':session['browser_family']}
     def execute(request):
-        code,result=signed(config,'/playwright/execute',request)
+        code,result=request_fn(config,'/playwright/execute',request)
         assert code==200 and result.get('ok') and result.get('delivery_attempted'),('native request failed',code,result.get('code'),result.get('error'),result.get('type'))
         return result
     def verify(request,result,observed):
         if result['mutation_class']=='mutation':
             data={'operation_id':result['operation_id'],'objective_id':request['objective_id'],
                   'postcondition_verified':True,'readback':observed}
-            code,reply=signed(config,'/playwright/verify',data)
+            code,reply=request_fn(config,'/playwright/verify',data)
             assert code==200 and reply.get('ok') and reply.get('verification_state') in ('verified','recovered_verified'),'real receipt verification rejected'
     create=payload('playwright_bridge_create_owned_tab',{'url':url},{'mode':'new'})
     result=execute(create)
@@ -110,7 +110,7 @@ def exercise_native_wire(context,worker,session,url,foreign,previous=None):
     binding={'tab_id':tab}
     request=payload('playwright_fill',{'selector':'#value','value':'native-wire-value','_execution_engine':'official_playwright'},binding)
     denied=dict(request,profile_instance_id=str(uuid4()))
-    code,reply=signed(config,'/playwright/execute',denied)
+    code,reply=request_fn(config,'/playwright/execute',denied)
     assert code==403 and reply.get('code')=='browser_profile_device_scope_mismatch','foreign profile accepted'
     expect(page.locator('#value')).to_have_value('before')
     result=execute(request)
@@ -120,22 +120,22 @@ def exercise_native_wire(context,worker,session,url,foreign,previous=None):
     click=payload('playwright_click',{'selector':'#increment','_execution_engine':'official_playwright'},binding)
     result=execute(click)
     expect(page.locator('#count')).to_have_text('1')
-    code,reply=signed(config,'/playwright/execute',click)
+    code,reply=request_fn(config,'/playwright/execute',click)
     assert code==200 and reply.get('deduplicated') and not reply.get('delivery_attempted') and reply.get('do_not_replay'),'unverified mutation replay was not blocked'
     expect(page.locator('#count')).to_have_text('1')
     evidence={'operation_id':result['operation_id'],'objective_id':click['objective_id'],'postcondition_verified':True,'readback':{'count':1}}
-    code,reply=signed(foreign,'/playwright/verify',evidence)
+    code,reply=request_fn(foreign,'/playwright/verify',evidence)
     assert code==403 and reply.get('code')=='browser_receipt_device_scope_mismatch','foreign browser verified mutation'
     verify(click,result,{'tab_id':tab,'count':int(page.locator('#count').inner_text())})
-    code,reply=signed(config,'/playwright/execute',click)
+    code,reply=request_fn(config,'/playwright/execute',click)
     assert code==200 and reply.get('ok') and reply.get('deduplicated') and not reply.get('delivery_attempted') and reply.get('operation_id')==result['operation_id'],'verified mutation replay changed identity'
     expect(page.locator('#count')).to_have_text('1')
     if previous:
-        code,reply=signed(config,'/playwright/execute',previous['click'])
+        code,reply=request_fn(config,'/playwright/execute',previous['click'])
         assert code==200 and reply.get('ok') and reply.get('deduplicated') and not reply.get('delivery_attempted') and reply.get('operation_id')==previous['operation'],'old mutation was not reconciled after browser restart'
         expect(page.locator('#count')).to_have_text('1')
     page.close()
-    print('PASS native host -> authenticated Local HTTP -> actual extension websocket -> official Playwright -> independent DOM -> receipt -> replay',flush=True)
+    print('PASS '+('native host' if request_fn is signed else 'native port fixture')+' -> authenticated Local HTTP -> actual extension websocket -> official Playwright -> independent DOM -> receipt -> replay',flush=True)
     return {'device':config['deviceId'],'profile':profile,'session_hash':hashlib.sha256(config['sessionToken'].encode()).hexdigest(),'click':click,'operation':result['operation_id']}
 
 def main():

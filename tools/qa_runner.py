@@ -68,6 +68,7 @@ DEFERRED = {
     "test_job_engine.php": "isolated WordPress job fixture inputs",
     "test_program_files_upgrade.py": "disposable Windows VM and exact installer",
     "test_rebuilt_native_host.py": "isolated installed package and browser profile",
+    "test_source_native_bridge.py": "real Chromium source bridge with native port fixture, run by QA Factory",
     "test_runtime.py": "isolated Playwright runtime and browser dependencies",
     "test_windows_setup.py": "disposable Windows VM and exact installer",
     "test_playwright_ini.cjs": "separate Playwright integration fixture",

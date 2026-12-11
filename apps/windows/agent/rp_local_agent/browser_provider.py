@@ -282,18 +282,29 @@ class BrowserProvider:
         return mapping.get(str(action or ''))
     def _ensure_extension_playwright(self,bridge_session):
         self._ensure();key=bridge_session.session_id;rec=self._extension_sessions.get(key)
+        endpoint=self.bridge.cdp_endpoint(bridge_session)
+        model=bridge_session.model
         if rec:
             browser=rec.get('browser')
+            # A stable profile/session UUID is not a stable transport. The
+            # old Playwright connection can report connected until its event
+            # loop processes EOF. Never reuse it across a replaced model/token.
             try:
-                if browser and browser.is_connected():return rec
+                if (browser and rec.get('model') is model
+                        and rec.get('endpoint')==endpoint and browser.is_connected()):
+                    return rec
             except Exception:pass
             self._extension_sessions.pop(key,None)
-        endpoint=self.bridge.cdp_endpoint(bridge_session)
+            sid=rec['sid']
+            self._contexts.pop(sid,None)
+            if browser:
+                try:browser.close()
+                except Exception:pass
         browser=self._pw.chromium.connect_over_cdp(endpoint,timeout=15000,no_defaults=True)
         contexts=browser.contexts
         if not contexts:raise RuntimeError('extension_bridge_has_no_context')
         ctx=contexts[0];sid='extension:'+key
-        rec={'browser':browser,'context':ctx,'sid':sid,'endpoint':endpoint};self._extension_sessions[key]=rec;self._contexts[sid]=ctx;self._event_state(sid)
+        rec={'browser':browser,'context':ctx,'sid':sid,'endpoint':endpoint,'model':model};self._extension_sessions[key]=rec;self._contexts[sid]=ctx;self._event_state(sid)
         for page in ctx.pages:self._bind_extension_page_once(sid,page)
         ctx.on('page',lambda page:self._bind_extension_page_once(sid,page))
         return rec
