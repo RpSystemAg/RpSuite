@@ -7,7 +7,7 @@ import subprocess as sp
 from qa_iteration import SYSTEM_GROUPS, WP_GROUPS, os_for
 
 PATH = ".github/workflows/qa-factory.yml"
-REQUIRED = ({"plan", "inputs", "evidence", "system-evidence", "campaign-gate", "postgres-native"}
+REQUIRED = ({"plan", "inputs", "evidence", "system-evidence", "campaign-gate", "postgres-native", "full-system-audit"}
             | {f"wordpress ({group})" for group in WP_GROUPS}
             | {f"system ({group}, {os_for(group)})" for group in SYSTEM_GROUPS})
 
@@ -57,6 +57,12 @@ def main():
     require(current["id"] == run_id and current["run_attempt"] == run["run_attempt"]
             and current["status"] == "completed" and current["conclusion"] == "success",
             "Factory run changed during verification")
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from qa_full_system import verify as verify_full_system
+    with TemporaryDirectory() as temp:
+        sp.run(["gh","run","download",str(run_id),"--repo",args.repo,"--name","full-system-coverage","--dir",temp],check=True,timeout=120)
+        verify_full_system(Path(temp),args.source)
     print(json.dumps({"source": args.source, "qa_factory_run": run_id, "jobs": len(jobs),
                       "status": "HOSTED_SCOPES_PASS", "operational_acceptance": "separate"}, sort_keys=True))
 

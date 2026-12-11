@@ -256,11 +256,13 @@ def campaign(source, work, out, group, php):
         result["phases"][label] = {"exit": code, "log": log.name, "sha256": sha(log), "markers": marks, "failed_observations": failed, "subjects": subjects}
         print(group, label, code, marks, "failures", failed, flush=True)
         return code == 0 and not failed and bool(marks)
+    def php_args():
+        return [php,"-d","auto_prepend_file="+str(ROOT/"tools/qa_xdebug.php")] if os.environ.get("RPSUITE_PHP_COVERAGE_DIR") else [php]
     def run(label, script, *args):
         log = out / (label + ".log")
         with log.open("xb") as f:
             try:
-                cp = sp.run([php, "-d", "memory_limit=512M", str(script), *map(str,args)], cwd=work, stdout=f, stderr=sp.STDOUT, timeout=180)
+                cp = sp.run([*php_args(), "-d", "memory_limit=768M", str(script), *map(str,args)], cwd=work, stdout=f, stderr=sp.STDOUT, timeout=180)
                 code = cp.returncode
             except sp.TimeoutExpired:
                 code = 124
@@ -274,6 +276,9 @@ def campaign(source, work, out, group, php):
     try:
         require(not listening(39474) and not listening(39475) and listening(39473), "unexpected fixture port")
         wp = wp_setup(source, work)
+        if os.environ.get("RPSUITE_PHP_COVERAGE_DIR"):
+            os.environ["RPSUITE_COVERAGE_ROOT"]=str(wp/"wp-content/plugins/rpsuite-unified-control")
+            os.environ["RPSUITE_COVERAGE_SOURCE"]=head()
         require(run("bootstrap", work / "bootstrap.php"), "bootstrap failed")
         require(run("guard", work / "guard.php"), "installed package guard failed")
         runtime = [json.loads(x[11:]) for x in (out / "guard.log").read_text(encoding="utf-8").splitlines() if x.startswith("QA_RUNTIME ")]
@@ -322,7 +327,7 @@ def campaign(source, work, out, group, php):
                     router = work / "router.php"
                     router.write_text("<?php require __DIR__.'/wordpress/index.php';",encoding="utf-8")
                     with (out/"http-server.log").open("xb") as f:
-                        server = sp.Popen([php,"-S","127.0.0.1:39474","-t",str(wp),str(router)],cwd=wp,stdout=f,stderr=sp.STDOUT)
+                        server = sp.Popen([*php_args(),"-S","127.0.0.1:39474","-t",str(wp),str(router)],cwd=wp,stdout=f,stderr=sp.STDOUT)
                         for _ in range(80):
                             if server.poll() is not None: raise ValueError("HTTP server exited")
                             if listening(39474): break

@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "rules": {
+    "operation:browser_action_shadow|task_assign_route": {
+      "scope": "real isolated WordPress SQL and synthetic MCP dispatcher",
+      "proofs": [
+        {
+          "check": "owner-effect",
+          "kind": "wordpress",
+          "group": "routing",
+          "phase": "test-shadow-routing-wave9-setup",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "task_assign_route",
+            "stage": "actual_target_ticket_created"
+          }
+        },
+        {
+          "check": "negative",
+          "kind": "wordpress",
+          "group": "routing",
+          "phase": "test-shadow-routing-wave9-verify",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "task_assign_route",
+            "stage": "foreign_lookup_denied_write"
+          }
+        },
+        {
+          "check": "persistence-or-no-mutation",
+          "kind": "wordpress",
+          "group": "routing",
+          "phase": "test-shadow-routing-wave9-verify",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "task_assign_route",
+            "stage": "fresh_process_target_ticket"
+          }
+        },
+        {
+          "check": "replay",
+          "kind": "wordpress",
+          "group": "routing",
+          "phase": "test-shadow-routing-wave9-verify",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "task_assign_route",
+            "stage": "same_job_replayed_write"
+          }
+        }
+      ]
+    },
+    "operation:browser_action_shadow|escalation_handle": {
+      "scope": "real isolated WordPress SQL and synthetic MCP dispatcher",
+      "proofs": [
+        {
+          "check": "owner-effect",
+          "kind": "wordpress",
+          "group": "routing",
+          "phase": "test-shadow-routing-wave9-setup",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "escalation_handle",
+            "stage": "independent_config_target"
+          }
+        },
+        {
+          "check": "negative",
+          "kind": "wordpress",
+          "group": "routing",
+          "phase": "test-shadow-routing-wave9-verify",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "escalation_handle",
+            "stage": "foreign_escalation_rejected"
+          }
+        },
+        {
+          "check": "persistence-or-no-mutation",
+          "kind": "wordpress",
+          "group": "routing",
+          "phase": "test-shadow-routing-wave9-verify",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "escalation_handle",
+            "stage": "fresh_process_escalation_record"
+          }
+        },
+        {
+          "check": "replay",
+          "kind": "wordpress",
+          "group": "routing",
+          "phase": "test-shadow-routing-wave9-verify",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "escalation_handle",
+            "stage": "same_job_replayed_escalation"
+          }
+        }
+      ]
+    }
+  }
+}

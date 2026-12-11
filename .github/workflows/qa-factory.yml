@@ -92,6 +92,15 @@ jobs:
             sudo apt-get install -y --no-install-recommends php8.3-cli php8.3-mysql php8.3-curl php8.3-xml php8.3-mbstring php8.3-zip php8.3-gd php8.3-intl
           fi
           /usr/bin/php8.3 -r 'foreach(["mysqli","curl","dom","mbstring","zip","gd","intl","pdo_mysql"] as $e)if(!extension_loaded($e))exit(1);'
+      - name: Enable PHP branch and function coverage in hosted fixture
+        run: |
+          if ! /usr/bin/php8.3 -r 'exit(extension_loaded("xdebug") ? 0 : 1);'; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends php8.3-xdebug
+          fi
+          mkdir -p "$RUNNER_TEMP/full-coverage-raw"
+          echo "XDEBUG_MODE=coverage" >> "$GITHUB_ENV"
+          echo "RPSUITE_PHP_COVERAGE_DIR=$RUNNER_TEMP/full-coverage-raw" >> "$GITHUB_ENV"
       - name: Run real isolated WordPress group
         run: python3 -B tools/qa_factory.py run --group "${{ matrix.group }}" --php /usr/bin/php8.3 --inputs "$RUNNER_TEMP/factory-inputs" --work "$RUNNER_TEMP/factory-work" --out "$RUNNER_TEMP/factory-receipts"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -99,6 +108,16 @@ jobs:
         with:
           name: factory-${{ matrix.group }}
           path: ${{ runner.temp }}/factory-receipts/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Collect exact-source PHP measurements
+        if: always()
+        run: python3 -B tools/qa_full_system.py collect --group "wordpress-${{ matrix.group }}" --raw "$RUNNER_TEMP/full-coverage-raw" --out "$RUNNER_TEMP/full-coverage" --receipts "$RUNNER_TEMP/factory-receipts"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: coverage-wordpress-${{ matrix.group }}
+          path: ${{ runner.temp }}/full-coverage/
           if-no-files-found: error
           retention-days: 14
   evidence:
@@ -173,6 +192,12 @@ jobs:
         run: |
           python -m pip --isolated install --only-binary=:all: --require-hashes -r tools/qa-browser-requirements.txt
           python -m playwright install --with-deps chromium
+      - name: Enable measured Python and JavaScript coverage
+        shell: pwsh
+        run: |
+          python -m pip --isolated install --only-binary=:all: --require-hashes -r tools/qa-coverage-requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B tools/qa_coverage_start.py
       - name: Execute system group with durable receipts
         shell: pwsh
         run: python -B tools/qa_system.py run --group "${{ matrix.group }}" --out "$env:RUNNER_TEMP/system-receipts"
@@ -181,6 +206,24 @@ jobs:
         with:
           name: system-${{ matrix.group }}
           path: ${{ runner.temp }}/system-receipts/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Collect exact-source Python and JavaScript measurements
+        if: always()
+        shell: pwsh
+        run: |
+          Remove-Item Env:COVERAGE_PROCESS_START -ErrorAction SilentlyContinue
+          $raw = "$env:RUNNER_TEMP/full-coverage-raw"
+          python -m coverage combine --rcfile "$raw/coverage.ini" --data-file "$raw/.coverage" --keep
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m coverage json --rcfile "$raw/coverage.ini" --data-file "$raw/.coverage" -o "$raw/python.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B tools/qa_full_system.py collect --group "system-${{ matrix.group }}" --raw "$raw" --out "$env:RUNNER_TEMP/full-coverage" --receipts "$env:RUNNER_TEMP/system-receipts"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: coverage-system-${{ matrix.group }}
+          path: ${{ runner.temp }}/full-coverage/
           if-no-files-found: error
           retention-days: 14
   system-evidence:
@@ -265,9 +308,39 @@ jobs:
           path: ${{ runner.temp }}/postgres-native/
           if-no-files-found: error
           retention-days: 14
+  full-system-audit:
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.mode != 'targeted'
+    needs: [plan, wordpress, system, evidence, system-evidence, postgres-native]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: coverage-*
+          path: ${{ runner.temp }}/full-audit-inputs
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: factory-summary
+          path: ${{ runner.temp }}/full-audit-inputs/factory-summary
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: system-summary
+          path: ${{ runner.temp }}/full-audit-inputs/system-summary
+      - name: Generate the complete obligation ledger (including all missing evidence)
+        run: python3 -B tools/qa_full_system.py audit --artifacts "$RUNNER_TEMP/full-audit-inputs" --out "$RUNNER_TEMP/full-system-coverage"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: full-system-coverage
+          path: ${{ runner.temp }}/full-system-coverage/
+          if-no-files-found: error
+          retention-days: 30
   campaign-gate:
     if: always()
-    needs: [plan, evidence, system-evidence, postgres-native]
+    needs: [plan, evidence, system-evidence, postgres-native, full-system-audit]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -284,4 +357,11 @@ jobs:
           WP_GATE: ${{ needs.evidence.result }}
           SYSTEM_GATE: ${{ needs.system-evidence.result }}
           POSTGRES_GATE: ${{ needs.postgres-native.result }}
-        run: python3 -B tools/qa_iteration.py gate
+          AUDIT_GATE: ${{ needs.full-system-audit.result }}
+        run: |
+          python3 -B tools/qa_iteration.py gate
+          if [ "$MODE" = targeted ]; then
+            test "$AUDIT_GATE" = skipped
+          else
+            test "$AUDIT_GATE" = success
+          fi

@@ -78,6 +78,9 @@ def fixture_env():
     allowed = set(ENV_INPUTS)
     env = {key: value for key, value in os.environ.items() if key.upper() in allowed}
     env.update(PYTHONPATH=str(ROOT / "apps/windows/agent"), PYTHONDONTWRITEBYTECODE="1")
+    if os.environ.get("GITHUB_ACTIONS")=="true":
+        for key in ("GITHUB_ACTIONS","COVERAGE_PROCESS_START","COVERAGE_FILE","RPSUITE_LCOV_DIR"):
+            if key in os.environ:env[key]=os.environ[key]
     return env
 
 
@@ -240,15 +243,20 @@ def skip_counts(path):
 def run_fixture(case, child_env, stream):
     kwargs = dict(cwd=ROOT, env=child_env, stdin=subprocess.DEVNULL,
                   stdout=stream, stderr=subprocess.STDOUT)
+    argv=case.argv
+    if case.scope=="chrome" and child_env.get("RPSUITE_LCOV_DIR"):
+        report=Path(child_env["RPSUITE_LCOV_DIR"])/(case.name+".info")
+        argv=(argv[0],"--experimental-test-coverage","--test-reporter=tap","--test-reporter-destination=stdout",
+              "--test-reporter=lcov","--test-reporter-destination="+str(report),*argv[1:])
     if os.name == "nt":
         sys.path.insert(0, str(ROOT / "apps/windows/agent"))
         try:
             from rp_local_agent.windows_exec_job import execute
-            _, code, timed_out = execute(case.argv, timeout=case.timeout, **kwargs)
+            _, code, timed_out = execute(argv, timeout=case.timeout, **kwargs)
             return code, timed_out
         finally:
             sys.path.pop(0)
-    process = subprocess.Popen(case.argv, start_new_session=True, **kwargs)
+    process = subprocess.Popen(argv, start_new_session=True, **kwargs)
     try:
         return process.wait(timeout=case.timeout), False
     except subprocess.TimeoutExpired:

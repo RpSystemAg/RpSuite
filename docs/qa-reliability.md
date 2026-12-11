@@ -166,3 +166,7 @@ satisfy distribution, even when all groups run in fallback mode. A release must
 use the exact source's full QA Factory run on a normal build/QA Factory tag.
 The distribution check requires every expected job by name, all successful.
 Operational product acceptance remains separate.
+
+### Whole-system coverage gate
+
+The full-system audit builds a complete Git file and catalog obligation ledger. Existing hosted campaigns collect Node LCOV, coverage.py and installed-plugin Xdebug data without duplicating test execution. Reports list uncovered files, lines, functions, branches, operations, workflow phases, skills and cross-component integration boundaries. The reviewed rule registry binds independent named assertions to exact successful receipts, not broad inferred PASS. Source-only runs cannot certify an installed release or actual ChatGPT. The distribution gate verifies exact source, file hashes, full obligation inventory and rejects any missing/partial evidence. A successful scoped CI run means the audit ran successfully, not that product acceptance passed. Uninstrumented languages and actual end-to-end proofs remain visible obligations, not exclusions.
