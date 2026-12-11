@@ -17,7 +17,7 @@ from check_delivery_layout import verify_layout
 
 
 WINDOWS = ROOT / "apps/windows"
-VERSION = "3.1.0.83-rebuilt.56"
+VERSION = "3.1.0.83-rebuilt.57"
 PLAYWRIGHT_VERSION = "1.65.3"
 PYTHON_HASH = "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62"
 SEVENZIP_VERSION = "26.06"

@@ -42,5 +42,33 @@ class GateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             g.verify(self.run,jobs,self.sha)
 
+    def test_experimental_only_waives_final_coverage_decision(self):
+        import json
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        with TemporaryDirectory() as temp:
+            path=Path(temp)
+            summary={"source":self.sha,"mode":"full-hosted","status":"BLOCKED",
+                     "measurement_errors":[],"counts":{"PASS":1,"MISSING":1}}
+            def save(): (path/"summary.json").write_text(json.dumps(summary),encoding="utf-8")
+            save()
+            with patch("qa_full_system.verify",side_effect=ValueError("full operational coverage BLOCKED: {'PASS': 1, 'MISSING': 1}")):
+                with self.assertRaises(ValueError):g.check_coverage(path,self.sha)
+                self.assertEqual(g.check_coverage(path,self.sha,True),"BLOCKED_EXPERIMENTAL_EXCEPTION")
+            with patch("qa_full_system.verify",side_effect=ValueError("audit digest mismatch")):
+                with self.assertRaises(ValueError):g.check_coverage(path,self.sha,True)
+            summary["measurement_errors"]=["broken measurement"];save()
+            with self.assertRaises(ValueError):g.check_coverage(path,self.sha,True)
+
+    def test_experimental_wrong_repo_parent_and_delta_denied(self):
+        from unittest.mock import patch
+        with self.assertRaises(ValueError):g.experimental_scope("wrong/repo",self.sha)
+        fake=[self.sha,"tree x\nparent wrong"]
+        with patch("qa_factory_gate.sp.check_output",side_effect=fake):
+            with self.assertRaises(ValueError):g.experimental_scope("RpSystemAg/RpSuite",self.sha)
+        fake=[self.sha,"tree x\nparent "+g.EXPERIMENTAL_PARENT,"apps/windows/agent/rp_local_agent/api.py"]
+        with patch("qa_factory_gate.sp.check_output",side_effect=fake):
+            with self.assertRaises(ValueError):g.experimental_scope("RpSystemAg/RpSuite",self.sha)
+
 if __name__ == "__main__":
     unittest.main()
