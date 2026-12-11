@@ -242,7 +242,7 @@ final class PRSTUDIO_UC_MCP_Auth_V5 {
         if ( ! is_array( $parts ) || empty( $parts['scheme'] ) || empty( $parts['host'] ) || isset( $parts['user'] ) || isset( $parts['pass'] ) || isset( $parts['fragment'] ) ) { return false; }
         $scheme = strtolower( (string) $parts['scheme'] );
         $host = strtolower( (string) $parts['host'] );
-        if ( 'http' === $scheme ) { return in_array( $host, array( 'localhost', '127.0.0.1', '::1' ), true ); }
+        if ( 'http' === $scheme ) { return in_array( $host, array( 'localhost', '127.0.0.1', '::1', '[::1]' ), true ); }
         if ( 'https' !== $scheme ) { return false; }
         if ( $host === 'chatgpt.com' || str_ends_with( $host, '.chatgpt.com' ) || $host === 'openai.com' || str_ends_with( $host, '.openai.com' ) ) { return true; }
         $allowed = (array) apply_filters( 'prstudio_mcp_v5_allowed_redirect_hosts', array() );
@@ -268,7 +268,7 @@ final class PRSTUDIO_UC_MCP_Auth_V5 {
             $application_type = 'web';
             foreach ( $clean as $redirect_uri ) {
                 $host = strtolower( (string) wp_parse_url( $redirect_uri, PHP_URL_HOST ) );
-                if ( in_array( $host, array( 'localhost', '127.0.0.1', '::1' ), true ) ) { $application_type = 'native'; break; }
+                if ( in_array( $host, array( 'localhost', '127.0.0.1', '::1', '[::1]' ), true ) ) { $application_type = 'native'; break; }
             }
         }
         $client_name = sanitize_text_field( (string) ( $payload['client_name'] ?? 'RP Studio Connector' ) );

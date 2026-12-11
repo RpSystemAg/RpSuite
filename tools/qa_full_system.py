@@ -20,6 +20,10 @@ import tempfile
 ROOT=Path(__file__).resolve().parents[1]
 WP='apps/wordpress/rpsuite-unified-control/'
 INTERFACES={
+    'gateway-registration': 'standalone gateway HTTP registration, denial and durable registry restart',
+    'gateway-code-exchange': 'standalone gateway actual token endpoint, synthetic approved code, PKCE and single-use',
+    'gateway-refresh': 'standalone gateway actual refresh, retry, owner isolation, restart and revocation',
+    'wordpress-registration': 'installed WordPress REST registration and independent SQL readback',
     'connector-portable': 'portable plugin ZIP, manifest, skills and absence of embedded connection',
     'connector-discovery': 'actual HTTPS protected resource, issuer discovery, PKCE metadata and configured ZIP',
     'connector-registration': 'real dynamic registration, redirect, consent, PKCE and token exchange against installed WP',
@@ -242,7 +246,13 @@ def required_obligations(db,files):
     for wf,ordinal in db.execute('SELECT workflow_id,ordinal FROM phase ORDER BY workflow_id,ordinal'):
         yield 'phase:'+wf+':'+str(ordinal),'phase','workflow',('execution','independent-oracle')
     for name in sorted(INTERFACES):
-        checks=('dom-effects','worker-and-sidepanel') if name=='chrome-runtime' else ('independent-integration-proof',)
+        checks={
+            'chrome-runtime':('dom-effects','worker-and-sidepanel'),
+            'gateway-registration':('registered-and-denied','restart-persistence'),
+            'gateway-code-exchange':('pkce-client-resource-denial','single-use'),
+            'gateway-refresh':('rotation-retry-isolation-restart','revocation'),
+            'wordpress-registration':tuple('redirect-denial-'+str(i) for i in range(5))+('ipv4-registration','ipv6-registration','approved-origin','registry-readback','cleanup'),
+        }.get(name,('independent-integration-proof',))
         yield 'interface:'+name,'interface','integration',checks
 def reviewed_rules():
     path=ROOT/'tools/qa-full-system-rules.json'

@@ -367,7 +367,7 @@ function rpsg_redirect_valid(string $uri): bool {
     $parts = parse_url($uri);
     if (!is_array($parts) || empty($parts['scheme']) || empty($parts['host']) || isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment'])) { return false; }
     $scheme = strtolower((string)$parts['scheme']); $host = strtolower((string)$parts['host']);
-    if ($scheme === 'http') { return in_array($host, ['localhost', '127.0.0.1', '::1'], true); }
+    if ($scheme === 'http') { return in_array($host, ['localhost', '127.0.0.1', '::1', '[::1]'], true); }
     if ($scheme !== 'https') { return false; }
     return $host === 'chatgpt.com' || str_ends_with($host, '.chatgpt.com') || $host === 'openai.com' || str_ends_with($host, '.openai.com');
 }

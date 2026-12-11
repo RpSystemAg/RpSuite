@@ -22,6 +22,7 @@ LEAF = {WP_PREFIX + name: ("wordpress", group) for name, group in {
     "test-shadow-persistence-wave3.php": "persistence",
     "test-shadow-durable-records-wave6.php": "records",
     "test-rest-response-wordpress.php": "native-rest",
+    "test-oauth-registration-wordpress.php": "native-rest",
     "test-crawl-lease-wordpress.php": "lease-recovery",
     "test-work-recovery-wordpress.php": "lease-recovery",
     "test-shadow-routing-wave9.php": "routing",

@@ -100,7 +100,7 @@ def main():
             except HTTPError as result:
                 return result.code, json.load(result), result.headers
 
-        def exchange_approved(scope, renewable=None, code_generation=None):
+        def exchange_approved(scope, renewable=None, code_generation=None, override=None, replay=False):
             # Fixture only: the production authorization endpoint writes this
             # record only after logged-in admin consent and a valid nonce.
             code_id = secrets.token_hex(10)
@@ -120,16 +120,21 @@ def main():
                 saved['codes'] = {}
             saved['codes'][code_id] = record
             state_file.write_text(prefix + json.dumps(saved), encoding='utf-8', newline='\n')
-            body = urlencode({'grant_type':'authorization_code', 'client_id':client,
-                              'code':code, 'code_verifier':verifier, 'resource':resource,
-                              'redirect_uri':resource + '/callback'}).encode('ascii')
-            request = Request(resource + '?oauth=token', body,
-                              {'Content-Type':'application/x-www-form-urlencoded'})
-            try:
-                with urlopen(request, timeout=12) as result:
-                    return result.status, json.load(result)
-            except HTTPError as result:
-                return result.code, json.load(result)
+            payload={'grant_type':'authorization_code','client_id':client,'code':code,
+                     'code_verifier':verifier,'resource':resource,'redirect_uri':resource+'/callback'}
+            payload.update(override or {})
+            body=urlencode(payload).encode('ascii')
+            request=Request(resource+'?oauth=token',body,{'Content-Type':'application/x-www-form-urlencoded'})
+            def exchange():
+                try:
+                    with urlopen(request,timeout=12) as result:return result.status,json.load(result)
+                except HTTPError as result:return result.code,json.load(result)
+            result=exchange()
+            if replay:
+                assert result[0]==200
+                second=exchange()
+                assert second[0]==400 and second[1]['error']=='invalid_grant'
+            return result
 
         def tools_status(access):
             request = Request(resource, b'{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}',
@@ -204,9 +209,46 @@ def main():
                     time.sleep(.1)
             else:
                 raise RuntimeError('Test gateway did not listen')
+            def register(redirects):
+                body=json.dumps({'client_name':'isolated DCR fixture','redirect_uris':redirects,
+                    'scope':'prstudio.read prstudio.read unsupported.scope'}).encode()
+                req=Request(resource+'?oauth=register',body,{'Content-Type':'application/json'})
+                try:
+                    with urlopen(req,timeout=12) as res:return res.status,json.load(res)
+                except HTTPError as res:return res.code,json.load(res)
+
+            def read_state():
+                return json.loads(state_file.read_text(encoding='utf-8').partition(chr(10))[2])
+            initial_clients=read_state().get('clients',{})
+            for redirect in ('http://example.invalid/callback','https://chatgpt.com.example.invalid/callback',
+                             'https://user@chatgpt.com/callback','https://chatgpt.com/callback#fragment',
+                             'http://[::2]:12345/callback','ftp://localhost/callback'):
+                code,body=register([redirect])
+                assert code==400 and body['error']=='invalid_client_metadata', ('unexpected redirect admission',redirect,code)
+                assert read_state().get('clients',{})==initial_clients
+            for redirect in (resource+'/callback','http://[::1]:12345/callback','https://chatgpt.com/callback'):
+                code,body=register([redirect,redirect])
+                assert code==201, ('DCR valid loopback or approved origin refused',redirect,code)
+                assert body['redirect_uris']==[redirect] and body['scope']=='prstudio.read'
+                assert body['token_endpoint_auth_method']=='none' and 'client_secret' not in body
+                assert read_state()['clients'][body['client_id']]==body
+            assert len(read_state()['clients'])==len(initial_clients)+3
+            print('QA_ACCEPTANCE '+json.dumps({'obligation':'interface:gateway-registration',
+                'check':'registered-and-denied','oracle':'real-http-dcr-registry-readback','pass':True}),flush=True)
+            for override,error in (({'code_verifier':'short'},'invalid_grant'),
+                                   ({'code_verifier':'x'*64},'invalid_grant'),
+                                   ({'client_id':'foreign-client'},'invalid_grant'),
+                                   ({'redirect_uri':resource+'/wrong'},'invalid_grant'),
+                                   ({'resource':resource+'/foreign'},'invalid_target')):
+                before=read_state()['tokens']
+                denied=exchange_approved('prstudio.read',override=override)
+                assert denied[0]==400 and denied[1]['error']==error
+                assert read_state()['tokens']==before
+            print('QA_ACCEPTANCE '+json.dumps({'obligation':'interface:gateway-code-exchange','check':'pkce-client-resource-denial','oracle':'real-http-denials-no-token-issued','pass':True}),flush=True)
             plain_scope = 'prstudio.read prstudio.write'
-            first_status, session_only = exchange_approved('prstudio.read')
+            first_status, session_only = exchange_approved('prstudio.read', replay=True)
             assert first_status == 200 and 'refresh_token' not in session_only
+            print('QA_ACCEPTANCE '+json.dumps({'obligation':'interface:gateway-code-exchange','check':'single-use','oracle':'successful-exchange-replay-rejected','pass':True}),flush=True)
             status, approved = exchange_approved(plain_scope, renewable=True)
             assert status == 200 and approved.get('refresh_token'), 'approved persistent grant must renew without offline_access'
             assert approved['scope'] == plain_scope
@@ -279,11 +321,27 @@ def main():
                 denied, response = image_job(other_token, operation)
                 assert denied == 403 and all(part['type'] != 'image' for part in response['result']['content']), operation
             print('PASS authenticated job and recovery deliver the same pixels after refresh, with owner isolation')
+            # Real gateway process restart, with independent persisted registry readback.
+            registry_before=read_state()['clients']
+            server.terminate();server.wait(timeout=12)
+            server=subprocess.Popen([*php_args,'-S',f'127.0.0.1:{port}','-t',standalone],
+                                    stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            for _ in range(60):
+                try:
+                    with socket.create_connection(('127.0.0.1',port),timeout=.2):break
+                except OSError:time.sleep(.1)
+            else:raise RuntimeError('Restarted gateway did not listen')
+            assert read_state()['clients']==registry_before
+            assert tools_status(renewed['access_token'])==200
+            assert image_job(renewed['access_token'],'prstudio_recover')[0]==200
+            print('QA_ACCEPTANCE '+json.dumps({'obligation':'interface:gateway-registration','check':'restart-persistence','oracle':'gateway-process-restart-registry-readback','pass':True}),flush=True)
+            print('QA_ACCEPTANCE '+json.dumps({'obligation':'interface:gateway-refresh','check':'rotation-retry-isolation-restart','oracle':'actual-http-refresh-concurrent-replay-owner-restart','pass':True}),flush=True)
             state = json.loads(state_file.read_text(encoding='utf-8').split('\n',1)[1])
             state['generation'] += 1
             state_file.write_text(prefix + json.dumps(state), encoding='utf-8', newline='\n')
             assert renew(renewed['refresh_token'])[0] == 400 and tools_status(renewed['access_token']) == 401
             print('PASS explicit revocation disables both access and refresh')
+            print('QA_ACCEPTANCE '+json.dumps({'obligation':'interface:gateway-refresh','check':'revocation','oracle':'revoked-access-refresh-denied','pass':True}),flush=True)
         finally:
             server.terminate()
             server.wait(timeout=12)

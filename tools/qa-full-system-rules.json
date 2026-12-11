@@ -155,6 +155,178 @@
           "oracle": "actual-sidepanel-setting-persisted-restart"
         }
       ]
+    },
+    "interface:gateway-registration": {
+      "scope": "real standalone gateway HTTP with synthetic approved code, no real user consent or installed WP backend",
+      "proofs": [
+        {
+          "check": "registered-and-denied",
+          "kind": "system",
+          "group": "security",
+          "case": "oauth-refresh",
+          "oracle": "real-http-dcr-registry-readback"
+        },
+        {
+          "check": "restart-persistence",
+          "kind": "system",
+          "group": "security",
+          "case": "oauth-refresh",
+          "oracle": "gateway-process-restart-registry-readback"
+        }
+      ]
+    },
+    "interface:gateway-code-exchange": {
+      "scope": "real standalone gateway HTTP with synthetic approved code, no real user consent or installed WP backend",
+      "proofs": [
+        {
+          "check": "pkce-client-resource-denial",
+          "kind": "system",
+          "group": "security",
+          "case": "oauth-refresh",
+          "oracle": "real-http-denials-no-token-issued"
+        },
+        {
+          "check": "single-use",
+          "kind": "system",
+          "group": "security",
+          "case": "oauth-refresh",
+          "oracle": "successful-exchange-replay-rejected"
+        }
+      ]
+    },
+    "interface:gateway-refresh": {
+      "scope": "real standalone gateway HTTP with synthetic approved code, no real user consent or installed WP backend",
+      "proofs": [
+        {
+          "check": "rotation-retry-isolation-restart",
+          "kind": "system",
+          "group": "security",
+          "case": "oauth-refresh",
+          "oracle": "actual-http-refresh-concurrent-replay-owner-restart"
+        },
+        {
+          "check": "revocation",
+          "kind": "system",
+          "group": "security",
+          "case": "oauth-refresh",
+          "oracle": "revoked-access-refresh-denied"
+        }
+      ]
+    },
+    "interface:wordpress-registration": {
+      "scope": "actual installed WP REST dispatcher, real SQL, isolated local fixture; no browser consent",
+      "proofs": [
+        {
+          "check": "redirect-denial-0",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-oauth-registration-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "wp-dcr",
+            "stage": "invalid_redirect_0"
+          }
+        },
+        {
+          "check": "redirect-denial-1",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-oauth-registration-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "wp-dcr",
+            "stage": "invalid_redirect_1"
+          }
+        },
+        {
+          "check": "redirect-denial-2",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-oauth-registration-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "wp-dcr",
+            "stage": "invalid_redirect_2"
+          }
+        },
+        {
+          "check": "redirect-denial-3",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-oauth-registration-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "wp-dcr",
+            "stage": "invalid_redirect_3"
+          }
+        },
+        {
+          "check": "redirect-denial-4",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-oauth-registration-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "wp-dcr",
+            "stage": "invalid_redirect_4"
+          }
+        },
+        {
+          "check": "ipv4-registration",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-oauth-registration-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "wp-dcr",
+            "stage": "valid_redirect_0"
+          }
+        },
+        {
+          "check": "ipv6-registration",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-oauth-registration-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "wp-dcr",
+            "stage": "valid_redirect_1"
+          }
+        },
+        {
+          "check": "approved-origin",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-oauth-registration-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "wp-dcr",
+            "stage": "valid_redirect_2"
+          }
+        },
+        {
+          "check": "registry-readback",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-oauth-registration-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "wp-dcr",
+            "stage": "registry_exact_count"
+          }
+        },
+        {
+          "check": "cleanup",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-oauth-registration-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "wp-dcr",
+            "stage": "restored"
+          }
+        }
+      ]
     }
   }
 }
