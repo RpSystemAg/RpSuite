@@ -2,7 +2,13 @@
 declare(strict_types=1);
 define('PRSTUDIO_UC_TESTING', true);
 define('ABSPATH', __DIR__);
-function is_wp_error($value): bool { return false; }
+final class WP_Error {
+    public function __construct(private string $code, private string $message, private array $data = []) {}
+    public function get_error_code(): string { return $this->code; }
+    public function get_error_message(): string { return $this->message; }
+    public function get_error_data(): array { return $this->data; }
+}
+function is_wp_error($value): bool { return $value instanceof WP_Error; }
 function demand_flow(bool $ok, string $message): void {
     if (!$ok) throw new RuntimeException($message);
     echo "PASS $message\n";
@@ -73,9 +79,10 @@ final class PRSTUDIO_UC_Schema_Validator {
 }
 final class PRSTUDIO_UC_Execution_Gateway {
     public static array $calls = [];
+    public static array $responses = [];
     public static function execute(array $request): array {
         self::$calls[] = $request + ['guard_read_only'=>PRSTUDIO_UC_Execution_Guard::restricted()];
-        return ['ok'=>true,'status'=>'completed','verified'=>true];
+        return self::$responses ? array_shift(self::$responses) : ['ok'=>true,'status'=>'completed','verified'=>true];
     }
 }
 $execute = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'execute_flow');
@@ -132,3 +139,34 @@ $public = PRSTUDIO_UC_Outcome::normalize(PRSTUDIO_UC_Turn::normalize($completed,
 demand_flow($public['status'] === 'completed' && $public['verified'] === true
     && $public['result']['business_outcome_verified'] === false,
     'verified resumed phases settle the public job without claiming the business outcome');
+
+$retryStep = $steps[0] + ['retry'=>['policy'=>'transient_only','max_attempts'=>3,'backoff_seconds'=>[0,0]]];
+$denied = ['ok'=>false,'status'=>'technical_error','error'=>['code'=>'navigation_failed','retryable'=>false]];
+PRSTUDIO_UC_Execution_Gateway::$calls = [];
+PRSTUDIO_UC_Execution_Gateway::$responses = [$denied];
+$rejected = $execute->invoke(null, $common + ['steps'=>[$retryStep]], $actor);
+demand_flow(count(PRSTUDIO_UC_Execution_Gateway::$calls) === 1 && empty($rejected['ok']),
+    'explicit retry denial is terminal despite technical_error status');
+
+$retryable = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'flow_retryable');
+foreach ([
+    [$denied, false],
+    [['status'=>'timeout','retryable'=>false], false],
+    [['status'=>'technical_error','retryable'=>true,'error'=>['retryable'=>false]], false],
+    [['status'=>'technical_error','retryable'=>false,'error'=>['retryable'=>true]], false],
+    [['status'=>'timeout','retryable'=>'false'], false],
+    [new WP_Error('network_timeout','Network timeout',['retryable'=>false]), false],
+    [new WP_Error('network_timeout','Network timeout',['retryable'=>true]), true],
+    [new WP_Error('network_timeout','Network timeout'), true],
+    [['status'=>'timeout'], true],
+    [['status'=>'technical_error','error'=>['retryable'=>true]], true],
+    [['status'=>'validation_failed'], false],
+] as $i => [$value,$expectedRetry]) {
+    demand_flow($retryable->invoke(null, $value) === $expectedRetry, 'retry policy case ' . $i);
+}
+PRSTUDIO_UC_Execution_Gateway::$calls = [];
+PRSTUDIO_UC_Execution_Gateway::$responses = [['ok'=>false,'status'=>'technical_error','error'=>['retryable'=>true]]];
+$retried = $execute->invoke(null, $common + ['steps'=>[$retryStep]], $actor);
+demand_flow(count(PRSTUDIO_UC_Execution_Gateway::$calls) === 2 && !empty($retried['ok'])
+    && PRSTUDIO_UC_Execution_Gateway::$calls[0]['idempotency_key'] === PRSTUDIO_UC_Execution_Gateway::$calls[1]['idempotency_key'],
+    'authorized transient retry retains identity and can recover');

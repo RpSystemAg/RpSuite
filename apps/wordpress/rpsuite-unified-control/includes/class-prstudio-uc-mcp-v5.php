@@ -2148,12 +2148,14 @@ final class PRSTUDIO_UC_MCP_V5 {
     }
     private static function flow_retryable($value): bool {
         if(is_wp_error($value)){
-            $data=(array)$value->get_error_data();if(!empty($data['retryable']))return true;
+            $data=(array)$value->get_error_data();if(array_key_exists('retryable',$data))return true===$data['retryable'];
             $hay=strtolower($value->get_error_code().' '.$value->get_error_message());return (bool)preg_match('/(?:timeout|timed out|temporar|429|rate.?limit|connection|network|busy|locked|unavailable|gateway)/',$hay);
         }
         if(!is_array($value))return false;
-        if(!empty($value['retryable']))return true;
-        if(is_array($value['error']??null)&&!empty($value['error']['retryable']))return true;
+        // Explicit retry decisions override status heuristics. Conflicts fail closed.
+        $error=is_array($value['error']??null)?$value['error']:array();
+        $has_root=array_key_exists('retryable',$value);$has_error=array_key_exists('retryable',$error);
+        if($has_root||$has_error)return (!$has_root||true===$value['retryable'])&&(!$has_error||true===$error['retryable']);
         $status=self::flow_result_status($value);return in_array($status,array('technical_error','timeout','temporarily_unavailable','rate_limited'),true);
     }
     private static function flow_phase_invalid_reason($value): string {
