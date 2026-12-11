@@ -32,11 +32,14 @@ def member_name(raw):
     return name
 
 
-def _bounded_output(command, limit, consume, deadline):
+def _bounded_output(tool, arguments, limit, consume, deadline):
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise TimeoutError('7zip_time_budget_exceeded')
-    with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+    # Separate the locally configured executable from archive/member arguments.
+    # No shell is invoked; both call sites supply fixed switches and --.
+    with subprocess.Popen([tool, *arguments], executable=tool, shell=False,
+                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL,
                           creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0) as proc:
         expired = threading.Event()
@@ -73,11 +76,11 @@ def listing(tool, archive, *, deadline=None, selected=None):
     if not tool:
         raise RuntimeError('7zip_tool_unavailable')
     data = bytearray()
-    command = [tool, 'l', '-slt', '-ba', '-sccUTF-8', '-spd', '-ssc', '--', str(archive)]
+    arguments = ['l', '-slt', '-ba', '-sccUTF-8', '-spd', '-ssc', '--', str(archive)]
     if selected is not None:
         member_name(selected)
-        command.append(selected)
-    _bounded_output(command, MAX_LIST_BYTES, data.extend, deadline or time.monotonic() + 120)
+        arguments.append(selected)
+    _bounded_output(tool, arguments, MAX_LIST_BYTES, data.extend, deadline or time.monotonic() + 120)
     raw = data.decode('utf-8', errors='strict').replace('\r\n', '\n').strip('\n')
     if not raw:
         return []
@@ -162,7 +165,7 @@ def read_member(tool, archive, raw, size, *, target=None, deadline):
         if target is not None:
             target.write(data)
 
-    count = _bounded_output([tool, 'x', '-so', '-spd', '-ssc', '-y', '--', str(archive), raw],
+    count = _bounded_output(tool, ['x', '-so', '-spd', '-ssc', '-y', '--', str(archive), raw],
                             size, consume, deadline)
     if count != size:
         raise ValueError('7zip_member_size_mismatch')

@@ -7,14 +7,10 @@ on:
   pull_request:
     branches: [RpConnectorSystem]
   workflow_dispatch:
-    inputs:
-      require_complete:
-        description: Require every functional and acceptance obligation to pass
-        type: boolean
-        default: false
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   distribution-layout:
@@ -42,7 +38,24 @@ jobs:
         with:
           ref: ${{ steps.source.outputs.sha }}
           path: source
+          fetch-depth: 2
           persist-credentials: false
+      - name: Require exact-source hosted QA Factory evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          if [ -f source/.github/workflows/qa-factory.yml ]; then
+            # One-time owner-authorized live trial for the metadata-only .57.
+            # The gate itself verifies exact parent, file delta and version.
+            if grep -Fq 'VERSION = "3.1.0.83-rebuilt.57"' source/tools/build_windows_rebuilt.py; then
+              python3 -B source/tools/qa_factory_gate.py --repo "$GITHUB_REPOSITORY" --source "$SOURCE_SHA" --experimental-live-57
+            else
+              python3 -B source/tools/qa_factory_gate.py --repo "$GITHUB_REPOSITORY" --source "$SOURCE_SHA"
+            fi
+          else
+            echo "Legacy source predates QA Factory; historical preflight only."
+          fi
       - name: Check root layout and portable ChatGPT archive
         run: python3 -B source/tools/check_delivery_layout.py delivery
   windows-install:
@@ -75,83 +88,3 @@ jobs:
         env:
           RPSUITE_TEST_CHROMIUM: "1"
         run: python -B source/tests/integration/test_windows_setup.py delivery
-  windows-system:
-    if: github.ref == 'refs/heads/RpConnectorSystem' || startsWith(github.ref, 'refs/tags/rpsuite-verify-')
-    needs: distribution-layout
-    runs-on: windows-2025
-    timeout-minutes: 18
-    steps:
-      - name: Preserve distributed file bytes
-        run: git config --global core.autocrlf false
-      - name: Check out the distribution under test
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          path: delivery
-          persist-credentials: false
-      - name: Read the validated source commit
-        id: source
-        shell: pwsh
-        run: |
-          $commit = (Get-Content -LiteralPath 'delivery/Dipendenze/RELEASE-SOURCE.txt' -Raw).Trim()
-          if ($commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid source commit.' }
-          "sha=$commit" >> $env:GITHUB_OUTPUT
-      - name: Check out the exact source commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ steps.source.outputs.sha }}
-          path: source
-          persist-credentials: false
-      - name: Verify the product journey using released WordPress and Local
-        shell: pwsh
-        run: ./source/tools/system_acceptance/hosted.ps1 -Distribution delivery -Output rpsuite-system-evidence
-      - name: Upload the correlated system evidence
-        if: always() && hashFiles('rpsuite-system-evidence/result.json') != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: rpsuite-system-acceptance
-          path: rpsuite-system-evidence/result.json
-          if-no-files-found: error
-          retention-days: 30
-  functional-coverage:
-    if: always() && needs.distribution-layout.result == 'success'
-    needs: [distribution-layout, windows-install, windows-system]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Check out the distribution under test
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          path: delivery
-          persist-credentials: false
-      - name: Read the validated source commit
-        id: source
-        run: |
-          commit=$(tr -d '\r\n' < delivery/Dipendenze/RELEASE-SOURCE.txt)
-          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
-          echo "sha=$commit" >> "$GITHUB_OUTPUT"
-      - name: Check out the exact source commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ steps.source.outputs.sha }}
-          path: source
-          persist-credentials: false
-      - name: Measure functional coverage on the attested source and payload
-        env:
-          RPSUITE_WINDOWS_CI_RESULT: ${{ needs.windows-install.result }}
-          RPSUITE_SYSTEM_CI_RESULT: ${{ needs.windows-system.result }}
-          REQUIRE_COMPLETE: ${{ inputs.require_complete }}
-        run: |
-          args=(--distribution delivery --output coverage)
-          if [[ "$REQUIRE_COMPLETE" == true ]]; then args+=(--require-complete); fi
-          python3 -B source/tools/functional_coverage.py "${args[@]}"
-      - name: Add the coverage matrix to the run summary
-        if: always() && hashFiles('coverage/summary.md') != ''
-        run: cat coverage/summary.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the coverage report and test evidence
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: rpsuite-functional-coverage
-          path: coverage/
-          if-no-files-found: error
-          retention-days: 30

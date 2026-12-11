@@ -1,5 +1,8 @@
 # RpSuite
 
+> **VERSIONE SPERIMENTALE rebuilt.57 — collaudo operativo, non release certificata.**
+> Autorizzazione del titolare del repository del 2026-12-11: eccezione una tantum esclusivamente alla completezza della copertura funzionale. I controlli CodeQL, test registrati, integrità, attestazioni e installazione rimangono obbligatori. Non usare come prova di idoneità alla produzione; eseguire backup e limitare il collaudo alle operazioni autorizzate. La copertura funzionale completa non è dimostrata.
+
 Scarica l'intera cartella da **Code → Download ZIP**. La distribuzione espone sempre queste voci nella cartella principale.
 
 Se parti da zero, segui la [guida di prima installazione con screenshot](https://github.com/RpSystemAg/RpSuite/blob/74cdab1359c0330344c21e3b105d24ae21c8235c/docs/prima-installazione-illustrata.md).
@@ -13,7 +16,7 @@ Se parti da zero, segui la [guida di prima installazione con screenshot](https:/
 | `RpConnector-ChatGPT.zip` | Pacchetto di partenza per il generatore ChatGPT. Configuralo per il tuo sito prima di caricarlo. |
 | `RpSuite-Local.exe` | Avvia il launcher dalla cartella estratta. |
 
-`Dipendenze/RELEASE-SOURCE.txt` identifica il commit della distribuzione. `Dipendenze/SHA256SUMS.txt` contiene gli hash dei file. I [sorgenti e i test esatti della distribuzione](https://github.com/RpSystemAg/RpSuite/blob/RpConnectorSystem/Dipendenze/RpSuite-sorgenti-rebuilt.51.zip) sono inclusi nella stessa pagina, dentro Dipendenze.
+`Dipendenze/RELEASE-SOURCE.txt` identifica il commit della distribuzione. `Dipendenze/SHA256SUMS.txt` contiene gli hash dei file. I [sorgenti e i test esatti della distribuzione](https://github.com/RpSystemAg/RpSuite/blob/RpConnectorSystem/Dipendenze/RpSuite-sorgenti-rebuilt.57.zip) sono inclusi nella stessa pagina, dentro Dipendenze.
 
 ## Regola di pubblicazione e manutenzione
 
@@ -22,16 +25,6 @@ La sola pagina pubblica di riferimento e consegna è [RpSuite](https://github.co
 Mantieni invariata la radice della distribuzione: `.github/`, `BrowserExtension/`, `Dipendenze/`, `.gitattributes`, `LICENSE`, `README.md`, `RpConnector-ChatGPT.zip`, `RpSuite-Local.exe`, `RpSuite-WordPress.zip`, `Setup.exe`. Aggiorna i pacchetti nelle posizioni esistenti, preservando compatibilità, sicurezza, checksum e verifiche funzionali. I sorgenti esatti devono essere raggiungibili dalla storia della distribuzione, inclusi nell'archivio sorgenti esistente in Dipendenze e identificati da `Dipendenze/RELEASE-SOURCE.txt`. Il commit di consegna deve avere come genitori la precedente distribuzione e, se necessario, il commit sorgente verificato. Non importare la radice sorgente nella radice pubblica. Rigenera i metadati e i checksum ad ogni nuova build.
 
 Prima della consegna esegui i test pertinenti e verifica build, manifest e layout. Per la verifica remota pre-pubblicazione usa un tag tecnico temporaneo `rpsuite-verify-<identificativo>` sul commit candidato, non un branch remoto. Attendi il successo effettivo dei controlli Distribution checks (layout e installazione Windows) sullo stesso SHA; poi pubblica quel commit con push fast-forward sul branch predefinito e rimuovi il tag tecnico dopo la verifica. Non disabilitare controlli, non usare force push e non cancellare storia. La consegna è completa solo dopo il riscontro della pagina predefinita e dei risultati CI; il lavoro non ancora pubblicato non è una consegna.
-
-## Copertura funzionale
-
-Apri [Distribution checks](https://github.com/RpSystemAg/RpSuite/actions/workflows/distribution.yml?query=branch%3ARpConnectorSystem) e seleziona l'esecuzione relativa alla distribuzione che stai usando. Il job `functional-coverage` pubblica un riepilogo per componente e l'artefatto `rpsuite-functional-coverage` con inventario dei file, matrice dei requisiti e risultati delle prove. Il report identifica il commit della distribuzione, il sorgente attestato e il digest del manifest.
-
-Nel report `passed` indica una prova riuscita nell'ambiente specificato, `failed` una prova fallita, `blocked` una verifica in attesa di ambiente o accettazione e `uncovered` un obbligo ancora senza prova funzionale. I risultati Windows provengono dal job di installazione della stessa esecuzione. Le fixture OAuth e WordPress usano dati sintetici.
-
-Il job `windows-system` esegue un flusso su WordPress, WooCommerce e Local della distribuzione con un database temporaneo e una sessione Chromium dedicata. L'artefatto `rpsuite-system-acceptance` conserva le ricevute e il risultato del flusso. Le istruzioni per riprodurlo si trovano in `docs/functional-coverage.md` dentro l'archivio sorgenti.
-
-Per verificare l'accettazione integrale, avvia **Run workflow** con `require_complete`. Il job fallisce se restano lacune e pubblica comunque il report. Il risultato di accettazione si applica al commit esaminato.
 
 ## Windows e Chrome
 

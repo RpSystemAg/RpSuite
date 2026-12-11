@@ -244,16 +244,22 @@ class BrowserModel:
         self._tab_sessions: dict[int, TabSession] = {}
         self._auto_attach = False
         self._next_session_id = 1
+        self._identity_browser: str | None = None
+        self._identity_aliases: dict[str, tuple[int,str]] = {}
         self._lock = threading.RLock()
 
     def connect_over_cdp(self, sink: Callable[[dict[str, Any]], None]) -> None:
         with self._lock:
             self._send_to_cdp = sink
+            self._identity_browser = None
+            self._identity_aliases.clear()
 
     def disconnect_cdp(self) -> None:
         with self._lock:
             self._send_to_cdp = None
             self._auto_attach = False
+            self._identity_browser = None
+            self._identity_aliases.clear()
 
     def reset_known_tabs(self, tabs: list[dict[str, Any]]) -> None:
         with self._lock:
@@ -323,6 +329,49 @@ class BrowserModel:
             return {"success": False}
         self._send_to_extension("chrome.tabs.remove", [session.tab_id])
         return {"success": True}
+
+    def identity_command(self, session_id: str | None, method: str, params: Any) -> tuple[bool,Any]:
+        """Emulate only the read-only CDP handshake used by new_cdp_session.
+        Never forward a browser-level attach or use an identity alias for execution.
+        The alias remains bound to the exact live original tab session, not a URL.
+        """
+        with self._lock:
+            if method == "Target.attachToBrowserTarget":
+                if session_id or params != {} or self._send_to_cdp is None:
+                    raise BridgeOwnershipError("browser_identity_attach_invalid")
+                if self._identity_browser is None:
+                    self._identity_browser = "pw-identity-browser-"+uuid.uuid4().hex
+                return True,{"sessionId":self._identity_browser}
+            if session_id and session_id == self._identity_browser:
+                if method == "Target.attachToTarget":
+                    if not isinstance(params,dict) or set(params)!={"targetId","flatten"} or params["flatten"] is not True:
+                        raise BridgeOwnershipError("browser_identity_target_attach_invalid")
+                    matches=[s for s in self._tab_sessions.values() if s.target_info.get("targetId")==params["targetId"] and s.tab_id in self._known_tabs]
+                    if len(matches)!=1:
+                        raise BridgeOwnershipError("browser_identity_target_not_owned")
+                    if len(self._identity_aliases)>=128:
+                        raise BridgeError("browser_identity_session_limit")
+                    original=matches[0]
+                    alias="pw-identity-tab-"+uuid.uuid4().hex
+                    self._identity_aliases[alias]=(original.tab_id,original.session_id)
+                    return True,{"sessionId":alias}
+                if method == "Target.detachFromTarget":
+                    if not isinstance(params,dict) or set(params)!={"sessionId"} or params["sessionId"] not in self._identity_aliases:
+                        raise BridgeOwnershipError("browser_identity_detach_invalid")
+                    self._identity_aliases.pop(params["sessionId"])
+                    return True,{}
+                raise BridgeOwnershipError("browser_identity_session_read_only")
+            if session_id in self._identity_aliases:
+                if method!="Target.getTargetInfo" or params!={}:
+                    raise BridgeOwnershipError("browser_identity_session_read_only")
+                tab_id,original_id=self._identity_aliases[session_id]
+                original=self._tab_sessions.get(tab_id)
+                if original is None or original.session_id!=original_id or tab_id not in self._known_tabs:
+                    raise BridgeOwnershipError("browser_identity_target_detached")
+                return True,{"targetInfo":dict(original.target_info)}
+            if session_id and str(session_id).startswith("pw-identity-"):
+                raise BridgeOwnershipError("browser_identity_session_expired")
+            return False,None
 
     def get_target_info(self, session_id: str | None) -> Any:
         if not session_id:
@@ -747,6 +796,9 @@ class BrowserBridgeSession:
         method = str(message.get("method") or "")
         params = message.get("params") or {}
         try:
+            handled,result=model.identity_command(session_id,method,params)
+            if handled:
+                return {"id":ident,**({"sessionId":session_id} if session_id else {}),"result":result}
             if method == "Browser.getVersion":
                 result = {"protocolVersion": "1.3", "product": "Chrome/RpSuite-Extension-Bridge", "userAgent": "RpSuite-Playwright-Bridge/3.1.0"}
             elif method == "Browser.setDownloadBehavior":
@@ -760,7 +812,18 @@ class BrowserBridgeSession:
             elif method == "Target.closeTarget":
                 result = model.close_target(params.get("targetId"))
             elif method == "Target.getTargetInfo":
-                result = model.get_target_info(str(session_id) if session_id else None)
+                if params != {}:
+                    raise BridgeOwnershipError("browser_identity_target_info_params_forbidden")
+                info=model.get_target_info(str(session_id) if session_id else None)
+                # Playwright's root connection probes this method before it
+                # creates its client CDP session. Do not expose browser-global
+                # identity: an empty result is compatible with the upstream relay.
+                if not session_id:
+                    result={}
+                elif info is None:
+                    raise BridgeOwnershipError("browser_identity_target_not_owned")
+                else:
+                    result={"targetInfo":dict(info)}
             elif not session_id:
                 result = model.send_browser_command(method, params)
             else:
@@ -795,7 +858,9 @@ class BrowserBridgeManager:
             raise PermissionError("native_messaging_extension_id_invalid")
         return value, extension_id
 
-    def bootstrap(self, native_origin: str, message: dict[str, Any]) -> dict[str, Any]:
+    def validate_bootstrap(self, native_origin: str, message: dict[str, Any]) -> tuple[str, str, str, str]:
+        if not isinstance(message, dict):
+            raise PermissionError("native_invalid_bootstrap")
         origin, extension_id = self.parse_native_origin(native_origin)
         if str(message.get("extension_id") or "").lower() != extension_id:
             raise PermissionError("native_extension_identity_mismatch")
@@ -807,12 +872,20 @@ class BrowserBridgeManager:
         family = str(message.get("browser_family") or "chromium").lower()
         if family not in ("chrome", "edge", "chromium"):
             family = "chromium"
-        requested_ack = message.get("hello_ack_version")
-        hello_ack_version = HELLO_ACK_VERSION if type(requested_ack) is int and requested_ack == HELLO_ACK_VERSION else 0
         with self._lock:
             session = self._sessions_by_profile.get(profile_id)
             if session and (session.extension_id != extension_id or session.origin != origin):
                 raise PermissionError("browser_profile_origin_changed")
+            if session and session.browser_family != family:
+                raise PermissionError("browser_profile_family_ownership_changed")
+        return origin, extension_id, profile_id, family
+
+    def bootstrap(self, native_origin: str, message: dict[str, Any]) -> dict[str, Any]:
+        requested_ack = message.get("hello_ack_version") if isinstance(message, dict) else None
+        hello_ack_version = HELLO_ACK_VERSION if type(requested_ack) is int and requested_ack == HELLO_ACK_VERSION else 0
+        with self._lock:
+            origin, extension_id, profile_id, family = self.validate_bootstrap(native_origin, message)
+            session = self._sessions_by_profile.get(profile_id)
             if not session:
                 session = BrowserBridgeSession(self, profile_id, extension_id, origin, family)
                 self._sessions_by_profile[profile_id] = session

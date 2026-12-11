@@ -54,7 +54,11 @@ class _BoundedArchiveReader:
             offset += self.end
         elif whence != os.SEEK_SET:
             raise ValueError('unsupported_archive_seek')
-        if not 0 <= offset <= self.end:
+        if offset < 0:
+            # Match file.seek() for ZIP64 readers which catch OSError
+            # when probing before the beginning of a short valid archive.
+            raise OSError('archive_seek_out_of_bounds')
+        if offset > self.end:
             raise ValueError('archive_seek_out_of_bounds')
         return self.stream.seek(offset)
 

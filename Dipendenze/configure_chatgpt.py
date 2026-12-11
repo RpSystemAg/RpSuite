@@ -2,6 +2,8 @@
 import argparse
 from hashlib import sha256
 import json
+import os
+import stat
 from pathlib import Path, PurePosixPath
 import re
 from tempfile import NamedTemporaryFile
@@ -34,7 +36,7 @@ def check_names(names):
         seen.add(folded)
 
 
-def write_archive(target, files):
+def write_archive(target, files, *, exclusive=False):
     check_names(files)
     with NamedTemporaryFile(dir=target.parent, suffix='.tmp', delete=False) as stream:
         staged = Path(stream.name)
@@ -50,7 +52,13 @@ def write_archive(target, files):
             for name, source in files.items():
                 if digest(archive.read(name)) != digest(source):
                     raise ValueError(f'Archive content mismatch: {target.name}/{name}')
-        staged.replace(target)
+        if exclusive:
+            # Atomically publish verified bytes without replacing an archive
+            # created by another process during OAuth discovery. Fail closed
+            # on filesystems that do not support atomic hard links.
+            os.link(staged, target)
+        else:
+            staged.replace(target)
     finally:
         staged.unlink(missing_ok=True)
 
@@ -157,19 +165,67 @@ def mcp_connection(endpoint):
     }
 
 
+def portable_files(bundle):
+    """Validate the public connector layout before any network interaction."""
+    names=bundle.namelist()
+    check_names(names)
+    required={'plugin.json','README.md','assets/logo.png',
+              'skills/rpconnector-setup/SKILL.md',
+              'skills/rpconnector-job-continuity/SKILL.md',
+              'skills/rpsuite-continuity/SKILL.md',
+              'skills/rpsuite-control-plane/SKILL.md',
+              'skills/rpsuite-distribution-lifecycle/SKILL.md'}
+    if not required<=set(names) or len(names)>256:
+        raise ValueError('Archivio RpConnector incompleto o non valido.')
+    if any(n not in required and not re.fullmatch(r'skills/[a-z0-9][a-z0-9-]{0,63}/SKILL\.md',n) for n in names):
+        raise ValueError('Archivio RpConnector contiene file inattesi.')
+    total=0
+    for info in bundle.infolist():
+        mode=stat.S_IFMT(info.external_attr>>16)
+        if info.is_dir() or mode not in (0,stat.S_IFREG) or info.flag_bits&1:
+            raise ValueError('Elemento ZIP non regolare o cifrato.')
+        total+=info.file_size
+        if not 0<info.file_size<=8*1024*1024 or total>32*1024*1024:
+            raise ValueError('Archivio RpConnector troppo grande o vuoto.')
+    files={name:bundle.read(name) for name in names}
+    manifest=json.loads(files['plugin.json'])
+    if not isinstance(manifest,dict):
+        raise ValueError('Manifest RpConnector non valido.')
+    extensions=manifest.get('extensions')
+    if not isinstance(extensions,dict):
+        raise ValueError('Estensioni manifest RpConnector non valide.')
+    openai=extensions.get('com.openai',{})
+    interface=openai.get('interface',{}) if isinstance(openai,dict) else {}
+    if (manifest.get('name')!='rpconnector' or 'apps' in manifest or 'mcpServers' in manifest
+        or not isinstance(openai,dict) or 'apps' in openai
+        or not isinstance(interface,dict)
+        or openai.get('onboardingSkill')!='./skills/rpconnector-setup/SKILL.md'
+        or interface.get('logo')!='./assets/logo.png'
+        or interface.get('composerIcon')!='./assets/logo.png'):
+        raise ValueError(f'Seleziona lo ZIP generico {CHATGPT_ARCHIVE} della distribuzione.')
+    if not files['assets/logo.png'].startswith(b'\x89PNG\r\n\x1a\n'):
+        raise ValueError('Logo RpConnector non valido.')
+    for name,value in files.items():
+        if name.endswith('/SKILL.md'):
+            front=value.decode('utf-8').splitlines()
+            if not front or front[0]!='---':
+                raise ValueError('Skill senza metadati: '+name)
+            try:end=front.index('---',1)
+            except ValueError:raise ValueError('Metadati skill non chiusi: '+name)
+            expected=PurePosixPath(name).parent.name
+            declared=[line.split(':',1)[1].strip() for line in front[1:end] if line.startswith('name:')]
+            if declared!=[expected] or not any(line.startswith('description:') and line.split(':',1)[1].strip() for line in front[1:end]) or not any(line.strip() for line in front[end+1:]):
+                raise ValueError('Skill incompleta o con identita diversa: '+name)
+    return files
+
+
 def configure_archive(source, target, endpoint):
     if target.exists():
         raise FileExistsError('Lo ZIP configurato esiste già. Spostalo prima di generarne un altro.')
     with ZipFile(source) as bundle:
-        names = bundle.namelist()
-        check_names(names)
-        manifest = json.loads(bundle.read('plugin.json'))
-        if (manifest.get('name') != 'rpconnector'
-                or {'mcp.json', '.app.json'}.intersection(names)):
-            raise ValueError(f'Seleziona lo ZIP generico {CHATGPT_ARCHIVE} della distribuzione.')
-        files = {name: bundle.read(name) for name in names}
+        files = portable_files(bundle)
     files['mcp.json'] = encode(mcp_connection(endpoint))
-    write_archive(target, files)
+    write_archive(target, files, exclusive=True)
 
 
 def main():

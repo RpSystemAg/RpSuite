@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import stat
-import tempfile
 
 from .fs_provider import file_write_bytes
 from .path_policy import PathPolicyError
@@ -113,8 +112,8 @@ def prepare(fs, action, args):
                 'removed_files': removed_files, 'removed_dirs': removed_dirs,
                 'remove_zero_byte_files': remove_files, 'remove_empty_dirs': remove_dirs}
 
-    base = fs.policy.roots[0] if fs.policy.roots and not fs.policy.full_access else Path(tempfile.gettempdir())
-    return {'base': fs._p(base, True), 'prefix': args.get('prefix', 'rp-')}
+    base, prefix = fs.temp_workspace_parameters(args.get('prefix', 'rp-'))
+    return {'base': base, 'prefix': prefix}
 
 
 def verify(fs, action, args, result, prepared):

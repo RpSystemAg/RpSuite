@@ -199,7 +199,7 @@ class WorkflowExecutor:
         try:
             result=self.dispatcher.execute(opcode,args)
             heartbeat.check()
-            mutation_typed_result=(mc=='mutation' and opcode in ('local.fs.write','local.fs.mkdir')
+            mutation_typed_result=(mc=='mutation' and opcode in ('local.fs.write','local.fs.mkdir','local.fs.append')
                                    and self._typed_read_observation('local.fs.stat',result))
             read_typed_result=(mc=='read_only' and self._typed_read_observation(opcode,result))
             if not (self._terminal_success(result) or mutation_typed_result or read_typed_result):
