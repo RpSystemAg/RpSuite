@@ -23,6 +23,14 @@ Mantieni invariata la radice della distribuzione: `.github/`, `BrowserExtension/
 
 Prima della consegna esegui i test pertinenti e verifica build, manifest e layout. Per la verifica remota pre-pubblicazione usa un tag tecnico temporaneo `rpsuite-verify-<identificativo>` sul commit candidato, non un branch remoto. Attendi il successo effettivo dei controlli Distribution checks (layout e installazione Windows) sullo stesso SHA; poi pubblica quel commit con push fast-forward sul branch predefinito e rimuovi il tag tecnico dopo la verifica. Non disabilitare controlli, non usare force push e non cancellare storia. La consegna è completa solo dopo il riscontro della pagina predefinita e dei risultati CI; il lavoro non ancora pubblicato non è una consegna.
 
+## Copertura funzionale
+
+Apri [Distribution checks](https://github.com/RpSystemAg/RpSuite/actions/workflows/distribution.yml?query=branch%3ARpConnectorSystem) e seleziona l'esecuzione relativa alla distribuzione che stai usando. Il job `functional-coverage` pubblica un riepilogo per componente e l'artefatto `rpsuite-functional-coverage` con inventario dei file, matrice dei requisiti e risultati delle prove. Il report identifica il commit della distribuzione, il sorgente attestato e il digest del manifest.
+
+Nel report `passed` indica una prova riuscita nell'ambiente specificato, `failed` una prova fallita, `blocked` una verifica in attesa di ambiente o accettazione e `uncovered` un obbligo ancora senza prova funzionale. I risultati Windows provengono dal job di installazione della stessa esecuzione. Le fixture OAuth e WordPress usano dati sintetici.
+
+Per verificare l'accettazione integrale, avvia **Run workflow** con `require_complete`. Il job fallisce se restano lacune e pubblica comunque il report. Il risultato di accettazione si applica al commit esaminato.
+
 ## Windows e Chrome
 
 Se hai già RpSuite in `C:\Program Files\RpSuite`, usa `Dipendenze/Aggiorna-RpSuite-ProgramFiles.exe`. L'aggiornamento può riparare anche un'installazione incompleta se riconosce i binari rimasti e la registrazione Native Messaging. Conserva la configurazione e la registrazione del browser. Prima di aggiornare controlla i job in corso e prepara il rollback.
