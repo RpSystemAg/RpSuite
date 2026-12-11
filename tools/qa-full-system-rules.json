@@ -98,6 +98,63 @@
           }
         }
       ]
+    },
+    "interface:chrome-runtime": {
+      "scope": "real packaged MV3 extension in disposable Chromium, not native host or ChatGPT",
+      "proofs": [
+        {
+          "check": "dom-effects",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-packaged-runtime",
+          "oracle": "packaged-worker-message-independent-dom-readback"
+        },
+        {
+          "check": "worker-and-sidepanel",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-packaged-runtime",
+          "oracle": "packaged-worker-version-panel-restart-storage"
+        }
+      ]
+    },
+    "ui:apps/chrome/sidepanel.html": {
+      "scope": "real packaged MV3 extension in disposable Chromium, not native host or ChatGPT",
+      "proofs": [
+        {
+          "check": "runtime-render",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-packaged-runtime",
+          "oracle": "actual-packaged-sidepanel-tabs-visible"
+        },
+        {
+          "check": "interaction-or-resource-validation",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-packaged-runtime",
+          "oracle": "actual-sidepanel-setting-persisted-restart"
+        }
+      ]
+    },
+    "ui:apps/chrome/sidepanel.css": {
+      "scope": "real packaged MV3 extension in disposable Chromium, not native host or ChatGPT",
+      "proofs": [
+        {
+          "check": "runtime-render",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-packaged-runtime",
+          "oracle": "actual-packaged-sidepanel-tabs-visible"
+        },
+        {
+          "check": "interaction-or-resource-validation",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-packaged-runtime",
+          "oracle": "actual-sidepanel-setting-persisted-restart"
+        }
+      ]
     }
   }
 }

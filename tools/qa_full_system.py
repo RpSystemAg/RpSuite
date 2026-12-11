@@ -242,7 +242,8 @@ def required_obligations(db,files):
     for wf,ordinal in db.execute('SELECT workflow_id,ordinal FROM phase ORDER BY workflow_id,ordinal'):
         yield 'phase:'+wf+':'+str(ordinal),'phase','workflow',('execution','independent-oracle')
     for name in sorted(INTERFACES):
-        yield 'interface:'+name,'interface','integration',('independent-integration-proof',)
+        checks=('dom-effects','worker-and-sidepanel') if name=='chrome-runtime' else ('independent-integration-proof',)
+        yield 'interface:'+name,'interface','integration',checks
 def reviewed_rules():
     path=ROOT/'tools/qa-full-system-rules.json'
     data=load(path)
@@ -266,6 +267,14 @@ def confirmed_rule(key,system,logdir,checks=(),wp=None):
                 marker=proof['marker']+' '
                 events=[json.loads(line[len(marker):]) for line in path.read_text(encoding='utf-8',errors='replace').splitlines() if line.startswith(marker)]
                 matches=[x for x in events if all(x.get(k)==v for k,v in proof['match'].items())]
+            elif proof['kind']=='system-extra':
+                case=proof['case']
+                row=system.get('results',{}).get(group,{}).get('extras',{}).get(case)
+                if not row or row.get('exit')!=0:return False
+                path=logdir/('coverage-system-'+group)/'proof-logs'/('extra-'+case+'.log')
+                if not path.is_file() or digest(path)!=row['sha256']:return False
+                events=[json.loads(line[len('QA_ACCEPTANCE '):]) for line in path.read_text(encoding='utf-8',errors='replace').splitlines() if line.startswith('QA_ACCEPTANCE ')]
+                matches=[x for x in events if x.get('obligation')==key and x.get('check')==proof['check'] and x.get('oracle')==proof['oracle']]
             elif proof['kind']=='system':
                 case=proof['case']
                 row=system.get('results',{}).get(group,{}).get('cases',{}).get(case)
