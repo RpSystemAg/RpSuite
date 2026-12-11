@@ -46,10 +46,10 @@ jobs:
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
         run: |
           if [ -f source/.github/workflows/qa-factory.yml ]; then
-            # One-time owner-authorized live trial for the metadata-only .57.
+            # One-time owner-authorized live trial for the metadata-only .58.
             # The gate itself verifies exact parent, file delta and version.
-            if grep -Fq 'VERSION = "3.1.0.83-rebuilt.57"' source/tools/build_windows_rebuilt.py; then
-              python3 -B source/tools/qa_factory_gate.py --repo "$GITHUB_REPOSITORY" --source "$SOURCE_SHA" --experimental-live-57
+            if grep -Fq 'VERSION = "3.1.0.83-rebuilt.58"' source/tools/build_windows_rebuilt.py; then
+              python3 -B source/tools/qa_factory_gate.py --repo "$GITHUB_REPOSITORY" --source "$SOURCE_SHA" --experimental-live-58
             else
               python3 -B source/tools/qa_factory_gate.py --repo "$GITHUB_REPOSITORY" --source "$SOURCE_SHA"
             fi

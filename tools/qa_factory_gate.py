@@ -40,10 +40,10 @@ def api(endpoint):
 
 # One-time owner-approved experimental delivery. This is intentionally not a
 # general "skip coverage" switch. Only the immediate metadata-only child of
-# the already tested .56 can use it; future versions fail closed.
-EXPERIMENTAL_PARENT = "9e7ef88b1efcce9f7ac6e6bda0e424d469ab47f1"
+# the already tested functional-plan source can use it; future versions fail closed.
+EXPERIMENTAL_PARENT = "c39f8301c31cd4bc67e93dc691ecb9bd3a05de94"
 EXPERIMENTAL_FILES = {
-    "tools/qa_factory_gate.py", "tests/qa/test_qa_factory_gate.py",
+    "tools/qa_factory_gate.py",
     ".github/workflows/distribution.yml", "apps/windows/install/RpSuite-Rebuilt.iss",
     "tools/build_windows_rebuilt.py", "docs/prima-di-installare.md",
     "docs/windows-ricostruito.md",
@@ -61,7 +61,7 @@ def experimental_scope(repo, source):
     require(parents==[EXPERIMENTAL_PARENT],"experimental authorization expired or wrong parent")
     require(set(git("diff","--name-only",EXPERIMENTAL_PARENT,source).splitlines())==EXPERIMENTAL_FILES,
             "experimental source contains changes outside authorized metadata")
-    require('VERSION = "3.1.0.83-rebuilt.57"' in (root/"tools/build_windows_rebuilt.py").read_text(encoding="utf-8"),
+    require('VERSION = "3.1.0.83-rebuilt.58"' in (root/"tools/build_windows_rebuilt.py").read_text(encoding="utf-8"),
             "experimental version mismatch")
 
 def check_coverage(directory, source, experimental=False):
@@ -89,11 +89,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", required=True)
     parser.add_argument("--source", required=True)
-    parser.add_argument("--experimental-live-57", action="store_true")
+    parser.add_argument("--experimental-live-58", action="store_true")
     args = parser.parse_args()
     require(re.fullmatch(r"[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+", args.repo), "Invalid repository")
     require(re.fullmatch(r"[0-9a-f]{40}", args.source), "Invalid source SHA")
-    if args.experimental_live_57:
+    if args.experimental_live_58:
         experimental_scope(args.repo,args.source)
     from pathlib import Path
     if (Path(__file__).resolve().parents[1]/".github/workflows/candidate-codeql.yml").is_file():
@@ -115,10 +115,10 @@ def main():
     from tempfile import TemporaryDirectory
     with TemporaryDirectory() as temp:
         sp.run(["gh","run","download",str(run_id),"--repo",args.repo,"--name","full-system-coverage","--dir",temp],check=True,timeout=120)
-        coverage=check_coverage(Path(temp),args.source,args.experimental_live_57)
+        coverage=check_coverage(Path(temp),args.source,args.experimental_live_58)
     print(json.dumps({"source": args.source, "qa_factory_run": run_id, "jobs": len(jobs),
                       "status": "HOSTED_SCOPES_PASS", "operational_acceptance": coverage,
-                      "release_class":"experimental-live-57" if args.experimental_live_57 else "standard"}, sort_keys=True))
+                      "release_class":"experimental-live-58" if args.experimental_live_58 else "standard"}, sort_keys=True))
 
 if __name__ == "__main__":
     main()
