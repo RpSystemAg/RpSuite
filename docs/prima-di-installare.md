@@ -29,6 +29,8 @@ Apri [Distribution checks](https://github.com/RpSystemAg/RpSuite/actions/workflo
 
 Nel report `passed` indica una prova riuscita nell'ambiente specificato, `failed` una prova fallita, `blocked` una verifica in attesa di ambiente o accettazione e `uncovered` un obbligo ancora senza prova funzionale. I risultati Windows provengono dal job di installazione della stessa esecuzione. Le fixture OAuth e WordPress usano dati sintetici.
 
+Il job `windows-system` esegue un flusso su WordPress, WooCommerce e Local della distribuzione con un database temporaneo e una sessione Chromium dedicata. L'artefatto `rpsuite-system-acceptance` conserva le ricevute e il risultato del flusso. Le istruzioni per riprodurlo si trovano in `docs/functional-coverage.md` dentro l'archivio sorgenti.
+
 Per verificare l'accettazione integrale, avvia **Run workflow** con `require_complete`. Il job fallisce se restano lacune e pubblica comunque il report. Il risultato di accettazione si applica al commit esaminato.
 
 ## Windows e Chrome

@@ -70,6 +70,11 @@ WINDOWS_PROBES = [
     ("windows.native-chromium", "Local / Native Host / Chromium", "Complete the shipped Native Host test with fresh Chromium"),
     ("windows.playwright", "Local / Playwright", "Read back Chromium input, JPEG screenshot and trace on a long path"),
 ]
+SYSTEM_PROBES = [
+    ("system.product-store-api", "WordPress / WooCommerce", "Activate the released plugin and read a synthetic product through Store API"),
+    ("system.pair-and-read", "WordPress / Local", "Pair the shipped Local runtime and verify the original WordPress task receipts and exported product bytes"),
+    ("system.product-render", "WooCommerce / Local Playwright", "Render the same product using the shipped browser provider and verify it independently over HTTP"),
+]
 FILE_GROUPS = (
     ("apps/chrome/", "Chrome extension"), ("BrowserExtension/", "Chrome extension"),
     ("apps/windows/native-host/", "Native Host"), ("Dipendenze/native-host/", "Native Host"),
@@ -232,7 +237,7 @@ def run_command(argv, workdir, env=None):
     return output
 
 
-def run_probes(delivery, windows_result):
+def run_probes(delivery, ci_results):
     with TemporaryDirectory(prefix="rpsuite-coverage-") as directory:
         scratch = Path(directory)
         php = shutil.which("php")
@@ -268,14 +273,20 @@ def run_probes(delivery, windows_result):
                                      f"tests/windows/{test_path}.py::{case}",
                                      lambda c=case: run_command(
                                          [sys.executable, "-B", "-m", "unittest", "-v", c], reader.parent, env)))
-    run_url = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}" if windows_result else None
-    status = {"success": "passed", "failure": "failed"}.get(windows_result, "blocked")
-    for key, component, description in WINDOWS_PROBES:
-        row = requirement(key, component, "functional", description, WINDOWS_TEST, status,
-                          tests=["windows-install"], environment="GitHub-hosted Windows")
-        results.append((row, {"id": "windows-install", "status": status, "source": WINDOWS_TEST,
-                              "detail": f"CI job result {windows_result}" if windows_result else "Requires the Windows CI job",
-                              "run_url": run_url}))
+    for job, catalog, script in (
+        ("windows-install", WINDOWS_PROBES, WINDOWS_TEST),
+        ("windows-system", SYSTEM_PROBES, "tools/system_acceptance/run.py"),
+    ):
+        outcome = ci_results.get(job)
+        run_url = (f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
+                   f"/actions/runs/{os.environ['GITHUB_RUN_ID']}") if outcome else None
+        status = {"success": "passed", "failure": "failed"}.get(outcome, "blocked")
+        for key, component, description in catalog:
+            row = requirement(key, component, "functional", description, script, status,
+                              tests=[job], environment="GitHub-hosted Windows")
+            results.append((row, {"id": job, "status": status, "source": script,
+                                  "detail": f"CI job result {outcome}" if outcome else f"Requires the {job} CI job",
+                                  "run_url": run_url}))
     return results
 
 
@@ -357,17 +368,20 @@ def main():
     require(not output.exists() and not output.is_relative_to(delivery) and not output.is_relative_to(SOURCE),
             "Use a new report directory outside both checkouts")
     metadata = verify_inputs(delivery)
-    windows_result = os.environ.get("RPSUITE_WINDOWS_CI_RESULT")
-    if windows_result:
+    ci_results = {job: value for job, value in (
+        ("windows-install", os.environ.get("RPSUITE_WINDOWS_CI_RESULT")),
+        ("windows-system", os.environ.get("RPSUITE_SYSTEM_CI_RESULT")),
+    ) if value}
+    if ci_results:
         require(os.environ.get("GITHUB_ACTIONS") == "true" and metadata["distribution_sha"] == os.environ.get("GITHUB_SHA")
-                and windows_result in {"success", "failure", "skipped", "cancelled"},
+                and set(ci_results.values()) <= {"success", "failure", "skipped", "cancelled"},
                 "Windows evidence must come from this distribution run")
     records, inventory = catalog()
-    results = run_probes(delivery, windows_result)
+    results = run_probes(delivery, ci_results)
     records.extend(row for row, _ in results)
     counts, complete = write_report(output, metadata, inventory, list(files_in_scope(delivery)), records, results)
     print(f"Coverage report: {output} ({dict(counts)})")
-    if counts["failed"] or any(row["status"] == "blocked" and test["id"] != "windows-install"
+    if counts["failed"] or any(row["status"] == "blocked" and test["id"].startswith("test:")
                               for row, test in results):
         return 1
     return 2 if args.require_complete and not complete else 0
