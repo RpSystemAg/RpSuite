@@ -22,7 +22,7 @@ BASE_GROUPS={
     "security": ("admission","oauth-refresh"),
     "workflow": ("workflow-index","workflow-catalog","workflow-continuity","workflow-dry-run","workflow_receipts"),
     "resilience": ("gateway-continuity","gateway-worker","frontend-native-idempotency","reliability-write-read","reliability-stale-write","reliability-outside-root","reliability-append-recovery"),
-    "windows": ("archive_effect","build_paths","document_reader","fs_read_integrity","fs_watch","path_policy","process_effect_evidence","process_output","wordpress_worker"),
+    "windows": ("archive_effect","build_paths","document_reader","fs_read_integrity","fs_path_confinement","fs_watch","path_policy","process_effect_evidence","process_output","wordpress_worker"),
     "browser-bridge": ("browser-status-page","playwright-route","browser_bridge"),
     "release": ("chatgpt-distribution",),
     "acceptance-wire": ("local-effect-wire","core-maintenance","term-meta"),

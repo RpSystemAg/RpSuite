@@ -45,6 +45,10 @@ def main():
     args = parser.parse_args()
     require(re.fullmatch(r"[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+", args.repo), "Invalid repository")
     require(re.fullmatch(r"[0-9a-f]{40}", args.source), "Invalid source SHA")
+    from pathlib import Path
+    if (Path(__file__).resolve().parents[1]/".github/workflows/candidate-codeql.yml").is_file():
+        from qa_codeql_gate import verify_candidate
+        verify_candidate(args.repo,args.source)
     base = "repos/" + args.repo + "/actions/runs"
     def latest():
         return select_run(api(base + "?head_sha=" + args.source + "&per_page=100"), args.source)

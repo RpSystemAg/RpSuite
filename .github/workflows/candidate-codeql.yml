@@ -1,0 +1,36 @@
+name: Candidate Local Agent CodeQL
+on:
+  push:
+    tags: ['rpsuite-qa-security-*', 'rpsuite-build-*']
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Initialize CodeQL for exact Local Agent source
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3
+        with:
+          languages: python
+          build-mode: none
+          source-root: apps/windows/agent
+      - name: Analyze without altering public default-setup alert state
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3
+        with:
+          upload: never
+          upload-database: false
+          output: ${{ runner.temp }}/candidate-codeql
+      - name: Require zero findings
+        run: python3 -B tools/qa_codeql_gate.py scan --directory "$RUNNER_TEMP/candidate-codeql" --source "$GITHUB_SHA"
+      - name: Preserve source-bound SARIF even when findings block release
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: candidate-codeql
+          path: ${{ runner.temp }}/candidate-codeql/
+          if-no-files-found: error
+          retention-days: 30

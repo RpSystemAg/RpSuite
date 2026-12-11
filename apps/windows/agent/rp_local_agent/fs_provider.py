@@ -202,11 +202,19 @@ class FilesystemProvider:
                 if self._safe(q): safe_files.append(name)
             yield cp,list(safe_dirs),safe_files
     def _copy_tree_safe_to(self,src,dst):
-        src=self._p(src); dst=Path(dst); dst.mkdir(parents=True,exist_ok=True)
+        src=self._p(src); dst=self._p(dst,True)
+        # Reject any pre-existing unsafe destination before copying any file.
+        # Validate all nested directories AND files, not just the root.
         for cp,dirs,files in self._safe_walk(src):
-            rel=cp.relative_to(src); td=dst/rel; td.mkdir(parents=True,exist_ok=True)
-            for name in dirs:(td/name).mkdir(parents=True,exist_ok=True)
-            for name in files:shutil.copy2(self._p(cp/name),td/name)
+            td=self._p(dst/cp.relative_to(src),True)
+            for name in dirs+files:self._p(td/name,True)
+        self._p(dst,True).mkdir(parents=True,exist_ok=True)
+        for cp,dirs,files in self._safe_walk(src):
+            td=self._p(dst/cp.relative_to(src),True)
+            td.mkdir(parents=True,exist_ok=True)
+            for name in dirs:self._p(td/name,True).mkdir(parents=True,exist_ok=True)
+            for name in files:
+                shutil.copy2(self._p(cp/name),self._p(td/name,True))
         return dst
     @staticmethod
     def _within(child,parent):
@@ -514,9 +522,20 @@ class FilesystemProvider:
                     elif q.is_file():target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(q,target)
             finally:shutil.rmtree(temp,ignore_errors=True)
         return self.tree(d,max_depth=8,max_entries=min(max_entries,10000))
-    def temp_workspace(self,prefix='rp-'):
+    def temp_workspace_parameters(self,prefix='rp-'):
+        # mkdtemp accepts arbitrary path fragments as prefix, not merely names.
+        # Never pass path separators, drive/stream delimiters or control chars.
+        if (not isinstance(prefix,str) or len(prefix)>128
+                or any(c in '<>:"/\\|?*' or ord(c)<32 for c in prefix)):
+            raise ValueError('workspace_prefix_invalid')
         base=self.policy.roots[0] if self.policy.roots and not self.policy.full_access else Path(tempfile.gettempdir())
-        p=Path(tempfile.mkdtemp(prefix=prefix,dir=base)); return {'path':str(p)}
+        return self._p(base,True),prefix
+    def temp_workspace(self,prefix='rp-'):
+        base,prefix=self.temp_workspace_parameters(prefix)
+        p=Path(tempfile.mkdtemp(prefix=prefix,dir=self._p(base,True)))
+        p=self._p(p,True)
+        if p.parent!=base: raise PathPolicyError('workspace_outside_base')
+        return {'path':str(p)}
     def _watch_snapshot(self, path, recursive=True, glob='*', max_entries=20000, *, allow_missing=False):
         root = self._p(path)
         rows = {}
