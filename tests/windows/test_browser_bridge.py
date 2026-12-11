@@ -151,6 +151,38 @@ class BrowserBridgeTests(unittest.TestCase):
         self.assertFalse(self.session.ready)
         self.assertIsInstance(errors[0], BridgeError)
 
+    def test_virtual_target_identity_sessions_are_read_only_and_owned(self):
+        from rp_local_agent.browser_bridge import BrowserModel,TabSession
+        forwarded=[]
+        model=BrowserModel(lambda method,args:forwarded.append((method,args)))
+        model.add_known_tab({"id":17})
+        model._tab_sessions[17]=TabSession(17,"root-tab-17",{"targetId":"allowed","type":"page","url":"https://fixture.invalid"})
+        model.connect_over_cdp(lambda msg:None)
+        def request(method,params=None,session_id=None):
+            data={"id":1,"method":method,"params":params or {}}
+            if session_id:data["sessionId"]=session_id
+            return self.session._handle_cdp_command(data,model)
+        browser=request("Target.attachToBrowserTarget")["result"]["sessionId"]
+        self.assertIn("error",request("Target.attachToTarget",{"targetId":"forbidden","flatten":True},browser))
+        alias=request("Target.attachToTarget",{"targetId":"allowed","flatten":True},browser)["result"]["sessionId"]
+        self.assertEqual(request("Target.getTargetInfo",session_id=alias)["result"]["targetInfo"]["targetId"],"allowed")
+        self.assertEqual(request("Target.getTargetInfo",session_id="root-tab-17")["result"]["targetInfo"]["targetId"],"allowed")
+        for method,params in (("Runtime.evaluate",{"expression":"42"}),("Target.createTarget",{"url":"about:blank"}),
+                              ("Browser.getVersion",{}),("Target.getTargetInfo",{"targetId":"forbidden"})):
+            self.assertIn("error",request(method,params,alias),method)
+        self.assertIn("error",request("Target.createTarget",{"url":"about:blank"},browser))
+        self.assertIn("error",request("Target.detachFromTarget",{"sessionId":"root-tab-17"},browser))
+        self.assertEqual(request("Target.detachFromTarget",{"sessionId":alias},browser)["result"],{})
+        self.assertIn("error",request("Target.getTargetInfo",session_id=alias))
+        self.assertIsNotNone(model.target_info_for_tab(17))
+        alias=request("Target.attachToTarget",{"targetId":"allowed","flatten":True},browser)["result"]["sessionId"]
+        model.remove_tab(17)
+        self.assertIn("error",request("Target.getTargetInfo",session_id=alias))
+        model.disconnect_cdp()
+        model.connect_over_cdp(lambda msg:None)
+        self.assertIn("error",request("Target.attachToTarget",{"targetId":"allowed","flatten":True},browser))
+        self.assertEqual(forwarded,[])
+
     def test_wire_exchange_with_javascript_bridge(self):
         class FixtureServer(ThreadingHTTPServer):
             daemon_threads = True

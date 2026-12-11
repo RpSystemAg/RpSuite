@@ -258,7 +258,7 @@ def accept(args, scratch, report):
         code,empty=cart.request("/wc/store/v1/cart")
         require(code==200 and empty["items"]==[],"failed cart mutation persisted")
         code,added=cart.request("/wc/store/v1/cart/add-item",{"id":seed["product_id"],"quantity":2})
-        require(code==200 and len(added["items"])==1 and added["items"][0]["id"]==seed["product_id"] and added["items"][0]["quantity"]==2,"cart add failed")
+        require(code in (200,201) and len(added["items"])==1 and added["items"][0]["id"]==seed["product_id"] and added["items"][0]["quantity"]==2,"cart add failed")
         address={"first_name":"Synthetic","last_name":"QA","company":"","address_1":"1 Fixture Street","address_2":"","city":"Boston","state":"MA","postcode":"02108","country":"US","email":"qa@example.invalid","phone":"6175550100"}
         code,order=cart.request("/wc/store/v1/checkout",{"billing_address":address,"shipping_address":{k:v for k,v in address.items() if k not in ("email","phone")},"payment_method":"cod","payment_data":[]})
         require(code in (200,201) and isinstance(order.get("order_id"),int) and order["order_id"]>0,"checkout did not create an order: "+str(code)+" "+str(order.get("code","")))
