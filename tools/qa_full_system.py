@@ -370,6 +370,20 @@ def build_report(artifacts,out,*,local=False):
         dbpath=Path(temp)/'inventory.sqlite3'
         catalog=qa_inventory.create(ROOT,dbpath)
         db=sqlite3.connect(dbpath)
+        import qa_functional_plan as functional
+        functional_plan=functional.write(db,out)
+        compiler_proofs={}
+        if not local:
+            try:
+                case=system['results']['workflow']['cases']['workflow-dry-run']
+                rec=case['receipt']
+                log=artifacts/'coverage-system-workflow'/'proof-logs'/'workflow-dry-run.log'
+                need(case['status'] in ('PASS','CACHED') and rec['status']=='PASS'
+                     and not rec['skips'] and not rec['todos'] and digest(log)==rec['sha256'],
+                     'workflow compiler receipt mismatch')
+                compiler_proofs=functional.verify_compiler_log(db,log)
+            except (OSError,ValueError,KeyError,TypeError) as e:
+                errors.append('workflow-compiler-identities: '+str(e))
         counts=Counter();by_component=defaultdict(Counter)
         rules=reviewed_rules()
         contract_proofs={}
@@ -397,6 +411,12 @@ def build_report(artifacts,out,*,local=False):
                         elif m['lines']:status='PARTIAL'
                     elif kind=='contract-boundary' and key[len('contract-boundary:'):] in contract_proofs:
                         status='PASS';evidence={'schema_sha256':contract_proofs[key[len('contract-boundary:'):]],'scope':'root admission boundaries only; no effect proof'}
+                    elif kind=='phase':
+                        ident,ordinal=key[len('phase:'):].rsplit(':',1)
+                        if (ident,int(ordinal)) in compiler_proofs:
+                            status='PARTIAL'
+                            evidence={'compiled_identity':compiler_proofs[(ident,int(ordinal))],
+                                      'scope':'exact compiled phase identity only, not execution or effects'}
                     elif kind=='operation':
                         ident=key.split('|',1)[-1]
                         if ident in observed:
@@ -415,6 +435,7 @@ def build_report(artifacts,out,*,local=False):
              'counts':dict(counts),'by_component':{k:dict(v) for k,v in by_component.items()},
              'code_coverage':{k:dict(v) for k,v in coverage_summary.items()},
              'measurement_groups_required':len(groups),'measurement_errors':errors,
+             'functional_plan':functional_plan,'compiled_phase_identities':len(compiler_proofs),
              'file_sha256':digest(out/'files.jsonl'),'obligation_sha256':digest(out/'obligations.jsonl'),
              'instrumentation':{'python':'coverage.py line/branch/function when available','javascript':'Node LCOV line/branch/function',
                                 'php':'Xdebug installed-plugin line coverage; branch/function only when an explicit bounded branch profile is collected',
@@ -444,6 +465,8 @@ def verify(out,expected_source):
         db=sqlite3.connect(dbpath)
         try:
             expected={k:(kind,component,list(checks)) for k,kind,component,checks in required_obligations(db,inventory_now)}
+            import qa_functional_plan as functional
+            need(functional.verify(db,out)==summary['functional_plan'],'functional plan does not match exact source')
         finally:db.close()
     counts=Counter()
     for row in rows(out/'obligations.jsonl'):

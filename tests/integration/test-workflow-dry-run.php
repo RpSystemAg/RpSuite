@@ -144,6 +144,12 @@ foreach ($index as $id => $expectedPhases) {
     workflow_assert($result['status'] === 'validated_not_executed' && $result['dry_run'] === true && $result['verified'] === false
         && $result['phases_executed'] === 0 && $result['phases_total'] === $expectedPhases
         && $result['result']['execution_contracts'] === $contracts, "Preflight identity or execution receipt mismatch: $id");
+    foreach ($result['result']['execution_contracts'] as $ordinal=>$contract) {
+        echo 'QA_PHASE_COMPILED ',json_encode([
+            'workflow'=>$id,'ordinal'=>$ordinal,'phase_id'=>$contract['phase_id'],
+            'kind'=>$contract['kind'],'name'=>$contract['name']
+        ],JSON_THROW_ON_ERROR),PHP_EOL;
+    }
     $phases += count($contracts);
     ++$tested;
 }
