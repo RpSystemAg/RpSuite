@@ -77,7 +77,7 @@ if ($mode === 'queue') {
         throw new RuntimeException('Missing synthetic task identity');
     }
     $task=PRSTUDIO_UC_Store::create_task($action,$input,$device,$key,$plan);
-    if(isset($task['error'])) {
+    if(!empty($task['error'])) {
         report(['error'=>$task['error']['code']??'unknown','task_id'=>$task['original_task_id']??null]);
         return;
     }

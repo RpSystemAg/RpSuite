@@ -294,7 +294,7 @@ def accept(args, scratch, report):
             report["phase"] = action
             request=identity or payload(action,arguments)
             queued = fixture("queue", action, body=request)
-            require(not queued.get("error") and not queued["replay"],"new task did not queue")
+            require(not queued.get("error") and not queued["replay"],"new task did not queue: "+str(queued.get("error","unexpected replay")))
             task_id = queued["task_id"]
             record = report["tasks"][action] = {"id": task_id}
             deadline = time.monotonic() + 65

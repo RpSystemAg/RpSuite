@@ -815,9 +815,15 @@ class BrowserBridgeSession:
                 if params != {}:
                     raise BridgeOwnershipError("browser_identity_target_info_params_forbidden")
                 info=model.get_target_info(str(session_id) if session_id else None)
-                if info is None:
+                # Playwright's root connection probes this method before it
+                # creates its client CDP session. Do not expose browser-global
+                # identity: an empty result is compatible with the upstream relay.
+                if not session_id:
+                    result={}
+                elif info is None:
                     raise BridgeOwnershipError("browser_identity_target_not_owned")
-                result={"targetInfo":dict(info)}
+                else:
+                    result={"targetInfo":dict(info)}
             elif not session_id:
                 result = model.send_browser_command(method, params)
             else:

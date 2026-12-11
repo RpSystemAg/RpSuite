@@ -162,6 +162,8 @@ class BrowserBridgeTests(unittest.TestCase):
             data={"id":1,"method":method,"params":params or {}}
             if session_id:data["sessionId"]=session_id
             return self.session._handle_cdp_command(data,model)
+        self.assertEqual(request("Target.getTargetInfo")["result"],{})
+        self.assertIn("error",request("Target.getTargetInfo",{"targetId":"forbidden"}))
         browser=request("Target.attachToBrowserTarget")["result"]["sessionId"]
         self.assertIn("error",request("Target.attachToTarget",{"targetId":"forbidden","flatten":True},browser))
         alias=request("Target.attachToTarget",{"targetId":"allowed","flatten":True},browser)["result"]["sessionId"]
