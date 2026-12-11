@@ -65,6 +65,7 @@ DEFERRED = {
     "test-shadow-contact-wave8.php": "isolated WP/Woo cron and blocked mail transport; setup/verify/cleanup phases",
     "test-work-recovery-wordpress.php": "isolated WordPress wp-load.php",
     "test-admin-work-recovery-wordpress.php": "disposable WordPress/WooCommerce/MariaDB and concurrent PHP processes; tools/system_acceptance/admin_recovery.py",
+    "test-admin-nonfile-recovery-wordpress.php": "disposable WordPress/WooCommerce, actual native dispatch interruption and independent readback; tools/system_acceptance/admin_recovery.py",
     "test_embedded_powershell.py": "isolated installed package",
     "test_job_engine.php": "isolated WordPress job fixture inputs",
     "test_program_files_upgrade.py": "disposable Windows VM and exact installer",

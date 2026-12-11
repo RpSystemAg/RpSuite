@@ -3359,7 +3359,7 @@ final class PRSTUDIO_UC_MCP_V5 {
     }
 
     /** RpSuite 2.0.0: execute a prepared compiled leaf without returning to the model. */
-    private static function execute_compiled_leaf(array $route,array $auth,array $source_args=array()) {
+    private static function execute_compiled_leaf(array $route,array $auth,array $source_args=array(),bool $single=false) {
         if(PRSTUDIO_UC_Execution_Guard::simulation($source_args))return self::preflight_plan($route,$source_args);
         if(PRSTUDIO_UC_Execution_Guard::restricted()&&!self::compiled_route_read_only($route))return new WP_Error('prstudio_executor_write_forbidden','Read-only execution cannot dispatch a mutation.',array('status'=>409,'executed'=>false,'mutated'=>false,'plan'=>self::preflight_plan($route,$source_args)['plan']));
         $kind=(string)($route['kind']??'');
@@ -3377,7 +3377,7 @@ final class PRSTUDIO_UC_MCP_V5 {
             elseif($targets)$fallback['params']['ids']=$targets;
             $resolved=PRSTUDIO_UC_Do::resolve($fallback);
             if(is_wp_error($resolved))return $resolved;
-            return self::execute_compiled_leaf((array)$resolved,$auth,$source_args);
+            return self::execute_compiled_leaf((array)$resolved,$auth,$source_args,$single);
         }
         if('builtin'===$kind){
             return PRSTUDIO_UC_Command_Compiler::execute_builtin((string)($route['handler']??''),$routed_args);
@@ -3417,7 +3417,9 @@ final class PRSTUDIO_UC_MCP_V5 {
             if(!empty($source_args['work_id']))$request['work_id']=(string)$source_args['work_id'];
             if(!empty($transport['correlation_id']))$request['request_id']=(string)$transport['correlation_id'];
             if(!empty($transport['lane_token']))$request['lane_token']=(string)$transport['lane_token'];
-            $result=PRSTUDIO_UC_Execution_Gateway::execute($request);
+            if($single&&!self::compiled_route_read_only($route)&&empty($request['dry_run'])&&!empty($request['work_id'])&&class_exists('PRSTUDIO_UC_Work_Session')) {
+                $result=PRSTUDIO_UC_Work_Session::execute_nonfile_recoverable((string)$request['work_id'],self::owner_hash($auth),$capability,$routed_args,static fn()=>PRSTUDIO_UC_Execution_Gateway::execute($request));
+            }else $result=PRSTUDIO_UC_Execution_Gateway::execute($request);
             if(is_array($result))$result['_compiled_route']=array('kind'=>'capability','capability'=>$capability,'verification'=>'inline');
             return $result;
         }
@@ -3446,7 +3448,7 @@ final class PRSTUDIO_UC_MCP_V5 {
 
     /** RpSuite 2.0.0: execute one compiled plan; compound DAG nodes bind previous outputs server-side. */
     private static function execute_compiled_command(array $compiled,array $auth,array $source_args=array()) {
-        if('compound'!==(string)($compiled['kind']??''))return self::execute_compiled_leaf($compiled,$auth,$source_args);
+        if('compound'!==(string)($compiled['kind']??''))return self::execute_compiled_leaf($compiled,$auth,$source_args,true);
         $steps=(array)($compiled['steps']??array());$results=array();$executed=array();
         foreach ($steps as $planned) {
             $lane = $planned['executor_lane'] ?? '';

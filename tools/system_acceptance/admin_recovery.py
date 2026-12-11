@@ -65,14 +65,14 @@ php=[str(php_exe),'-n','-d',f'extension_dir={php_exe.parent/"ext"}','-d','memory
 for ext in ('mysqli','curl','mbstring','openssl','fileinfo','gd','zip','intl'):
     if (php_exe.parent/'ext'/f'php_{ext}.dll').is_file():php+=['-d',f'extension={ext}']
 env=dict(os.environ,MYSQL_PWD=password,PYTHONUTF8='1',NO_PROXY='localhost,127.0.0.1')
-def run(args,name,timeout=180):
+def run(args,name,timeout=180,expected_exit=0):
     p=subprocess.run([str(x) for x in args],cwd=scratch,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=timeout)
     data=p.stdout.decode('utf-8',errors='replace').replace(password,'[fixture password]')
     (scratch/(name+'.log')).write_text(data,encoding='utf-8')
     for line in data.splitlines():
         if line.startswith(('PASS ','FAIL ','VERSIONS ','TOTAL ','PHP Fatal','PHP Warning','PHP Parse','RPSUITE ')):print(line[:1000],flush=True)
-    if p.returncode:raise RuntimeError(f'{name} exit {p.returncode}; see {name}.log')
-    print(name+' EXIT=0',flush=True)
+    if p.returncode!=expected_exit:raise RuntimeError(f'{name} exit {p.returncode}; expected {expected_exit}; see {name}.log')
+    print(name+' EXIT='+str(p.returncode),flush=True)
     return data
 server=None
 try:
@@ -115,6 +115,12 @@ try:
                 assert sum(x in ('completed','completed_with_unverified_public_check') for x in outcomes)==1,'Expected exactly one successful finalization'
                 assert sum(x in ('prstudio_admin_recovery_busy','prstudio_admin_recovery_not_stale','prstudio_admin_recovery_changed') for x in outcomes)==1,'Unexpected concurrent result'
                 run([*php,test_fixture,wp,'readback'],'independent-readback')
+                nonfile_fixture=root/'tests/integration/test-admin-nonfile-recovery-wordpress.php'
+                run([*php,nonfile_fixture,wp,'normal','ordinary'],'nonfile-normal')
+                for case in ('meta','term-delete','before','product'):
+                    run([*php,nonfile_fixture,wp,'seed',case],f'nonfile-{case}-seed')
+                    run([*php,nonfile_fixture,wp,'crash',case],f'nonfile-{case}-crash',expected_exit=77)
+                    run([*php,nonfile_fixture,wp,'recover',case],f'nonfile-{case}-recover')
                 with urllib.request.urlopen(site+'/',timeout=20) as response:
                     assert response.status==200
                     assert b'RpSuite recovery fixture' in response.read(2*1024*1024)

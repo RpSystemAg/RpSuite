@@ -96,12 +96,12 @@ final class PRSTUDIO_UC_Work_Session {
             if(isset($work['plan'])&&is_array($work['plan']))foreach($work['plan'] as $i=>$row){if(is_array($row))unset($work['plan'][$i]['command']);}
             $json=wp_json_encode($work,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE);
         }
-        if(!is_string($json)||strlen($json)>self::MAX_ACTIVE_STATE_BYTES){$work=array_intersect_key($work,array_flip(array('work_id','_owner_hash','description','objective','objective_fingerprint','scope','status','started_gmt','updated_gmt','captured_files','changes','completion_contract','checkpoint','anti_crash','storage_policy','finalization_gate','recovery_required','automatic_rollback')));$work['state_compacted']=true;}
+        if(!is_string($json)||strlen($json)>self::MAX_ACTIVE_STATE_BYTES){$work=array_intersect_key($work,array_flip(array('work_id','_owner_hash','description','objective','objective_fingerprint','scope','status','started_gmt','updated_gmt','captured_files','changes','completion_contract','checkpoint','anti_crash','storage_policy','finalization_gate','recovery_required','automatic_rollback','nonfile_recovery')));$work['state_compacted']=true;}
         return $work;
     }
     private static function save( array $work, bool $activate = true ): void {
         $id=self::clean_id((string)($work['work_id']??''));if(''===$id)return;$work['work_id']=$id;$work=self::compact_work($work);$all=self::all_works();$all[$id]=$work;
-        if(count($all)>self::MAX_ACTIVE_WORKS){uasort($all,static fn($a,$b)=>strcmp((string)($b['updated_gmt']??''),(string)($a['updated_gmt']??'')));$keep=array();foreach($all as $wid=>$row){if(count($keep)>=self::MAX_ACTIVE_WORKS)break;$keep[$wid]=$row;}$all=$keep;}
+        // Never evict unresolved work to enforce an admission limit.
         update_option(self::WORKS_OPTION,$all,false);if($activate)update_option(self::ACTIVE_OPTION,$id,false);
     }
     private static function remove_work( string $work_id ): void {
@@ -124,7 +124,13 @@ final class PRSTUDIO_UC_Work_Session {
     public static function activate( string $work_id ): array { $w=self::get($work_id);if(!$w||'active'!==(string)($w['status']??''))return array();update_option(self::ACTIVE_OPTION,self::clean_id($work_id),false);return$w; }
 
     public static function begin( array $args ): array {
+        $work=self::with_lifecycle_lock(static fn()=>self::begin_locked($args),null);
+        if(!is_array($work))throw new RuntimeException('Work lifecycle busy.');
+        return $work;
+    }
+    private static function begin_locked( array $args ): array {
         $current=self::active(); if($current&&'active'===($current['status']??'')&&empty($args['force']))return$current;
+        if(count(self::all_works())>=self::MAX_ACTIVE_WORKS)throw new RuntimeException('Active work capacity reached; reconcile existing work.');
         $id=self::id();$scope=array_values(array_unique(array_filter(array_map('sanitize_key',(array)($args['scope']??array('wordpress'))))));$objective=sanitize_text_field((string)($args['objective']??$args['description']??''));
         $work=array(
             'work_id'=>$id,'description'=>sanitize_text_field((string)($args['description']??'Lavoro MCP')),
@@ -157,7 +163,7 @@ final class PRSTUDIO_UC_Work_Session {
     }
     private static function terminal_nonpersistent_work( array $work ): bool {
         $scope=array_values(array_unique(array_filter(array_map('sanitize_key',(array)($work['scope']??array())))));
-        if(!empty($work['recovery_required'])||!empty($work['captured_files'])||!empty($work['changes']))return false;
+        if(!empty($work['recovery_required'])||!empty($work['nonfile_recovery'])||!empty($work['captured_files'])||!empty($work['changes']))return false;
         $gate=is_array($work['finalization_gate']??null)?$work['finalization_gate']:array();
         if(!empty($gate['files'])||(int)($gate['expected_files']??0)>0)return false;
         $checkpoint=is_array($work['checkpoint']??null)?$work['checkpoint']:array();
@@ -179,7 +185,7 @@ final class PRSTUDIO_UC_Work_Session {
         if(''!==$requested_work_id){
             $r=self::get($requested_work_id);
             if($r&&'active'===(string)($r['status']??'')&&self::matches_owner($r,$owner_hash)){
-                if(!empty($r['recovery_required']))return new WP_Error('prstudio_active_work_requires_verification','Recovery-required work must be reconciled before new writes.',array('status'=>409,'work_id'=>$requested_work_id,'executed'=>false,'mutated'=>false,'committed'=>false,'retryable'=>false,'automatic_rollback'=>false));
+                if(!empty($r['recovery_required'])||!empty($r['nonfile_recovery']))return new WP_Error('prstudio_active_work_requires_verification','Recovery-required work must be reconciled before new writes.',array('status'=>409,'work_id'=>$requested_work_id,'executed'=>false,'mutated'=>false,'committed'=>false,'retryable'=>false,'automatic_rollback'=>false));
                 return self::activate($requested_work_id);
             }
             return new WP_Error('prstudio_work_id_invalid','Il work_id richiesto non identifica un lavoro attivo.',array('status'=>409,'work_id'=>$requested_work_id,'automatic_rollback'=>false));
@@ -189,7 +195,7 @@ final class PRSTUDIO_UC_Work_Session {
             if(!is_array($c)||'active'!==(string)($c['status']??''))continue;
             $cf=(string)($c['objective_fingerprint']??self::objective_fingerprint((string)($c['objective']??'')));
             if(''!==$fp&&''!==$cf&&hash_equals($cf,$fp)&&self::matches_owner($c,$owner_hash)){
-                if(!empty($c['recovery_required']))return new WP_Error('prstudio_active_work_requires_verification','Recovery-required work must be reconciled before new writes.',array('status'=>409,'work_id'=>(string)$wid,'executed'=>false,'mutated'=>false,'committed'=>false,'retryable'=>false,'automatic_rollback'=>false));
+                if(!empty($c['recovery_required'])||!empty($c['nonfile_recovery']))return new WP_Error('prstudio_active_work_requires_verification','Recovery-required work must be reconciled before new writes.',array('status'=>409,'work_id'=>(string)$wid,'executed'=>false,'mutated'=>false,'committed'=>false,'retryable'=>false,'automatic_rollback'=>false));
                 return self::activate((string)$wid);
             }
             // A terminal browser/session-only failure with no persistent mutation
@@ -219,6 +225,7 @@ final class PRSTUDIO_UC_Work_Session {
                 )
             );
         }
+        if(count(self::all_works())>=self::MAX_ACTIVE_WORKS)return new WP_Error('prstudio_work_capacity','Active work capacity reached; reconcile existing work.',array('status'=>409,'executed'=>false,'mutated'=>false));
         return self::begin(array('description'=>''!==trim($objective)?$objective:'RpSuite work','objective'=>$objective,'scope'=>$scope,'force'=>true,'_owner_hash'=>$owner_hash));
     }
     public static function matches_owner( array $work, string $owner_hash ): bool {
@@ -272,6 +279,9 @@ final class PRSTUDIO_UC_Work_Session {
     }
 
     public static function capture_original( string $relative, string $absolute ): array {
+        return self::with_lifecycle_lock(static fn()=>self::capture_original_locked($relative,$absolute),array('ok'=>false,'error'=>'work_lifecycle_busy'));
+    }
+    private static function capture_original_locked( string $relative, string $absolute ): array {
         $w=self::active();if(!$w)$w=self::begin(array('description'=>'Sessione implicita per modifica controllata','scope'=>array('wordpress')));$key=hash('sha256',$relative);if(isset($w['captured_files'][$key]))return array('ok'=>true,'backup_id'=>'pending:'.$w['work_id'].':'.$key,'work_id'=>$w['work_id'],'captured'=>false,'single_container'=>false,'isolated_per_work'=>true);
         $exists=is_file($absolute);$original=$exists?@file_get_contents($absolute):'';if(false===$original)return array('ok'=>false,'error'=>'prechange_read_failed','path'=>$relative);
         $wid=(string)$w['work_id'];$container=self::read_prechange($wid);$entry=array('meta'=>array('path'=>$relative,'existed'=>$exists,'sha256'=>$exists?hash('sha256',$original):null,'size'=>strlen($original),'captured_gmt'=>gmdate('c')),'data_b64'=>base64_encode($original));$container['files'][$key]=$entry;
@@ -294,6 +304,10 @@ final class PRSTUDIO_UC_Work_Session {
         return$gate;
     }
     public static function record_change( string $type,string $resource,array $details=array() ): void {
+        $ok=self::with_lifecycle_lock(static function()use($type,$resource,$details){self::record_change_locked($type,$resource,$details);return true;},false);
+        if(!$ok)throw new RuntimeException('Work lifecycle busy during change recording.');
+    }
+    private static function record_change_locked( string $type,string $resource,array $details=array() ): void {
         $w=self::active();if(!$w)return;$type=sanitize_key($type);$resource=self::normalize_resource($resource);
         $w['changes'][]=array('type'=>$type,'resource'=>sanitize_text_field($resource),'details'=>$details,'gmt'=>gmdate('c'));$w['changes']=array_slice($w['changes'],-40);
         $after=strtolower((string)($details['after_sha256']??''));
@@ -440,6 +454,10 @@ final class PRSTUDIO_UC_Work_Session {
         if(self::is_redirect_operation((string)($w['checkpoint']['last_details']['capability']??'')))return new WP_Error('prstudio_redirect_evidence_required','Use finalize_redirect on the original work to verify the Rank Math row and the public response.',array('status'=>409,'work_id'=>$wid));
         if(!hash_equals((string)$w['work_id'],$wid))return new WP_Error('prstudio_work_id_mismatch','Il work_id non corrisponde al lavoro da finalizzare.',array('status'=>409,'work_id'=>$wid));
         if(!self::verification_ok($w,$args))return new WP_Error('prstudio_completion_verification_required','Il rollback temporaneo non può essere eliminato finché postcondizione e connettività richieste non sono verificate.',array('status'=>409,'work_id'=>$w['work_id'],'completion_contract'=>$w['completion_contract']??array(),'required'=>array('postcondition_verified','connectivity_verified','visual_evidence_verified_if_visual')));
+        if (!empty($w['nonfile_recovery'])) {
+            $nonfile=self::nonfile_observation($w);if(is_wp_error($nonfile))return $nonfile;
+            $w['nonfile_readback']=$nonfile;
+        }
         if ( ! empty( $w['finalization_gate']['files'] ) || ! empty( $w['finalization_gate']['expected_files'] ) ) {
             $w['finalization_gate'] = self::refresh_finalization_gate( $w );
             if ( empty( $w['finalization_gate']['ready'] ) ) {
@@ -477,7 +495,7 @@ final class PRSTUDIO_UC_Work_Session {
             'verified'=>'completed' === $work['status'],
             'public_verified'=>!empty( $public['ok'] ), 'postcondition_verified'=>true,
             'completed_gmt'=>$work['completed_gmt'], 'expires_at'=>time() + self::COMPLETION_RECEIPT_TTL,
-            'file_readbacks'=>$files, 'post_finalize_consistency'=>$public,
+            'file_readbacks'=>$files, 'nonfile_readback'=>$work['nonfile_readback']??null, 'post_finalize_consistency'=>$public,
         );
         $owner = (string) ( $args['_owner_hash'] ?? '' );
         $stored = $receipt + array(
@@ -605,6 +623,186 @@ final class PRSTUDIO_UC_Work_Session {
         return true;
     }
 
+
+    // Non-file recovery v1: explicit native adapters, direct database readback,
+    // a bounded pre-dispatch intent, and no replay of the original mutation.
+    private static function nonfile_digest(array $value): ?string {
+        $json=wp_json_encode($value,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+        return is_string($json)&&strlen($json)<=262144?hash('sha256',$json):null;
+    }
+    private static function nonfile_target(string $cap,array $args): ?array {
+        if('legacy.direct.update-object-meta'===$cap) {
+            $type=$args['object_type']??'post';$id=$args['object_id']??0;$key=$args['key']??'';
+            $action=$args['action']??'set';
+            $keys=array('rank_math_title','rank_math_description','rank_math_focus_keyword','_yoast_wpseo_title','_yoast_wpseo_metadesc','_wp_attachment_image_alt');
+            if(array_diff(array_keys($args),array('object_type','object_id','key','action','value','expected_before'))||
+                !in_array($type,array('post','term'),true)||!is_int($id)||$id<1||!in_array($key,$keys,true)||
+                !in_array($action,array('set','delete'),true)||('_wp_attachment_image_alt'===$key&&'post'!==$type))return null;
+            if(isset($args['expected_before'])&&!is_string($args['expected_before']))return null;
+            if('delete'===$action)$values=array();
+            else{
+                $value=WPAIB_Enterprise::recovery_meta_value($args);
+                if(null===$value)return null;
+                $values=array($value);
+            }
+            return array('target'=>array('kind'=>'object_meta','type'=>$type,'id'=>$id,'key'=>$key),'expected'=>$values);
+        }
+        if('legacy.direct.update-product'===$cap) {
+            $id=$args['id']??0;
+            $map=array('name'=>'post_title','description'=>'post_content','short_description'=>'post_excerpt');
+            if(!is_int($id)||$id<1||array_diff(array_keys($args),array_merge(array('id','expected_modified_gmt'),array_keys($map))))return null;
+            $expected=array();
+            foreach($map as $arg=>$column) {
+                if(!array_key_exists($arg,$args))continue;
+                $value=$args[$arg];
+                if(!is_string($value)||strlen($value)>8192||strpos($value,"\0")!==false||strpos($value,'\\')!==false)return null;
+                if('name'===$arg){if($value===''||trim($value)!==$value||wp_strip_all_tags($value)!==$value)return null;}
+                else $value=wp_kses_post($value);
+                $expected[$column]=$value;
+            }
+            if(!$expected||!function_exists('wc_get_product'))return null;
+            // Do not change the ordinary execution path for product types or
+            // conditions for which this adapter has no complete verifier.
+            $product=wc_get_product($id);
+            if(!$product||'simple'!==$product->get_type()||$product->get_slug()==='')return null;
+            return array('target'=>array('kind'=>'product_content','id'=>$id),'expected'=>$expected);
+        }
+        return null;
+    }
+    private static function nonfile_snapshot(array $target) {
+        global $wpdb;
+        if(!isset($wpdb)||!is_object($wpdb))return new WP_Error('prstudio_nonfile_readback','Database unavailable.');
+        $id=(int)($target['id']??0);
+        if($id<1)return new WP_Error('prstudio_nonfile_readback','Invalid target.');
+        $kind=$target['kind']??'';
+        // Fixed WordPress table identifiers; every dynamic value is prepared.
+        if('object_meta'===$kind) {
+            $type=$target['type']??'';$key=$target['key']??'';
+            if(!in_array($type,array('post','term'),true)||!in_array($key,array('rank_math_title','rank_math_description','rank_math_focus_keyword','_yoast_wpseo_title','_yoast_wpseo_metadesc','_wp_attachment_image_alt'),true))return new WP_Error('prstudio_nonfile_readback','Unsupported metadata target.');
+            if('post'===$type){
+                $identity=$wpdb->get_results($wpdb->prepare("SELECT ID,post_type,post_status FROM {$wpdb->posts} WHERE ID=%d",$id),ARRAY_A);
+                $table=$wpdb->postmeta;$col='post_id';
+            }else{
+                $identity=$wpdb->get_results($wpdb->prepare("SELECT term_id,term_taxonomy_id,taxonomy FROM {$wpdb->term_taxonomy} WHERE term_id=%d ORDER BY term_taxonomy_id LIMIT 2",$id),ARRAY_A);
+                $table=$wpdb->termmeta;$col='term_id';
+            }
+            if(!is_array($identity)||count($identity)!==1||!empty($wpdb->last_error)||('post'===$type&&'_wp_attachment_image_alt'===$key&&'attachment'!==$identity[0]['post_type']))return new WP_Error('prstudio_nonfile_readback','Missing or ambiguous object.');
+            $rows=$wpdb->get_results($wpdb->prepare("SELECT meta_key,meta_value FROM {$table} WHERE {$col}=%d AND meta_key=%s ORDER BY meta_id LIMIT 2",$id,$key),ARRAY_A);
+            if(!is_array($rows)||count($rows)>1||!empty($wpdb->last_error))return new WP_Error('prstudio_nonfile_readback','Duplicate or unreadable metadata.');
+            $values=array();
+            if($rows){
+                $v=$rows[0]['meta_value'];
+                if($rows[0]['meta_key']!==$key||!is_string($v)||strlen($v)>8192||is_serialized($v,false))return new WP_Error('prstudio_nonfile_readback','Unsupported metadata representation.');
+                $values[]=$v;
+            }
+            return array('identity'=>$identity,'values'=>$values);
+        }
+        if('product_content'===$kind){
+            $row=$wpdb->get_row($wpdb->prepare("SELECT ID,post_type,post_status,post_title,post_content,post_excerpt,post_name,post_parent,post_author,menu_order FROM {$wpdb->posts} WHERE ID=%d",$id),ARRAY_A);
+            if(!is_array($row)||!empty($wpdb->last_error)||'product'!==$row['post_type']||empty($row['post_name'])||!class_exists('WooCommerce'))return new WP_Error('prstudio_nonfile_readback','Existing WooCommerce product required.');
+            $product=wc_get_product($id);
+            if(!$product||'simple'!==$product->get_type())return new WP_Error('prstudio_nonfile_readback','Only simple product content is supported.');
+            $meta=$wpdb->get_results($wpdb->prepare("SELECT meta_key,meta_value FROM {$wpdb->postmeta} WHERE post_id=%d AND meta_key IN ('_sku','_global_unique_id','_regular_price','_sale_price','_price','_stock','_stock_status','_manage_stock','_backorders','_tax_status','_tax_class','_product_attributes','_thumbnail_id','_product_image_gallery','_sale_price_dates_from','_sale_price_dates_to') ORDER BY meta_key,meta_id LIMIT 129",$id),ARRAY_A);
+            if(!is_array($meta)||count($meta)>128||!empty($wpdb->last_error))return new WP_Error('prstudio_nonfile_readback','Product critical metadata unavailable.');
+            $terms=$wpdb->get_col($wpdb->prepare("SELECT term_taxonomy_id FROM {$wpdb->term_relationships} WHERE object_id=%d ORDER BY term_taxonomy_id LIMIT 257",$id));
+            if(!is_array($terms)||count($terms)>256||!empty($wpdb->last_error))return new WP_Error('prstudio_nonfile_readback','Product taxonomy state unavailable.');
+            $lookup=$wpdb->prefix.'wc_product_meta_lookup';
+            $critical=$wpdb->get_row($wpdb->prepare("SELECT product_id,sku,min_price,max_price,stock_quantity,stock_status FROM {$lookup} WHERE product_id=%d",$id),ARRAY_A);
+            if(!is_array($critical)||!empty($wpdb->last_error))return new WP_Error('prstudio_nonfile_readback','Product lookup unavailable.');
+            return array('row'=>$row,'critical_meta'=>$meta,'terms'=>$terms,'lookup'=>$critical);
+        }
+        return new WP_Error('prstudio_nonfile_readback','Unknown recovery adapter.');
+    }
+    private static function nonfile_observation(array $w) {
+        $proof=$w['nonfile_recovery']??null;
+        if(!is_array($proof)||1!==($proof['version']??0)||!preg_match('/^[a-f0-9]{64}$/D',(string)($w['_owner_hash']??''))||!empty($w['state_compacted'])||
+            !empty($w['captured_files'])||!empty($w['changes'])||!empty($w['finalization_gate']['expected_files'])||!empty($w['plan'])||
+            !preg_match('/^[a-f0-9]{64}$/D',(string)($proof['expected_digest']??''))||
+            !preg_match('/^[a-f0-9]{64}$/D',(string)($proof['before_digest']??'')))return new WP_Error('prstudio_nonfile_uncertain','Missing, mixed or unsupported non-file evidence.');
+        $target=(array)($proof['target']??array());
+        $cap=$proof['capability']??'';
+        if(!in_array($cap,array('legacy.direct.update-object-meta','legacy.direct.update-product'),true)||
+            ('legacy.direct.update-object-meta'===$cap&&'object_meta'!==($target['kind']??''))||
+            ('legacy.direct.update-product'===$cap&&'product_content'!==($target['kind']??'')))return new WP_Error('prstudio_nonfile_uncertain','Adapter mismatch.');
+        $a=self::nonfile_snapshot($target);if(is_wp_error($a))return $a;
+        $first=self::nonfile_digest($a);
+        $b=self::nonfile_snapshot($target);if(is_wp_error($b))return $b;
+        $second=self::nonfile_digest($b);
+        if(!$first||!$second||!hash_equals($first,$second)||!hash_equals($proof['expected_digest'],$second))return new WP_Error('prstudio_nonfile_mismatch','Current persisted state does not match the recorded target. No replay or automatic rollback.');
+        return array('target'=>$target,'sha256'=>$second,'postcondition_verified'=>true,'execution_attribution_verified'=>false,'observed_gmt'=>gmdate('c'));
+    }
+    public static function execute_nonfile_recoverable(string $work_id,string $owner,string $cap,array $args,callable $execute) {
+        $target=self::nonfile_target($cap,$args);
+        if($target){
+            $contract=PRSTUDIO_UC_Capability_Registry::get($cap);
+            if(!$contract||!empty($contract['read_only'])||PRSTUDIO_UC_Schema_Validator::validate($args,(array)$contract['input_schema']))return $execute();
+        }
+        // Unknown/compound effects retain their existing behavior and cannot
+        // be administratively finalized by this adapter.
+        if(!$target||$work_id===''||$owner==='')return $execute();
+        return self::with_lifecycle_lock(static function()use($work_id,$owner,$cap,$args,$target,$execute){
+            $w=self::get($work_id);
+            if(!$w||'active'!==($w['status']??'')||empty($w['_owner_hash'])||!self::matches_owner($w,$owner))return new WP_Error('prstudio_nonfile_owner','Original authorized active work required.',array('status'=>409,'executed'=>false,'mutated'=>false));
+            if(!empty($w['nonfile_recovery'])||!empty($w['recovery_required']))return new WP_Error('prstudio_nonfile_pending','Previous effect requires readback, not replay.',array('status'=>409,'executed'=>false,'mutated'=>false,'do_not_repeat_mutation'=>true));
+            // Do not infer completion of a plan containing other effects.
+            if(!empty($w['plan'])||!empty($w['step_journal'])||!empty($w['changes'])||!empty($w['captured_files'])||!empty($w['completion_contract']['visual_evidence_required'])||'visual_change'===($w['completion_contract']['type']??''))return $execute();
+            $before=self::nonfile_snapshot($target['target']);
+            if(is_wp_error($before))return new WP_Error('prstudio_nonfile_prepare_failed',$before->get_error_message(),array('status'=>409,'executed'=>false,'mutated'=>false));
+            if('object_meta'===$target['target']['kind']){
+                // Preserve the executor's existing expected-before error.
+                if(isset($args['expected_before'])&&$args['expected_before']!==($before['values'][0]??''))return new WP_Error('wpaib_meta_conflict','Valore meta cambiato.',array('status'=>409,'executed'=>false,'mutated'=>false));
+                $expected=$before;$expected['values']=$target['expected'];
+            }else{
+                if(!empty($args['expected_modified_gmt'])){
+                    global $wpdb;
+                    $raw_modified=$wpdb->get_var($wpdb->prepare("SELECT post_modified_gmt FROM {$wpdb->posts} WHERE ID=%d",$target['target']['id']));
+                    $modified=is_string($raw_modified)?strtotime($raw_modified.' UTC'):false;
+                    if(!$modified||!empty($wpdb->last_error)||gmdate(DATE_ATOM,$modified)!==(string)$args['expected_modified_gmt'])return new WP_Error('wpaib_product_conflict','Prodotto modificato nel frattempo.',array('status'=>409,'executed'=>false,'mutated'=>false));
+                }
+                $expected=$before;foreach($target['expected'] as $k=>$v)$expected['row'][$k]=$v;
+            }
+            $b=self::nonfile_digest($before);$e=self::nonfile_digest($expected);
+            if(!$b||!$e)return new WP_Error('prstudio_nonfile_prepare_failed','Cannot persist bounded evidence.',array('status'=>409,'executed'=>false,'mutated'=>false));
+            // Already-satisfied targets follow normal verification, but are
+            // not eligible for crash recovery based on a claimed mutation.
+            if(hash_equals($b,$e))return $execute();
+            $proof=array('version'=>1,'capability'=>$cap,'target'=>$target['target'],'before_digest'=>$b,'expected_digest'=>$e,'prepared_gmt'=>gmdate('c'));
+            $w['nonfile_recovery']=$proof;
+            self::save($w,false);
+            // Verify persisted option bytes before starting any effect.
+            global $wpdb;
+            $raw=$wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name=%s",self::WORKS_OPTION));
+            $persisted=is_string($raw)?maybe_unserialize($raw):null;
+            if(!is_array($persisted)||($persisted[$work_id]['nonfile_recovery']??null)!==$proof||!empty($wpdb->last_error))return new WP_Error('prstudio_nonfile_prepare_failed','Evidence persistence could not be verified.',array('status'=>503,'executed'=>false,'mutated'=>false));
+            // The same server-owned callback is executed once, inside the lifecycle
+            // lock. A lost response leaves only intent and evidence, never replayable credentials.
+            $result=$execute();
+            if(is_wp_error($result)){
+                $d=(array)$result->get_error_data();
+                $current=self::nonfile_snapshot($target['target']);
+                if(false===($d['executed']??null)&&false===($d['mutated']??false)&&!is_wp_error($current)&&self::nonfile_digest($current)===$b){
+                    $latest=self::get($work_id);if(($latest['nonfile_recovery']??null)===$proof){unset($latest['nonfile_recovery']);self::save($latest,false);}
+                }
+                return $result;
+            }
+            $observed=self::nonfile_observation(self::get($work_id));
+            if(is_wp_error($observed))return new WP_Error('prstudio_nonfile_mismatch','Native write returned but independent persisted state is unverified.',array('status'=>409,'do_not_repeat_mutation'=>true,'readback_required_before_retry'=>true,'retryable'=>false,'work_id'=>$work_id));
+            return $result;
+        },new WP_Error('prstudio_work_lifecycle_busy','Work lifecycle busy.',array('status'=>409,'executed'=>false,'mutated'=>false)));
+    }
+    private static function administrator_nonfile_preview(array $w) {
+        $proof=(array)$w['nonfile_recovery'];
+        $stamp=strtotime((string)($proof['prepared_gmt']??''));
+        $last=strtotime((string)($w['checkpoint']['updated_gmt']??''));
+        if(!$stamp||max($stamp,(int)$last)>time()-self::PRECHANGE_MAX_AGE)return new WP_Error('prstudio_admin_recovery_recent','Recovery is not available for a recent non-file effect.');
+        if(($proof['before_digest']??'')===($proof['expected_digest']??''))return new WP_Error('prstudio_nonfile_uncertain','No distinct effect to reconcile.');
+        $observed=self::nonfile_observation($w);if(is_wp_error($observed))return $observed;
+        if(!self::recovery_queues_idle())return new WP_Error('prstudio_admin_recovery_busy','Execution queues are not idle or cannot be verified.');
+        $fingerprint=self::nonfile_digest(array('work_id'=>$w['work_id'],'objective'=>$w['objective_fingerprint']??'','proof'=>$proof,'checkpoint'=>$w['checkpoint']??array(),'observed_sha256'=>$observed['sha256']));
+        if(!$fingerprint)return new WP_Error('prstudio_nonfile_uncertain','Recovery fingerprint unavailable.');
+        return array('work_id'=>$w['work_id'],'objective'=>(string)($w['objective']??''),'kind'=>'nonfile','files'=>array(),'nonfile'=>array('target'=>$observed['target'],'sha256'=>$observed['sha256'],'execution_attribution_verified'=>false),'fingerprint'=>$fingerprint);
+    }
+
     public static function administrator_recovery_candidates(): array {
         if (!self::administrator_recovery_allowed()) return array();
         $out=array();
@@ -626,6 +824,7 @@ final class PRSTUDIO_UC_Work_Session {
         foreach ((array)($w['plan']??array()) as $row) {
             if (!is_array($row) || !in_array((string)($row['status']??''),array('completed','verified','skipped'),true)) return new WP_Error('prstudio_admin_recovery_plan','Unfinished plan requires explicit reconciliation.');
         }
+        if(!empty($w['nonfile_recovery']))return self::administrator_nonfile_preview($w);
         $checkpoint=(array)($w['checkpoint']??array());
         $details=(array)($checkpoint['last_details']??array());
         if (empty($details['execution_observed']) || empty($details['mutated']) || 'executed_unverified'!==($details['write_outcome']??'')) return new WP_Error('prstudio_admin_recovery_uncertain','Missing evidence of an executed file write.');
@@ -677,6 +876,7 @@ final class PRSTUDIO_UC_Work_Session {
             if (!hash_equals($preview['fingerprint'],$fingerprint)) return new WP_Error('prstudio_admin_recovery_changed','Work changed after review. Reload and verify again.');
             $w=self::get($work_id);
             if (!$w || 'active'!==($w['status']??'') || empty($w['recovery_required'])) return new WP_Error('prstudio_admin_recovery_changed','Work no longer eligible.');
+            if('nonfile'===($preview['kind']??''))return self::finalize(array('work_id'=>$work_id,'postcondition_verified'=>true,'connectivity_verified'=>true,'public_url'=>home_url('/'),'_owner_hash'=>(string)($w['_owner_hash']??'')));
             foreach ($preview['files'] as $key=>$row) {
                 $w['finalization_gate']['files'][$key]['readback_sha256']=$row['sha256'];
                 $w['finalization_gate']['files'][$key]['readback_gmt']=gmdate('c');
@@ -712,10 +912,17 @@ final class PRSTUDIO_UC_Work_Session {
         }
         $marked=0;$threshold=time()-max(300,$max_age);
         foreach(self::all_works() as $wid=>$w){
-            $p=self::prechange_path((string)$wid);if(!is_file($p)||(int)@filemtime($p)>=$threshold||!is_array($w))continue;
+            if(!is_array($w)||'active'!==($w['status']??''))continue;
+            $p=self::prechange_path((string)$wid);
+            $proof=(array)($w['nonfile_recovery']??array());
+            $prepared=strtotime((string)($proof['prepared_gmt']??''));
+            $checkpoint=strtotime((string)($w['checkpoint']['updated_gmt']??''));
+            $stale_nonfile=$proof&&$prepared&&max($prepared,(int)$checkpoint)<$threshold;
+            if(!$stale_nonfile&&(!is_file($p)||(int)@filemtime($p)>=$threshold))continue;
             // Age alone is never authority to restore or discard rollback material.
             // Preserve both the modified files and the prechange until a human or
             // verified postcondition explicitly finalizes/aborts the work.
+            if(!empty($w['recovery_required']))continue;
             $w['recovery_required']=true;$w['automatic_rollback']=false;$w['recovery_detected_gmt']=gmdate('c');
             if(isset($w['finalization_gate'])&&is_array($w['finalization_gate'])){$w['finalization_gate']['state']='recovery_required';$w['finalization_gate']['ready']=false;$w['finalization_gate']['updated_gmt']=gmdate('c');}
             self::save($w,false);$marked++;

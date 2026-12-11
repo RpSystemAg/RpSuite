@@ -143,5 +143,14 @@ try {
     $verified=PRSTUDIO_UC_Work_Session::register_file_readback($id2,$resource,$sha,true,true,$owner2);
     check(!empty($verified['auto_finalized'])&&!PRSTUDIO_UC_Work_Session::get($id2),'original owner readback automatically finalizes');
     check(file_get_contents($path2)==='new','automatic finalization preserves applied file');
+    // Admission must never evict a previously unresolved work record.
+    $all=[];
+    for($i=0;$i<16;$i++)$all[]=PRSTUDIO_UC_Work_Session::begin(['force'=>true,'objective'=>'Capacity fixture '.$i,'scope'=>['browser'],'_owner_hash'=>str_repeat('c',64)])['work_id'];
+    $limit=PRSTUDIO_UC_Work_Session::ensure_for_objective('Fresh independent work','',['wordpress'],str_repeat('d',64));
+    check(err($limit,'prstudio_work_capacity'),'capacity rejects new work before execution');
+    try{PRSTUDIO_UC_Work_Session::begin(['force'=>true,'objective'=>'Unexpected overflow','scope'=>['browser']]);check(false,'direct capacity check');}
+    catch(RuntimeException $e){check(str_contains($e->getMessage(),'capacity'),'direct begin cannot evict unresolved evidence');}
+    check(count($GLOBALS['opts']['prstudio_uc_active_works'])===16&&PRSTUDIO_UC_Work_Session::get($all[0])!==[],'all existing work retained at capacity');
+    foreach($all as $id)PRSTUDIO_UC_Work_Session::abort(['work_id'=>$id]);
     echo 'TOTAL '.$GLOBALS['tests'].' PASS'.PHP_EOL;
 } finally { clean_tree($base); }

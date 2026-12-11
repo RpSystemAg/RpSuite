@@ -485,6 +485,15 @@ final class WPAIB_Enterprise {
 		return array( 'value' => $selected, 'source' => $source, 'proposed_score' => $score( $proposed_clean ), 'fallback_score' => $score( $best_fallback ), 'selected_score' => $score( $selected ), 'truncation_guard' => true );
 	}
 
+    public static function recovery_meta_value( array $args ): ?string {
+        $key=(string)($args['key']??'');
+        $value=$args['value']??null;
+        if(!is_string($value)||strlen($value)>8192||strpos($value,"\0")!==false||strpos($value,'\\')!==false||is_serialized($value,false))return null;
+        if('_wp_attachment_image_alt'===$key)$value=sanitize_text_field($value);
+        if('rank_math_description'===$key&&'post'===($args['object_type']??'post'))$value=self::seo_description_guard((int)$args['object_id'],$value)['value'];
+        return is_string($value)&&strlen($value)<=8192&&strpos($value,'\\')===false&&strpos($value,chr(0))===false&&!is_serialized($value,false)?$value:null;
+    }
+
 	public static function update_object_meta( array $args ) {
 		$guard = PRSTUDIO_UC_Execution_Guard::assert_write( $args );
 		if ( is_wp_error( $guard ) ) { return $guard; }

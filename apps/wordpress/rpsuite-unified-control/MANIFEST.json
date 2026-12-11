@@ -9785,8 +9785,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-admin.php",
-      "bytes": 14659,
-      "sha256": "486cfe190330118e278b926046ebf1bc08d71f94ad89c1a2254a74feea457580"
+      "bytes": 14972,
+      "sha256": "ce44535e05e6342ca145024d07cd575e6f39fb2ba4e7e3af19cc0d75651e3d0c"
     },
     {
       "path": "includes/class-prstudio-uc-agency-action-executor.php",
@@ -10115,8 +10115,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-mcp-v5.php",
-      "bytes": 407748,
-      "sha256": "4e0bdf4af22ba12aee27fddd9119773502890ccbf22816527940ea3b824d77a8"
+      "bytes": 408173,
+      "sha256": "163ce193a6668f90f7a4a4f08619cab0419f4f271331855ea8e692a281dd1374"
     },
     {
       "path": "includes/class-prstudio-uc-memory.php",
@@ -10370,8 +10370,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-work-session.php",
-      "bytes": 66188,
-      "sha256": "9ac6a6dae8925731fbed6df3b8cce495f961bbbee90b5408581ad3d149cd0413"
+      "bytes": 84846,
+      "sha256": "74dc623dd499b2765d93484a92e56d44e5cbea0e73e8a9793b25712aeb53cb9d"
     },
     {
       "path": "includes/class-prstudio-uc-workspace-snapshots.php",
@@ -10410,8 +10410,8 @@
     },
     {
       "path": "includes/class-wpaib-enterprise.php",
-      "bytes": 71378,
-      "sha256": "3553f33a6caee364fb8e5f527c1372141218cd234114fe03ee3094007510b59e"
+      "bytes": 72095,
+      "sha256": "4a7777a306386a2c0e489a609a4f9a7bc610d7f2a7a824e3784617cbd0069c2b"
     },
     {
       "path": "includes/class-wpaib-files.php",
@@ -11108,7 +11108,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "b27920a11d9d9a8e9291d58d5d8f0eee3cc4ee7a8b3ebca156b12a994fefc839",
+  "tree_digest": "7ddb47e917848fe96456a1354a168af6b71cd198223f792ae3544a1ee3c6feb4",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.64",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

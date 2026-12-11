@@ -58,7 +58,9 @@ New-Item -ItemType Directory -Force -Path $recoveryEvidence | Out-Null
 if (Test-Path -LiteralPath $recoveryScratch) {
     $runs = @(Get-ChildItem -LiteralPath $recoveryScratch -Directory -Filter 'integration-*')
     if ($runs.Count -eq 1) {
-        foreach ($name in @('wp-install.log','recovery-integration.log','lifecycle-lock-holder.log','concurrent-original-owner.log','concurrent-1.log','concurrent-2.log','independent-readback.log')) {
+        $logs = @('wp-install.log','recovery-integration.log','lifecycle-lock-holder.log','concurrent-original-owner.log','concurrent-1.log','concurrent-2.log','independent-readback.log')
+        $logs += @(Get-ChildItem -LiteralPath $runs[0].FullName -File -Filter 'nonfile-*.log' | Select-Object -ExpandProperty Name)
+        foreach ($name in $logs) {
             $log = Join-Path $runs[0].FullName $name
             if (Test-Path -LiteralPath $log) { Copy-Item -LiteralPath $log -Destination $recoveryEvidence }
         }

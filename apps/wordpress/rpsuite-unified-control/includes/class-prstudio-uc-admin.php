@@ -125,11 +125,14 @@ final class PRSTUDIO_UC_Admin {
 		?>
 		<section class="prstudio-connect-card">
 			<h2>Recupero amministrativo del lavoro sospeso</h2>
-			<p>Il backup e il file originale restano protetti finché non termina la verifica. Nessuna autorizzazione OAuth viene trasferita.</p>
+			<p>La verifica riguarda soltanto le risorse registrate. Nessuna scrittura viene ripetuta e nessuna autorizzazione OAuth viene trasferita.</p>
 			<?php if (is_wp_error($preview)) : ?>
 				<p><?php echo esc_html($preview->get_error_message()); ?></p>
 			<?php else : ?>
 				<p><?php echo esc_html($preview['objective']); ?></p>
+                <?php if ('nonfile'===($preview['kind']??'')) : ?>
+                    <p><code><?php echo esc_html(wp_json_encode($preview['nonfile']['target'])); ?></code> — stato persistito verificato. L'attribuzione dell'esecuzione originaria non è certificata.</p>
+                <?php endif; ?>
 				<ul><?php foreach ($preview['files'] as $file) : ?>
 					<li><code><?php echo esc_html($file['resource']); ?></code> — SHA-256 verificato.</li>
 				<?php endforeach; ?></ul>
