@@ -32,6 +32,7 @@ EXTRAS={
     "resilience": ("stateful-worker","process-crash"),
     "windows": ("process-crash",),
     "browser-real": ("browser-runtime","php-receipt-verifier","chrome-packaged-runtime"),
+    "browser-bridge": ("native-http-auth",),
     "release": ("component-packages",),
 }
 OS_GROUPS={"windows","browser-bridge"}
@@ -136,6 +137,8 @@ def run(group,out):
             cmd("process-crash",[py,"-B","tests/integration/test_qa_process_recovery.py"],100)
         elif group=="windows":
             cmd("process-crash",[py,"-B","tests/integration/test_qa_process_recovery.py"],100)
+        elif group=="browser-bridge":
+            cmd("native-http-auth",[py,"-B","tests/integration/test_native_bridge_http.py"],120)
         elif group=="browser-real":
             cmd("chrome-packaged-runtime",[py,"-B","tests/integration/test_chrome_packaged_runtime.py"],180)
             cmd("browser-runtime",[py,"-B","tests/integration/test_runtime.py",str(ROOT/"apps/windows/agent")],420,separate_stderr=True)

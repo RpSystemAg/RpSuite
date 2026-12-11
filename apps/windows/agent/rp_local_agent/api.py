@@ -47,7 +47,7 @@ class Api:
     operation_heartbeat_interval = 10
 
     def __init__(self,host,port,task_store,browser,dispatcher,supervisor,wp,worker,pair_code_getter,*,bridge=None,browser_identity=None,native_secret=''):
-        self.host=host;self.port=port;self.tasks=task_store;self.browser=browser;self.dispatcher=dispatcher;self.supervisor=supervisor;self.wp=wp;self.worker=worker;self.pair_code_getter=pair_code_getter;self.bridge=bridge;self.browser_identity=browser_identity;self.native_secret=str(native_secret or '');self.server=None
+        self.host=host;self.port=port;self.tasks=task_store;self.browser=browser;self.dispatcher=dispatcher;self.supervisor=supervisor;self.wp=wp;self.worker=worker;self.pair_code_getter=pair_code_getter;self.bridge=bridge;self.browser_identity=browser_identity;self.native_secret=str(native_secret or '');self.server=None;self._native_bootstrap_lock=threading.RLock()
     def start(self):
         api=self
         class H(BaseHTTPRequestHandler):
@@ -298,9 +298,13 @@ refreshStatus();setInterval(refreshStatus,5000);
                         if not api.native_secret or not secrets.compare_digest(supplied,api.native_secret):return self._json(403,{'ok':False,'code':'native_host_auth_failed'})
                         if not api.bridge or not api.browser_identity:return self._json(503,{'ok':False,'code':'native_bridge_unavailable'})
                         b=self._body();origin=str(b.get('origin') or '');message=b.get('message') or {}
-                        bridge_info=api.bridge.bootstrap(origin,message)
-                        _,extension_id=api.bridge.parse_native_origin(origin)
-                        identity=api.browser_identity.bootstrap(extension_id,str(message.get('profile_instance_id') or ''),str(message.get('browser_family') or 'chromium'),str(message.get('wordpress_device_id') or ''),message.get('wordpress_auth_expired') is True)
+                        # Validate the request and its persisted owner before rotating
+                        # live bridge tokens. Serialize competing native handshakes
+                        # without holding the bridge transport lock across WP I/O.
+                        with api._native_bootstrap_lock:
+                            _,extension_id,profile_id,family=api.bridge.validate_bootstrap(origin,message)
+                            identity=api.browser_identity.bootstrap(extension_id,profile_id,family,str(message.get('wordpress_device_id') or ''),message.get('wordpress_auth_expired') is True)
+                            bridge_info=api.bridge.bootstrap(origin,message)
                         return self._json(200,{**bridge_info,'identity':identity,'control_plane':'native_messaging','data_plane':'authenticated_loopback_websocket'})
                     if method=='POST' and p=='/prstudio-unified/v1/pair':
                         # Compatibility endpoint for old local peers. New browser extensions use Native Messaging.

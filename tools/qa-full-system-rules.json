@@ -327,6 +327,46 @@
           }
         }
       ]
+    },
+    "interface:local-native-auth": {
+      "scope": "real Local Core loopback HTTP and websocket upgrade, durable device SQL, not installed host or external WP",
+      "proofs": [
+        {
+          "check": "denial-no-mutation",
+          "kind": "system-extra",
+          "group": "browser-bridge",
+          "case": "native-http-auth",
+          "oracle": "actual-http-secret-origin-profile-denied-sql-unchanged"
+        },
+        {
+          "check": "profile-identity-rotation",
+          "kind": "system-extra",
+          "group": "browser-bridge",
+          "case": "native-http-auth",
+          "oracle": "actual-http-same-profile-reconnect-distinct-profile-sql"
+        },
+        {
+          "check": "foreign-profile-no-mutation",
+          "kind": "system-extra",
+          "group": "browser-bridge",
+          "case": "native-http-auth",
+          "oracle": "actual-http-family-conflict-sessions-and-sql-unchanged"
+        },
+        {
+          "check": "concurrent-identity",
+          "kind": "system-extra",
+          "group": "browser-bridge",
+          "case": "native-http-auth",
+          "oracle": "two-real-http-bootstrap-one-durable-profile-device"
+        },
+        {
+          "check": "restart",
+          "kind": "system-extra",
+          "group": "browser-bridge",
+          "case": "native-http-auth",
+          "oracle": "actual-process-restart-durable-device-identity"
+        }
+      ]
     }
   }
 }

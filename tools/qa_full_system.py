@@ -20,6 +20,7 @@ import tempfile
 ROOT=Path(__file__).resolve().parents[1]
 WP='apps/wordpress/rpsuite-unified-control/'
 INTERFACES={
+    'local-native-auth': 'actual Local Core native HTTP identity, denial, rotation and process restart',
     'gateway-registration': 'standalone gateway HTTP registration, denial and durable registry restart',
     'gateway-code-exchange': 'standalone gateway actual token endpoint, synthetic approved code, PKCE and single-use',
     'gateway-refresh': 'standalone gateway actual refresh, retry, owner isolation, restart and revocation',
@@ -248,6 +249,7 @@ def required_obligations(db,files):
     for name in sorted(INTERFACES):
         checks={
             'chrome-runtime':('dom-effects','worker-and-sidepanel'),
+            'local-native-auth':('denial-no-mutation','profile-identity-rotation','foreign-profile-no-mutation','concurrent-identity','restart'),
             'gateway-registration':('registered-and-denied','restart-persistence'),
             'gateway-code-exchange':('pkce-client-resource-denial','single-use'),
             'gateway-refresh':('rotation-retry-isolation-restart','revocation'),

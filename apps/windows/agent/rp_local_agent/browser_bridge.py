@@ -795,7 +795,9 @@ class BrowserBridgeManager:
             raise PermissionError("native_messaging_extension_id_invalid")
         return value, extension_id
 
-    def bootstrap(self, native_origin: str, message: dict[str, Any]) -> dict[str, Any]:
+    def validate_bootstrap(self, native_origin: str, message: dict[str, Any]) -> tuple[str, str, str, str]:
+        if not isinstance(message, dict):
+            raise PermissionError("native_invalid_bootstrap")
         origin, extension_id = self.parse_native_origin(native_origin)
         if str(message.get("extension_id") or "").lower() != extension_id:
             raise PermissionError("native_extension_identity_mismatch")
@@ -807,12 +809,20 @@ class BrowserBridgeManager:
         family = str(message.get("browser_family") or "chromium").lower()
         if family not in ("chrome", "edge", "chromium"):
             family = "chromium"
-        requested_ack = message.get("hello_ack_version")
-        hello_ack_version = HELLO_ACK_VERSION if type(requested_ack) is int and requested_ack == HELLO_ACK_VERSION else 0
         with self._lock:
             session = self._sessions_by_profile.get(profile_id)
             if session and (session.extension_id != extension_id or session.origin != origin):
                 raise PermissionError("browser_profile_origin_changed")
+            if session and session.browser_family != family:
+                raise PermissionError("browser_profile_family_ownership_changed")
+        return origin, extension_id, profile_id, family
+
+    def bootstrap(self, native_origin: str, message: dict[str, Any]) -> dict[str, Any]:
+        requested_ack = message.get("hello_ack_version") if isinstance(message, dict) else None
+        hello_ack_version = HELLO_ACK_VERSION if type(requested_ack) is int and requested_ack == HELLO_ACK_VERSION else 0
+        with self._lock:
+            origin, extension_id, profile_id, family = self.validate_bootstrap(native_origin, message)
+            session = self._sessions_by_profile.get(profile_id)
             if not session:
                 session = BrowserBridgeSession(self, profile_id, extension_id, origin, family)
                 self._sessions_by_profile[profile_id] = session
