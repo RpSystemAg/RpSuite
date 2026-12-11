@@ -189,27 +189,29 @@ class FilesystemProvider:
                 raise RuntimeError('precondition_sha_mismatch')
             atomic_write(p, updated)
         return {'matches_before': occurrences, **self.stat(p)}
-    def _safe_walk(self,root):
+    def _safe_walk(self,root,*,strict=False):
         root=self._p(root)
-        for cur,dirs,files in os.walk(root,topdown=True,followlinks=False):
-            cp=Path(cur); safe_dirs=[]; safe_files=[]
+        for cur,dirs,files in os.walk(root,topdown=True,followlinks=False,onerror=self._raise_walk_error):
+            cp=self._p(cur); safe_dirs=[]; safe_files=[]
             for name in dirs:
                 q=cp/name
-                if self._safe(q): safe_dirs.append(name)
+                if strict:self._p(q)
+                if strict or self._safe(q): safe_dirs.append(name)
             dirs[:]=safe_dirs
             for name in files:
                 q=cp/name
-                if self._safe(q): safe_files.append(name)
+                if strict:self._p(q)
+                if strict or self._safe(q): safe_files.append(name)
             yield cp,list(safe_dirs),safe_files
     def _copy_tree_safe_to(self,src,dst):
         src=self._p(src); dst=self._p(dst,True)
         # Reject any pre-existing unsafe destination before copying any file.
         # Validate all nested directories AND files, not just the root.
-        for cp,dirs,files in self._safe_walk(src):
+        for cp,dirs,files in self._safe_walk(src,strict=True):
             td=self._p(dst/cp.relative_to(src),True)
             for name in dirs+files:self._p(td/name,True)
         self._p(dst,True).mkdir(parents=True,exist_ok=True)
-        for cp,dirs,files in self._safe_walk(src):
+        for cp,dirs,files in self._safe_walk(src,strict=True):
             td=self._p(dst/cp.relative_to(src),True)
             td.mkdir(parents=True,exist_ok=True)
             for name in dirs:self._p(td/name,True).mkdir(parents=True,exist_ok=True)
@@ -296,7 +298,8 @@ class FilesystemProvider:
         max_depth=max(0,min(int(max_depth),64));max_entries=max(1,min(int(max_entries),50000))
         root=self._directory(path); out=[]; base_depth=len(root.parts)
         for cur,dirs,files in os.walk(root,followlinks=False,onerror=self._raise_walk_error):
-            cp=Path(cur); depth=len(cp.parts)-base_depth
+            cp=self._p(cur); depth=len(cp.parts)-base_depth
+            dirs[:]=[name for name in dirs if self._safe(cp/name)]
             if depth>=max_depth: dirs[:]=[]
             for name in sorted(dirs+files):
                 q=cp/name

@@ -3,9 +3,13 @@ import base64,ctypes,ctypes.wintypes,json,math,os,shutil,subprocess,time,uuid
 from pathlib import Path
 from .embedded_powershell import executable as embedded_powershell
 from .util import sha256_file
+from .path_policy import RootPolicy
 
 class DesktopProvider:
-    def __init__(self,state_dir:Path):self.state_dir=Path(state_dir);self.state_dir.mkdir(parents=True,exist_ok=True)
+    def __init__(self,state_dir:Path):
+        self._artifact_policy=RootPolicy.from_paths([state_dir])
+        self.state_dir=self._artifact_policy.roots[0]
+        self._artifact_policy.resolve(self.state_dir,for_write=True).mkdir(parents=True,exist_ok=True)
     def _windows(self):
         if os.name!='nt':raise RuntimeError('windows_desktop_provider_unavailable_on_this_os')
     def _ps(self,script,timeout=30):
@@ -204,14 +208,14 @@ elseif ($action -eq 'scroll'){{$p=$null;if (-not $e.TryGetCurrentPattern([System
 
     def _artifact_output(self,folder_name,path,ext):
         # Screenshot/recording output must not overwrite arbitrary files.
-        root=(self.state_dir/folder_name).resolve()
-        candidate=Path(path).resolve() if path is not None else root/(uuid.uuid4().hex+ext)
+        root=self._artifact_policy.resolve(self.state_dir/folder_name,for_write=True)
+        candidate=self._artifact_policy.resolve(path if path is not None else root/(uuid.uuid4().hex+ext),for_write=True)
         if candidate.suffix.lower()!=ext or not candidate.is_relative_to(root):
             raise PermissionError('desktop_artifact_output_outside_dedicated_state_directory')
         if candidate.exists():
             raise FileExistsError('desktop_artifact_refuses_overwrite')
-        candidate.parent.mkdir(parents=True,exist_ok=True)
-        return candidate
+        self._artifact_policy.resolve(candidate.parent,for_write=True).mkdir(parents=True,exist_ok=True)
+        return self._artifact_policy.resolve(candidate,for_write=True)
     def screenshot(self,kind='desktop',hwnd=None,path=None,region=None):
         self._windows();out=self._artifact_output('screenshots',path,'.png');rect=None
         if region:
