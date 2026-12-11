@@ -82,3 +82,61 @@ try {
 } finally {
     PRSTUDIO_UC_Store::revoke_device($device);
 }
+
+
+// Exercise the real native SEO route under two distinct synthetic authorizations.
+// This checks WordPress persistence, not Rank Math or public search rendering.
+$seo_other = ['client_id'=>'work-seo-other-' . wp_generate_uuid4(),'scope'=>'prstudio.read prstudio.write'];
+$seo_owner = $reflect('owner_hash')->invoke(null,$client);
+$option='prstudio_uc_complete_runtime';
+$old_config=get_option($option,false);
+$ids=[];$seo_work='';
+$invoke=static function(array $request,array $auth) use ($reflect) {
+    PRSTUDIO_UC_Execution_Guard::enter_authorization($auth);
+    PRSTUDIO_UC_Execution_Guard::enter(['read_only'=>!empty($request['read_only'])]);
+    try { return $reflect('call_tool')->invoke(null,'prstudio_command',$request,$auth); }
+    finally { PRSTUDIO_UC_Execution_Guard::leave(); PRSTUDIO_UC_Execution_Guard::leave_authorization(); }
+};
+$stored_title=static function(int $id) use ($option): string {
+    global $wpdb;
+    $raw=$wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name=%s",$option));
+    $cfg=maybe_unserialize($raw);
+    return (string)($cfg['seo']['post'][(string)$id]['title']??'');
+};
+try {
+    foreach(['A','B'] as $label){
+        $id=wp_insert_post(['post_type'=>'post','post_status'=>'draft','post_title'=>'QA work lifecycle '.$label],true);
+        demand_recovery(!is_wp_error($id)&&$id>0,'created disposable SEO post '.$label);
+        $ids[]=(int)$id;
+    }
+    $objective='QA isolated SEO work '.wp_generate_uuid4();
+    $work=PRSTUDIO_UC_Work_Session::ensure_for_objective($objective,'',['wordpress'],$seo_owner);
+    demand_recovery(!is_wp_error($work)&&!empty($work['work_id']),'created owned SEO work');
+    $seo_work=$work['work_id'];
+    PRSTUDIO_UC_Work_Session::set_plan([
+        ['id'=>'title_write','requested_effect'=>'write','query'=>'Set fixture SEO title'],
+        ['id'=>'title_read','requested_effect'=>'read','query'=>'Read fixture SEO audit'],
+    ],$objective,$seo_work);
+    $first='QA SEO title A '.wp_generate_uuid4();
+    $second='QA SEO title B '.wp_generate_uuid4();
+    $write=['operation'=>'legacy.content-seo.seo-manage.set-title','operation_kind'=>'capability','mode'=>'execute','objective'=>$objective,
+        'work_id'=>$seo_work,'facet'=>'title_write','args'=>['object_id'=>$ids[0],'title'=>$first]];
+    $r=$invoke($write,$client);
+    demand_recovery(is_array($r)&&$stored_title($ids[0])===$first,'first native SEO title persisted independently of response');
+    demand_recovery((bool)PRSTUDIO_UC_Work_Session::get($seo_work),'unfinished read phase retains owned work');
+    $r=$invoke(['operation'=>'legacy.content-seo.seo-manage.audit-missing-titles','operation_kind'=>'capability','mode'=>'read_only',
+        'read_only'=>true,'work_id'=>$seo_work,'facet'=>'title_read','args'=>['ids'=>[$ids[0]]]],$client);
+    demand_recovery(is_array($r)&&!PRSTUDIO_UC_Work_Session::get($seo_work),'actual planned native read completes prior work');
+    $receipt=PRSTUDIO_UC_Work_Session::completion_receipt($seo_work,$seo_owner);
+    demand_recovery(!empty($receipt['work_released'])&&!empty($receipt['postcondition_verified']),'original completion receipt proves release');
+    $r=$invoke(['operation'=>'legacy.content-seo.seo-manage.set-title','operation_kind'=>'capability','mode'=>'execute',
+        'objective'=>'QA next isolated SEO '.wp_generate_uuid4(),'args'=>['object_id'=>$ids[1],'title'=>$second]],$seo_other);
+    demand_recovery(is_array($r)&&$stored_title($ids[1])===$second&&$stored_title($ids[0])===$first,'second OAuth identity writes separate SEO title without prior lock');
+} finally {
+    if($seo_work&&PRSTUDIO_UC_Work_Session::get($seo_work))PRSTUDIO_UC_Work_Session::abort(['work_id'=>$seo_work,'restore_changes'=>false]);
+    $remaining=PRSTUDIO_UC_Work_Session::active();
+    if($remaining&&PRSTUDIO_UC_Work_Session::matches_owner($remaining,$reflect('owner_hash')->invoke(null,$seo_other)))
+        PRSTUDIO_UC_Work_Session::abort(['work_id'=>$remaining['work_id'],'restore_changes'=>false]);
+    foreach($ids as $id)wp_delete_post($id,true);
+    if($old_config===false)delete_option($option);else update_option($option,$old_config,false);
+}
