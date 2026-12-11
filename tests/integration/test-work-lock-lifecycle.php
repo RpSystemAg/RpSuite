@@ -298,4 +298,50 @@ expect_lifecycle(empty($metadata['checkpoint_saved'])&&$metadata['work_id']===$i
 expect_lifecycle($reported['status']==='work_checkpoint_failed'&&!$reported['terminal']&&!empty($reported['do_not_repeat_mutation'])&&$reported['next_action']['arguments']['work_id']===$id,'failed checkpoint returns exact recovery handle without mutation replay');
 $GLOBALS['fixture_storage_failure']=false;
 
+
+// Cross-candidate review: storage recovers after a verified or rejected
+// dispatch. Admission must run through the same lifecycle mutex as MCP.
+$admit_next=static fn()=>PRSTUDIO_UC_Work_Session::with_lifecycle_mutex($foreign);
+$block_receipt=static function(string $id):string{
+    $p=PRSTUDIO_UC_Storage::ephemeral_area('work-completion').'/'.hash('sha256',$id).'.json';
+    if(!mkdir($p))throw new RuntimeException('fixture receipt fault setup failed');
+    return $p;
+};
+
+$id=$start();
+$p=$block_receipt($id);
+$send($id,$write,['ok'=>true,'status'=>'completed','terminal'=>true,'executed'=>true,'verified'=>true],'','verified-dispatch');
+expect_lifecycle((bool)PRSTUDIO_UC_Work_Session::get($id),'failed completion receipt write preserves verified recovery checkpoint');
+expect_lifecycle(is_wp_error($admit_next()),'protected foreign admission remains closed while receipt persistence fails');
+rmdir($p);
+expect_lifecycle(!is_wp_error($admit_next())&&!PRSTUDIO_UC_Work_Session::get($id),'protected foreign admission reconciles checkpoint after storage recovers');
+expect_lifecycle(!empty(PRSTUDIO_UC_Work_Session::completion_receipt($id,$owner)['verified']),'storage recovery returns original verified work receipt');
+
+$id=$start();
+$p=$block_receipt($id);
+$send($id,$write,$denied);
+expect_lifecycle((bool)PRSTUDIO_UC_Work_Session::get($id)&&is_wp_error($admit_next()),'failed terminal failure receipt retains work under protected admission');
+rmdir($p);
+expect_lifecycle(!is_wp_error($admit_next())&&!PRSTUDIO_UC_Work_Session::get($id),'recovered failure receipt releases work without executing mutation');
+$receipt=PRSTUDIO_UC_Work_Session::completion_receipt($id,$owner);
+expect_lifecycle(!empty($receipt['work_released'])&&empty($receipt['verified']),'recovered failure receipt does not report success');
+
+$plan=[];
+for($i=0;$i<40;$i++)$plan[]=$step('phase'.$i,'write');
+$id=$start($plan);
+for($i=0;$i<40;$i++)$send($id,$write,['ok'=>true,'status'=>'completed','terminal'=>true,'executed'=>true,'verified'=>true],'phase'.$i,'dispatch'.$i);
+expect_lifecycle(!PRSTUDIO_UC_Work_Session::get($id)&&!is_wp_error($admit_next()),'forty settled phases survive bounded journal without permanent lock');
+
+$id=$start($plan);
+$send($id,$write,['ok'=>true,'status'=>'execution_result_unverified','executed'=>true,'terminal'=>false],'phase0','uncertain');
+for($i=1;$i<40;$i++)$send($id,$write,$verified,'phase'.$i,'dispatch'.$i);
+expect_lifecycle((bool)PRSTUDIO_UC_Work_Session::get($id)&&is_wp_error($admit_next()),'eviction of uncertain earlier phase never authorizes release');
+
+$GLOBALS['work_options']=[];
+$legacy=PRSTUDIO_UC_Work_Session::begin(['objective'=>'legacy unowned fixture','force'=>true,'scope'=>['wordpress']]);
+$id=$legacy['work_id'];
+$send($id,$write,['ok'=>true,'status'=>'completed','terminal'=>true,'verified'=>true],'','legacy-verified-dispatch');
+expect_lifecycle(!PRSTUDIO_UC_Work_Session::get($id)&&!empty(PRSTUDIO_UC_Work_Session::completion_receipt($id,$owner)['work_released']),'legacy verified mutation receipt stays bound to authenticated owner');
+expect_lifecycle(!PRSTUDIO_UC_Work_Session::completion_receipt($id,$other),'legacy closure receipt remains unavailable to foreign authorization');
+
 exit($failures ? 1 : 0);
