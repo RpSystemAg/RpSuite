@@ -1,7 +1,8 @@
 # RpSuite
 
-> **VERSIONE SPERIMENTALE rebuilt.57 — collaudo operativo, non release certificata.**
+> **VERSIONE SPERIMENTALE rebuilt.58 — collaudo operativo, non release certificata.**
 > Autorizzazione del titolare del repository del 2026-12-11: eccezione una tantum esclusivamente alla completezza della copertura funzionale. I controlli CodeQL, test registrati, integrità, attestazioni e installazione rimangono obbligatori. Non usare come prova di idoneità alla produzione; eseguire backup e limitare il collaudo alle operazioni autorizzate. La copertura funzionale completa non è dimostrata.
+> La .58 integra il piano funzionale e la riconciliazione delle 40.770 fasi nei sorgenti QA. Il comportamento applicativo resta quello della .57; gli effetti dei workflow non sono ancora completamente dimostrati.
 
 Scarica l'intera cartella da **Code → Download ZIP**. La distribuzione espone sempre queste voci nella cartella principale.
 
@@ -16,7 +17,7 @@ Se parti da zero, segui la [guida di prima installazione con screenshot](https:/
 | `RpConnector-ChatGPT.zip` | Pacchetto di partenza per il generatore ChatGPT. Configuralo per il tuo sito prima di caricarlo. |
 | `RpSuite-Local.exe` | Avvia il launcher dalla cartella estratta. |
 
-`Dipendenze/RELEASE-SOURCE.txt` identifica il commit della distribuzione. `Dipendenze/SHA256SUMS.txt` contiene gli hash dei file. I [sorgenti e i test esatti della distribuzione](https://github.com/RpSystemAg/RpSuite/blob/RpConnectorSystem/Dipendenze/RpSuite-sorgenti-rebuilt.57.zip) sono inclusi nella stessa pagina, dentro Dipendenze.
+`Dipendenze/RELEASE-SOURCE.txt` identifica il commit della distribuzione. `Dipendenze/SHA256SUMS.txt` contiene gli hash dei file. I [sorgenti e i test esatti della distribuzione](https://github.com/RpSystemAg/RpSuite/blob/RpConnectorSystem/Dipendenze/RpSuite-sorgenti-rebuilt.58.zip) sono inclusi nella stessa pagina, dentro Dipendenze.
 
 ## Regola di pubblicazione e manutenzione
 
