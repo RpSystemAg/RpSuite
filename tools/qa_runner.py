@@ -64,6 +64,7 @@ DEFERRED = {
     "test-shadow-routing-wave9.php": "isolated WP/Woo database, durable cross-process routing, replay and owner checks",
     "test-shadow-contact-wave8.php": "isolated WP/Woo cron and blocked mail transport; setup/verify/cleanup phases",
     "test-work-recovery-wordpress.php": "isolated WordPress wp-load.php",
+    "test-admin-work-recovery-wordpress.php": "disposable WordPress/WooCommerce/MariaDB and concurrent PHP processes; tools/system_acceptance/admin_recovery.py",
     "test_embedded_powershell.py": "isolated installed package",
     "test_job_engine.php": "isolated WordPress job fixture inputs",
     "test_program_files_upgrade.py": "disposable Windows VM and exact installer",
@@ -344,7 +345,7 @@ def catalog():
              (python, "-B", "-m", "unittest", "discover", "-s", "tests/qa", "-v"), 180),
     ]
     for name in (
-        "admission", "browser-status-page", "capability-inventory", "compiler-aliases",
+        "admin-work-recovery", "admission", "browser-status-page", "capability-inventory", "compiler-aliases",
         "compound-routing",
         "core-maintenance", "frontend-native-idempotency", "gateway-continuity", "gateway-worker",
         "playwright-route", "workflow-catalog", "workflow-continuity", "workflow-dry-run",

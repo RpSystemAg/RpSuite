@@ -172,6 +172,7 @@ final class PRSTUDIO_Unified_Control_Plane {
         // adding filesystem work to normal storefront requests.
         add_action( 'admin_init', array('PRSTUDIO_UC_Standalone_Gateway','ensure_installation'), 1 );
         add_action( 'admin_post_prstudio_uc_pairing_code', array('PRSTUDIO_UC_Admin','pairing_code_action') );
+        add_action( 'admin_post_prstudio_uc_recover_file_work', array('PRSTUDIO_UC_Admin','recover_file_work_action') );
         add_action( 'wp_ajax_prstudio_uc_ping_local', array('PRSTUDIO_UC_Admin','ping_local_action') );
         add_action( 'admin_post_prstudio_uc_revoke_device', array('PRSTUDIO_UC_Admin','revoke_device_action') );
         add_action( 'admin_post_prstudio_uc_maintenance', array('PRSTUDIO_UC_Admin','maintenance_action') );

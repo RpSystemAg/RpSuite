@@ -43,4 +43,25 @@ python -B (Join-Path $PSScriptRoot 'run.py') --distribution $dist --output $Outp
     --php (Join-Path $scratch 'php/php.exe') `
     --mariadb (Join-Path $scratch 'maria/mariadb-11.8.8-winx64/bin') `
     --chromium $chromium --expect-local ($versionMatch.Groups[1].Value) --expect-source $env:GITHUB_SHA
-exit $LASTEXITCODE
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
+# Exercise the exact packaged recovery implementation in a separate disposable WP.
+$recoveryScratch = Join-Path $scratch 'admin-recovery'
+python -B (Join-Path $PSScriptRoot 'admin_recovery.py') --output $recoveryScratch `
+    --wordpress (Join-Path $scratch 'wordpress/wordpress') `
+    --woocommerce (Join-Path $scratch 'woo/woocommerce') `
+    --php (Join-Path $scratch 'php/php.exe') `
+    --mariadb (Join-Path $scratch 'maria/mariadb-11.8.8-winx64/bin') `
+    --plugin-archive (Join-Path $dist 'RpSuite-WordPress.zip')
+$recoveryExit = $LASTEXITCODE
+$recoveryEvidence = Join-Path $Output 'admin-recovery'
+New-Item -ItemType Directory -Force -Path $recoveryEvidence | Out-Null
+if (Test-Path -LiteralPath $recoveryScratch) {
+    $runs = @(Get-ChildItem -LiteralPath $recoveryScratch -Directory -Filter 'integration-*')
+    if ($runs.Count -eq 1) {
+        foreach ($name in @('wp-install.log','recovery-integration.log','lifecycle-lock-holder.log','concurrent-original-owner.log','concurrent-1.log','concurrent-2.log','independent-readback.log')) {
+            $log = Join-Path $runs[0].FullName $name
+            if (Test-Path -LiteralPath $log) { Copy-Item -LiteralPath $log -Destination $recoveryEvidence }
+        }
+    }
+}
+exit $recoveryExit

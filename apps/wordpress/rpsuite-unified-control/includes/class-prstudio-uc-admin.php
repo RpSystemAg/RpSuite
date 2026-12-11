@@ -103,6 +103,50 @@ final class PRSTUDIO_UC_Admin {
 		wp_send_json_success( array( 'code' => $code, 'site_url' => home_url( '/' ), 'api_base' => rest_url( 'prstudio-unified/v1' ) ) );
 	}
 
+
+	public static function recover_file_work_action(): void {
+		if ('POST'!==($_SERVER['REQUEST_METHOD']??'') || !current_user_can('manage_options') || !current_user_can('update_plugins')) {
+			wp_die('Accesso negato.', '', array('response'=>403));
+		}
+		$id=sanitize_text_field(wp_unslash($_POST['work_id']??''));
+		$fingerprint=sanitize_text_field(wp_unslash($_POST['fingerprint']??''));
+		$nonce=sanitize_text_field(wp_unslash($_POST['_wpnonce']??''));
+		$reviewed='1'===($_POST['reviewed']??'');
+		$result=PRSTUDIO_UC_Work_Session::administrator_finalize_file_recovery($id,$fingerprint,$nonce,$reviewed);
+		if (is_wp_error($result)) wp_die(esc_html($result->get_error_message()), 'Recupero non eseguito', array('response'=>409));
+		wp_safe_redirect(admin_url('tools.php?page=prstudio-unified-browser&recovery=completed'));
+		exit;
+	}
+
+	private static function render_file_recovery(): void {
+		if (!current_user_can('update_plugins') || !class_exists('PRSTUDIO_UC_Work_Session')) return;
+		foreach (PRSTUDIO_UC_Work_Session::administrator_recovery_candidates() as $candidate) {
+		$preview=PRSTUDIO_UC_Work_Session::administrator_recovery_preview($candidate['work_id']);
+		?>
+		<section class="prstudio-connect-card">
+			<h2>Recupero amministrativo del lavoro sospeso</h2>
+			<p>Il backup e il file originale restano protetti finché non termina la verifica. Nessuna autorizzazione OAuth viene trasferita.</p>
+			<?php if (is_wp_error($preview)) : ?>
+				<p><?php echo esc_html($preview->get_error_message()); ?></p>
+			<?php else : ?>
+				<p><?php echo esc_html($preview['objective']); ?></p>
+				<ul><?php foreach ($preview['files'] as $file) : ?>
+					<li><code><?php echo esc_html($file['resource']); ?></code> — SHA-256 verificato.</li>
+				<?php endforeach; ?></ul>
+				<form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+					<input type="hidden" name="action" value="prstudio_uc_recover_file_work">
+					<input type="hidden" name="work_id" value="<?php echo esc_attr($preview['work_id']); ?>">
+					<input type="hidden" name="fingerprint" value="<?php echo esc_attr($preview['fingerprint']); ?>">
+					<?php wp_nonce_field('prstudio_admin_recover:'.$preview['work_id'].':'.$preview['fingerprint']); ?>
+					<label><input required type="checkbox" name="reviewed" value="1"> Ho verificato la modifica sul sito, non ci sono lavori in corso e confermo di conservarla e chiudere questa sessione.</label>
+					<?php submit_button('Finalizza il lavoro verificato','secondary'); ?>
+				</form>
+			<?php endif; ?>
+		</section>
+		<?php
+		}
+	}
+
 	public static function render(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
@@ -132,6 +176,7 @@ final class PRSTUDIO_UC_Admin {
 			</style>
 
 			<h1>PR STUDIO — Collegamenti</h1>
+			<?php self::render_file_recovery(); ?>
 			<p class="lead">Il flusso resta quello abituale: usa lo stesso indirizzo RpSuite e il codice pairing per collegare Chrome; usa lo stesso indirizzo RpSuite in ChatGPT. Local Core viene gestito dall’applicazione Windows e dal bridge browser, non da questa pagina. Il gateway è standalone rispetto al bootstrap WordPress, quindi non devi configurare tunnel, API key o un secondo endpoint.</p>
 
 			<?php if ( $code ) : ?>
