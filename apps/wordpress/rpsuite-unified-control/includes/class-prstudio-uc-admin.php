@@ -5,7 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Minimal operator surface for PR STUDIO.
+ * Minimal operator surface for PR STUDIO, including guarded work reconciliation.
  *
  * P32 deliberately removes operational history, diagnostics and maintenance
  * controls from wp-admin. Runtime state remains available to the suite through
@@ -103,6 +103,49 @@ final class PRSTUDIO_UC_Admin {
 		wp_send_json_success( array( 'code' => $code, 'site_url' => home_url( '/' ), 'api_base' => rest_url( 'prstudio-unified/v1' ) ) );
 	}
 
+	public static function reconcile_work_action(): void {
+        if(!current_user_can('manage_options'))wp_die('Accesso negato.',403);
+        if('POST'!==($_SERVER['REQUEST_METHOD']??''))wp_die('Metodo non consentito.',405);
+        $id=sanitize_text_field(wp_unslash($_POST['work_id']??''));
+        $revision=sanitize_text_field(wp_unslash($_POST['work_revision']??''));
+        check_admin_referer('prstudio_uc_reconcile_work_'.$id);
+        $result=PRSTUDIO_UC_Work_Session::admin_reconcile_work($id,$revision);
+        $code=is_wp_error($result)?$result->get_error_code():'reconciled';
+        wp_safe_redirect(admin_url('tools.php?page=prstudio-unified-browser&work_recovery='.rawurlencode($code).'#prstudio-work-recovery'));
+        exit;
+    }
+
+    private static function render_work_recovery(): void {
+        if(!class_exists('PRSTUDIO_UC_Work_Session'))return;
+        $rows=PRSTUDIO_UC_Work_Session::admin_recovery_rows();
+        ?>
+        <section class="prstudio-connect-card" id="prstudio-work-recovery">
+            <h2>Recupero lavori persistenti</h2>
+            <p>La riconciliazione usa solo evidenze terminali registrate. Non annulla modifiche e non chiude lavori con esito incerto.</p>
+            <?php if(isset($_GET['work_recovery'])): ?>
+                <p><?php echo esc_html(sanitize_key(wp_unslash($_GET['work_recovery']))); ?></p>
+            <?php endif; ?>
+            <?php if(!$rows): ?><p>Nessun lavoro attivo.</p><?php else: ?>
+            <table class="widefat striped"><thead><tr><th>Lavoro</th><th>Ultimo checkpoint</th><th>Verifica</th><th>Azione</th></tr></thead><tbody>
+            <?php foreach($rows as $row): ?>
+                <tr><td><code><?php echo esc_html($row['work_id']); ?></code><p><?php echo esc_html(implode(', ',$row['scope']).' | '.$row['updated_gmt']); ?></p></td>
+                <td><?php echo esc_html($row['last_state']); ?></td>
+                <td><?php echo esc_html($row['gate_state'].' | file: '.$row['file_count']); ?></td>
+                <td><?php if($row['can_reconcile']): ?>
+                    <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+                        <input type="hidden" name="action" value="prstudio_uc_reconcile_work">
+                        <input type="hidden" name="work_id" value="<?php echo esc_attr($row['work_id']); ?>">
+                        <input type="hidden" name="work_revision" value="<?php echo esc_attr($row['revision']); ?>">
+                        <?php wp_nonce_field('prstudio_uc_reconcile_work_'.$row['work_id']); ?>
+                        <?php submit_button('Riconcilia lavoro verificato','secondary','submit',false); ?>
+                    </form>
+                <?php else: ?>Evidenza terminale insufficiente. Nessun rilascio automatico.<?php endif; ?></td></tr>
+            <?php endforeach; ?>
+            </tbody></table><?php endif; ?>
+        </section>
+        <?php
+    }
+
 	public static function render(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
@@ -174,6 +217,7 @@ final class PRSTUDIO_UC_Admin {
 				</section>
 
 			</div>
+            <?php self::render_work_recovery(); ?>
 		</div>
 		<script>
 		(() => {

@@ -2767,8 +2767,13 @@ final class PRSTUDIO_UC_MCP_V5 {
      */
     private static function apply_visual_completion_gate(array $compiled,$result,array $args,string $owner_hash=''){
         if(!is_array($result))return $result;
-        $contract=self::visual_completion_contract($compiled,$args); if(!$contract)return $result;
         $work_id=trim((string)($args['work_id']??''));
+        if($work_id!==''&&class_exists('PRSTUDIO_UC_Work_Session')){
+            $bound=PRSTUDIO_UC_Work_Session::get($work_id);
+            if($bound&&!PRSTUDIO_UC_Work_Session::matches_owner($bound,$owner_hash))
+                return new WP_Error('prstudio_work_missing','Active work not found.',array('status'=>404,'executed'=>false));
+        }
+        $contract=self::visual_completion_contract($compiled,$args); if(!$contract)return $result;
         $task_args=is_array($compiled['arguments']['arguments']??null)?(array)$compiled['arguments']['arguments']:(array)($compiled['arguments']??array());
         $phase=strtolower((string)($task_args['visual_evidence_phase']??$args['visual_evidence_phase']??''));
         $comparison=self::result_find_first($result,array('visualComparison','visual_comparison'));
@@ -2830,7 +2835,7 @@ final class PRSTUDIO_UC_MCP_V5 {
         if('after'===$phase){
             $has_screenshot=self::result_has_screenshot_evidence($result);
             $semantic_pass=is_array($comparison)&&!empty($comparison['postconditionPassed']);
-            $passed=$has_screenshot&&$semantic_pass;
+            $passed=$has_screenshot&&$semantic_pass&&false!==($result['ok']??null)&&false!==($result['terminal']??null);
             $result['artifact_creation_is_verification']=false;$result['visual_evidence_verified']=$has_screenshot;$result['postcondition_verified']=$passed;
             $result['verified']=$passed;$result['completion_gate']=$passed?'passed':'failed';$result['verification_status']=$passed?'verified':'rendered_postcondition_failed';
             $result['status']=$passed?'completed':'verification_failed';$result['terminal']=$passed;$result['continuation_required']=!$passed;$result['do_not_report_complete']=!$passed;
@@ -2840,7 +2845,7 @@ final class PRSTUDIO_UC_MCP_V5 {
                     $public_url='';foreach((array)($args['targets']??array()) as $candidate){if(is_string($candidate)&&preg_match('~^https?://~i',$candidate)){$public_url=$candidate;break;}}
                     $public_expected_text=self::visual_public_content_witness($args,$task_args);
                     $public_previous_text=trim((string)($work['completion_contract']['baseline_target_text']??$contract['baseline_target_text']??''));
-                    $finalized=PRSTUDIO_UC_Work_Session::finalize(array('work_id'=>$work_id,'postcondition_verified'=>true,'visual_evidence_verified'=>true,'connectivity_verified'=>true,'verified'=>true,'public_url'=>$public_url,'public_expected_text'=>$public_expected_text,'public_previous_text'=>$public_previous_text,'_owner_hash'=>$owner_hash));
+                    $finalized=PRSTUDIO_UC_Work_Session::complete_verified_visual($work_id,$owner_hash,array('public_url'=>$public_url,'public_expected_text'=>$public_expected_text,'public_previous_text'=>$public_previous_text));
                     if(!is_wp_error($finalized)){$result['ephemeral_cleanup']=$finalized['retention']??array();$result['wordpress_storage_released']=true;$result['post_finalize_consistency']=$finalized['post_finalize_consistency']??array();if('completed'!==(string)($finalized['status']??'')){$result['status']='public_check_unverified';$result['verified']=false;$result['do_not_report_complete']=true;$result['human_action_reason']=(string)($finalized['post_finalize_consistency']['reason']??'public_check_unverified');if('public_change_witness_missing'===$result['human_action_reason']){$result['terminal']=false;$result['continuation_required']=true;$result['human_action_required']=false;$result['next_action']=array('tool'=>'prstudio_command','arguments'=>array('objective'=>'Verifica la pagina pubblica anonima dopo la chiusura e il purge, senza query string e senza modifiche.','entity'=>'browser','operation'=>'verify','targets'=>array((string)($finalized['post_finalize_consistency']['canonical_url']??$public_url)),'mode'=>'read_only','read_only'=>true,'args'=>array('clean_context'=>true,'visual_evidence_phase'=>'after','includeScreenshot'=>true,'visualComparison'=>(array)($task_args['visualComparison']??array()))),'instruction'=>'La sessione di lavoro è già chiusa e il prechange eliminato. Controlla il rendering anonimo dopo il purge; non ripetere la mutazione.');}else{$result['terminal']=true;$result['continuation_required']=false;$result['human_action_required']=true;}}}
                     else{$result['ephemeral_cleanup_error']=$finalized->get_error_code();$result['status']='cleanup_failed';$result['terminal']=false;$result['continuation_required']=true;$result['do_not_report_complete']=true;}
                 }
@@ -2881,6 +2886,8 @@ final class PRSTUDIO_UC_MCP_V5 {
             }
             foreach(array('result','steps','results','items') as $key){if(isset($value[$key]))$walk($value[$key]);}
         };$walk($result);
+        if(!$candidates)return array();
+        $apply=static function()use($candidates,$work_id,$owner_hash):array{
         $events=array();
         foreach(array_slice($candidates,0,16) as $candidate){
             $bound_id=$work_id!==''?$work_id:PRSTUDIO_UC_Work_Session::owned_file_work((string)$candidate['path'],$owner_hash);
@@ -2891,6 +2898,9 @@ final class PRSTUDIO_UC_MCP_V5 {
         }
         if(!$events)return array();
         return count($events)===1?$events[0]:array('events'=>$events,'auto_finalized'=>(bool)array_filter($events,static fn($e)=>!empty($e['auto_finalized'])));
+        };
+        $events=PRSTUDIO_UC_Work_Session::with_lifecycle_mutex($apply);
+        return is_wp_error($events)?array('recognized'=>false,'auto_finalized'=>false,'reason'=>$events->get_error_code(),'work_id'=>$work_id):$events;
     }
 
     private static function exact_browser_tool(array $compiled): bool {
@@ -2929,51 +2939,90 @@ final class PRSTUDIO_UC_MCP_V5 {
     private static function result_execution_signals($value,int $depth=0): array {
         if($depth>10||!is_array($value))return array();
         $signals=array();
-        foreach(array('executed','mutated') as $key){if(array_key_exists($key,$value)&&is_bool($value[$key]))$signals[$key]=$value[$key];}
-        foreach(array('_control_outcome','control_outcome','details','error','result','partial') as $key){
+        foreach(array('executed','mutated','committed','verified') as $key){if(array_key_exists($key,$value)&&is_bool($value[$key]))$signals[$key]=$value[$key];}
+        if(is_bool($value['verification']['ok']??null))$signals['verified']=($signals['verified']??true)&&$value['verification']['ok'];
+        foreach(array('_control_outcome','control_outcome','details','error','result','partial','effect') as $key){
             if(!isset($value[$key])||!is_array($value[$key]))continue;
             $nested=self::result_execution_signals($value[$key],$depth+1);
-            foreach($nested as $signal=>$flag){if(!array_key_exists($signal,$signals))$signals[$signal]=$flag;}
+            foreach($nested as $signal=>$flag){
+                // Positive effect evidence and negative verification evidence win conflicts.
+                if(!array_key_exists($signal,$signals))$signals[$signal]=$flag;
+                else $signals[$signal]='verified'===$signal?($signals[$signal]&&$flag):($signals[$signal]||$flag);
+            }
         }
         return $signals;
     }
 
+    /** A native file receipt must match the work's registered after-hash.
+     * This proves execution occurred, not that the requested effect is verified.
+     */
+    private static function recorded_file_execution(array $result,array $work,int $depth=0): bool {
+        if($depth>10)return false;
+        $path=$result['path']??null;$sha=$result['after_sha256']??null;
+        if(is_string($path)&&is_string($sha)&&preg_match('/^[a-f0-9]{64}$/i',$sha)){
+            $path=ltrim(str_replace(chr(92),'/',$path),'/');
+            foreach((array)($work['finalization_gate']['files']??array()) as $row){
+                if(is_array($row)&&$path===ltrim(str_replace(chr(92),'/',(string)($row['resource']??'')),'/')
+                    &&hash_equals(strtolower((string)($row['after_sha256']??'')),strtolower($sha)))return true;
+            }
+        }
+        foreach(array('result','details','partial','_control_outcome','control_outcome') as $key)
+            if(is_array($result[$key]??null)&&self::recorded_file_execution($result[$key],$work,$depth+1))return true;
+        return false;
+    }
+
     /** Persist a command checkpoint without coupling resume state to a chat turn. */
-    private static function checkpoint_command(array $compiled,$result,array $args,string $owner_hash): void {
-        if(!class_exists('PRSTUDIO_UC_Work_Session')||!method_exists('PRSTUDIO_UC_Work_Session','checkpoint_for')) return;
+    private static function checkpoint_command(array $compiled,$result,array $args,string $owner_hash): ?array {
+        if(!class_exists('PRSTUDIO_UC_Work_Session')||!method_exists('PRSTUDIO_UC_Work_Session','checkpoint_for')) return null;
         $work_id = (string)($args['work_id'] ?? '');
-        if ('' === $work_id || self::compiled_route_read_only($compiled)) return;
-        $active=PRSTUDIO_UC_Work_Session::resolve($work_id); if(!$active)return;
+        if ('' === $work_id) return null;
+        $active=PRSTUDIO_UC_Work_Session::resolve($work_id); if(!$active)return null;
         $requested_step=sanitize_key((string)($args['facet']??''));
+        $read_only=self::compiled_route_read_only($compiled);
+        // Only a named, explicitly read-only plan phase may advance a read checkpoint.
+        // Ordinary observations and another client's reads cannot close a work.
+        if($read_only){
+            $planned_read=false;
+            foreach((array)($active['plan']??array()) as $row){
+                if(is_array($row)&&''!==$requested_step&&($row['id']??'')===$requested_step&&'read'===($row['requested_effect']??'')){$planned_read=true;break;}
+            }
+            if(!$planned_read)return null;
+        }
         $plan_ids=array(); foreach((array)($active['plan']??array()) as $stream){if(is_array($stream)&&!empty($stream['id']))$plan_ids[]=(string)$stream['id'];}
         $step=(''!==$requested_step&&in_array($requested_step,$plan_ids,true))
             ? $requested_step
             : sanitize_key((string)($compiled['workstream_id']??$compiled['intent']??$compiled['capability']??$compiled['workflow_id']??$compiled['tool']??'command'));
         if(''===$step)$step='command';
         $details=array('kind'=>(string)($compiled['kind']??''),'tool'=>(string)($compiled['tool']??''),'capability'=>(string)($compiled['capability']??''),'workflow_id'=>(string)($compiled['workflow_id']??''));
-        $state='completed';
+        $details['read_only']=$read_only;
+        $state='completed_unverified';
         if(is_wp_error($result)){
             $state='failed';$error_data=$result->get_error_data();$details['error']=array('code'=>$result->get_error_code(),'message'=>$result->get_error_message());
             $probe=is_array($error_data)?$error_data:array();$nested=is_array($probe['details']??null)?$probe['details']:array();
-            if(array_key_exists('executed',$probe))$details['execution_observed']=(bool)$probe['executed'];
-            elseif(array_key_exists('executed',$nested))$details['execution_observed']=(bool)$nested['executed'];
+            $signals=self::result_execution_signals($probe);
+            if(array_key_exists('executed',$signals))$details['execution_observed']=$signals['executed'];
             elseif(in_array($result->get_error_code(),array('schema_validation_failed','capability_not_found','capability_executor_invalid','capability_executor_missing','wpaib_content_no_mutation_fields','wpaib_content_argument_conflict','wpaib_patch_count_mismatch','wpaib_file_conflict','wpaib_patch_search_required','wpaib_patch_search_hash_mismatch','wpaib_patch_path_invalid','wpaib_symlink_patch_refused','wpaib_patch_php_invalid','wpaib_patch_read_failed'),true))$details['execution_observed']=false;
-            if(array_key_exists('mutated',$probe))$details['mutated']=(bool)$probe['mutated'];elseif(array_key_exists('mutated',$nested))$details['mutated']=(bool)$nested['mutated'];
+            if(array_key_exists('mutated',$signals))$details['mutated']=$signals['mutated'];
+            if(array_key_exists('committed',$signals))$details['committed']=$signals['committed'];
+            $details['terminal']=true;
         }
         elseif(is_array($result)){
             $verification=is_array($result['verification']??null)?$result['verification']:array();
             $signals=self::result_execution_signals($result);
             if(array_key_exists('executed',$signals))$details['execution_observed']=(bool)$signals['executed'];
-            if(array_key_exists('mutated',$signals))$details['mutated']=(bool)$signals['mutated'];
+            elseif(!$read_only&&false!==($result['ok']??null)&&self::recorded_file_execution($result,$active))$details['execution_observed']=true;
+            if(array_key_exists('mutated',$signals))$details['mutated']=$signals['mutated'];
+            if(array_key_exists('committed',$signals))$details['committed']=$signals['committed'];
+            $details['terminal']=false!==($result['terminal']??null);
             $result_status=strtolower((string)($result['status']??''));
             $nested_error=is_array($result['error']??null)?$result['error']:array();
-            if(in_array($result_status,array('technical_error','failed','error','cancelled','expired'),true)||(!empty($nested_error['code'])&&false===($signals['executed']??null)))$state='failed';
-            elseif(false===($result['terminal']??null)||in_array($result_status,array('pending','queued','waiting','running'),true)||!empty($result['continuation_required']))$state='pending';
-            elseif(!empty($result['postcondition_verified'])||'verified'===(string)($result['verification_status']??'')||true===($verification['ok']??null))$state='verified';
-            elseif(!empty($result['do_not_report_complete'])||in_array((string)($result['status']??''),array('awaiting_visual_verification','awaiting_visual_evidence','verification_failed'),true))$state='awaiting_verification';
-            elseif(!empty($result['readback_required_before_retry'])||'executed_unverified'===(string)($result['write_outcome']??''))$state='completed_unverified';
-            elseif(!empty($result['verified']))$state='verified';
-            elseif(!empty($result['mutation_blocked']))$state='skipped';
+            if(false!==($result['terminal']??null)&&in_array($result_status,array('technical_error','failed','error','cancelled','expired','dead_letter'),true))$state='failed';
+            elseif(!empty($result['do_not_report_complete'])||in_array($result_status,array('awaiting_visual_verification','awaiting_visual_evidence','verification_failed'),true))$state='awaiting_verification';
+            elseif(!empty($result['readback_required_before_retry'])||'executed_unverified'===(string)($result['write_outcome']??'')||'execution_result_unverified'===$result_status)$state='completed_unverified';
+            elseif(false===($result['terminal']??null)||in_array($result_status,array('pending','queued','waiting','running','waiting_for_browser','ready'),true)||!empty($result['continuation_required']))$state='pending';
+            elseif(false===($result['ok']??null)||!empty($nested_error['code'])||!empty($result['mutation_blocked']))$state='failed';
+            elseif(false!==($signals['verified']??null)&&false!==($signals['executed']??null)&&false!==($result['postcondition_verified']??null)&&(!empty($result['postcondition_verified'])||'verified'===(string)($result['verification_status']??'')||true===($signals['verified']??null)))$state='verified';
+            elseif($read_only&&true===($result['ok']??null)&&'completed'===$result_status&&false!==($signals['verified']??null))$state='completed';
             $details['status']=(string)($result['status']??'');
             $details['write_outcome']=(string)($result['write_outcome']??'');
             $details['readback_required_before_retry']=!empty($result['readback_required_before_retry']);
@@ -2986,7 +3035,40 @@ final class PRSTUDIO_UC_MCP_V5 {
             }
         }
         $key=trim((string)($args['idempotency_key']??''));
-        try{PRSTUDIO_UC_Work_Session::checkpoint_for($work_id,$step,$state,$details,$key,$owner_hash);}catch(Throwable $ignored){}
+        try{
+            $saved=PRSTUDIO_UC_Work_Session::checkpoint_for($work_id,$step,$state,$details,$key,$owner_hash);
+            if(!is_array($saved))return null;
+            if(!$saved)return array('work_id'=>$work_id,'checkpoint_saved'=>false,'error'=>'prstudio_work_checkpoint_not_persisted');
+            $receipt=(array)($saved['completion_receipt']??array());
+            return array('work_id'=>$work_id,'checkpoint_saved'=>true,'work_released'=>!empty($receipt['work_released'])||!empty($saved['auto_reaped']),
+                'work_status'=>(string)($saved['status']??'active'),'completion_receipt'=>$receipt);
+        }catch(Throwable $error){
+            return array('work_id'=>$work_id,'checkpoint_saved'=>false,'error'=>'prstudio_work_checkpoint_not_persisted');
+        }
+    }
+
+    /** Expose lifecycle failure separately from the already-dispatched effect.
+     * Never advise a replay just because checkpoint persistence failed.
+     */
+    private static function attach_checkpoint_outcome($result,?array $lifecycle){
+        if(!$lifecycle)return $result;
+        $id=(string)$lifecycle['work_id'];
+        $failed=empty($lifecycle['checkpoint_saved']);
+        if(is_wp_error($result)){
+            $data=(array)$result->get_error_data();$data['work_id']=$id;$data['work_lifecycle']=$lifecycle;
+            if($failed){$data['retryable']=false;$data['do_not_repeat_mutation']=true;}
+            $result->add_data($data);return $result;
+        }
+        if(!is_array($result))return $result;
+        $result['work_id']=$id;$result['_work_lifecycle']=$lifecycle;
+        if($failed||('active'===($lifecycle['work_status']??'')&&!self::continuity_is_active($result))){
+            $result['status']=$failed?'work_checkpoint_failed':'work_recovery_required';
+            $result['terminal']=false;$result['continuation_required']=true;$result['do_not_report_complete']=true;
+            $result['do_not_repeat_mutation']=true;
+            $result['next_action']=array('tool'=>'prstudio_recover','arguments'=>array('operation'=>'work_status','work_id'=>$id),
+                'instruction'=>'Inspect the original work and reconcile its recorded effect; do not replay the mutation.');
+        }
+        return $result;
     }
 
     /** Return the next persisted workstream as an executable prstudio_command continuation. */
@@ -3674,7 +3756,18 @@ final class PRSTUDIO_UC_MCP_V5 {
         try {
             if('prstudio_command'===$name&&PRSTUDIO_UC_Execution_Guard::simulation($args))return self::preflight_plan(self::compile_control_command($args),$args);
             if('prstudio_command'===$name&&!empty($args['read_only'])){$resolved=self::compile_control_command($args);if(!empty($resolved['compiled'])&&!self::compiled_route_read_only($resolved))return new WP_Error('read_only_intent_cannot_escalate_to_mutation','Read-only request cannot dispatch the resolved mutation.',array('status'=>409,'executed'=>false,'mutated'=>false,'plan'=>self::preflight_plan($resolved,$args)['plan']));}
-            return self::call_tool_unguarded($name,$args,$auth);
+            $call=static fn()=>self::call_tool_unguarded($name,$args,$auth);
+            if(class_exists('PRSTUDIO_UC_Work_Session')&&method_exists('PRSTUDIO_UC_Work_Session','with_lifecycle_mutex')){
+                $bound=!empty($args['work_id'])||str_starts_with((string)($args['job_id']??''),'work_');
+                $guarded='prstudio_submit'===$name||(in_array($name,array('prstudio_recover','prstudio_cancel'),true)&&$bound);
+                if('prstudio_command'===$name){
+                    $route=self::compile_control_command($args);
+                    $guarded=$bound||(!self::command_read_only_requested($args)&&
+                        (empty($route['compiled'])||self::needs_wordpress_work($route,$args)));
+                }
+                if($guarded)return PRSTUDIO_UC_Work_Session::with_lifecycle_mutex($call);
+            }
+            return $call();
         } finally { PRSTUDIO_UC_Execution_Guard::leave(); }
     }
     private static function call_tool_unguarded(string $name,array $args,array $auth) {
@@ -3842,7 +3935,7 @@ final class PRSTUDIO_UC_MCP_V5 {
                 }
                 $result=self::execute_compiled_command($compiled,$auth,$args);
                 if(is_wp_error($result)){
-                    self::checkpoint_command($compiled,$result,$args,self::owner_hash($auth));
+                    $result=self::attach_checkpoint_outcome($result,self::checkpoint_command($compiled,$result,$args,self::owner_hash($auth)));
                     self::continuity_save($auth,$args,$compiled,$result);
                     return $result;
                 }
@@ -3857,7 +3950,7 @@ final class PRSTUDIO_UC_MCP_V5 {
                     }
                 }
                 $result=self::apply_visual_completion_gate($compiled,$result,$args,self::owner_hash($auth));
-                self::checkpoint_command($compiled,$result,$args,self::owner_hash($auth));
+                $lifecycle=self::checkpoint_command($compiled,$result,$args,self::owner_hash($auth));
                 if (is_array($result) && class_exists('PRSTUDIO_UC_Work_Session') && PRSTUDIO_UC_Work_Session::is_redirect_operation((string)($compiled['capability']??'')) && !empty($args['work_id'])) {
                     $pending=PRSTUDIO_UC_Work_Session::get($args['work_id']);
                     if (!empty($pending['checkpoint']['last_details']['redirect'])) {
@@ -3869,6 +3962,7 @@ final class PRSTUDIO_UC_MCP_V5 {
                     }
                 }
                 $result=self::attach_workstream_continuation($result,$args,self::owner_hash($auth));
+                $result=self::attach_checkpoint_outcome($result,$lifecycle);
                 self::continuity_save($auth,$args,$compiled,$result);
                 return $result;
             }

@@ -82,3 +82,44 @@ try {
 } finally {
     PRSTUDIO_UC_Store::revoke_device($device);
 }
+
+
+// Exercise the actual WordPress administrator capability and independent
+// database connection lock on the disposable WordPress fixture.
+$priorUser = get_current_user_id();
+$admins = get_users(['role'=>'administrator','number'=>1,'fields'=>'ID']);
+demand_recovery(count($admins)===1,'isolated WordPress has an administrative reviewer');
+$legacy = PRSTUDIO_UC_Work_Session::begin(['force'=>true,'objective'=>'interrupted verified work fixture','scope'=>['wordpress'],'_owner_hash'=>$owner]);
+$legacyId = $legacy['work_id'];
+$lockConnection = null;
+$held = false;
+try {
+    $all = get_option('prstudio_uc_active_works', []);
+    $details = ['execution_observed'=>true,'mutated'=>true,'terminal'=>true,'read_only'=>false];
+    $all[$legacyId]['step_journal'] = ['legacy-fixture'=>['step_id'=>'legacy_write','state'=>'verified','details'=>$details]];
+    $all[$legacyId]['checkpoint'] = ['last_step'=>'legacy_write','last_state'=>'verified','last_details'=>$details];
+    update_option('prstudio_uc_active_works',$all,false);
+    wp_set_current_user(0);
+    $denied = PRSTUDIO_UC_Work_Session::admin_reconcile_work($legacyId,'invalid');
+    demand_recovery(is_wp_error($denied)&&$denied->get_error_code()==='prstudio_work_admin_required','real WordPress denies unauthenticated recovery');
+    wp_set_current_user((int)$admins[0]);
+    $rows = array_values(array_filter(PRSTUDIO_UC_Work_Session::admin_recovery_rows(),static fn($r)=>$r['work_id']===$legacyId));
+    demand_recovery(count($rows)===1&&$rows[0]['can_reconcile'],'real administrator sees the recorded terminal proof');
+    global $wpdb;
+    $name='rpsuite-work-'.substr(hash('sha256',DB_NAME.'|'.$wpdb->prefix),0,40);
+    $lockConnection = new wpdb(DB_USER,DB_PASSWORD,DB_NAME,DB_HOST);
+    $held = '1' === (string)$lockConnection->get_var($lockConnection->prepare('SELECT GET_LOCK(%s, 0)',$name));
+    demand_recovery($held,'independent database session acquired lifecycle mutex');
+    $busy=PRSTUDIO_UC_Work_Session::admin_reconcile_work($legacyId,$rows[0]['revision']);
+    demand_recovery(is_wp_error($busy)&&$busy->get_error_code()==='prstudio_work_lifecycle_busy'&&PRSTUDIO_UC_Work_Session::get($legacyId),'actual database mutex prevents competing recovery');
+    $lockConnection->get_var($lockConnection->prepare('SELECT RELEASE_LOCK(%s)',$name));
+    $held=false;
+    $done=PRSTUDIO_UC_Work_Session::admin_reconcile_work($legacyId,$rows[0]['revision']);
+    demand_recovery(!is_wp_error($done)&&!empty($done['work_released'])&&!PRSTUDIO_UC_Work_Session::get($legacyId),'actual WordPress recovery releases the verified foreign work');
+    demand_recovery(!empty(PRSTUDIO_UC_Work_Session::completion_receipt($legacyId,$owner)['verified']),'actual WordPress retains the original owner receipt');
+} finally {
+    if($held&&$lockConnection)$lockConnection->get_var($lockConnection->prepare('SELECT RELEASE_LOCK(%s)',$name));
+    if($lockConnection)$lockConnection->close();
+    wp_set_current_user($priorUser);
+    if(PRSTUDIO_UC_Work_Session::get($legacyId))PRSTUDIO_UC_Work_Session::abort(['work_id'=>$legacyId]);
+}

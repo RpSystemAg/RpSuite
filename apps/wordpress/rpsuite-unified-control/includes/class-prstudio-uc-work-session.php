@@ -21,6 +21,30 @@ final class PRSTUDIO_UC_Work_Session {
     private const MAX_ACTIVE_STRING_BYTES = 16384;
     private const MAX_ACTIVE_WORKS = 16;
 
+    private static int $lifecycle_mutex_depth=0;
+
+    /** Serialize primary work-bound dispatch and administrative reconciliation.
+     * The database connection releases this lock if PHP is interrupted.
+     * A busy lock means an in-flight request, not an orphan to be discarded.
+     */
+    public static function with_lifecycle_mutex(callable $action) {
+        if(self::$lifecycle_mutex_depth>0)return $action();
+        global $wpdb;
+        if(!is_object($wpdb)||!defined('DB_NAME')||!method_exists($wpdb,'get_var'))
+            return new WP_Error('prstudio_work_lifecycle_unavailable','Work lifecycle mutex unavailable.',array('status'=>503,'executed'=>false,'mutated'=>false));
+        $name='rpsuite-work-'.substr(hash('sha256',DB_NAME.'|'.$wpdb->prefix),0,40);
+        if('1'!==(string)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 0)',$name)))
+            return new WP_Error('prstudio_work_lifecycle_busy','A work-bound request is still in flight.',array('status'=>409,'executed'=>false,'mutated'=>false,'retryable'=>true));
+        self::$lifecycle_mutex_depth++;
+        try{
+            foreach(array(self::WORKS_OPTION,self::ACTIVE_OPTION,'alloptions','notoptions') as $key)wp_cache_delete($key,'options');
+            return $action();
+        }finally{
+            self::$lifecycle_mutex_depth--;
+            $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$name));
+        }
+    }
+
     public static function root(): string { return PRSTUDIO_UC_Storage::root(); }
     public static function backup_root(): string { return PRSTUDIO_UC_Storage::root(); }
     public static function cache_root(): string { return PRSTUDIO_UC_Storage::root(); }
@@ -72,13 +96,15 @@ final class PRSTUDIO_UC_Work_Session {
             if(isset($work['plan'])&&is_array($work['plan']))foreach($work['plan'] as $i=>$row){if(is_array($row))unset($work['plan'][$i]['command']);}
             $json=wp_json_encode($work,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE);
         }
-        if(!is_string($json)||strlen($json)>self::MAX_ACTIVE_STATE_BYTES){$work=array_intersect_key($work,array_flip(array('work_id','_owner_hash','description','objective','objective_fingerprint','scope','status','started_gmt','updated_gmt','captured_files','changes','completion_contract','checkpoint','anti_crash','storage_policy','finalization_gate','recovery_required','automatic_rollback')));$work['state_compacted']=true;}
+        if(!is_string($json)||strlen($json)>self::MAX_ACTIVE_STATE_BYTES){$work=array_intersect_key($work,array_flip(array('work_id','_owner_hash','description','objective','objective_fingerprint','scope','status','started_gmt','updated_gmt','captured_files','changes','completion_contract','checkpoint','anti_crash','storage_policy','finalization_gate','recovery_required','automatic_rollback','effect_may_have_occurred','state_compacted','history_incomplete','prior_effects_verified')));$work['state_compacted']=true;}
         return $work;
     }
     private static function save( array $work, bool $activate = true ): void {
         $id=self::clean_id((string)($work['work_id']??''));if(''===$id)return;$work['work_id']=$id;$work=self::compact_work($work);$all=self::all_works();$all[$id]=$work;
-        if(count($all)>self::MAX_ACTIVE_WORKS){uasort($all,static fn($a,$b)=>strcmp((string)($b['updated_gmt']??''),(string)($a['updated_gmt']??'')));$keep=array();foreach($all as $wid=>$row){if(count($keep)>=self::MAX_ACTIVE_WORKS)break;$keep[$wid]=$row;}$all=$keep;}
-        update_option(self::WORKS_OPTION,$all,false);if($activate)update_option(self::ACTIVE_OPTION,$id,false);
+        // Never evict a live work handle to make room for a different objective.
+        update_option(self::WORKS_OPTION,$all,false);
+        if((self::all_works()[$id]??null)!==$work)throw new RuntimeException('prstudio_work_checkpoint_not_persisted');
+        if($activate)update_option(self::ACTIVE_OPTION,$id,false);
     }
     private static function remove_work( string $work_id ): void {
         $work_id=self::clean_id($work_id);$all=self::all_works();unset($all[$work_id]);if($all)update_option(self::WORKS_OPTION,$all,false);else delete_option(self::WORKS_OPTION);
@@ -101,6 +127,7 @@ final class PRSTUDIO_UC_Work_Session {
 
     public static function begin( array $args ): array {
         $current=self::active(); if($current&&'active'===($current['status']??'')&&empty($args['force']))return$current;
+        if(count(self::all_works())>=self::MAX_ACTIVE_WORKS)throw new RuntimeException('prstudio_active_work_capacity');
         $id=self::id();$scope=array_values(array_unique(array_filter(array_map('sanitize_key',(array)($args['scope']??array('wordpress'))))));$objective=sanitize_text_field((string)($args['objective']??$args['description']??''));
         $work=array(
             'work_id'=>$id,'description'=>sanitize_text_field((string)($args['description']??'Lavoro MCP')),
@@ -131,20 +158,210 @@ final class PRSTUDIO_UC_Work_Session {
         foreach($existing as $item)if(in_array($item,$requested,true))return true;
         return false;
     }
-    private static function terminal_nonpersistent_work( array $work ): bool {
-        $scope=array_values(array_unique(array_filter(array_map('sanitize_key',(array)($work['scope']??array())))));
-        if(!empty($work['recovery_required'])||!empty($work['captured_files'])||!empty($work['changes']))return false;
-        $gate=is_array($work['finalization_gate']??null)?$work['finalization_gate']:array();
-        if(!empty($gate['files'])||(int)($gate['expected_files']??0)>0)return false;
-        $checkpoint=is_array($work['checkpoint']??null)?$work['checkpoint']:array();
-        $state=sanitize_key((string)($checkpoint['last_state']??''));
-        if(!in_array($state,array('failed','cancelled','expired','technical_error','error','interrupted'),true))return false;
-        // Browser-only failures are ephemeral by definition. Persistent scopes may
-        // also be reaped, but only with explicit evidence that execution never
-        // started. This preserves fail-closed behavior for ambiguous failures.
-        if($scope===array('browser'))return true;
-        $details=is_array($checkpoint['last_details']??null)?$checkpoint['last_details']:array();
-        return array_key_exists('execution_observed',$details) && false === $details['execution_observed'];
+    private static function checkpoint_outcome( array $entry ): string {
+        $state=(string)($entry['state']??'');$details=(array)($entry['details']??array());
+        if('verified'===$state)return empty($details['read_only'])?'verified_effect':'no_effect';
+        if(!empty($details['read_only'])&&'completed'===$state)return 'no_effect';
+        if(in_array($state,array('failed','cancelled','expired','technical_error','error','interrupted'),true)
+            && false!==($details['terminal']??null) && false===($details['execution_observed']??null)
+            && true!==($details['mutated']??null) && true!==($details['committed']??null))return 'no_effect';
+        return 'uncertain';
+    }
+
+    /** A bounded journal must never erase the fact that an effect is unresolved. */
+    private static function settled_effects( array $work ): ?array {
+        if(!empty($work['state_compacted'])||!empty($work['history_incomplete']))return null;
+        $prior_verified=!empty($work['prior_effects_verified']);
+        foreach((array)($work['step_journal']??array()) as $entry){
+            if(!is_array($entry))return null;
+            $outcome=self::checkpoint_outcome($entry);
+            if('uncertain'===$outcome)return null;
+            if('verified_effect'===$outcome)$prior_verified=true;
+        }
+        return array('prior_effects_verified'=>$prior_verified);
+    }
+
+    private static function has_special_completion_gate( array $work, bool $include_changes=true ): bool {
+        $gate=(array)($work['finalization_gate']??array());$contract=(array)($work['completion_contract']??array());
+        return !empty($work['recovery_required'])||!empty($work['captured_files'])||($include_changes&&!empty($work['changes']))
+            ||is_file(self::prechange_path((string)($work['work_id']??'')))||!empty($gate['files'])
+            ||(int)($gate['expected_files']??0)>0||!empty($contract['visual_evidence_required'])
+            ||'visual_change'===($contract['type']??'')||self::is_redirect_operation((string)($work['checkpoint']['last_details']['capability']??''));
+    }
+
+    private static function settled_failure( array $work ): ?array {
+        if(self::has_special_completion_gate($work))return null;
+        $checkpoint=(array)($work['checkpoint']??array());
+        $last=array('state'=>$checkpoint['last_state']??'','details'=>$checkpoint['last_details']??array());
+        if(!in_array($last['state'],array('failed','cancelled','expired','technical_error','error','interrupted'),true))return null;
+        if('no_effect'!==self::checkpoint_outcome($last))return null;
+        // Pending/uncertain earlier phases are not canceled by a later failure.
+        $settled=self::settled_effects($work);
+        if(null===$settled)return null;
+        if(!empty($work['effect_may_have_occurred'])&&empty($settled['prior_effects_verified']))return null;
+        return $settled;
+    }
+
+    private static function release_settled_failure( array $work ): array {
+        $settled=self::settled_failure($work);
+        if(null===$settled)return array();
+        $id=(string)$work['work_id'];$owner=(string)($work['_owner_hash']??'');
+        $work['status']='failed';$work['completed_gmt']=gmdate('c');
+        $work['termination_reason']=!empty($settled['prior_effects_verified'])?'settled_partial_failure':'definitive_pre_execution_failure';
+        $work['prior_effects_verified']=$settled['prior_effects_verified'];
+        $args=array('_owner_hash'=>$owner,'_release_pending'=>true);
+        $receipt=self::store_completion_receipt($work,$args);
+        if(empty($receipt['receipt_saved']))return array();
+        self::remove_work($id);
+        if(self::get($id))return array();
+        $receipt=self::store_completion_receipt($work,array('_owner_hash'=>$owner));
+        $work['completion_receipt']=$receipt;$work['auto_reaped']=true;
+        return $work;
+    }
+
+    /** Only persisted terminal evidence is sufficient for owner-independent release.
+     * File, visual, redirect, compacted and uncertain work requires its own verifier.
+     */
+    private static function verified_terminal_ready(array $work): bool {
+        if('active'!==($work['status']??'')||self::has_special_completion_gate($work,false)||empty($work['step_journal'])||null===self::settled_effects($work))return false;
+        $last=(array)($work['checkpoint']??array());
+        if('verified'!==($last['last_state']??'')&&!(('completed'===($last['last_state']??''))&&!empty($last['last_details']['read_only'])))return false;
+        foreach((array)($work['plan']??array()) as $row){
+            if(!is_array($row))return false;
+            if('verified'===($row['status']??''))continue;
+            if('read'===($row['requested_effect']??'')&&'completed'===($row['status']??''))continue;
+            return false;
+        }
+        foreach((array)$work['step_journal'] as $entry){
+            if(!empty($entry['details']['read_only']))continue;
+            if('verified_effect'!==self::checkpoint_outcome($entry))return false;
+        }
+        return true;
+    }
+
+    /** A rendered proof is valid only for the exact persistent effects observed.
+     * Readback metadata may change later; mutations, plans or contracts may not.
+     */
+    private static function visual_effect_fingerprint(array $work): string {
+        $writes=array();
+        foreach((array)($work['step_journal']??array()) as $key=>$entry)
+            if(is_array($entry)&&empty($entry['details']['read_only']))$writes[$key]=$entry;
+        $plan=array();
+        foreach((array)($work['plan']??array()) as $row)
+            if(is_array($row)&&'read'!==($row['requested_effect']??''))$plan[]=$row;
+        $files=array();
+        foreach((array)($work['finalization_gate']['files']??array()) as $key=>$row)
+            if(is_array($row))$files[$key]=array('resource'=>$row['resource']??'','after_sha256'=>$row['after_sha256']??'');
+        return hash('sha256',(string)wp_json_encode(array($writes,$plan,$files,$work['changes']??array(),
+            $work['captured_files']??array(),$work['completion_contract']??array()),JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE));
+    }
+
+    private static function visual_effects_settled(array $work): bool {
+        if(!empty($work['state_compacted'])||!empty($work['history_incomplete'])||!empty($work['recovery_required']))return false;
+        $writes=0;$awaiting=0;$awaiting_step='';
+        foreach((array)($work['step_journal']??array()) as $entry){
+            if(!is_array($entry))return false;
+            if(!empty($entry['details']['read_only']))continue;
+            $writes++;
+            if('verified_effect'===self::checkpoint_outcome($entry))continue;
+            if('awaiting_verification'!==($entry['state']??'')||true!==($entry['details']['execution_observed']??null))return false;
+            if(++$awaiting>1)return false;
+            $awaiting_step=(string)($entry['step_id']??'');
+        }
+        if(!$writes)return false;
+        foreach((array)($work['plan']??array()) as $row){
+            if(!is_array($row))return false;
+            if('read'===($row['requested_effect']??''))continue;
+            if('verified'===($row['status']??''))continue;
+            if('awaiting_verification'===($row['status']??'')&&$awaiting===1&&($row['id']??'')===$awaiting_step)continue;
+            return false;
+        }
+        return true;
+    }
+
+    private static function visual_reconciliation_arguments(array $work): ?array {
+        $contract=(array)($work['completion_contract']??array());
+        if(empty($contract['visual_evidence_required'])&&'visual_change'!==($contract['type']??''))return null;
+        $proof=(array)($work['visual_completion_proof']??array());
+        if('active'!==($work['status']??'')||empty($proof['effect_fingerprint'])||!self::visual_effects_settled($work)
+            ||!hash_equals($proof['effect_fingerprint'],self::visual_effect_fingerprint($work)))return null;
+        $gate=(array)($work['finalization_gate']??array());
+        if(!empty($work['captured_files'])&&empty($gate['files']))return null;
+        if(!empty($gate['files'])||!empty($gate['expected_files'])){
+            $verified=self::refresh_finalization_gate($work);
+            if(empty($verified['ready']))return null;
+            $registered=array_column((array)$verified['files'],'resource');
+            foreach((array)($work['captured_files']??array()) as $file)
+                if(!is_array($file)||!in_array(self::normalize_resource((string)($file['path']??'')),$registered,true))return null;
+        }
+        return array('work_id'=>(string)$work['work_id'],'postcondition_verified'=>true,'visual_evidence_verified'=>true,
+            'connectivity_verified'=>true,'verified'=>true,'_owner_hash'=>(string)($work['_owner_hash']??''),
+            'public_url'=>(string)($proof['public_url']??''),'public_expected_text'=>(string)($proof['public_expected_text']??''),
+            'public_previous_text'=>(string)($proof['public_previous_text']??''));
+    }
+
+    /** Invoked by the MCP rendered-postcondition verifier, not by a client assertion. */
+    public static function complete_verified_visual(string $id,string $owner_hash,array $witness) {
+        $work=self::get($id);
+        if(!$work||'active'!==($work['status']??'')||!self::matches_owner($work,$owner_hash))
+            return new WP_Error('prstudio_work_missing','Active work not found.',array('status'=>404));
+        if(!self::visual_effects_settled($work))
+            return new WP_Error('prstudio_work_evidence_required','Other work effects still require reconciliation.',array('status'=>409,'work_id'=>$id));
+        $proof=array('effect_fingerprint'=>self::visual_effect_fingerprint($work),'observed_gmt'=>gmdate('c'));
+        foreach(array('public_url','public_expected_text','public_previous_text') as $key)
+            $proof[$key]=substr((string)($witness[$key]??''),0,2048);
+        $work['visual_completion_proof']=$proof;
+        self::save($work,false);
+        $args=self::visual_reconciliation_arguments(self::get($id));
+        if(null===$args)return new WP_Error('prstudio_file_readback_required','Rendered proof persisted; remaining file/effect verification is required.',array('status'=>409,'work_id'=>$id));
+        return self::finalize($args);
+    }
+
+    private static function reconcile_terminal_work(array $work): array {
+        if(self::settled_failure($work))return self::release_settled_failure($work);
+        $visual=self::visual_reconciliation_arguments($work);
+        if(null!==$visual){
+            $done=self::finalize($visual);
+            return is_wp_error($done)?array():$done;
+        }
+        if(!self::verified_terminal_ready($work))return array();
+        $done=self::finalize(array('work_id'=>(string)$work['work_id'],'postcondition_verified'=>true,
+            'connectivity_verified'=>true,'verified'=>true,'_owner_hash'=>(string)($work['_owner_hash']??'')));
+        return is_wp_error($done)?array():$done;
+    }
+
+    private static function recovery_revision(array $work): string {
+        return hash('sha256',(string)wp_json_encode($work,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE));
+    }
+
+    /** Administrator-only diagnostics; do not expose OAuth identities or rollback bytes. */
+    public static function admin_recovery_rows(): array {
+        if(!current_user_can('manage_options'))return array();
+        $rows=array();
+        foreach(self::all_works() as $work){
+            if(!is_array($work)||'active'!==($work['status']??''))continue;
+            $rows[]=array('work_id'=>(string)$work['work_id'],'scope'=>array_values((array)($work['scope']??array())),
+                'updated_gmt'=>(string)($work['updated_gmt']??''),'last_state'=>(string)($work['checkpoint']['last_state']??'unknown'),
+                'file_count'=>(int)($work['finalization_gate']['expected_files']??0),
+                'gate_state'=>(string)($work['finalization_gate']['state']??'unknown'),
+                'can_reconcile'=>null!==self::settled_failure($work)||self::verified_terminal_ready($work)||null!==self::visual_reconciliation_arguments($work),
+                'revision'=>self::recovery_revision($work));
+        }
+        return $rows;
+    }
+
+    public static function admin_reconcile_work(string $work_id,string $revision) {
+        if(!current_user_can('manage_options'))return new WP_Error('prstudio_work_admin_required','Administrator required.',array('status'=>403));
+        return self::with_lifecycle_mutex(static function()use($work_id,$revision){
+            $work=self::get($work_id);
+            if(!$work||'active'!==($work['status']??''))return new WP_Error('prstudio_work_missing','Active work not found.',array('status'=>404));
+            if(!hash_equals(self::recovery_revision($work),$revision))return new WP_Error('prstudio_work_revision_conflict','Work changed; inspect it again.',array('status'=>409));
+            if(null===self::settled_failure($work)&&!self::verified_terminal_ready($work)&&null===self::visual_reconciliation_arguments($work))
+                return new WP_Error('prstudio_work_evidence_required','Terminal proof is incomplete. Keep the work and rollback material.',array('status'=>409));
+            $done=self::reconcile_terminal_work($work);
+            if(!$done||self::get($work_id))return new WP_Error('prstudio_work_release_failed','Reconciliation did not release the work.',array('status'=>503));
+            return array('ok'=>true,'work_id'=>$work_id,'status'=>(string)$done['status'],'work_released'=>true);
+        });
     }
 
     public static function ensure_for_objective( string $objective, string $requested_work_id = '', array $scope = array('wordpress'), string $owner_hash = '' ) {
@@ -157,14 +374,14 @@ final class PRSTUDIO_UC_Work_Session {
         $fp=self::objective_fingerprint($objective);$active_other=array();$requested_scope=array_values(array_unique(array_filter(array_map('sanitize_key',$scope))));
         foreach(self::all_works() as $wid=>$c){
             if(!is_array($c)||'active'!==(string)($c['status']??''))continue;
+            if(self::$lifecycle_mutex_depth>0&&self::reconcile_terminal_work($c))continue;
             $cf=(string)($c['objective_fingerprint']??self::objective_fingerprint((string)($c['objective']??'')));
             if(''!==$fp&&''!==$cf&&hash_equals($cf,$fp)&&self::matches_owner($c,$owner_hash))return self::activate((string)$wid);
             // A terminal browser/session-only failure with no persistent mutation
             // must never poison the next objective. Discard only its ephemeral
             // work container; site changes are never rolled back implicitly.
-            if(self::terminal_nonpersistent_work($c)){
-                self::abort(array('work_id'=>(string)$wid,'restore_changes'=>false,'reason'=>'terminal_nonpersistent_work_superseded'));
-                continue;
+            if(self::settled_failure($c)){
+                if(self::release_settled_failure($c))continue;
             }
             if(!self::scopes_conflict((array)($c['scope']??array('wordpress')),$requested_scope))continue;
             $active_other=$c;break;
@@ -173,7 +390,7 @@ final class PRSTUDIO_UC_Work_Session {
             if(!self::matches_owner($active_other,$owner_hash)){
                 return new WP_Error('prstudio_foreign_work_conflict',
                     'Another authorization has an overlapping, unfinished persistent change. Inspect it using the original authorization or the WordPress administrator; unrelated browser and Local operations remain available.',
-                    array('status'=>409,'executed'=>false,'mutated'=>false,'committed'=>false,'retryable'=>false,'administrator_review_required'=>true,'automatic_rollback'=>false));
+                    array('status'=>409,'executed'=>false,'mutated'=>false,'committed'=>false,'retryable'=>false,'administrator_review_required'=>true,'automatic_rollback'=>false,'administrator_review_page'=>'tools.php?page=prstudio-unified-browser#prstudio-work-recovery'));
             }
             return new WP_Error(
                 'prstudio_active_work_requires_verification',
@@ -186,6 +403,7 @@ final class PRSTUDIO_UC_Work_Session {
                 )
             );
         }
+        if(count(self::all_works())>=self::MAX_ACTIVE_WORKS)return new WP_Error('prstudio_active_work_capacity','Active work capacity reached; reconcile existing work without eviction.',array('status'=>409,'executed'=>false,'mutated'=>false));
         return self::begin(array('description'=>''!==trim($objective)?$objective:'RpSuite work','objective'=>$objective,'scope'=>$scope,'force'=>true,'_owner_hash'=>$owner_hash));
     }
     public static function matches_owner( array $work, string $owner_hash ): bool {
@@ -206,19 +424,39 @@ final class PRSTUDIO_UC_Work_Session {
     public static function set_completion_contract( string $work_id, array $contract ): array { $w=self::resolve($work_id);if(!$w)return array();$w['completion_contract']=$contract;if('active'===(string)($w['status']??''))self::save($w,false);return$w; }
     public static function checkpoint( string $step_id,string $state,array $details=array(),string $idempotency_key='' ): array { return self::checkpoint_for((string)(self::active()['work_id']??''),$step_id,$state,$details,$idempotency_key); }
     public static function checkpoint_for( string $work_id,string $step_id,string $state,array $details=array(),string $idempotency_key='',string $owner_hash='' ): array {
-        $w=self::get($work_id);if(!$w||'active'!==(string)($w['status']??'')||!self::matches_owner($w,$owner_hash))return array();$step_id=sanitize_key($step_id);$state=sanitize_key($state);if(!isset($w['step_journal'])||!is_array($w['step_journal']))$w['step_journal']=array();$key=''!==$idempotency_key?hash('sha256',$step_id.'|'.$idempotency_key):hash('sha256',$step_id);$w['step_journal'][$key]=array('step_id'=>$step_id,'state'=>$state,'details'=>$details,'gmt'=>gmdate('c'));if(count($w['step_journal'])>32)$w['step_journal']=array_slice($w['step_journal'],-32,null,true);
+        $w=self::get($work_id);if(!$w||'active'!==(string)($w['status']??'')||!self::matches_owner($w,$owner_hash))return array();$step_id=sanitize_key($step_id);$state=sanitize_key($state);if(!isset($w['step_journal'])||!is_array($w['step_journal']))$w['step_journal']=array();$key=''!==$idempotency_key?hash('sha256',$step_id.'|'.$idempotency_key):hash('sha256',$step_id);// Preserve evidence across same-key replacement and bounded journal retention.
+        foreach($w['step_journal'] as $entry){
+            $prior=(array)($entry['details']??array());
+            if(empty($prior['read_only'])&&(false!==($prior['execution_observed']??null)||true===($prior['mutated']??null)||true===($prior['committed']??null)))$w['effect_may_have_occurred']=true;
+        }
+        if(empty($details['read_only'])&&(false!==($details['execution_observed']??null)||true===($details['mutated']??null)||true===($details['committed']??null)))$w['effect_may_have_occurred']=true;
+        $next_entry=array('step_id'=>$step_id,'state'=>$state,'details'=>$details,'gmt'=>gmdate('c'));
+        if(isset($w['step_journal'][$key])){
+            $prior_outcome=self::checkpoint_outcome($w['step_journal'][$key]);$next_outcome=self::checkpoint_outcome($next_entry);
+            if('verified_effect'===$prior_outcome)$w['prior_effects_verified']=true;
+            if('uncertain'===$prior_outcome&&'no_effect'===$next_outcome)$w['history_incomplete']=true;
+        }
+        $w['step_journal'][$key]=$next_entry;
+        if(count($w['step_journal'])>32){
+            foreach(array_slice($w['step_journal'],0,count($w['step_journal'])-32,true) as $entry){
+                $outcome=self::checkpoint_outcome($entry);
+                if('verified_effect'===$outcome)$w['prior_effects_verified']=true;
+                if('uncertain'===$outcome)$w['history_incomplete']=true;
+            }
+            $w['step_journal']=array_slice($w['step_journal'],-32,null,true);
+        }
         foreach((array)($w['plan']??array()) as $i=>$stream){if((string)($stream['id']??'')!==$step_id)continue;$w['plan'][$i]['status']=$state;if(in_array($state,array('completed','verified','skipped'),true))$w['checkpoint']['next_index']=max((int)($w['checkpoint']['next_index']??0),$i+1);break;}$w['checkpoint']['last_step']=$step_id;$w['checkpoint']['last_state']=$state;$w['checkpoint']['last_details']=$details;$w['checkpoint']['updated_gmt']=gmdate('c');self::save($w,false);
         // A definitive pre-execution failure owns no persistent effect and must
         // not poison the next objective with an active work lock.
-        if(in_array($state,array('failed','cancelled','expired','technical_error','error','interrupted'),true)&&self::terminal_nonpersistent_work($w)){self::abort(array('work_id'=>(string)$w['work_id'],'restore_changes'=>false,'reason'=>'definitive_pre_execution_failure'));return array_merge($w,array('status'=>'aborted_no_effect','auto_reaped'=>true));}
+        if(in_array($state,array('failed','cancelled','expired','technical_error','error','interrupted'),true)){$closed=self::release_settled_failure($w);if($closed)return $closed;}
         // Verified WordPress/native mutations that have no file readback gate or
         // pending plan are complete now. File writes still finalize exclusively
         // through register_file_readback(), and visual contracts retain their
         // stronger rendered postcondition gate.
-        if('verified'===$state&&!empty($w['work_id'])&&empty($w['recovery_required'])){
+        if(('verified'===$state||('completed'===$state&&!empty($details['read_only'])))&&!empty($w['work_id'])&&empty($w['recovery_required'])){
             $gate=(array)($w['finalization_gate']??array());$contract=(array)($w['completion_contract']??array());$visual=!empty($contract['visual_evidence_required'])||'visual_change'===(string)($contract['type']??'');
             $pending=false;foreach((array)($w['plan']??array()) as $row){if(is_array($row)&&!in_array((string)($row['status']??'pending'),array('completed','verified','skipped'),true)){$pending=true;break;}}
-            if(!$visual&&!$pending&&empty($w['captured_files'])&&(int)($gate['expected_files']??0)===0){$done=self::finalize(array('work_id'=>(string)$w['work_id'],'postcondition_verified'=>true,'connectivity_verified'=>true,'verified'=>true,'_owner_hash'=>$owner_hash));if(!is_wp_error($done))return$done;}
+            if(!$visual&&!$pending&&self::verified_terminal_ready($w)){$done=self::finalize(array('work_id'=>(string)$w['work_id'],'postcondition_verified'=>true,'connectivity_verified'=>true,'verified'=>true,'_owner_hash'=>$owner_hash));if(!is_wp_error($done))return$done;}
         }
         return$w;
     }
@@ -289,7 +527,12 @@ final class PRSTUDIO_UC_Work_Session {
         $ready=!empty($w['finalization_gate']['ready']);
         $verified=!empty($w['finalization_gate']['files'][$match]['verified']);
         if(!$ready)return array('recognized'=>true,'verified'=>$verified,'ready'=>false,'auto_finalized'=>false,'work_id'=>$wid,'resource'=>$resource,'finalization_gate'=>$w['finalization_gate']);
-        $done=self::finalize(array('work_id'=>$wid,'postcondition_verified'=>true,'connectivity_verified'=>true,'verified'=>true,'_owner_hash'=>$owner_hash));
+        $contract=(array)($w['completion_contract']??array());
+        if(!empty($contract['visual_evidence_required'])||'visual_change'===($contract['type']??'')){
+            $args=self::visual_reconciliation_arguments($w);
+            if(null===$args)return array('recognized'=>true,'verified'=>true,'ready'=>true,'auto_finalized'=>false,'work_id'=>$wid,'resource'=>$resource,'reason'=>'rendered_postcondition_required','finalization_gate'=>$w['finalization_gate']);
+            $done=self::finalize($args);
+        }else $done=self::finalize(array('work_id'=>$wid,'postcondition_verified'=>true,'connectivity_verified'=>true,'verified'=>true,'_owner_hash'=>$owner_hash));
         if(is_wp_error($done))return array('recognized'=>true,'verified'=>true,'ready'=>true,'auto_finalized'=>false,'work_id'=>$wid,'resource'=>$resource,'error'=>$done->get_error_code(),'finalization_gate'=>$w['finalization_gate']);
         return array('recognized'=>true,'verified'=>true,'ready'=>true,'auto_finalized'=>true,'work_id'=>$wid,'resource'=>$resource,'finalized_status'=>(string)($done['status']??'completed'),'completion_receipt'=>$done['completion_receipt']??array());
     }
@@ -380,6 +623,7 @@ final class PRSTUDIO_UC_Work_Session {
         $wid=self::clean_id((string)($args['work_id']??''));
         if(''===$wid)return new WP_Error('prstudio_work_id_required','work_id è obbligatorio per finalizzare un lavoro.',array('status'=>400));
         $w=self::get($wid);if(!$w||'active'!==(string)($w['status']??''))return new WP_Error('prstudio_work_missing','Il work_id non identifica un lavoro attivo.',array('status'=>404,'work_id'=>$wid));
+        if(!self::matches_owner($w,(string)($args['_owner_hash']??'')))return new WP_Error('prstudio_work_missing','Active work not found.',array('status'=>404));
         if(self::is_redirect_operation((string)($w['checkpoint']['last_details']['capability']??'')))return new WP_Error('prstudio_redirect_evidence_required','Use finalize_redirect on the original work to verify the Rank Math row and the public response.',array('status'=>409,'work_id'=>$wid));
         if(!hash_equals((string)$w['work_id'],$wid))return new WP_Error('prstudio_work_id_mismatch','Il work_id non corrisponde al lavoro da finalizzare.',array('status'=>409,'work_id'=>$wid));
         if(!self::verification_ok($w,$args))return new WP_Error('prstudio_completion_verification_required','Il rollback temporaneo non può essere eliminato finché postcondizione e connettività richieste non sono verificate.',array('status'=>409,'work_id'=>$w['work_id'],'completion_contract'=>$w['completion_contract']??array(),'required'=>array('postcondition_verified','connectivity_verified','visual_evidence_verified_if_visual')));
@@ -391,9 +635,20 @@ final class PRSTUDIO_UC_Work_Session {
             }
         }
         $wid=(string)$w['work_id'];
-        if(!self::delete_prechange($wid))return new WP_Error('prstudio_prechange_delete_failed','Il rollback temporaneo non è stato eliminato; il lavoro rimane attivo.',array('status'=>500,'work_id'=>$wid));
-        $w['status']='completed';$w['completed_gmt']=gmdate('c');self::remove_work($wid);$w['retention']=array('policy'=>'prechange_zero_screenshot_short_ttl','prechange_deleted'=>true,'screenshots_purged'=>0,'screenshots_ttl_seconds'=>300,'history_persisted'=>false,'backup_archive_created'=>false);
-        if ( class_exists( 'WPAIB_REST' ) && method_exists( 'WPAIB_REST', 'post_finalize_consistency' ) ) {
+        $contract=(array)($w['completion_contract']??array());
+        $public_required=!empty($contract['visual_evidence_required'])||'visual_change'===($contract['type']??'')
+            ||!empty($w['captured_files'])||!empty($w['finalization_gate']['expected_files'])
+            ||!empty($args['public_url'])||!empty($args['public_expected_text'])||!empty($args['public_previous_text']);
+        $w['status']=$public_required?'completed_with_unverified_public_check':'completed';
+        $w['completed_gmt']=gmdate('c');
+        // Persist the proof before discarding the rollback container or handle.
+        $pending_receipt=self::store_completion_receipt($w,array_replace($args,array('_release_pending'=>true)));
+        if(empty($pending_receipt['receipt_saved']))return new WP_Error('prstudio_work_receipt_write_failed','Unable to persist terminal work receipt.',array('status'=>503,'work_id'=>$wid));
+        if(!self::delete_prechange($wid))return new WP_Error('prstudio_prechange_delete_failed','Temporary rollback could not be removed.',array('status'=>500,'work_id'=>$wid));
+        self::remove_work($wid);
+        if(self::get($wid))return new WP_Error('prstudio_work_release_failed','Work state could not be released.',array('status'=>503,'work_id'=>$wid));
+        $w['retention']=array('policy'=>'prechange_zero_screenshot_short_ttl','prechange_deleted'=>true,'screenshots_purged'=>0,'screenshots_ttl_seconds'=>300,'history_persisted'=>false,'backup_archive_created'=>false);
+        if ( $public_required && class_exists( 'WPAIB_REST' ) && method_exists( 'WPAIB_REST', 'post_finalize_consistency' ) ) {
             $w['status'] = 'completed_with_unverified_public_check';
             self::store_completion_receipt( $w, $args );
             try {
@@ -416,9 +671,12 @@ final class PRSTUDIO_UC_Work_Session {
             $files[] = array( 'resource'=>$file['resource'], 'sha256'=>$file['readback_sha256'], 'observed_gmt'=>$file['readback_gmt'] );
         }
         $receipt = array(
-            'work_id'=>$id, 'status'=>$work['status'], 'work_released'=>true,
+            'work_id'=>$id, 'status'=>$work['status'], 'work_released'=>empty($args['_release_pending']),
+            'release_pending'=>!empty($args['_release_pending']),
+            'prior_effects_verified'=>!empty($work['prior_effects_verified']),
+            'termination_reason'=>(string)($work['termination_reason']??''),
             'verified'=>'completed' === $work['status'],
-            'public_verified'=>!empty( $public['ok'] ), 'postcondition_verified'=>true,
+            'public_verified'=>!empty( $public['ok'] ), 'postcondition_verified'=>'failed'!==$work['status'],
             'completed_gmt'=>$work['completed_gmt'], 'expires_at'=>time() + self::COMPLETION_RECEIPT_TTL,
             'file_readbacks'=>$files, 'post_finalize_consistency'=>$public,
         );
@@ -452,6 +710,11 @@ final class PRSTUDIO_UC_Work_Session {
         $receipt = json_decode( (string) @file_get_contents( $path ), true );
         if ( ! is_array( $receipt ) || $id !== ( $receipt['work_id'] ?? '' ) || ! hash_equals( (string) ( $receipt['_owner_hash'] ?? '' ), $owner_hash ) ) { return array(); }
         if ( time() >= (int) ( $receipt['expires_at'] ?? 0 ) ) { @unlink( $path ); return array(); }
+        if(!empty($receipt['release_pending'])){
+            if(self::get($id)||is_file(self::prechange_path($id)))return array();
+            // The final receipt update may have been interrupted after release.
+            $receipt['work_released']=true;$receipt['release_pending']=false;
+        }
         return $receipt;
     }
 
@@ -484,6 +747,7 @@ final class PRSTUDIO_UC_Work_Session {
     private static function recheck_completion_receipt( string $id, string $owner_hash, array $args ) {
         $receipt = self::read_completion_receipt( $id, $owner_hash );
         if ( ! $receipt ) { return new WP_Error( 'prstudio_work_receipt_missing', 'Ricevuta di chiusura non trovata.', array( 'status'=>404 ) ); }
+        if ('failed'===($receipt['status']??''))return new WP_Error('prstudio_work_failed','A failed work cannot be promoted by public verification.',array('status'=>409));
         if ( ! empty( $receipt['public_verified'] ) ) { return self::public_receipt( $receipt ); }
         $prior = (array) ( $receipt['post_finalize_consistency'] ?? array() );
         $expected = (string) ( $args['public_expected_text'] ?? '' );

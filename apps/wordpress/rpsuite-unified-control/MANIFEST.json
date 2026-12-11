@@ -9785,8 +9785,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-admin.php",
-      "bytes": 12043,
-      "sha256": "f6d65e803946ce8eec3c1e96d469c572c248c9fd2ce0749ca137cc2d07cbcc28"
+      "bytes": 15075,
+      "sha256": "6c14c666fa5ea3487cd13731ff42db136dd1131e5bed81ff18852667e13e9755"
     },
     {
       "path": "includes/class-prstudio-uc-agency-action-executor.php",
@@ -10115,8 +10115,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-mcp-v5.php",
-      "bytes": 408022,
-      "sha256": "4b87b31df821ffb173f970f88414c856253532ec5bd19eddf5acf12d083548b3"
+      "bytes": 414497,
+      "sha256": "dd7fa8037559d2938d3590e46aa8978efeb90d6dd7bed8795a5d91fc232664a8"
     },
     {
       "path": "includes/class-prstudio-uc-memory.php",
@@ -10370,8 +10370,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-work-session.php",
-      "bytes": 51106,
-      "sha256": "1a67d0b775eadc4d83c22fb5cb4b3fa377b83879aa58b91186219ee71dff1341"
+      "bytes": 68900,
+      "sha256": "030b0e50af4f8b9bad5a1e2a2e8e0035f3452484ab07c0531074a76b8a922e12"
     },
     {
       "path": "includes/class-prstudio-uc-workspace-snapshots.php",
@@ -10505,8 +10505,8 @@
     },
     {
       "path": "prstudio-unified-control.php",
-      "bytes": 14773,
-      "sha256": "1dadbca95884bca758b615b95f13368962a1054630f77c9bf42542871b118a63"
+      "bytes": 14888,
+      "sha256": "3581b15692200ff69415353a44194593c5b403d592eae9baac4f71f1a1287cdd"
     },
     {
       "path": "readme.txt",
@@ -11108,7 +11108,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "f3c5ae7c2f5839bb039abe54b9fd98bc4f14a04f17edd8ca2f1316062071f878",
+  "tree_digest": "4514bf59cd79873bebd0e8cec114653abe6aba97c11362af8539de142adb6ad4",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.64",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
