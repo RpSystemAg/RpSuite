@@ -28,7 +28,7 @@ BASE_GROUPS={
     "acceptance-wire": ("local-effect-wire","core-maintenance","term-meta"),
 }
 EXTRAS={
-    "catalog": ("inventory","discovery"),
+    "catalog": ("inventory","discovery","contract-boundaries"),
     "resilience": ("stateful-worker","process-crash"),
     "windows": ("process-crash",),
     "browser-real": ("browser-runtime","php-receipt-verifier"),
@@ -129,6 +129,7 @@ def run(group,out):
                 r["cases"]={x["case"]:x for x in data["cases"]}
         if group=="catalog":
             cmd("inventory",[py,"-B","tools/qa_campaign.py","inventory","--database",str(out/"inventory.sqlite3")])
+            cmd("contract-boundaries",[py,"-B","tools/qa_contract_boundaries.py","--database",str(out/"inventory.sqlite3"),"--php",php],180)
             cmd("discovery",[py,"-B","tools/qa_discovery.py","--output",str(out/"discovery"),"--workers","4"],900)
         elif group=="resilience":
             cmd("stateful-worker",[py,"-B","tests/integration/test_qa_stateful_worker.py"],600)

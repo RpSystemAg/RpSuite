@@ -19,14 +19,16 @@ class FullSystemTests(unittest.TestCase):
             ('apps/wordpress/rpsuite-unified-control/example.php','wordpress')]:
             self.assertEqual(q.classify(path)[0],component)
         db=sqlite3.connect(':memory:')
-        db.executescript('CREATE TABLE inventory(key,kind,role); CREATE TABLE phase(workflow_id,ordinal);')
+        db.executescript('CREATE TABLE inventory(key,kind,role); CREATE TABLE phase(workflow_id,ordinal); CREATE TABLE contract(key,definition);')
         db.execute("INSERT INTO inventory VALUES('browser_action_shadow|x','browser_action_shadow','contract')")
         db.execute("INSERT INTO phase VALUES('wf',0)")
+        db.execute("INSERT INTO contract VALUES('contract-x','{}')")
         rows=list(q.required_obligations(db,[dict(path='apps/chrome/a.js',kind='code',component='chrome')]))
         keys={x[0]:x[3] for x in rows}
         self.assertIn('file:apps/chrome/a.js',keys)
         self.assertIn('code:apps/chrome/a.js',keys)
         self.assertIn('owner-effect',keys['operation:browser_action_shadow|x'])
+        self.assertEqual(keys['contract-boundary:contract-x'],('root-validator-boundaries',))
         self.assertIn('independent-oracle',keys['phase:wf:0'])
         self.assertIn('interface:acceptance-chatgpt',keys)
         self.assertIn('interface:chrome-native',keys)

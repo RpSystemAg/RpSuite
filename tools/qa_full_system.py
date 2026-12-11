@@ -237,6 +237,8 @@ def required_obligations(db,files):
         checks=REQUIRED_CHECKS[role]
         if kind=='browser_action_shadow':checks=('owner-effect','negative','persistence-or-no-mutation','replay')
         yield 'operation:'+key,'operation',kind,checks
+    for key, in db.execute('SELECT key FROM contract ORDER BY key'):
+        yield 'contract-boundary:'+key,'contract-boundary','catalog-contract',('root-validator-boundaries',)
     for wf,ordinal in db.execute('SELECT workflow_id,ordinal FROM phase ORDER BY workflow_id,ordinal'):
         yield 'phase:'+wf+':'+str(ordinal),'phase','workflow',('execution','independent-oracle')
     for name in sorted(INTERFACES):
@@ -343,6 +345,16 @@ def build_report(artifacts,out,*,local=False):
         db=sqlite3.connect(dbpath)
         counts=Counter();by_component=defaultdict(Counter)
         rules=reviewed_rules()
+        contract_proofs={}
+        if not local:
+            try:
+                import qa_contract_boundaries as cb
+                extra=system['results']['catalog']['extras']['contract-boundaries']
+                log=artifacts/'coverage-system-catalog'/'proof-logs'/'extra-contract-boundaries.log'
+                need(extra['exit']==0 and digest(log)==extra['sha256'],'contract probe receipt mismatch')
+                contract_proofs=cb.verify_log(db,log)
+            except (OSError,ValueError,KeyError,TypeError) as e:errors.append('contract-boundaries: '+str(e))
+
         try:
             def obligation_rows():
                 for key,kind,component,checks in required_obligations(db,files):
@@ -356,6 +368,8 @@ def build_report(artifacts,out,*,local=False):
                         if m['lines'] and all(m[k] and all(m[k].values()) for k in ('lines','branches','functions')):
                             status='PASS'
                         elif m['lines']:status='PARTIAL'
+                    elif kind=='contract-boundary' and key[len('contract-boundary:'):] in contract_proofs:
+                        status='PASS';evidence={'schema_sha256':contract_proofs[key[len('contract-boundary:'):]],'scope':'root admission boundaries only; no effect proof'}
                     elif kind=='operation':
                         ident=key.split('|',1)[-1]
                         if ident in observed:
