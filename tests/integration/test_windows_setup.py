@@ -321,7 +321,7 @@ def main():
             subprocess.run([python, "-I", "-B", "-m", "playwright", "install", "chromium", "--no-shell"],
                            check=True, timeout=180)
             subprocess.run([python, "-B", native_test, install, "--fresh-chromium"],
-                           check=True, timeout=100)
+                           check=True, timeout=240)
         # Regression: update while the real embedded interpreter owns the DLLs.
         secret_file = suite_state / "state/native-host-secret.txt"
         previous_secret_hash = sha256(secret_file.read_bytes()).digest()

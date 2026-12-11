@@ -56,7 +56,9 @@ RULES={
         'assertions': ['test_public_zip_has_skills_and_no_connection',
                        'test_generated_package_preserves_the_selected_endpoint',
                        'test_configurator_keeps_the_base_zip_and_writes_the_browser_archive',
-                       'test_invalid_or_sensitive_urls_are_rejected'],
+                       'test_invalid_or_sensitive_urls_are_rejected',
+                         'test_archive_rejects_missing_skill_hidden_connection_and_unexpected_file',
+                         'test_concurrent_configuration_never_replaces_existing_archive'],
     },
 }
 CODE={'.php':'php','.js':'javascript','.mjs':'javascript','.cjs':'javascript',
@@ -229,6 +231,10 @@ def collect(group,raw,out,receipts=None):
 def metric_status(m):
     return {k:{'hit':sum(v.values()),'total':len(v)} for k,v in m.items()}
 def required_obligations(db,files):
+    from qa_chrome_extended import names as chrome_scenario_names, INTERFACES as chrome_fixture_interfaces
+    for mode,checks in chrome_scenario_names().items():
+        yield 'interface:'+chrome_fixture_interfaces[mode],'interface','integration',tuple(checks)
+
     for row in files:
         yield 'file:'+row['path'], 'inventory', row['component'], ('identity',)
         if row['kind']=='code':

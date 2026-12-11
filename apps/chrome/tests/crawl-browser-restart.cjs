@@ -19,18 +19,26 @@ async function waitFor(read, description, timeout = 25_000) {
 }
 
 async function launch(executable, extension, profile) {
+  await fs.mkdir(path.join(profile,'Default'), {recursive:true});
+  const preferences = path.join(profile,'Default','Preferences');
+  try { await fs.writeFile(preferences, JSON.stringify({extensions:{ui:{developer_mode:true}}}), {flag:'wx'}); }
+  catch (error) { if (error.code !== 'EEXIST') throw error; }
   const portFile = path.join(profile, 'DevToolsActivePort');
   await fs.rm(portFile, { force: true });
   const browser = spawn(executable, ['--headless=new', '--enable-unsafe-extension-debugging',
-    '--no-first-run', '--disable-background-networking', '--disable-component-update',
+    '--no-first-run', '--no-sandbox', '--site-per-process', '--disable-background-networking', '--disable-component-update',
     '--remote-debugging-port=0', '--user-data-dir=' + profile,
     '--disable-extensions-except=' + extension, '--load-extension=' + extension, 'about:blank'],
-  { stdio: 'ignore', windowsHide: true });
+  { stdio: ['ignore','ignore','pipe'], windowsHide: true });
+  let diagnostics = '';
+  browser.stderr.on('data', chunk => { diagnostics = (diagnostics + chunk.toString()).slice(-4000); });
   const exited = once(browser, 'exit');
   exited.catch(() => {});
   let socket;
   let send;
   let workerSession;
+  let actualBrowserPid;
+  const isAlive = pid => { try { process.kill(pid,0); return true; } catch (error) { if(error.code === 'ESRCH') return false; throw error; } };
   const close = async () => {
     try {
       if (socket?.readyState === WebSocket.OPEN) {
@@ -38,6 +46,11 @@ async function launch(executable, extension, profile) {
           await send('Target.detachFromTarget', { sessionId: workerSession }).catch(() => {});
         }
         await Promise.race([send('Browser.close').catch(() => {}), exited, delay(5000, null, { ref: false })]);
+      }
+      if (actualBrowserPid) {
+        const deadline=Date.now()+15000;
+        while (isAlive(actualBrowserPid) && Date.now()<deadline) await delay(100);
+        if (isAlive(actualBrowserPid)) throw new Error('Isolated Chromium PID still alive after Browser.close: '+actualBrowserPid);
       }
       if (!await Promise.race([exited.then(() => true), delay(12_000, false, { ref: false })])) {
         browser.kill();
@@ -51,7 +64,8 @@ async function launch(executable, extension, profile) {
   };
   try {
     const port = await waitFor(async () => {
-      if (browser.exitCode !== null) throw new Error('Browser exited at startup');
+      // Windows Chromium can relaunch its main process. The exact disposable
+      // profile DevTools port, not the initial launcher PID, proves readiness.
       const contents = await fs.readFile(portFile, 'utf8').catch(() => '');
       return /^\d+$/u.test(contents.split('\n')[0].trim()) && contents.split('\n')[0].trim();
     }, 'DevTools port');
@@ -85,6 +99,9 @@ async function launch(executable, extension, profile) {
       });
       socket.send(JSON.stringify({ id, method, params, sessionId }));
     });
+    const processInfo = await send('SystemInfo.getProcessInfo');
+    actualBrowserPid = processInfo.processInfo.find(p=>p.type==='browser')?.id;
+    assert.ok(Number.isSafeInteger(actualBrowserPid) && actualBrowserPid>0, 'Actual browser process identity missing');
     const worker = await waitFor(async () => (await send('Target.getTargets')).targetInfos
       .find(target => target.type === 'service_worker' && target.url.endsWith('/service-worker-bootstrap.js')),
     'extension service worker');
@@ -101,6 +118,7 @@ async function launch(executable, extension, profile) {
     await waitFor(() => evaluate(() => Boolean(globalThis.rpCrawlTest)), 'worker initialization');
     return { evaluate, close };
   } catch (error) {
+    console.error('Isolated Chromium startup failed:', error.message, 'launcher exit:',browser.exitCode, 'diagnostics:', diagnostics);
     await close();
     throw error;
   }

@@ -367,6 +367,519 @@
           "oracle": "actual-process-restart-durable-device-identity"
         }
       ]
+    },
+    "interface:chrome-resident-cdp-fixture": {
+      "scope": "real isolated Chromium instrumented MV3, synthetic local peer; native host and actual ChatGPT not exercised",
+      "proofs": [
+        {
+          "check": "a slow ensure_page emits a navigation timeout and removes the provisional tab",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "side panel loads without exposing page controls or the origin profile",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "viewport PNG and reduced crop dimensions are verified",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "baseline audit delivers every viewport and reports a rejected receipt as partial",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "Local Studio runs all page controls remotely on one owned tab with no panel interaction",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "transient frontend DOM node invalidation recovers exact selector on same session",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "hover and decoration cannot invalidate the target before native button press",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "unreachable fixed target outside viewport never receives native input",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "snapshot without content scripts: CDP identities and text",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "zero interactive controls is a valid snapshot",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "find returns only reusable CDP refs",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "native click dispatches once without runtime effect notifier",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "unknown click effect forbids replay",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "native fill from snapshot ref without selector",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "append input validates exact Unicode value",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "raw insertText cannot type and the typed text action writes exactly once",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "input replacement after dispatch returns uncertainty without replay",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "large DOM snapshots retain every exposed control reference",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "input focus loss during replacement is restored before the single insertion",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "programmatic focus behind a modal never authorizes input",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "stable snapshot pagination and changed source rejection",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "file upload uses bound frame input and independently verifies names and sizes",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "upload rejects disabled input and multiple files before dispatch",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "drag reports dispatched events as unverified and requires independent readback",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "CDP read value without page runtime",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "focus and blur",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "native check/uncheck and idempotent check",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "select existing option and reject absent option atomically",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "multiple select preserves exact values",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "exact input text selection and independent range readback",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "missing text selection fails without changing selection",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "simulation and read-only guards forbid browser click dispatch",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "computed CSS and scoped text",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "DOM snapshot redacts values and scripts",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "accessibility scan reports unlabelled input and missing alt",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "AX failure preserves DOM text and explicitly partial CDP targets",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "shadow DOM and frame controls resolved through CDP",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "wait observes late inserted target; timeout rejects",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "legacy runtime ref and missing target fail closed",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "disabled fill never changes locked input",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "same-document SPA replacement rebinds unique persistent ref",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "ambiguous SPA replacement fails closed",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "Chrome keeps the required APIs and limits host access to HTTP(S)",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "profile history add/search/visits/delete through resident command bridge",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "bookmarks create/get/search/update/move/remove with readback",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "native download start/search/status writes only test directory",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "native download pause/resume/cancel observed by exact ID",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "profile invalid URL and traversal fail before mutation",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "ownership registration rejects another lane without replacing nonce",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "generation diff updates semantic state and recovers unknown baselines",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "same backend node changing meaning rejects old ref before dispatch",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "moving and covered semantic targets never receive fallback activation",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "cross-origin OOPIF target resolves and receives native click",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "extension worker reload retains document refs and discards delta baseline",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "back and forward await the intended history entry before reporting success",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "delayed navigation does not verify the previous interactive document",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "redirect mismatch preserves actual URL and requires readback without replay",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "navigation rejects stale document ref",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        }
+      ]
+    },
+    "interface:chrome-continuation-fixture": {
+      "scope": "real isolated Chromium instrumented MV3, synthetic local peer; native host and actual ChatGPT not exercised",
+      "proofs": [
+        {
+          "check": "MV3 recovers pre-dispatch refusals and submits Unicode content once to the exact app in Chat",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-continuation"
+        },
+        {
+          "check": "MV3 does not open a new chat for complete work",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-continuation"
+        },
+        {
+          "check": "MV3 does not open a new chat for blocked work",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-continuation"
+        }
+      ]
+    },
+    "interface:chrome-pixel-fixture": {
+      "scope": "real isolated Chromium instrumented MV3, synthetic local peer; native host and actual ChatGPT not exercised",
+      "proofs": [
+        {
+          "check": "offscreen region delivers exact visible pixels and dimensions",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-pixel"
+        }
+      ]
+    },
+    "interface:chrome-download-fixture": {
+      "scope": "real isolated Chromium instrumented MV3, synthetic local peer; native host and actual ChatGPT not exercised",
+      "proofs": [
+        {
+          "check": "pause and resume preserve complete binary download and its original handle",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-download"
+        }
+      ]
+    },
+    "interface:chrome-crawl-worker-fixture": {
+      "scope": "real isolated Chromium instrumented MV3, synthetic local peer; native host and actual ChatGPT not exercised",
+      "proofs": [
+        {
+          "check": "sitemap handles exact limits, overflow, repeated children and invalid HTTP/XML",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-crawl-worker"
+        },
+        {
+          "check": "a fresh MV3 worker resumes a cleaned crawl batch once under the same lease",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-crawl-worker"
+        }
+      ]
+    },
+    "interface:chrome-crawl-browser-fixture": {
+      "scope": "real isolated Chromium instrumented MV3, synthetic local peer; native host and actual ChatGPT not exercised",
+      "proofs": [
+        {
+          "check": "valid",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-crawl-browser"
+        },
+        {
+          "check": "expired",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-crawl-browser"
+        },
+        {
+          "check": "replaced",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-crawl-browser"
+        },
+        {
+          "check": "revoked_during_resume",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-crawl-browser"
+        }
+      ]
     }
   }
 }

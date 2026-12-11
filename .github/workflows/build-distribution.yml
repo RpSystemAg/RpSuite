@@ -14,7 +14,7 @@ jobs:
       id-token: write
       attestations: write
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 55
     defaults:
       run:
         shell: pwsh
@@ -96,6 +96,20 @@ jobs:
               test_upgrade(delivery, delivery / "Dipendenze/Aggiorna-RpSuite-ProgramFiles.exe", payload, scratch)
           print("Exact Program Files installer passed upgrade and reinstall from the previous payload")
           '@ | python -B -
+      - name: Exercise packaged RpConnector configurator and all skill files
+        env:
+          RPSUITE_QA_CONNECTOR_DELIVERY: ${{ env.RPSUITE_BUILD }}/delivery
+        run: python -B tests/integration/test_chatgpt_distribution.py
+      - name: Exercise correlated product journey on exact built candidate
+        run: |
+          & ./tools/system_acceptance/hosted.ps1 -Distribution "$env:RPSUITE_BUILD/delivery" -Output "$env:RUNNER_TEMP/rpsuite-candidate-acceptance"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: rpsuite-candidate-acceptance
+          path: ${{ runner.temp }}/rpsuite-candidate-acceptance/
+          if-no-files-found: warn
+          retention-days: 30
       - name: Attest the tested distribution binaries and packages
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
         with:

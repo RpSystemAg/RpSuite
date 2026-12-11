@@ -31,7 +31,7 @@ EXTRAS={
     "catalog": ("inventory","discovery","contract-boundaries"),
     "resilience": ("stateful-worker","process-crash"),
     "windows": ("process-crash",),
-    "browser-real": ("browser-runtime","php-receipt-verifier","chrome-packaged-runtime"),
+    "browser-real": ("browser-runtime","php-receipt-verifier","chrome-packaged-runtime","chrome-extended"),
     "browser-bridge": ("native-http-auth",),
     "release": ("component-packages",),
 }
@@ -141,6 +141,7 @@ def run(group,out):
             cmd("native-http-auth",[py,"-B","tests/integration/test_native_bridge_http.py"],120)
         elif group=="browser-real":
             cmd("chrome-packaged-runtime",[py,"-B","tests/integration/test_chrome_packaged_runtime.py"],180)
+            cmd("chrome-extended",[py,"-B","tools/qa_chrome_extended.py"],1500)
             cmd("browser-runtime",[py,"-B","tests/integration/test_runtime.py",str(ROOT/"apps/windows/agent")],420,separate_stderr=True)
             cmd("php-receipt-verifier",[php,"-n","tests/integration/test_job_engine.php",wp,wp,str(out/"browser-runtime.log")],180)
         elif group=="release":

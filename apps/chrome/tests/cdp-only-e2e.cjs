@@ -105,8 +105,8 @@ cleanupTestBrowser=async()=>{browserProcess.kill()};
 browserProcess.stderr.on('data',chunk=>fs.appendFileSync(path.join(scratch,'browser-stderr.log'),chunk));browserProcess.on('error',e=>console.error('Launch',e));
 const portFile=path.join(profile,'DevToolsActivePort');const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let port;
-for(let i=0;i<100;i++){try{const candidate=fs.readFileSync(portFile,'utf8').split('\n')[0].trim();if(/^\d+$/.test(candidate)){port=candidate;break}}catch{}await wait(100)}
-if(!port)throw Error('Browser debugger port file unavailable');
+for(let i=0;i<300;i++){try{const candidate=fs.readFileSync(portFile,'utf8').split('\n')[0].trim();if(/^\d+$/.test(candidate)){port=candidate;break}}catch{}await wait(100)}
+if(!port){console.error('Chromium startup stderr',fs.existsSync(path.join(scratch,'browser-stderr.log'))?fs.readFileSync(path.join(scratch,'browser-stderr.log'),'utf8').slice(-4000):'(none)');throw Error('Browser debugger port file unavailable')}
 let version;
 for(let i=0;i<100;i++){try{version=await(await fetch(`http://127.0.0.1:${port}/json/version`)).json();break}catch{await wait(100)}}
 if(!version)throw Error('Browser debugger endpoint unavailable');
