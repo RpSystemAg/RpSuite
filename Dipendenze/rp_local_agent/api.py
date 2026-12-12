@@ -219,7 +219,7 @@ class Api:
                     if api.bridge and str(self.headers.get('Upgrade','')).lower()=='websocket' and p.startswith('/browser-bridge/'):
                         if api.bridge.handle_websocket(self,p,q):return
                     if method=='GET' and p in ('/','/setup'):
-                        paired=bool(api.wp.creds());bridge=api.browser.official_extension_status();html=f'''<!doctype html><meta charset="utf-8"><title>RP Local Agent</title><style>body{{font:16px system-ui;max-width:760px;margin:40px auto;padding:0 20px}}input,button{{font:inherit;padding:9px;width:100%;box-sizing:border-box;margin:5px 0 14px}}code{{font-size:20px}}.ok{{color:#176b32}}</style><h1>RP Local Agent 3.1.0.83</h1><p>Local API: <code>127.0.0.1:{api.port}</code></p><p>WordPress: <b id="wp-status" class="{'ok' if paired else ''}">{'connected' if paired else 'not connected'}</b></p><p>Browser Extension: <b id="browser-status" class="{'ok' if bridge.get('ready') else ''}">{'connected' if bridge.get('ready') else 'waiting for Native Messaging handshake'}</b></p><p>The Browser Extension reuses the suite identity through the paired Local Agent; there is no second local pairing code.</p><form id=f {"hidden" if paired else ""}><label>URL WordPress<input id=u placeholder="https://example.com" required></label><label>Pairing code<input id=c required></label><button>Connect</button></form><pre id=o></pre><script>
+                        paired=bool(api.wp.creds());bridge=api.browser.official_extension_status();html=f'''<!doctype html><meta charset="utf-8"><title>RP Local Agent</title><style>body{{font:16px system-ui;max-width:760px;margin:40px auto;padding:0 20px}}input,button{{font:inherit;padding:9px;width:100%;box-sizing:border-box;margin:5px 0 14px}}code{{font-size:20px}}.ok{{color:#176b32}}</style><h1>RP Local Agent 3.1.0.83</h1><p>Local API: <code>127.0.0.1:{api.port}</code></p><p>WordPress: <b id="wp-status" >{'pairing saved, awaiting confirmation' if paired else 'not connected'}</b></p><p>Browser Extension: <b id="browser-status" class="{'ok' if bridge.get('ready') else ''}">{'connected' if bridge.get('ready') else 'waiting for Native Messaging handshake'}</b></p><p>The Browser Extension reuses the suite identity through the paired Local Agent; there is no second local pairing code.</p><form id=f {"hidden" if paired else ""}><label>URL WordPress<input id=u placeholder="https://example.com" required></label><label>Pairing code<input id=c required></label><button>Connect</button></form><pre id=o></pre><script>
 async function refreshStatus(){{
  try {{
   const r=await fetch('/health',{{cache:'no-store'}});
@@ -227,12 +227,21 @@ async function refreshStatus(){{
   const state=await r.json();
   const wp=document.getElementById('wp-status');
   const browser=document.getElementById('browser-status');
-  wp.textContent=state.wordpress_paired?'connected':'not connected';
-  wp.className=state.wordpress_paired?'ok':'';
+  const status=state.wordpress;
+  const labels={{
+   not_paired:'not paired',unconfirmed:'pairing saved, awaiting confirmation',
+   poll_confirmed:'queue reachable',device_confirmed:'heartbeat accepted',
+   unreachable:'connection failed, retrying',stale:'last contact expired',
+   access_denied:'access denied, check pairing',invalid_response:'unexpected WordPress response'
+  }};
+  wp.textContent=(labels[status.state]||'status unavailable')+
+   (status.busy?' (busy)':state.wordpress_paired&&!status.worker_running?' (worker stopped)':'')+
+   (status.last_completion_age_seconds===null?'':' - last acknowledged command '+status.last_completion_age_seconds+'s ago');
+  wp.className=status.worker_running&&status.state==='poll_confirmed'?'ok':'';
   const connected=Boolean(state.browser_bridge&&state.browser_bridge.ready);
   browser.textContent=connected?'connected':'waiting for Native Messaging handshake';
   browser.className=connected?'ok':'';
-   document.getElementById('f').hidden=Boolean(state.wordpress_paired);
+   document.getElementById('f').hidden=Boolean(state.wordpress_paired&&status.state!=='access_denied');
  }} catch(_) {{
   const wp=document.getElementById('wp-status');
   wp.textContent='status unavailable';wp.className='';
@@ -249,7 +258,7 @@ f.onsubmit=async e=>{{
   if(!response.ok||!data.ok){{
    o.textContent='Pairing failed: '+String(data.code||data.message||'unknown_error');
   }}else{{
-   c.value='';o.textContent='WordPress connected. Pairing saved.';
+   c.value='';o.textContent='WordPress pairing saved.';
   }}
  }}catch(err){{o.textContent='Connection failed: '+String(err&&err.message||'network_error')}}
  await refreshStatus();
@@ -277,7 +286,7 @@ function installTrustedWordPressPing(){{
    }});
    const result=await response.json();
    if(!response.ok||!result.ok)throw new Error(String(result.code||'pairing_failed'));
-   o.textContent='WordPress collegato al Local.';
+   o.textContent='Associazione WordPress salvata.';
    window.opener.postMessage({{type:'rpsuite-ping-result',ok:true}},replyOrigin);
    await refreshStatus();
   }}catch(error){{
@@ -292,7 +301,17 @@ installTrustedWordPressPing();
 refreshStatus();setInterval(refreshStatus,5000);
 </script>'''.encode()
                         self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Content-Length',str(len(html)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(html);return
-                    if method=='GET' and p=='/health':return self._json(200,{'ok':True,'component':'rp_local_agent','version':__version__,'release_version':__release__,'wordpress_paired':bool(api.wp.creds()),'browser':api.browser.status(),'browser_bridge':api.browser.official_extension_status()})
+                    if method=='GET' and p=='/health':
+                        credentials = api.wp.creds()
+                        status = api.wp.health(credentials)
+                        status['worker_running'] = bool(api.worker.thread and api.worker.thread.is_alive())
+                        status['busy'] = api.worker.busy
+                        return self._json(200, {
+                            'ok': True, 'component': 'rp_local_agent', 'version': __version__,
+                            'release_version': __release__, 'wordpress_paired': bool(credentials),
+                            'wordpress': status, 'browser': api.browser.status(),
+                            'browser_bridge': api.browser.official_extension_status(),
+                        })
                     if method=='POST' and p=='/browser/native':
                         supplied=str(self.headers.get('X-RP-Native-Host-Secret',''))
                         if not api.native_secret or not secrets.compare_digest(supplied,api.native_secret):return self._json(403,{'ok':False,'code':'native_host_auth_failed'})

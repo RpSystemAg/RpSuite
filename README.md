@@ -1,14 +1,7 @@
 # RpSuite
 
-## rebuilt.60 disponibile per il collaudo
-
-I pacchetti aggiornati di [RpConnector 1.0.10](Dipendenze/Collaudo/rebuilt.60/pacchetti/RpConnector-ChatGPT.zip) e [Chrome 2.0.31](Dipendenze/Collaudo/rebuilt.60/pacchetti/Dipendenze/RpSuite-Chrome-2.0.31.zip) sono su questo branch. Nella [cartella di collaudo](Dipendenze/Collaudo/rebuilt.60) trovi anche WordPress 2.0.66, Local e Setup rebuilt.60, sorgenti, checksum e rapporto QA.
-
-La build .60 è destinata al collaudo isolato e attende la verifica operativa completa. Le istruzioni qui sotto si riferiscono ai file della distribuzione sperimentale .58 in radice.
-
-> **VERSIONE SPERIMENTALE rebuilt.58 — collaudo operativo, non release certificata.**
-> Autorizzazione del titolare del repository del 2026-12-11: eccezione una tantum esclusivamente alla completezza della copertura funzionale. I controlli CodeQL, test registrati, integrità, attestazioni e installazione rimangono obbligatori. Non usare come prova di idoneità alla produzione; eseguire backup e limitare il collaudo alle operazioni autorizzate. La copertura funzionale completa non è dimostrata.
-> La .58 integra il piano funzionale e la riconciliazione delle 40.770 fasi nei sorgenti QA. Il comportamento applicativo resta quello della .57; gli effetti dei workflow non sono ancora completamente dimostrati.
+> **Distribuzione ufficiale unica rebuilt.60 (copertura operativa non completa).** Pacchetti pubblicati per disposizione del proprietario; non costituiscono certificazione di produzione. QA operativo: BLOCKED (17.805 PASS, 26.260 MISSING, 41.064 PARTIAL). Le prove sono in [Dipendenze/QA/rebuilt.60](Dipendenze/QA/rebuilt.60). I controlli restano obbligatori.
+> WordPress 2.0.66 include il gateway e i nuovi controlli sul recupero. Chrome 2.0.31 aggiorna la presenza del bridge. Local distingue il pairing salvato dalla raggiungibilità. RpConnector portatile 1.0.10 richiede la configurazione per il proprio sito.
 
 Scarica l'intera cartella da **Code → Download ZIP**. La distribuzione espone sempre queste voci nella cartella principale.
 
@@ -23,15 +16,15 @@ Se parti da zero, segui la [guida di prima installazione con screenshot](https:/
 | `RpConnector-ChatGPT.zip` | Pacchetto di partenza per il generatore ChatGPT. Configuralo per il tuo sito prima di caricarlo. |
 | `RpSuite-Local.exe` | Avvia il launcher dalla cartella estratta. |
 
-`Dipendenze/RELEASE-SOURCE.txt` identifica il commit della distribuzione. `Dipendenze/SHA256SUMS.txt` contiene gli hash dei file. I [sorgenti e i test esatti della distribuzione](https://github.com/RpSystemAg/RpSuite/blob/RpConnectorSystem/Dipendenze/RpSuite-sorgenti-rebuilt.58.zip) sono inclusi nella stessa pagina, dentro Dipendenze.
+`Dipendenze/RELEASE-SOURCE.txt` identifica il commit della distribuzione. `Dipendenze/SHA256SUMS.txt` contiene gli hash dei file. I [sorgenti e i test esatti della distribuzione](https://github.com/RpSystemAg/RpSuite/blob/RpConnectorSystem/Dipendenze/RpSuite-sorgenti-rebuilt.60.zip) sono inclusi nella stessa pagina, dentro Dipendenze.
 
-## Regola di pubblicazione e manutenzione
+## Regola inderogabile del proprietario: branch ufficiale unico
 
-La sola pagina pubblica di riferimento e consegna è [RpSuite](https://github.com/RpSystemAg/RpSuite), sul branch predefinito `RpConnectorSystem`. Questa regola vale per ChatGPT, Codex e ogni altro collaboratore. Non pubblicare aggiornamenti su branch secondari e non aprire pull request per le consegne. I branch e worktree locali servono soltanto per sviluppare e testare in isolamento.
+L'unico branch di lavoro, integrazione, pubblicazione e consegna per RpSystemAg/RpSuite e RpConnectorSystem. Vale per ChatGPT, Codex, Copilot, qualsiasi agente AI e collaboratore. Ogni modifica, sorgente, pacchetto, documentazione e prova QA deve confluire nel branch ufficiale. Vietato creare nuovi branch locali o remoti, tag anche tecnici o temporanei, release parallele, cartelle di distribuzione provvisoria o build di collaudo separate. Vietato usare PR da branch alternativi come consegna. Non lasciare risultati in worktree, commit distaccati, artifact CI o archivi alternativi come unica copia. I test possono usare ambienti isolati ma non costituiscono una distribuzione alternativa.
 
-Mantieni invariata la radice della distribuzione: `.github/`, `BrowserExtension/`, `Dipendenze/`, `.gitattributes`, `LICENSE`, `README.md`, `RpConnector-ChatGPT.zip`, `RpSuite-Local.exe`, `RpSuite-WordPress.zip`, `Setup.exe`. Aggiorna i pacchetti nelle posizioni esistenti, preservando compatibilità, sicurezza, checksum e verifiche funzionali. I sorgenti esatti devono essere raggiungibili dalla storia della distribuzione, inclusi nell'archivio sorgenti esistente in Dipendenze e identificati da `Dipendenze/RELEASE-SOURCE.txt`. Il commit di consegna deve avere come genitori la precedente distribuzione e, se necessario, il commit sorgente verificato. Non importare la radice sorgente nella radice pubblica. Rigenera i metadati e i checksum ad ogni nuova build.
+Aggiornare tutti i componenti nelle posizioni canoniche della distribuzione, con sorgenti esatti, tracciabilita e SHA-256 coerenti. Conservare solo una distribuzione corrente; le versioni passate sono nella storia Git. Le prove QA vanno registrate nel ramo ufficiale senza duplicare i pacchetti. I controlli CI devono essere eseguiti sul ramo ufficiale; usare push fast-forward e verificare lo SHA remoto. Non usare tag per attivare CI. Adeguare i generatori e i workflow sorgente al ramo ufficiale prima della prossima generazione, preservando la provenienza delle build gia prodotte.
 
-Prima della consegna esegui i test pertinenti e verifica build, manifest e layout. Per la verifica remota pre-pubblicazione usa un tag tecnico temporaneo `rpsuite-verify-<identificativo>` sul commit candidato, non un branch remoto. Attendi il successo effettivo dei controlli Distribution checks (layout e installazione Windows) sullo stesso SHA; poi pubblica quel commit con push fast-forward sul branch predefinito e rimuovi il tag tecnico dopo la verifica. Non disabilitare controlli, non usare force push e non cancellare storia. La consegna è completa solo dopo il riscontro della pagina predefinita e dei risultati CI; il lavoro non ancora pubblicato non è una consegna.
+Pubblicazione sul ramo ufficiale non significa certificazione o autorizzazione a installare in produzione. Non falsificare, disabilitare o eludere i controlli; riportare esattamente eventuali esiti mancanti o falliti, correggerli nel ramo ufficiale. Non modificare la produzione senza autorizzazione. Non cancellare storia, non fare force-push. Eventuali vecchi riferimenti si rimuovono soltanto dopo aver verificato che il loro contenuto e la tracciabilita siano preservati nel ramo ufficiale. Nessuna eccezione autonoma a questa regola.
 
 ## Windows e Chrome
 

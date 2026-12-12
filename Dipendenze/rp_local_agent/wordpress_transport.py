@@ -2,6 +2,7 @@ from __future__ import annotations
 import base64
 import json, threading, time, urllib.parse, urllib.request, urllib.error
 from pathlib import Path
+from . import __version__
 from .secret_store import SecretStore
 from .util import canonical_hash
 
@@ -14,7 +15,46 @@ def pairing_identity(credentials):
     return canonical_hash(site, device_id)
 
 class WordPressTransport:
-    def __init__(self,secret_store:SecretStore):self.store=secret_store
+    # Match the WordPress device presence window. No credentials, remote URLs
+    # or untrusted HTTP error messages are returned in the loopback health API.
+    presence_seconds = 90
+
+    def __init__(self, secret_store: SecretStore):
+        self.store = secret_store
+        self._lock = threading.Lock()
+        self._observations = {}
+
+    @staticmethod
+    def _generation(credentials):
+        return canonical_hash(pairing_identity(credentials), credentials['api_base'], credentials['device_key'])
+
+    def _observe(self, credentials, channel, state):
+        with self._lock:
+            self._observations[channel] = (self._generation(credentials), state, time.monotonic())
+
+    def health(self, credentials):
+        generation = self._generation(credentials) if credentials else None
+        with self._lock:
+            observations = {key: value for key, value in self._observations.items() if value[0] == generation}
+        now = time.monotonic()
+        def age(channel):
+            return max(0, int(now - observations[channel][2])) if channel in observations else None
+        poll = observations.get('poll')
+        device = observations.get('device')
+        # A heartbeat does not prove that the queue accepts claims.
+        newest = max((x for x in (poll, device) if x), key=lambda x: x[2], default=None)
+        state = 'unconfirmed' if credentials else 'not_paired'
+        if newest:
+            state = 'stale' if now - newest[2] > self.presence_seconds else newest[1]
+        return {'state': state, 'last_poll': poll[1] if poll else None,
+                'last_poll_age_seconds': age('poll'), 'last_completion_age_seconds': age('completion')}
+
+    @staticmethod
+    def _capabilities():
+        return {'rpLocalAgent': True, 'deviceRole': 'local_agent', 'localTaskExecutor': True,
+                'browserTaskExecutor': False, 'version': __version__, 'filesystem': True,
+                'processes': True, 'durableSupervisor': True, 'outboundTransport': True}
+
     @staticmethod
     def _api_base(site_url, api_base=None):
         """Use WordPress's authoritative rest_url() when the admin provides it.
@@ -59,7 +99,7 @@ class WordPressTransport:
             raise RuntimeError(f'http_{e.code}:{payload.get("message",e.reason)}')
     def pair(self,site_url,code,name='RP Local Agent',api_base=None):
         api=self._api_base(site_url,api_base=api_base); old=self.store.load() or {}
-        caps={'rpLocalAgent':True,'deviceRole':'local_agent','localTaskExecutor':True,'browserTaskExecutor':False,'version':'3.1.0.83','filesystem':True,'processes':True,'durableSupervisor':True,'outboundTransport':True}
+        caps=self._capabilities()
         # Re-pairing must prove possession of the exact old device key.
         # Never send that key, or an old device UUID, to a different WordPress.
         prior_site=str(old.get('site_url') or '').strip()
@@ -79,6 +119,9 @@ class WordPressTransport:
         src=urllib.parse.urlparse(api); dst=urllib.parse.urlparse(returned_api)
         if dst.scheme not in ('http','https') or not dst.netloc: raise RuntimeError('pair_response_invalid_api_base')
         if (src.scheme.lower(),src.netloc.lower())!=(dst.scheme.lower(),dst.netloc.lower()): raise RuntimeError('pair_response_cross_origin_api_base_forbidden')
+        returned_api = self._api_base(site_url, returned_api)
+        if not all(isinstance(data.get(key), str) and data[key].strip() for key in ('device_id', 'device_key')):
+            raise RuntimeError('pair_response_missing_device_credentials')
         creds={'site_url':site_url,'api_base':returned_api,'device_id':data['device_id'],'device_key':data['device_key'],'protocol_version':data.get('protocol_version',''),'contract_hash':data.get('contract_hash','')}
         self.store.save(creds);return {k:v for k,v in creds.items() if k!='device_key'}
     def creds(self):return self.store.load()
@@ -101,8 +144,40 @@ class WordPressTransport:
         if not c:raise RuntimeError('wordpress_not_paired')
         if expected_pairing is not None and pairing_identity(c) != expected_pairing:
             raise RuntimeError('wordpress_pairing_changed')
-        return self._request(self._join_api_url(c['api_base'],path),method,body,c['device_key'],timeout)
-    def heartbeat(self):return self.api('/device/heartbeat','POST',{'capabilities':{'rpLocalAgent':True,'deviceRole':'local_agent','localTaskExecutor':True,'browserTaskExecutor':False,'version':'3.1.0.83','filesystem':True,'processes':True,'durableSupervisor':True,'outboundTransport':True}},20)
+        channel = 'poll' if path.startswith('/tasks/next?') else 'device' if path == '/device/heartbeat' else None
+        try:
+            response = self._request(self._join_api_url(c['api_base'],path),method,body,c['device_key'],timeout)
+        except Exception as exc:
+            if channel:
+                state = 'access_denied' if str(exc).startswith(('http_401:', 'http_403:')) else 'unreachable'
+                if isinstance(exc, ValueError):
+                    state = 'invalid_response'
+                self._observe(c, channel, state)
+            raise
+        if channel:
+            valid = isinstance(response, dict) and response.get('ok') is not False
+            if channel == 'poll':
+                valid = valid and 'task' in response and (response['task'] is None or
+                    (isinstance(response['task'], dict) and response['task'].get('task_uuid')
+                     and response['task'].get('lease_token')))
+            else:
+                valid = valid and response.get('ok') is True
+            self._observe(c, channel, channel + '_confirmed' if valid else 'invalid_response')
+            if not valid:
+                raise RuntimeError('wordpress_invalid_' + channel + '_response')
+        if path.endswith(('/complete', '/fail', '/running')):
+            task = path.split('/')[2]
+            allowed = ('running',) if path.endswith('/running') else ('completed', 'failed', 'cancelled', 'expired', 'technical_error')
+            if not isinstance(response, dict) or response.get('task_uuid') != task or response.get('status') not in allowed:
+                raise RuntimeError('wordpress_task_acknowledgement_unconfirmed')
+            if path.endswith('/complete') and response['status'] == 'completed':
+                self._observe(c, 'completion', 'confirmed')
+        return response
+
+    def heartbeat(self, *, expected_pairing=None):
+        return self.api('/device/heartbeat', 'POST', {'capabilities': self._capabilities()}, 20,
+                        expected_pairing=expected_pairing)
+
     def delegate_browser_executor(self,extension_id,profile_instance_id,browser_family='chromium',name='RpSuite Browser',previous_device_id=''):
         return self.api('/device/browser-executor/delegate','POST',{
             'extension_id':str(extension_id),

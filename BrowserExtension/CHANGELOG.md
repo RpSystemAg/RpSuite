@@ -1,3 +1,8 @@
+## 2.0.31
+
+- Page through visit and bookmark lists with offset and next_offset. Require a new visit ID, the requested bookmark parent, and a matching non-interrupted download for positive readback.
+- Report the current bridge connection on every capability read, including automatic reconnects and Native Messaging disconnects before the socket close event.
+
 ## 2.0.25
 
 - Resume pending RpConnector work in a new normal ChatGPT chat through the browser composer and the existing app connection.

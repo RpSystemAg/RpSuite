@@ -519,7 +519,12 @@ function nativeRequest(payload, timeoutMs = 30_000) {
           if (nativePort !== port) return;
           state.nativeConnected = false; nativePort = null;
           const currentSocket = ws;
-          if (currentSocket) currentSocket.close(1000, "native_disconnected");
+          if (currentSocket) {
+            // The async websocket close event may run after the next heartbeat.
+            state.connected = false;
+            state.handshake = "disconnected";
+            currentSocket.close(1000, "native_disconnected");
+          }
         });
       } catch (error) { nativePort = null; reject(error); return; }
     }
