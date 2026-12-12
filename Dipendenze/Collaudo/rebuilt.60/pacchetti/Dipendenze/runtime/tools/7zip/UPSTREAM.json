@@ -1,0 +1,11 @@
+{
+  "version": "26.06",
+  "release": "https://github.com/ip7z/7zip/releases/tag/26.06",
+  "sha256": {
+    "7zr.exe": "e80db2dad715a6c5adabe292d31ed54e11f4e9b99ca349827b50573b175891bc",
+    "7z2606-extra.7z": "396c180f12d2247c24b0b1fcd482c6fc2a2700f61211ffede1061dd971f5e104",
+    "7z2606-src.7z": "e0364d39e8208557d939472c9a12d02ed1c12f45ca402e3b408bcaa63b36dd93",
+    "7za.exe": "dd3757f31c97e33776f2590317d4fb12f2da075db3dbb1e3f94d0f2a01d84ffa"
+  },
+  "distribution": "Unmodified standalone upstream executable and corresponding source; see License.txt."
+}

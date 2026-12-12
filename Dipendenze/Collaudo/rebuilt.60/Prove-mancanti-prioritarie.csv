@@ -1,0 +1,307 @@
+﻿Componente;Controllo;Esito;Evidenze richieste;Misura disponibile
+chrome;ui:apps/chrome/agent.html;MISSING;runtime-render, interaction-or-resource-validation;{}
+chrome;code:apps/chrome/chat-continuation-watch.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/generated/browser-action-canonical-map.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 308, ""total"": 308}, ""functions"": {""hit"": 1, ""total"": 1}, ""branches"": {""hit"": 3, ""total"": 4}}"
+chrome;code:apps/chrome/generated/rpsuite-contract-index.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/agent-cursor.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/agent-tab-group.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/agent-turn-contract.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 79, ""total"": 79}, ""functions"": {""hit"": 8, ""total"": 9}, ""branches"": {""hit"": 67, ""total"": 81}}"
+chrome;code:apps/chrome/lib/bridge-cdp-policy.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 514, ""total"": 523}, ""functions"": {""hit"": 40, ""total"": 48}, ""branches"": {""hit"": 682, ""total"": 1177}}"
+chrome;code:apps/chrome/lib/browser-failure-taxonomy.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 92, ""total"": 111}, ""functions"": {""hit"": 2, ""total"": 2}, ""branches"": {""hit"": 16, ""total"": 43}}"
+chrome;code:apps/chrome/lib/browser-neutrality.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/browser-parity-runtime.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/browser-profile-api.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 76, ""total"": 121}, ""functions"": {""hit"": 11, ""total"": 21}, ""branches"": {""hit"": 45, ""total"": 67}}"
+chrome;code:apps/chrome/lib/cdp-dom-primitives.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/cdp-first-engine.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 164, ""total"": 166}, ""functions"": {""hit"": 15, ""total"": 16}, ""branches"": {""hit"": 31, ""total"": 85}}"
+chrome;code:apps/chrome/lib/cdp-protocol.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/chat-continuation-page.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 3, ""total"": 260}, ""functions"": {""hit"": 0, ""total"": 1}, ""branches"": {""hit"": 1, ""total"": 1}}"
+chrome;code:apps/chrome/lib/chat-continuation.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 384, ""total"": 470}, ""functions"": {""hit"": 27, ""total"": 32}, ""branches"": {""hit"": 216, ""total"": 275}}"
+chrome;code:apps/chrome/lib/complete-runtime-registry.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/download-correlation.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/effect-verification.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 68, ""total"": 100}, ""functions"": {""hit"": 3, ""total"": 3}, ""branches"": {""hit"": 35, ""total"": 96}}"
+chrome;code:apps/chrome/lib/enterprise-runtime.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/event-waits.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/executor-meta.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/frame-coordinates.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 28, ""total"": 53}, ""functions"": {""hit"": 2, ""total"": 5}, ""branches"": {""hit"": 19, ""total"": 24}}"
+chrome;code:apps/chrome/lib/gsc-session.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/horizon-stability.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/legacy-one-guard-migration.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/local-core-transport.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/local-overlay-recovery.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/local-page-functions.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/local-studio.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/manual-tab-grant-ui.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/model-browser-feedback.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 30, ""total"": 30}, ""functions"": {""hit"": 1, ""total"": 1}, ""branches"": {""hit"": 24, ""total"": 33}}"
+chrome;code:apps/chrome/lib/mv3-wake.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/native-input.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/observation-budget.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/observation-security.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/observation-store.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/official-mutation-verification.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 133, ""total"": 170}, ""functions"": {""hit"": 8, ""total"": 10}, ""branches"": {""hit"": 50, ""total"": 87}}"
+chrome;code:apps/chrome/lib/origin-safety.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/pairing-compat.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/panel-refresh.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/playwright-official-lane.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 176, ""total"": 291}, ""functions"": {""hit"": 7, ""total"": 13}, ""branches"": {""hit"": 40, ""total"": 114}}"
+chrome;code:apps/chrome/lib/policy.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 132, ""total"": 211}, ""functions"": {""hit"": 3, ""total"": 10}, ""branches"": {""hit"": 35, ""total"": 49}}"
+chrome;code:apps/chrome/lib/poll-liveness.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 62, ""total"": 89}, ""functions"": {""hit"": 3, ""total"": 4}, ""branches"": {""hit"": 12, ""total"": 20}}"
+chrome;code:apps/chrome/lib/protocol.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 594, ""total"": 687}, ""functions"": {""hit"": 20, ""total"": 21}, ""branches"": {""hit"": 747, ""total"": 1401}}"
+chrome;code:apps/chrome/lib/reconnect-backoff.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/recovery.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 115, ""total"": 132}, ""functions"": {""hit"": 12, ""total"": 14}, ""branches"": {""hit"": 26, ""total"": 50}}"
+chrome;code:apps/chrome/lib/remote-recovery.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 100, ""total"": 103}, ""functions"": {""hit"": 9, ""total"": 9}, ""branches"": {""hit"": 38, ""total"": 81}}"
+chrome;code:apps/chrome/lib/resilience.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 105, ""total"": 386}, ""functions"": {""hit"": 10, ""total"": 25}, ""branches"": {""hit"": 55, ""total"": 61}}"
+chrome;code:apps/chrome/lib/responsive-contract.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 72, ""total"": 76}, ""functions"": {""hit"": 3, ""total"": 3}, ""branches"": {""hit"": 132, ""total"": 213}}"
+chrome;code:apps/chrome/lib/rp-playwright-extension-bridge.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 448, ""total"": 715}, ""functions"": {""hit"": 54, ""total"": 131}, ""branches"": {""hit"": 221, ""total"": 486}}"
+chrome;code:apps/chrome/lib/runtime-capabilities.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 81, ""total"": 83}, ""functions"": {""hit"": 1, ""total"": 2}, ""branches"": {""hit"": 2, ""total"": 2}}"
+chrome;code:apps/chrome/lib/runtime-dirty-notifier.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/sax.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/screenshot-candidates.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 62, ""total"": 66}, ""functions"": {""hit"": 5, ""total"": 6}, ""branches"": {""hit"": 16, ""total"": 25}}"
+chrome;code:apps/chrome/lib/semantic-observations.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 53, ""total"": 56}, ""functions"": {""hit"": 17, ""total"": 19}, ""branches"": {""hit"": 48, ""total"": 55}}"
+chrome;code:apps/chrome/lib/semantic-ranking.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 188, ""total"": 220}, ""functions"": {""hit"": 20, ""total"": 23}, ""branches"": {""hit"": 33, ""total"": 71}}"
+chrome;code:apps/chrome/lib/storage-cleanup.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/tab-ownership.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 101, ""total"": 123}, ""functions"": {""hit"": 7, ""total"": 9}, ""branches"": {""hit"": 23, ""total"": 68}}"
+chrome;code:apps/chrome/lib/tab-replacement-provenance.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 25, ""total"": 25}, ""functions"": {""hit"": 1, ""total"": 1}, ""branches"": {""hit"": 20, ""total"": 22}}"
+chrome;code:apps/chrome/lib/trap-page-policy.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/url-input.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/visual-session-lease.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 97, ""total"": 97}, ""functions"": {""hit"": 5, ""total"": 5}, ""branches"": {""hit"": 118, ""total"": 194}}"
+chrome;code:apps/chrome/lib/visual-strict.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/web-vitals-runtime.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/wordpress-rest-transport.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/lib/wp-rest-url.js;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 12, ""total"": 12}, ""functions"": {""hit"": 2, ""total"": 2}, ""branches"": {""hit"": 6, ""total"": 8}}"
+chrome;code:apps/chrome/page-runtime-main.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/page-runtime.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/service-worker-bootstrap.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/service-worker.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+chrome;code:apps/chrome/sidepanel.js;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+native-host;code:apps/windows/native-host/Program.cs;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+rpconnector;skill:integrations/chatgpt/rpconnector/skills/rpconnector-job-continuity/SKILL.md;MISSING;instruction-contract, client-execution;{}
+rpconnector;skill:integrations/chatgpt/rpconnector/skills/rpconnector-setup/SKILL.md;MISSING;instruction-contract, client-execution;{}
+rpconnector;skill:integrations/chatgpt/rpsuite-personal/skills/rpsuite-continuity/SKILL.md;MISSING;instruction-contract, client-execution;{}
+rpconnector;skill:integrations/chatgpt/rpsuite-personal/skills/rpsuite-control-plane/SKILL.md;MISSING;instruction-contract, client-execution;{}
+rpconnector;skill:integrations/chatgpt/rpsuite-personal/skills/rpsuite-distribution-lifecycle/SKILL.md;MISSING;instruction-contract, client-execution;{}
+rpconnector;code:tools/Configura-RpConnector-ChatGPT.cmd;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+rpconnector;code:tools/configure_chatgpt.py;PARTIAL;lines, branches, functions;"{""lines"": {""hit"": 161, ""total"": 179}, ""functions"": {""hit"": 11, ""total"": 12}, ""branches"": {""hit"": 60, ""total"": 72}}"
+playwright-driver;code:tools/playwright-driver/build.cjs;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+playwright-driver;code:tools/playwright-driver/harden-bundles.cjs;MISSING;lines, branches, functions;"{""lines"": {""hit"": 0, ""total"": 0}, ""functions"": {""hit"": 0, ""total"": 0}, ""branches"": {""hit"": 0, ""total"": 0}}"
+browser_actions;operation:browser_actions|create_visual_baseline;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|fetch;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|html_diff;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|local_studio_run;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_abort_request;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_add_init_script;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_adopt_tabs;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_baseline_audit;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_cdp_subscribe;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_checkout_smoke_test;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_clear_cookies;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_clear_permissions;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_clear_storage;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_close_browser;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_close_context;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_connect_browser;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_connect_over_cdp;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_continue_request;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_download_wait;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_drag_and_drop;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_evaluate;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_export_trace;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_flow;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_form_smoke_test;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_generate_test;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_get_cookies;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_get_storage_state;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_keyboard_sequence;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_launch_chrome;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_launch_chromium;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_lighthouse_audit;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_link_crawl;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_list_contexts;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_login_with_storage_state;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_mask_dynamic_regions;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_mock_response;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_modify_response;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_navigation_smoke_test;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_new_context;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_observation_bundle;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_pointer_sequence;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_replay_har;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_responsive_matrix;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_route;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_run_test;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_run_test_suite;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_search_smoke_test;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_set_content;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_set_cookies;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_set_input_files;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_set_permissions;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_set_storage_state;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_sitemap_crawl;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_social_snapshot;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_start_css_coverage;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_start_har;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_start_js_coverage;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_start_trace;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_start_video;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_stop_css_coverage;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_stop_har;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_stop_js_coverage;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_stop_trace;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_stop_video;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_unroute;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_upload_file;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_wait_for_request;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|playwright_wait_for_response;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_accessibility_tree;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_computed_styles;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_console_log;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_create_visual_baseline;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_dom_snapshot;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_fetch;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_headers;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_html_diff;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_inspect;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_network_log;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_abort_request;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_accessibility_scan;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_accessibility_snapshot;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_add_init_script;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_blur;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_capture_baseline;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_cdp_send;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_cdp_subscribe;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_check;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_checkout_smoke_test;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_clear_cookies;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_clear_permissions;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_clear_storage;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_click;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_close_browser;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_close_context;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_close_page;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_compare_baseline;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_connect_browser;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_connect_over_cdp;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_console_report;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_content;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_continue_request;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_core_web_vitals;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_dialog_accept;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_dialog_dismiss;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_dom_snapshot;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_double_click;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_download_wait;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_drag_and_drop;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_emulate_device;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_emulate_media;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_evaluate;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_export_trace;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_fill;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_focus;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_form_smoke_test;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_generate_test;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_get_cookies;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_get_storage_state;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_go_back;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_go_forward;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_goto;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_hover;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_launch_chrome;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_launch_chromium;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_lighthouse_audit;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_link_crawl;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_list_contexts;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_list_pages;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_locator_snapshot;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_login_with_storage_state;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_mask_dynamic_regions;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_mock_response;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_modify_response;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_navigation_smoke_test;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_network_idle_report;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_new_context;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_new_page;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_page_errors;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_pdf;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_press;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_reload;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_replay_har;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_responsive_matrix;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_route;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_run_test;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_run_test_suite;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_screenshot_element;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_screenshot_page;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_scroll;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_search_smoke_test;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_select_option;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_select_text;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_service_workers;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_set_color_scheme;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_set_content;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_set_cookies;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_set_extra_headers;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_set_geolocation;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_set_input_files;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_set_locale;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_set_offline;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_set_permissions;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_set_reduced_motion;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_set_storage_state;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_set_timezone;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_set_user_agent;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_set_viewport;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_sitemap_crawl;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_start_css_coverage;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_start_har;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_start_js_coverage;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_start_trace;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_start_video;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_status;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_stop_css_coverage;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_stop_har;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_stop_js_coverage;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_stop_trace;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_stop_video;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_tap;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_throttle_cpu;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_throttle_network;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_type;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_uncheck;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_unroute;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_upload_file;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_verify_dom_change;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_verify_pixel_change;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_visual_assert;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_wait_for_load_state;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_wait_for_request;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_wait_for_response;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_wait_for_selector;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_playwright_wait_for_url;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_query_selector;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_screenshot;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_verify_url;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_verify_visual;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|rpconnector_frontend_manage_visual_diff;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|search_console_request_indexing;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|search_console_search_analytics;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|search_console_sitemaps;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|search_console_sites;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|search_console_status;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|search_console_url_inspection;MISSING;effect, negative, persistence, replay;{}
+browser_actions;operation:browser_actions|visual_diff;MISSING;effect, negative, persistence, replay;{}
+integration;interface:acceptance-chatgpt;MISSING;independent-integration-proof;{}
+integration;interface:chrome-cdp;MISSING;independent-integration-proof;{}
+integration;interface:chrome-native;MISSING;independent-integration-proof;{}
+integration;interface:connector-continuity;MISSING;independent-integration-proof;{}
+integration;interface:connector-mcp;MISSING;independent-integration-proof;{}
+integration;interface:connector-refresh;MISSING;independent-integration-proof;{}
+integration;interface:connector-registration;MISSING;independent-integration-proof;{}
+integration;interface:connector-skills;MISSING;independent-integration-proof;{}
+integration;interface:local-filesystem;MISSING;independent-integration-proof;{}
+integration;interface:local-recovery;MISSING;independent-integration-proof;{}
+integration;interface:providers;MISSING;independent-integration-proof;{}
+integration;interface:release-installation;MISSING;independent-integration-proof;{}
+integration;interface:release-integrity;MISSING;independent-integration-proof;{}
+integration;interface:security;MISSING;independent-integration-proof;{}
+integration;interface:workflow-runtime;MISSING;independent-integration-proof;{}
+integration;interface:wp-local;MISSING;independent-integration-proof;{}
+integration;interface:wp-woocommerce;MISSING;independent-integration-proof;{}

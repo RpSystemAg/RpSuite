@@ -1,5 +1,11 @@
 # RpSuite
 
+## rebuilt.60 disponibile per il collaudo
+
+I pacchetti aggiornati di [RpConnector 1.0.10](Dipendenze/Collaudo/rebuilt.60/pacchetti/RpConnector-ChatGPT.zip) e [Chrome 2.0.31](Dipendenze/Collaudo/rebuilt.60/pacchetti/Dipendenze/RpSuite-Chrome-2.0.31.zip) sono su questo branch. Nella [cartella di collaudo](Dipendenze/Collaudo/rebuilt.60) trovi anche WordPress 2.0.66, Local e Setup rebuilt.60, sorgenti, checksum e rapporto QA.
+
+La build .60 è destinata al collaudo isolato e attende la verifica operativa completa. Le istruzioni qui sotto si riferiscono ai file della distribuzione sperimentale .58 in radice.
+
 > **VERSIONE SPERIMENTALE rebuilt.58 — collaudo operativo, non release certificata.**
 > Autorizzazione del titolare del repository del 2026-12-11: eccezione una tantum esclusivamente alla completezza della copertura funzionale. I controlli CodeQL, test registrati, integrità, attestazioni e installazione rimangono obbligatori. Non usare come prova di idoneità alla produzione; eseguire backup e limitare il collaudo alle operazioni autorizzate. La copertura funzionale completa non è dimostrata.
 > La .58 integra il piano funzionale e la riconciliazione delle 40.770 fasi nei sorgenti QA. Il comportamento applicativo resta quello della .57; gli effetti dei workflow non sono ancora completamente dimostrati.

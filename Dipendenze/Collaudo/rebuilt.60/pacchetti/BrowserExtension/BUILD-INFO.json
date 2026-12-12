@@ -1,0 +1,62 @@
+{
+  "component": "Estensione",
+  "delivery": "cycle05-worker-identity-and-maintenance",
+  "source": "M11-Development/Estensione",
+  "r36_mutation_checkpoint_fix_included": true,
+  "native_host_port_isolated": false,
+  "gate_checkpoint": "R42, 22 PASS/35, 13 BLOCKED",
+  "production_ready": false,
+  "native_host_registration_performed": false,
+  "php84_matrix_completed": false,
+  "browser_engine_v3": {
+    "source_of_truth": "chrome_debugger_cdp",
+    "registry_execution_chain": [
+      "browser_extension"
+    ],
+    "registry_browser_action_policy": "browser_cdp_deterministic"
+  },
+  "browser_local_hardening": {
+    "rp_playwright_protocol_v2_primary": false,
+    "official_playwright_automatic": false
+  },
+  "official_playwright_optional": true,
+  "playwright_runtime_required": false,
+  "locator_semantics": "CDP-first Browser Engine is authoritative for browser registry actions; official Playwright is compatibility-only and never selected automatically.",
+  "extension_version": "2.0.31",
+  "wordpress_companion_version": "2.0.35",
+  "native_session_contract": "Verify the loopback endpoint and exact native session. When hello_ack_version=1 is negotiated, confirm the profile, session, extension and connection epoch before accepting commands.",
+  "executor_source_scope": [
+    "manifest.json",
+    "service-worker-bootstrap.js",
+    "service-worker.js",
+    "page-runtime.js",
+    "chat-continuation-watch.js",
+    "lib/chat-continuation.js",
+    "lib/chat-continuation-page.js",
+    "lib/rp-playwright-extension-bridge.js",
+    "lib/bridge-cdp-policy.js",
+    "sidepanel.js"
+  ],
+  "local_hotfix": {
+    "id": "20261124-browser-hotfix-2",
+    "baseline_sha256": "42f061beca62bf0f559439c22eae66b80c821c10661c951edf6d66922ecc7479",
+    "worker_sha256": "9a22c2db721c5ca99aaabf865ff815d27c710ac4b7c4969530e42fbc10aee218",
+    "test_scope": "local candidate; 9 targeted, 186 regression, 52 Chrome 157 and 52 Chrome 158 isolated E2E passed; live pairing and browser smoke pending"
+  },
+  "worker_instance_id": "Optional per-worker UUIDv4, independent of the socket connection epoch.",
+  "worker_bridge_module_sha256": "5d0e96fd63ae476b86b6d4fc176762b2a4f7ea5fabc4ca73cd2fad568532f454",
+  "gsc_access_fix": {
+    "worker_sha256": "414d221b81170efd9fc98b3eaf423164a8c61ecced3e20357076550734e17ed7",
+    "preserves_existing_tab_consent": true
+  },
+  "incident_recovery": {
+    "source": "cycle05-browser-observation-recovery",
+    "surface": "Chrome"
+  },
+  "chat_continuation": {
+    "mode": "normal_chat",
+    "transport": "chatgpt_web_ui",
+    "authorization": "reuse_existing_connection",
+    "submission": "at_most_once_with_rendered_readback"
+  }
+}

@@ -1,0 +1,10 @@
+﻿Nome;Proprietà input;Differenze input vs 2.0.64;Differenze output vs 2.0.64;Differenze annotazioni vs 2.0.64;Sola lettura;Distruttivo;Idempotente;Mondo aperto;Scope annunciati;Descrizione client vs ripiego 2.0.64;Descrizione client vs ripiego 2.0.66;Descrizione 2.0.66
+prstudio_command;18;0;0;0;no;sì;no;sì;prstudio.read prstudio.write;diversa;identica;"Execute exact structured operations. Isolated browser: local.playwright.launch/navigate/observe/click/fill/press/close; keep local_browser_ref and local_agent_device_id."
+prstudio_job;1;0;0;0;sì;no;sì;no;prstudio.read;identica;identica;Read the current state of the original job, work or resident task without creating new work.
+prstudio_cancel;2;0;0;0;no;no;sì;no;prstudio.read prstudio.write;identica;identica;Request cancellation of the original identifier. Does not undo effects already dispatched.
+prstudio_recover;9;0;0;4;no;sì;no;sì;prstudio.read prstudio.write;diversa;diversa;Inspect with work_status. Authorized cancellation or closure may discard rollback data. For pending Rank Math redirects use finalize_redirect with the same work_id.
+prstudio_capability_search;4;0;0;0;sì;no;sì;no;prstudio.read;identica;identica;Search server-side WordPress, WooCommerce, database, and SEO capabilities when no direct typed tool fits. Find candidate capabilities before execution when the exact ID is unknown.
+prstudio_capability_describe;1;0;0;0;sì;no;sì;no;prstudio.read;identica;identica;Resolve one capability ID to its exact argument contract, prerequisites, and risk before execution. Read the exact capability input/output schema before constructing Command IR.
+prstudio_workflow;17;0;0;0;sì;no;sì;no;prstudio.read;identica;identica;Inspect cataloged workflow contracts.
+prstudio_tool_manual;1;0;0;0;sì;no;sì;no;prstudio.read;identica;identica;Read complete operating guidance, safety annotations, and the exact input schema for one tool.
+prstudio_health;2;0;0;0;sì;no;sì;no;prstudio.read;identica;identica;Inspect Control, Browser, registry, memory, OAuth, and recovery health at compact or full detail.

@@ -1,0 +1,10 @@
+export const EXECUTOR_PRODUCT_VERSION = "2.0.0";
+export const SUITE_VERSION = "3.1.0";
+export const EXECUTOR_PROTOCOL_VERSION = "3.0.0";
+export const LEGACY_PAIRING_COMPATIBILITY = "2.0.0";
+export const GSC_DIMENSION_SESSION_VERSION = "4.0.0";
+export const OBSERVATION_SECURITY_VERSION = "2.0.0";
+export const CAPABILITY_CONTRACT_SHA256 = "0565673e5bfec96009bf5454ddc6581073b19ba8c1bd8b36bc6412e8890bc1d1";
+export const EXECUTOR_SOURCE_SHA = "4d88911af8e322b27f255793a6a25bfcd0adb32ddd144613d7663e358fbcadf5";
+export const EXECUTOR_BUILD_TIMESTAMP = "2026-10-09T11:45:00Z";
+export const EXECUTOR_BUILD_ID = "prstudio-browser-2.0.0+session15-owner-scrollbar.20261009";
