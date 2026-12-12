@@ -1,0 +1,79 @@
+{
+  "started_utc": "2026-12-12T10:42:26.449685+00:00",
+  "phase": "complete",
+  "state": "passed",
+  "environment": "local-only disposable WordPress / WooCommerce / Windows / Chromium",
+  "pending": [
+    "ChatGPT OAuth session",
+    "Native Messaging extension",
+    "complete functional acceptance"
+  ],
+  "distribution_source": "5d5133387eeaadcb35cd81befe1cdd5b27eee452",
+  "distribution_manifest_sha256": "294096b25f5a5cd2e1bd5f6b8289b3b8bf47e856b642cdf3ad32beb856ec5890",
+  "package_sha256": "eb86b7dbf25f950cfbad84fec0150a7529c8419d92f029beabb20c587130630d",
+  "versions": {
+    "wordpress": "7.2",
+    "woocommerce": "11.3.2",
+    "plugin": "2.0.66",
+    "local": "3.1.0.83-rebuilt.60",
+    "playwright": "1.65.3"
+  },
+  "functional_checks": {
+    "woocommerce-product": {
+      "pass": true,
+      "oracle": "independent real HTTP Store API product and price",
+      "details": {}
+    },
+    "woocommerce-checkout": {
+      "pass": true,
+      "oracle": "real HTTP cart, stock denial and COD checkout plus separate PHP database readback",
+      "details": {
+        "id": 11,
+        "status": "processing",
+        "method": "cod",
+        "total": "34.90",
+        "product_id": 10,
+        "quantity": 2,
+        "stock": 3,
+        "stock_reduced": true
+      }
+    },
+    "wp-local-read": {
+      "pass": true,
+      "oracle": "paired real Local process, WordPress durable task, exact file bytes",
+      "details": {}
+    },
+    "wp-local-mutation-restart": {
+      "pass": true,
+      "oracle": "real WordPress queue, filesystem readback, identity conflict, Local restart and no duplicate",
+      "details": {}
+    },
+    "woocommerce-browser": {
+      "pass": true,
+      "oracle": "actual packaged Local Chromium rendering and independent HTTP readback",
+      "details": {}
+    }
+  },
+  "readback": {
+    "status": 200,
+    "title": "RpSuite QA e57f4a7814617827 – RpSuite acceptance",
+    "source": "WooCommerce Store API, packaged Local Chromium, independent HTTP"
+  },
+  "tasks": {
+    "local.status": {
+      "status": "completed"
+    },
+    "local.fs.read": {
+      "status": "completed"
+    },
+    "local.fs.write": {
+      "status": "completed"
+    },
+    "local.fs.append": {
+      "status": "completed"
+    },
+    "local.fs.hash": {
+      "status": "completed"
+    }
+  }
+}
