@@ -39,6 +39,10 @@ try {
                 Name = 'rpsuite-browser-native-host-r76.exe'
                 Sha256 = '596fdaf59c3d20aa690bf390bcbb9b0665575051e5624fa645620f92163b7bd2'
             }
+            'b72a6cf8bb55ec0571f0d737c00b851ba6462c41812df76aa5d3e45257045743' = @{
+                Name = 'RpSuite-NativeHost.exe'
+                Sha256 = '7f446ffc6eeaa0a620b67406175be7b8f0b3e532c21414ae626794367a3927a9'
+            }
             'f0f1de52e84c807fc0a13039bcc51ba660b3c0e0572b253641df06cc07066d3b' = @{
                 Name = 'RpSuite-NativeHost.exe'
                 Sha256 = '7f446ffc6eeaa0a620b67406175be7b8f0b3e532c21414ae626794367a3927a9'

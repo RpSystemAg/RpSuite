@@ -260,11 +260,25 @@ def build_portable(destination, payload, installer, legacy_installer, release):
         staged.rename(destination)
 
 
+def verify_repair_identity(payload):
+    # A missing entry first becomes visible on the second repair of a damaged
+    # installation. Require an explicitly reviewed binary pair before packaging.
+    import re
+    launcher = digest((payload / "RpSuite-Local.exe").read_bytes())
+    host = digest((payload / "native-host/RpSuite-NativeHost.exe").read_bytes())
+    policy = (WINDOWS / "install/Stop-RebuiltProcesses.ps1").read_text(encoding="utf-8-sig")
+    pairs = re.findall(r"'([0-9a-f]{64})'\s*=\s*@\{\s*Name\s*=\s*'RpSuite-NativeHost\.exe'\s*"
+                       r"Sha256\s*=\s*'([0-9a-f]{64})'\s*\}", policy)
+    if pairs.count((launcher, host)) != 1:
+        raise ValueError(f"Program Files repair does not recognize this build: launcher={launcher}, host={host}")
+
+
 def compile_installer(iscc, payload, output, *, legacy_upgrade=False, sign_command=None):
     common = [iscc, "/Qp", f"/DPayloadDir={payload}", f"/O{output}"]
     if sign_command:
         common.extend(("/DSignedRelease=1", f"/SRpSuiteSign={sign_command}"))
     if legacy_upgrade:
+        verify_repair_identity(payload)
         common.append("/DLegacyUpgrade=1")
     script = WINDOWS / "install/RpSuite-Rebuilt.iss"
     if legacy_upgrade:

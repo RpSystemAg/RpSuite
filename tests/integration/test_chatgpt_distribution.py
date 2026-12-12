@@ -58,6 +58,15 @@ class ChatGPTDistributionTests(unittest.TestCase):
                 self.assertEqual(server["url"], endpoint)
                 self.assertEqual(server["type"], "streamable-http")
                 auth = server["extensions"]["com.openai"]["auth"]
+                # Agent Plugins 1.0.0 defines the core. OpenAI requires its own
+                # OAuth extension on the remote server in the ChatGPT profile.
+                self.assertEqual(set(server), {"type", "url", "extensions"})
+                self.assertEqual(set(server["extensions"]), {"com.openai"})
+                self.assertEqual(set(auth), {"type", "authorizationUrl", "registrationUrl",
+                                             "tokenUrl", "client", "resource", "baseScopes", "defaultScopes"})
+                self.assertEqual(auth["type"], "oauth")
+                self.assertEqual(auth["baseScopes"], ["prstudio.read"])
+                self.assertEqual(auth["defaultScopes"], ["prstudio.read", "prstudio.write"])
                 self.assertEqual(auth["client"], {"mode": "dcr"})
                 self.assertEqual(auth["resource"],endpoint)
                 self.assertEqual(auth["authorizationUrl"], metadata["authorization_endpoint"])
