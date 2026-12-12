@@ -14,6 +14,8 @@ jobs:
     if: github.ref == 'refs/heads/RpConnectorSystem'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      source_sha: ${{ steps.source.outputs.sha }}
     steps:
       - name: Check out the distribution under test
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -37,24 +39,29 @@ jobs:
           path: source
           fetch-depth: 2
           persist-credentials: false
-      - name: Require exact-source hosted QA Factory evidence
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ steps.source.outputs.sha }}
-        run: |
-          if [ -f source/.github/workflows/qa-factory.yml ]; then
-            # One-time owner-authorized live trial for the metadata-only .58.
-            # The gate itself verifies exact parent, file delta and version.
-            if grep -Fq 'VERSION = "3.1.0.83-rebuilt.58"' source/tools/build_windows_rebuilt.py; then
-              python3 -B source/tools/qa_factory_gate.py --repo "$GITHUB_REPOSITORY" --source "$SOURCE_SHA" --experimental-live-58
-            else
-              python3 -B source/tools/qa_factory_gate.py --repo "$GITHUB_REPOSITORY" --source "$SOURCE_SHA"
-            fi
-          else
-            echo "Legacy source predates QA Factory; historical preflight only."
-          fi
       - name: Check root layout and portable ChatGPT archive
         run: python3 -B source/tools/check_delivery_layout.py delivery
+      - name: Verify the distributed SHA-256 manifest
+        working-directory: delivery
+        run: sha256sum --check --strict Dipendenze/SHA256SUMS.txt
+  operational-qa:
+    if: github.ref == 'refs/heads/RpConnectorSystem'
+    needs: distribution-layout
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the exact source commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.distribution-layout.outputs.source_sha }}
+          path: source
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require full exact-source hosted QA Factory evidence - no exceptions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ needs.distribution-layout.outputs.source_sha }}
+        run: python3 -B source/tools/qa_factory_gate.py --repo "$GITHUB_REPOSITORY" --source "$SOURCE_SHA"
   windows-install:
     if: github.ref == 'refs/heads/RpConnectorSystem'
     needs: distribution-layout
