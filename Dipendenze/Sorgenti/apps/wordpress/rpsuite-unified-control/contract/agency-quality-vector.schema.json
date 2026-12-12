@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PR STUDIO Agency Autonomy Quality Vector",
+  "type": "object",
+  "required": [
+    "freshness",
+    "source_quality",
+    "source_diversity",
+    "evidence_strength",
+    "specificity",
+    "originality",
+    "brand_fit",
+    "user_value",
+    "strategic_depth",
+    "technical_quality",
+    "accessibility",
+    "verification",
+    "outcome_quality",
+    "risk_control",
+    "privacy_quality"
+  ],
+  "properties": {
+    "freshness": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "source_quality": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "source_diversity": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "evidence_strength": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "specificity": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "originality": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "brand_fit": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "user_value": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "strategic_depth": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "technical_quality": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "accessibility": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "verification": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "outcome_quality": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "risk_control": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "privacy_quality": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    }
+  },
+  "additionalProperties": false,
+  "x-no-magic-single-score": true
+}

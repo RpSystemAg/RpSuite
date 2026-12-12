@@ -1,0 +1,57 @@
+{
+  "browser_agent_version": "2.0.0",
+  "browser_executor_protocol": "3.0.0",
+  "capability_count": 1364,
+  "capability_registry_hash": "baf9712b50dd26a90b2249dc0b9c88933f0ebe7d6020aa0cf15b2ae29a7eb324",
+  "capability_registry_version": "5.0.0",
+  "compatibility_policy": {
+    "backward_compatible_browser_protocols": [
+      "3.0.0"
+    ],
+    "feature_handshake_required": true,
+    "future_control_acceptance": [
+      "4.0.0"
+    ],
+    "server_must_not_assume_browser_primitive": true,
+    "unknown_feature_is_unsupported": true
+  },
+  "control_protocol_version": "0.3.3",
+  "extension_manifest_version": 3,
+  "local_core_mcp_era": "stateless_2026_primary_with_2025_initialize_compatibility",
+  "local_core_mcp_protocol_version": "2026-07-28",
+  "local_core_mcp_supported_versions": [
+    "2026-07-28",
+    "2025-06-18",
+    "2025-03-26"
+  ],
+  "local_studio_version": "1.0.0",
+  "mcp_protocol_scope": "wordpress_control_plane_and_local_core",
+  "mcp_protocol_version": "2026-07-28",
+  "origin_suite_version": "2.0.0",
+  "reference_date": "2026-09-18",
+  "release_binding": {
+    "accepted_identity_bindings": [
+      "git_commit",
+      "zip_source_digest_sha256"
+    ],
+    "git_commit": null,
+    "git_required_for_production_release": false,
+    "production_release_allowed": false,
+    "reason": "ZIP-only identity is cryptographically source-bound and accepted for controlled installation; production_proven remains false until controlled/live acceptance is completed.",
+    "zip_only_candidate": true,
+    "zip_source_binding_allowed": true
+  },
+  "schema_version": "1.0.0",
+  "skill_registry_version": "2.0.0-r10",
+  "suite_version": "2.0.0",
+  "wordpress_control_plane_version": "2.0.0",
+  "wordpress_mcp_supported_versions": [
+    "2026-07-28",
+    "2025-06-18",
+    "2025-03-26"
+  ],
+  "workflow_count": 10020,
+  "workflow_phase_count": 40770,
+  "workflow_registry_hash": "910a563efbf5938381f5cb83ef4376dea64e5ed35f49afaeed3a528c39d21d62",
+  "workflow_registry_version": "2.0.0"
+}

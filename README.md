@@ -31,6 +31,10 @@ Pubblicazione sul ramo ufficiale non significa certificazione o autorizzazione a
 
 Il punto di partenza corrente e rebuilt.60; tutte le modifiche successive devono proseguire esclusivamente sul branch RpConnectorSystem. NESSUNA ECCEZIONE, neppure per test, collaudo, CI, sicurezza, debug, emergenza, agenti o distribuzione. Non creare tag o branch alternativi per alcuna ragione. Durante il lavoro attivo effettuare e verificare un aggiornamento visibile sul remoto almeno ogni tre minuti (180 secondi): commit e push incrementali coerenti, oppure aggiornamento reale del registro di lavoro con stato, test, blocchi e prossima operazione se non ci sono modifiche di codice da consolidare. Vietati commit vuoti, stato inventato e pubblicazioni duplicate. Alla fine di ogni operazione verificare SHA remoto, file e risultati CI; se il push fallisce, risolvere immediatamente la causa e dichiarare il blocco, senza cambiare destinazione. Eseguire i controlli CI direttamente sul branch ufficiale dopo ogni push, mantenendo visibili esiti reali, senza certificare come funzionante cio che non e verificato.
 
+## Sorgenti e sviluppo ufficiale
+
+I [sorgenti modificabili](Dipendenze/Sorgenti) sono versionati direttamente in questo ramo. Il ZIP sorgente rebuilt.60 resta la copia esatta attestata dei binari correnti; nessuna distribuzione alternativa. La CI verifica il sorgente esatto e i pacchetti canonici; le prove operative non ancora superate restano BLOCKED.
+
 ## Windows e Chrome
 
 Se hai già RpSuite in `C:\Program Files\RpSuite`, usa `Dipendenze/Aggiorna-RpSuite-ProgramFiles.exe`. L'aggiornamento può riparare anche un'installazione incompleta se riconosce i binari rimasti e la registrazione Native Messaging. Conserva la configurazione e la registrazione del browser. Prima di aggiornare controlla i job in corso e prepara il rollback.

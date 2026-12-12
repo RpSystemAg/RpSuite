@@ -1,0 +1,885 @@
+{
+  "schema": 1,
+  "rules": {
+    "operation:browser_action_shadow|task_assign_route": {
+      "scope": "real isolated WordPress SQL and synthetic MCP dispatcher",
+      "proofs": [
+        {
+          "check": "owner-effect",
+          "kind": "wordpress",
+          "group": "routing",
+          "phase": "test-shadow-routing-wave9-setup",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "task_assign_route",
+            "stage": "actual_target_ticket_created"
+          }
+        },
+        {
+          "check": "negative",
+          "kind": "wordpress",
+          "group": "routing",
+          "phase": "test-shadow-routing-wave9-verify",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "task_assign_route",
+            "stage": "foreign_lookup_denied_write"
+          }
+        },
+        {
+          "check": "persistence-or-no-mutation",
+          "kind": "wordpress",
+          "group": "routing",
+          "phase": "test-shadow-routing-wave9-verify",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "task_assign_route",
+            "stage": "fresh_process_target_ticket"
+          }
+        },
+        {
+          "check": "replay",
+          "kind": "wordpress",
+          "group": "routing",
+          "phase": "test-shadow-routing-wave9-verify",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "task_assign_route",
+            "stage": "same_job_replayed_write"
+          }
+        }
+      ]
+    },
+    "operation:browser_action_shadow|escalation_handle": {
+      "scope": "real isolated WordPress SQL and synthetic MCP dispatcher",
+      "proofs": [
+        {
+          "check": "owner-effect",
+          "kind": "wordpress",
+          "group": "routing",
+          "phase": "test-shadow-routing-wave9-setup",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "escalation_handle",
+            "stage": "independent_config_target"
+          }
+        },
+        {
+          "check": "negative",
+          "kind": "wordpress",
+          "group": "routing",
+          "phase": "test-shadow-routing-wave9-verify",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "escalation_handle",
+            "stage": "foreign_escalation_rejected"
+          }
+        },
+        {
+          "check": "persistence-or-no-mutation",
+          "kind": "wordpress",
+          "group": "routing",
+          "phase": "test-shadow-routing-wave9-verify",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "escalation_handle",
+            "stage": "fresh_process_escalation_record"
+          }
+        },
+        {
+          "check": "replay",
+          "kind": "wordpress",
+          "group": "routing",
+          "phase": "test-shadow-routing-wave9-verify",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "escalation_handle",
+            "stage": "same_job_replayed_escalation"
+          }
+        }
+      ]
+    },
+    "interface:chrome-runtime": {
+      "scope": "real packaged MV3 extension in disposable Chromium, not native host or ChatGPT",
+      "proofs": [
+        {
+          "check": "dom-effects",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-packaged-runtime",
+          "oracle": "packaged-worker-message-independent-dom-readback"
+        },
+        {
+          "check": "worker-and-sidepanel",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-packaged-runtime",
+          "oracle": "packaged-worker-version-panel-restart-storage"
+        }
+      ]
+    },
+    "ui:apps/chrome/sidepanel.html": {
+      "scope": "real packaged MV3 extension in disposable Chromium, not native host or ChatGPT",
+      "proofs": [
+        {
+          "check": "runtime-render",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-packaged-runtime",
+          "oracle": "actual-packaged-sidepanel-tabs-visible"
+        },
+        {
+          "check": "interaction-or-resource-validation",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-packaged-runtime",
+          "oracle": "actual-sidepanel-setting-persisted-restart"
+        }
+      ]
+    },
+    "ui:apps/chrome/sidepanel.css": {
+      "scope": "real packaged MV3 extension in disposable Chromium, not native host or ChatGPT",
+      "proofs": [
+        {
+          "check": "runtime-render",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-packaged-runtime",
+          "oracle": "actual-packaged-sidepanel-tabs-visible"
+        },
+        {
+          "check": "interaction-or-resource-validation",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-packaged-runtime",
+          "oracle": "actual-sidepanel-setting-persisted-restart"
+        }
+      ]
+    },
+    "interface:gateway-registration": {
+      "scope": "real standalone gateway HTTP with synthetic approved code, no real user consent or installed WP backend",
+      "proofs": [
+        {
+          "check": "registered-and-denied",
+          "kind": "system",
+          "group": "security",
+          "case": "oauth-refresh",
+          "oracle": "real-http-dcr-registry-readback"
+        },
+        {
+          "check": "restart-persistence",
+          "kind": "system",
+          "group": "security",
+          "case": "oauth-refresh",
+          "oracle": "gateway-process-restart-registry-readback"
+        }
+      ]
+    },
+    "interface:gateway-code-exchange": {
+      "scope": "real standalone gateway HTTP with synthetic approved code, no real user consent or installed WP backend",
+      "proofs": [
+        {
+          "check": "pkce-client-resource-denial",
+          "kind": "system",
+          "group": "security",
+          "case": "oauth-refresh",
+          "oracle": "real-http-denials-no-token-issued"
+        },
+        {
+          "check": "single-use",
+          "kind": "system",
+          "group": "security",
+          "case": "oauth-refresh",
+          "oracle": "successful-exchange-replay-rejected"
+        }
+      ]
+    },
+    "interface:gateway-refresh": {
+      "scope": "real standalone gateway HTTP with synthetic approved code, no real user consent or installed WP backend",
+      "proofs": [
+        {
+          "check": "rotation-retry-isolation-restart",
+          "kind": "system",
+          "group": "security",
+          "case": "oauth-refresh",
+          "oracle": "actual-http-refresh-concurrent-replay-owner-restart"
+        },
+        {
+          "check": "revocation",
+          "kind": "system",
+          "group": "security",
+          "case": "oauth-refresh",
+          "oracle": "revoked-access-refresh-denied"
+        }
+      ]
+    },
+    "interface:wordpress-registration": {
+      "scope": "actual installed WP REST dispatcher, real SQL, isolated local fixture; no browser consent",
+      "proofs": [
+        {
+          "check": "redirect-denial-0",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-oauth-registration-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "wp-dcr",
+            "stage": "invalid_redirect_0"
+          }
+        },
+        {
+          "check": "redirect-denial-1",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-oauth-registration-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "wp-dcr",
+            "stage": "invalid_redirect_1"
+          }
+        },
+        {
+          "check": "redirect-denial-2",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-oauth-registration-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "wp-dcr",
+            "stage": "invalid_redirect_2"
+          }
+        },
+        {
+          "check": "redirect-denial-3",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-oauth-registration-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "wp-dcr",
+            "stage": "invalid_redirect_3"
+          }
+        },
+        {
+          "check": "redirect-denial-4",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-oauth-registration-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "wp-dcr",
+            "stage": "invalid_redirect_4"
+          }
+        },
+        {
+          "check": "ipv4-registration",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-oauth-registration-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "wp-dcr",
+            "stage": "valid_redirect_0"
+          }
+        },
+        {
+          "check": "ipv6-registration",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-oauth-registration-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "wp-dcr",
+            "stage": "valid_redirect_1"
+          }
+        },
+        {
+          "check": "approved-origin",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-oauth-registration-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "wp-dcr",
+            "stage": "valid_redirect_2"
+          }
+        },
+        {
+          "check": "registry-readback",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-oauth-registration-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "wp-dcr",
+            "stage": "registry_exact_count"
+          }
+        },
+        {
+          "check": "cleanup",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-oauth-registration-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "wp-dcr",
+            "stage": "restored"
+          }
+        }
+      ]
+    },
+    "interface:local-native-auth": {
+      "scope": "real Local Core loopback HTTP and websocket upgrade, durable device SQL, not installed host or external WP",
+      "proofs": [
+        {
+          "check": "denial-no-mutation",
+          "kind": "system-extra",
+          "group": "browser-bridge",
+          "case": "native-http-auth",
+          "oracle": "actual-http-secret-origin-profile-denied-sql-unchanged"
+        },
+        {
+          "check": "profile-identity-rotation",
+          "kind": "system-extra",
+          "group": "browser-bridge",
+          "case": "native-http-auth",
+          "oracle": "actual-http-same-profile-reconnect-distinct-profile-sql"
+        },
+        {
+          "check": "foreign-profile-no-mutation",
+          "kind": "system-extra",
+          "group": "browser-bridge",
+          "case": "native-http-auth",
+          "oracle": "actual-http-family-conflict-sessions-and-sql-unchanged"
+        },
+        {
+          "check": "concurrent-identity",
+          "kind": "system-extra",
+          "group": "browser-bridge",
+          "case": "native-http-auth",
+          "oracle": "two-real-http-bootstrap-one-durable-profile-device"
+        },
+        {
+          "check": "restart",
+          "kind": "system-extra",
+          "group": "browser-bridge",
+          "case": "native-http-auth",
+          "oracle": "actual-process-restart-durable-device-identity"
+        }
+      ]
+    },
+    "interface:chrome-resident-cdp-fixture": {
+      "scope": "real isolated Chromium instrumented MV3, synthetic local peer; native host and actual ChatGPT not exercised",
+      "proofs": [
+        {
+          "check": "a slow ensure_page emits a navigation timeout and removes the provisional tab",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "side panel loads without exposing page controls or the origin profile",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "viewport PNG and reduced crop dimensions are verified",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "baseline audit delivers every viewport and reports a rejected receipt as partial",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "Local Studio runs all page controls remotely on one owned tab with no panel interaction",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "transient frontend DOM node invalidation recovers exact selector on same session",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "hover and decoration cannot invalidate the target before native button press",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "unreachable fixed target outside viewport never receives native input",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "snapshot without content scripts: CDP identities and text",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "zero interactive controls is a valid snapshot",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "find returns only reusable CDP refs",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "native click dispatches once without runtime effect notifier",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "unknown click effect forbids replay",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "native fill from snapshot ref without selector",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "append input validates exact Unicode value",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "raw insertText cannot type and the typed text action writes exactly once",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "input replacement after dispatch returns uncertainty without replay",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "large DOM snapshots retain every exposed control reference",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "input focus loss during replacement is restored before the single insertion",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "programmatic focus behind a modal never authorizes input",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "stable snapshot pagination and changed source rejection",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "file upload uses bound frame input and independently verifies names and sizes",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "upload rejects disabled input and multiple files before dispatch",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "drag reports dispatched events as unverified and requires independent readback",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "CDP read value without page runtime",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "focus and blur",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "native check/uncheck and idempotent check",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "select existing option and reject absent option atomically",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "multiple select preserves exact values",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "exact input text selection and independent range readback",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "missing text selection fails without changing selection",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "simulation and read-only guards forbid browser click dispatch",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "computed CSS and scoped text",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "DOM snapshot redacts values and scripts",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "accessibility scan reports unlabelled input and missing alt",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "AX failure preserves DOM text and explicitly partial CDP targets",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "shadow DOM and frame controls resolved through CDP",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "wait observes late inserted target; timeout rejects",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "legacy runtime ref and missing target fail closed",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "disabled fill never changes locked input",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "same-document SPA replacement rebinds unique persistent ref",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "ambiguous SPA replacement fails closed",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "Chrome keeps the required APIs and limits host access to HTTP(S)",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "profile history add/search/visits/delete through resident command bridge",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "bookmarks create/get/search/update/move/remove with readback",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "native download start/search/status writes only test directory",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "native download pause/resume/cancel observed by exact ID",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "profile invalid URL and traversal fail before mutation",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "ownership registration rejects another lane without replacing nonce",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "generation diff updates semantic state and recovers unknown baselines",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "same backend node changing meaning rejects old ref before dispatch",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "moving and covered semantic targets never receive fallback activation",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "cross-origin OOPIF target resolves and receives native click",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "extension worker reload retains document refs and discards delta baseline",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "back and forward await the intended history entry before reporting success",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "delayed navigation does not verify the previous interactive document",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "redirect mismatch preserves actual URL and requires readback without replay",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
+          "check": "navigation rejects stale document ref",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        }
+      ]
+    },
+    "interface:chrome-continuation-fixture": {
+      "scope": "real isolated Chromium instrumented MV3, synthetic local peer; native host and actual ChatGPT not exercised",
+      "proofs": [
+        {
+          "check": "MV3 recovers pre-dispatch refusals and submits Unicode content once to the exact app in Chat",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-continuation"
+        },
+        {
+          "check": "MV3 does not open a new chat for complete work",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-continuation"
+        },
+        {
+          "check": "MV3 does not open a new chat for blocked work",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-continuation"
+        }
+      ]
+    },
+    "interface:chrome-pixel-fixture": {
+      "scope": "real isolated Chromium instrumented MV3, synthetic local peer; native host and actual ChatGPT not exercised",
+      "proofs": [
+        {
+          "check": "offscreen region delivers exact visible pixels and dimensions",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-pixel"
+        }
+      ]
+    },
+    "interface:chrome-download-fixture": {
+      "scope": "real isolated Chromium instrumented MV3, synthetic local peer; native host and actual ChatGPT not exercised",
+      "proofs": [
+        {
+          "check": "pause and resume preserve complete binary download and its original handle",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-download"
+        }
+      ]
+    },
+    "interface:chrome-crawl-worker-fixture": {
+      "scope": "real isolated Chromium instrumented MV3, synthetic local peer; native host and actual ChatGPT not exercised",
+      "proofs": [
+        {
+          "check": "sitemap handles exact limits, overflow, repeated children and invalid HTTP/XML",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-crawl-worker"
+        },
+        {
+          "check": "a fresh MV3 worker resumes a cleaned crawl batch once under the same lease",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-crawl-worker"
+        }
+      ]
+    },
+    "interface:chrome-crawl-browser-fixture": {
+      "scope": "real isolated Chromium instrumented MV3, synthetic local peer; native host and actual ChatGPT not exercised",
+      "proofs": [
+        {
+          "check": "valid",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-crawl-browser"
+        },
+        {
+          "check": "expired",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-crawl-browser"
+        },
+        {
+          "check": "replaced",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-crawl-browser"
+        },
+        {
+          "check": "revoked_during_resume",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-crawl-browser"
+        }
+      ]
+    }
+  }
+}

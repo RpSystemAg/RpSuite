@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0.0",
+  "browser_agent_version": "2.0.0",
+  "modes": {
+    "normal": {
+      "semantic_and_visual": true
+    },
+    "visual_strict": {
+      "allowed": [
+        "screenshot",
+        "coordinate_pointer",
+        "keyboard",
+        "scroll_wheel",
+        "navigate",
+        "reload",
+        "back",
+        "forward",
+        "viewport",
+        "visual_readback",
+        "visual_baseline"
+      ],
+      "forbidden": [
+        "browser_dom",
+        "browser_evaluate",
+        "javascript_execution",
+        "querySelector",
+        "html_extraction",
+        "browser_extract",
+        "accessibility_tree",
+        "browser_page_text"
+      ],
+      "fail_closed_code": "VISUAL_STRICT_BLOCKED",
+      "dedicated_agent_window_required": true,
+      "visual_session_lease_required": true
+    }
+  },
+  "failure_taxonomy": [
+    "DEVICE_OFFLINE",
+    "TAB_NOT_CONTROLLED",
+    "ORIGIN_MISMATCH",
+    "VISUAL_FOREGROUND_BLOCKED",
+    "VISUAL_STRICT_BLOCKED",
+    "NAVIGATION_FAILED",
+    "AUTH_CHALLENGE",
+    "NETWORK_TIMEOUT",
+    "PAGE_RUNTIME_ERROR",
+    "SCREENSHOT_FAILED",
+    "INPUT_FAILED",
+    "VERIFICATION_FAILED",
+    "QUEUE_TIMEOUT",
+    "EXTENSION_RESTARTED"
+  ],
+  "origin_policy": "mismatch -> create new owned tab -> bind origin -> navigate -> verify; never retry navigation on known mismatched-origin tab"
+}

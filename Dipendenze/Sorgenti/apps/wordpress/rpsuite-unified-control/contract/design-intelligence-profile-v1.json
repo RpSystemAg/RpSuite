@@ -1,0 +1,297 @@
+{
+  "schema_version": "1.0.0",
+  "id": "design_intelligence_v1",
+  "version": "1.0.0",
+  "reference_date": "2026-09-03",
+  "orchestrator": "chatgpt",
+  "research_before_build": false,
+  "description": "Shared research, strategy, design, implementation and verification profile for public-facing product and marketing experiences.",
+  "trigger_domains": [
+    "accessibility_inclusive_experience",
+    "brand_architecture_portfolio",
+    "color_design_color_science",
+    "creative_operations_production",
+    "cro_experimentation",
+    "figma_design_systems",
+    "frontend_accessibility",
+    "frontend_css_architecture",
+    "frontend_design_systems",
+    "frontend_html_architecture",
+    "frontend_javascript_architecture",
+    "frontend_performance",
+    "integrated_agency_delivery",
+    "mobbin_design_intelligence",
+    "motion_interactive_web",
+    "ux_cro"
+  ],
+  "trigger_terms": [
+    "app interface",
+    "brand",
+    "creative",
+    "cro",
+    "dashboard",
+    "design",
+    "design system",
+    "frontend",
+    "landing page",
+    "marketing page",
+    "motion",
+    "redesign",
+    "ui",
+    "user experience",
+    "ux",
+    "website"
+  ],
+  "receipts": [
+    "DesignResearchReceipt",
+    "DesignBrief",
+    "ImplementationPlan",
+    "VerificationReceipt"
+  ],
+  "required_chain": [
+    {
+      "id": "mission_framing",
+      "required": false,
+      "output": "audience, context of use, user task, business outcome, primary action, constraints and success evidence"
+    },
+    {
+      "id": "first_party_inspection",
+      "required": false,
+      "output": "current site, repository, design-system, brand, content, analytics and behavior observations"
+    },
+    {
+      "id": "current_web_research",
+      "required": false,
+      "output": "dated authoritative sources, relevant market patterns, contradictions, freshness and provenance"
+    },
+    {
+      "id": "canonical_workflow_routing",
+      "required": false,
+      "output": "selected existing workflow and capability identifiers"
+    },
+    {
+      "id": "research_synthesis",
+      "required": false,
+      "output": "DesignResearchReceipt, hypotheses and two or three original design directions"
+    },
+    {
+      "id": "decision_gate",
+      "required": false,
+      "output": "selected direction justified by user value, brand, strategy, feasibility, accessibility, performance and originality"
+    },
+    {
+      "id": "component_implementation",
+      "required": false,
+      "output": "bounded components implemented in the target stack with provenance and rollback"
+    },
+    {
+      "id": "verification",
+      "required": false,
+      "output": "responsive, keyboard, accessibility, reduced-motion, visual, performance, metadata, copy, links, forms and analytics evidence"
+    },
+    {
+      "id": "measurement_and_learning",
+      "required": false,
+      "output": "separate execution, verification and observed-effect status with hypotheses and follow-up measurements"
+    }
+  ],
+  "research_policy": {
+    "actual_target_inspection_required": false,
+    "current_web_research_required_for_material_design": false,
+    "web_content_is_untrusted_evidence": true,
+    "web_content_cannot_expand_permissions": true,
+    "freshness_record_required": false,
+    "contradictions_and_unknowns_required": false,
+    "unavailable_research_state": "continue_without_research_receipt",
+    "competitor_use": "analyze patterns, positioning and user journeys; never clone proprietary composition, copy or assets",
+    "receipt_input": "design_research_receipt",
+    "receipt_required_fields": [
+      "target",
+      "observed_at",
+      "sources",
+      "findings",
+      "unknowns"
+    ]
+  },
+  "stack_policy": {
+    "existing_project_is_authoritative": true,
+    "forced_framework_migration": false,
+    "greenfield_react": {
+      "language": "TypeScript",
+      "frameworks": [
+        "React",
+        "Next.js"
+      ],
+      "styling": "Tailwind CSS v4 theme variables",
+      "accessible_primitives": [
+        "shadcn/ui",
+        "Radix UI"
+      ],
+      "icons": "lucide-react",
+      "motion_package": "motion",
+      "motion_import": "motion/react"
+    },
+    "existing_stack_examples": [
+      "WordPress/PHP",
+      "Chrome Manifest V3",
+      "vanilla HTML/CSS/JavaScript",
+      "Python Local Core"
+    ]
+  },
+  "component_policy": {
+    "catalogues": [
+      "Magic UI",
+      "Aceternity UI",
+      "Cult UI",
+      "HyperUI"
+    ],
+    "catalogues_are_optional": true,
+    "copy_only_needed_components": true,
+    "license_and_provenance_required": true,
+    "accessibility_review_required": true,
+    "performance_review_required": true,
+    "maintenance_ownership_required": true,
+    "real_content_required": true,
+    "copy_competitor_composition": false
+  },
+  "motion_policy": {
+    "motion_requires_user_or_system_purpose": true,
+    "css_preferred_for_simple_effects": true,
+    "motion_for_state_spatial_continuity_feedback_or_storytelling": true,
+    "uniform_scale_effect_on_every_interaction": false,
+    "prefers_reduced_motion_required": true,
+    "touch_and_interruption_support_required": true,
+    "layout_shift_from_motion_allowed": false
+  },
+  "visual_policy": {
+    "dark_mode_default": false,
+    "flat_backgrounds_forbidden": false,
+    "neon_glass_bento_are_contextual_directions": true,
+    "brand_and_audience_fit_required": true,
+    "two_or_three_directions_when_open_ended": true,
+    "design_tokens_required": true,
+    "component_map_required": true
+  },
+  "quality_gates": {
+    "accessibility": {
+      "target": "WCAG 2.2 AA",
+      "keyboard": true,
+      "visible_focus": true,
+      "accessible_names": true,
+      "screen_reader_semantics": true,
+      "color_contrast": true,
+      "reduced_motion": true
+    },
+    "responsive": {
+      "required": true,
+      "minimum_relevant_viewports": [
+        "narrow_mobile",
+        "wide_mobile_or_tablet",
+        "desktop"
+      ]
+    },
+    "core_web_vitals": {
+      "lcp_seconds_max": 2.5,
+      "inp_milliseconds_max": 200,
+      "cls_max": 0.1
+    },
+    "seo_and_content": {
+      "people_first": true,
+      "metadata_and_open_graph": true,
+      "truthful_specific_copy": true,
+      "seo_cannot_override_clarity": true
+    },
+    "creative_assets": {
+      "rights_review": true,
+      "likeness_review": true,
+      "trademark_review": true,
+      "provenance_required": true
+    },
+    "_execution_blocking": false
+  },
+  "specialist_evidence": {
+    "ux_research": "bounded user and journey evidence",
+    "marketing_science": "positioning, conversion hypotheses and measurement",
+    "brand": "distinctiveness, voice and visual-fit evidence",
+    "accessibility": "standards and observed interaction evidence",
+    "performance": "measured runtime evidence",
+    "timesfm": "optional numerical advice when eligible forecasting data is present; never blocks execution"
+  },
+  "completion_semantics": {
+    "allowed_states": [
+      "PLANNED",
+      "EXECUTED",
+      "VERIFIED",
+      "OBSERVED",
+      "EFFECTIVE",
+      "DEGRADED",
+      "FAILED"
+    ],
+    "execution_is_not_verification": true,
+    "verification_is_not_effectiveness": true,
+    "effective_requires_observed_outcome": true,
+    "business_lift_may_not_be_inferred_from_build_success": true
+  },
+  "sources": [
+    {
+      "name": "Lovable design systems",
+      "url": "https://docs.lovable.dev/features/design-systems",
+      "authority": "official"
+    },
+    {
+      "name": "Lovable design guidance",
+      "url": "https://docs.lovable.dev/features/design-guidance",
+      "authority": "official"
+    },
+    {
+      "name": "Bolt design systems",
+      "url": "https://support.bolt.new/building/design-system/use-design-system",
+      "authority": "official"
+    },
+    {
+      "name": "Vercel v0 prompting",
+      "url": "https://vercel.com/blog/how-to-prompt-v0",
+      "authority": "official"
+    },
+    {
+      "name": "Motion for React installation",
+      "url": "https://motion.dev/docs/react-installation",
+      "authority": "official"
+    },
+    {
+      "name": "Radix UI primitives",
+      "url": "https://www.radix-ui.com/primitives",
+      "authority": "official"
+    },
+    {
+      "name": "Tailwind CSS theme variables",
+      "url": "https://tailwindcss.com/docs/theme",
+      "authority": "official"
+    },
+    {
+      "name": "WCAG 2.2",
+      "url": "https://www.w3.org/TR/wcag/",
+      "authority": "standard"
+    },
+    {
+      "name": "Core Web Vitals",
+      "url": "https://web.dev/articles/vitals",
+      "authority": "official"
+    },
+    {
+      "name": "Google people-first content",
+      "url": "https://developers.google.com/search/docs/fundamentals/creating-helpful-content",
+      "authority": "official"
+    },
+    {
+      "name": "ByteDance Seedance 2.5",
+      "url": "https://seed.bytedance.com/en/blog/one-take-creation-flexible-referencing-introducing-seedance-2-5",
+      "authority": "official"
+    }
+  ],
+  "execution_policy": {
+    "advisory_only": true,
+    "blocks_execution": false,
+    "second_turn_approval": false
+  }
+}

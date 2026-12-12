@@ -1,0 +1,101 @@
+name: Distribution checks
+
+on:
+  push:
+    branches: [RpConnectorSystem]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  distribution-layout:
+    if: github.ref == 'refs/heads/RpConnectorSystem'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      source_sha: ${{ steps.source.outputs.sha }}
+    steps:
+      - name: Check out the distribution under test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: delivery
+          persist-credentials: false
+      - name: Validate the source commit against the distribution history
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          commit=$(tr -d '\r\n' < delivery/Dipendenze/RELEASE-SOURCE.txt)
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          relation=$(gh api "repos/$GITHUB_REPOSITORY/compare/$commit...${{ github.sha }}?per_page=1" --jq .status)
+          [[ "$relation" == ahead || "$relation" == identical ]]
+          echo "sha=$commit" >> "$GITHUB_OUTPUT"
+      - name: Check out the exact source commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          path: source
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check root layout and portable ChatGPT archive
+        run: |
+          if [ -d source/Dipendenze/Sorgenti ]; then src=source/Dipendenze/Sorgenti; else src=source; fi
+          python3 -B "$src/tools/check_delivery_layout.py" delivery
+      - name: Verify the distributed SHA-256 manifest
+        working-directory: delivery
+        run: sha256sum --check --strict Dipendenze/SHA256SUMS.txt
+  operational-qa:
+    if: github.ref == 'refs/heads/RpConnectorSystem'
+    needs: distribution-layout
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the exact source commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.distribution-layout.outputs.source_sha }}
+          path: source
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Require full exact-source hosted QA Factory evidence - no exceptions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ needs.distribution-layout.outputs.source_sha }}
+        run: |
+          if [ -d source/Dipendenze/Sorgenti ]; then src=source/Dipendenze/Sorgenti; else src=source; fi
+          python3 -B "$src/tools/qa_factory_gate.py" --repo "$GITHUB_REPOSITORY" --source "$SOURCE_SHA"
+  windows-install:
+    if: github.ref == 'refs/heads/RpConnectorSystem'
+    needs: distribution-layout
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Preserve distributed file bytes
+        run: git config --global core.autocrlf false
+      - name: Check out the distribution under test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: delivery
+          persist-credentials: false
+      - name: Read and validate the source commit
+        id: source
+        shell: pwsh
+        run: |
+          $commit = (Get-Content -LiteralPath 'delivery/Dipendenze/RELEASE-SOURCE.txt' -Raw).Trim()
+          if ($commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid source commit.' }
+          "sha=$commit" >> $env:GITHUB_OUTPUT
+      - name: Check out the exact source commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          path: source
+          persist-credentials: false
+      - name: Verify the payload and exercise install, upgrade and uninstall
+        env:
+          RPSUITE_TEST_CHROMIUM: "1"
+        run: |
+          $src = if (Test-Path 'source/Dipendenze/Sorgenti') { 'source/Dipendenze/Sorgenti' } else { 'source' }
+          python -B delivery/Dipendenze/Sorgenti/tests/integration/test_windows_setup.py delivery --source $src --official
+          exit $LASTEXITCODE

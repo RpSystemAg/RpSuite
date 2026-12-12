@@ -1,0 +1,64 @@
+{
+  "action": {
+    "default_title": "RpSuite Browser"
+  },
+  "background": {
+    "service_worker": "service-worker-bootstrap.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "all_frames": true,
+      "js": [
+        "lib/reconnect-backoff.js",
+        "lib/runtime-dirty-notifier.js",
+        "lib/observation-budget.js",
+        "page-runtime.js"
+      ],
+      "match_about_blank": true,
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "run_at": "document_start",
+      "world": "ISOLATED"
+    },
+    {
+      "js": ["chat-continuation-watch.js"],
+      "matches": ["https://chatgpt.com/*"],
+      "run_at": "document_idle"
+    }
+  ],
+  "description": "RpSuite deterministic resident CDP browser executor with explicit compatibility lanes and Native Messaging.",
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAquwIHD/R3K0L+42/S1FDuL6sF95ErHzgytig3luLkqDi+FgOeifqZoGXyifyFbPBQ4rc/yRD1m+B/TXEKlgcigDjZZNPRH4Vkow5q55qLghHWyEawy8j8dAaSUNQi4NRuh/PE3UjT7qwQMQTcjJzITO3BUnecKSqArC5Mu1bAD2NwJ1j9IZm66OrJ4O7zqcVSivbKGIbFZIu1jRyGVCeUBO/c8EFk7cLCE7DEvlUdFKUwPgmp+NjNCFmj1XtSbJ9oS/EGIPcP4+P84CvYaMHezmoxpNW0l1fR6Yb202r8nRtJ6V4M+WdLYnPDzTR5hKPbx1EDmTDTa5ENOuQU2W4eQIDAQAB",
+  "manifest_version": 3,
+  "minimum_chrome_version": "125",
+  "name": "RpSuite Browser Bridge",
+  "permissions": [
+    "storage",
+    "alarms",
+    "tabs",
+    "scripting",
+    "debugger",
+    "contentSettings",
+    "contextMenus",
+    "downloads",
+    "webNavigation",
+    "sidePanel",
+    "tabGroups",
+    "system.display",
+    "notifications",
+    "nativeMessaging",
+    "history",
+    "bookmarks"
+  ],
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "version": "2.0.31",
+  "version_name": "2.0.31"
+}

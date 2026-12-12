@@ -1,0 +1,376 @@
+name: QA Factory
+on:
+  workflow_dispatch:
+  push:
+    branches: [RpConnectorSystem]
+    paths:
+      - "Dipendenze/Sorgenti/**"
+      - ".github/workflows/qa-factory.yml"
+
+permissions:
+  contents: read
+concurrency:
+  group: qa-factory-${{ github.ref }}
+  cancel-in-progress: false
+defaults:
+  run:
+    working-directory: Dipendenze/Sorgenti
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      wordpress: ${{ steps.plan.outputs.wordpress }}
+      system: ${{ steps.plan.outputs.system }}
+      system_groups: ${{ steps.plan.outputs.system_groups }}
+      single_wp: ${{ steps.plan.outputs.single_wp }}
+      single_system: ${{ steps.plan.outputs.single_system }}
+      want_wp: ${{ steps.plan.outputs.want_wp }}
+      want_system: ${{ steps.plan.outputs.want_system }}
+      mode: ${{ steps.plan.outputs.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - id: plan
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          python3 -B tools/qa_iteration.py plan --ref "$REF_NAME" --output "$GITHUB_OUTPUT" --report "$RUNNER_TEMP/qa-plan.json"
+          {
+            echo '### QA Factory execution plan'
+            echo '```json'
+            cat "$RUNNER_TEMP/qa-plan.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+  inputs:
+    needs: plan
+    if: needs.plan.outputs.want_wp == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 -B tools/qa_factory.py prepare --out "$RUNNER_TEMP/factory-inputs"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: factory-inputs
+          path: ${{ runner.temp }}/factory-inputs/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+  wordpress:
+    needs: [plan, inputs]
+    if: needs.plan.outputs.want_wp == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        group: ${{ fromJSON(needs.plan.outputs.wordpress) }}
+    services:
+      mariadb:
+        image: mariadb:11.8.8@sha256:24e76fcec8c003a0362d0dd53f4806e7e79458d7fdeaf47437760e19496f5a9c
+        env:
+          MARIADB_ROOT_PASSWORD: qa-disposable-root
+          MARIADB_DATABASE: rpsuite_fixture
+          MARIADB_USER: rpsuite_fixture
+          MARIADB_PASSWORD: qa-disposable-fixture
+        ports:
+          - 39473:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: factory-inputs
+          path: ${{ runner.temp }}/factory-inputs
+      - name: Verify PHP dependencies
+        run: |
+          if ! /usr/bin/php8.3 -r 'foreach(["mysqli","curl","dom","mbstring","zip","gd","intl","pdo_mysql"] as $e)if(!extension_loaded($e))exit(1);'; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends php8.3-cli php8.3-mysql php8.3-curl php8.3-xml php8.3-mbstring php8.3-zip php8.3-gd php8.3-intl
+          fi
+          /usr/bin/php8.3 -r 'foreach(["mysqli","curl","dom","mbstring","zip","gd","intl","pdo_mysql"] as $e)if(!extension_loaded($e))exit(1);'
+      - name: Enable bounded PHP line coverage in hosted fixture
+        run: |
+          if ! /usr/bin/php8.3 -r 'exit(extension_loaded("xdebug") ? 0 : 1);'; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends php8.3-xdebug
+          fi
+          mkdir -p "$RUNNER_TEMP/full-coverage-raw"
+          echo "XDEBUG_MODE=coverage" >> "$GITHUB_ENV"
+          echo "RPSUITE_PHP_COVERAGE_DIR=$RUNNER_TEMP/full-coverage-raw" >> "$GITHUB_ENV"
+      - name: Run real isolated WordPress group
+        run: python3 -B tools/qa_factory.py run --group "${{ matrix.group }}" --php /usr/bin/php8.3 --inputs "$RUNNER_TEMP/factory-inputs" --work "$RUNNER_TEMP/factory-work" --out "$RUNNER_TEMP/factory-receipts"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: factory-${{ matrix.group }}
+          path: ${{ runner.temp }}/factory-receipts/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Collect exact-source PHP measurements
+        if: always()
+        run: python3 -B tools/qa_full_system.py collect --group "wordpress-${{ matrix.group }}" --raw "$RUNNER_TEMP/full-coverage-raw" --out "$RUNNER_TEMP/full-coverage" --receipts "$RUNNER_TEMP/factory-receipts"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: coverage-wordpress-${{ matrix.group }}
+          path: ${{ runner.temp }}/full-coverage/
+          if-no-files-found: error
+          retention-days: 14
+  evidence:
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.want_wp == 'true'
+    needs: [plan, inputs, wordpress]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        if: needs.plan.outputs.single_wp != ''
+        continue-on-error: true
+        with:
+          name: factory-${{ needs.plan.outputs.single_wp }}
+          path: ${{ runner.temp }}/factory-results/factory-${{ needs.plan.outputs.single_wp }}
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        if: needs.plan.outputs.single_wp == ''
+        continue-on-error: true
+        with:
+          pattern: factory-*
+          path: ${{ runner.temp }}/factory-results
+      - env:
+          GROUPS_JSON: ${{ needs.plan.outputs.wordpress }}
+        run: python3 -B tools/qa_factory.py merge --groups-json "$GROUPS_JSON" --artifacts "$RUNNER_TEMP/factory-results" --out "$RUNNER_TEMP/factory-summary/summary.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: factory-summary
+          path: ${{ runner.temp }}/factory-summary/
+          if-no-files-found: error
+          retention-days: 14
+
+  system:
+    needs: plan
+    if: needs.plan.outputs.want_system == 'true'
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix: ${{ fromJSON(needs.plan.outputs.system) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.group == 'browser-real' && 45 || 30 }}
+    steps:
+      - name: Preserve source bytes on Windows
+        if: runner.os == 'Windows'
+        working-directory: .
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24
+      - name: Isolated document readers and 7-Zip
+        if: matrix.group == 'windows'
+        shell: pwsh
+        run: |
+          python -m pip --isolated install --only-binary=:all: --require-hashes -r apps/windows/install/requirements-document-readers.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $tool = Join-Path $env:ProgramFiles '7-Zip/7z.exe'
+          if (!(Test-Path $tool)) { throw '7-Zip is unavailable on the hosted Windows runner.' }
+          "RPSUITE_7ZIP=$tool" >> $env:GITHUB_ENV
+      - name: Pinned generative testing engine
+        if: matrix.group == 'resilience'
+        run: |
+          python -m pip --isolated install --only-binary=:all: --require-hashes -r tools/qa-stateful-requirements.txt
+      - name: Pinned Playwright and actual Chromium
+        if: matrix.group == 'browser-real'
+        run: |
+          python -m pip --isolated install --only-binary=:all: --require-hashes -r tools/qa-browser-requirements.txt
+          python -m playwright install --with-deps chromium
+      - name: Enable measured Python and JavaScript coverage
+        shell: pwsh
+        run: |
+          python -m pip --isolated install --only-binary=:all: --require-hashes -r tools/qa-coverage-requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B tools/qa_coverage_start.py
+      - name: Execute system group with durable receipts
+        shell: pwsh
+        run: python -B tools/qa_system.py run --group "${{ matrix.group }}" --out "$env:RUNNER_TEMP/system-receipts"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: system-${{ matrix.group }}
+          path: ${{ runner.temp }}/system-receipts/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Collect exact-source Python and JavaScript measurements
+        if: always()
+        shell: pwsh
+        run: |
+          Remove-Item Env:COVERAGE_PROCESS_START -ErrorAction SilentlyContinue
+          $raw = "$env:RUNNER_TEMP/full-coverage-raw"
+          python -m coverage combine --rcfile "$raw/coverage.ini" --data-file "$raw/.coverage" --keep
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m coverage json --rcfile "$raw/coverage.ini" --data-file "$raw/.coverage" -o "$raw/python.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B tools/qa_full_system.py collect --group "system-${{ matrix.group }}" --raw "$raw" --out "$env:RUNNER_TEMP/full-coverage" --receipts "$env:RUNNER_TEMP/system-receipts"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: coverage-system-${{ matrix.group }}
+          path: ${{ runner.temp }}/full-coverage/
+          if-no-files-found: error
+          retention-days: 14
+  system-evidence:
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.want_system == 'true'
+    needs: [plan, system]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        if: needs.plan.outputs.single_system != ''
+        continue-on-error: true
+        with:
+          name: system-${{ needs.plan.outputs.single_system }}
+          path: ${{ runner.temp }}/system-results/system-${{ needs.plan.outputs.single_system }}
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        if: needs.plan.outputs.single_system == ''
+        continue-on-error: true
+        with:
+          pattern: system-*
+          path: ${{ runner.temp }}/system-results
+      - env:
+          GROUPS_JSON: ${{ needs.plan.outputs.system_groups }}
+        run: python3 -B tools/qa_system.py merge --groups-json "$GROUPS_JSON" --artifacts "$RUNNER_TEMP/system-results" --out "$RUNNER_TEMP/system-summary/summary.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: system-summary
+          path: ${{ runner.temp }}/system-summary/
+          if-no-files-found: error
+          retention-days: 14
+  postgres-native:
+    needs: plan
+    if: needs.plan.outputs.mode == 'full' || needs.plan.outputs.mode == 'fallback-full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:19.0-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
+        env:
+          POSTGRES_USER: rpsuite_fixture
+          POSTGRES_PASSWORD: disposable-fixture
+          POSTGRES_DB: rpsuite_fixture
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U rpsuite_fixture -d rpsuite_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Native PostgreSQL queries, denial and database cancellation
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+          DATABASE_URI: postgresql://rpsuite_fixture:disposable-fixture@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/rpsuite_fixture
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/postgres-native"
+          if ! php -r 'exit(in_array("pgsql", PDO::getAvailableDrivers(), true) ? 0 : 1);'; then
+            php_version="$(php -r 'echo PHP_MAJOR_VERSION, ".", PHP_MINOR_VERSION;')"
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends "php${php_version}-pgsql"
+          fi
+          docker exec -i "$PG_CONTAINER" psql -v ON_ERROR_STOP=1 -U rpsuite_fixture -d rpsuite_fixture <<'SQL'
+          CREATE TABLE audit_products (id integer PRIMARY KEY, title text NOT NULL);
+          INSERT INTO audit_products VALUES (1, 'Prodotto A'), (2, 'Prodotto β'), (3, 'Prodotto C');
+          SQL
+          php tests/integration/test-postgres-budget.php apps/wordpress/rpsuite-unified-control 2>&1 | tee "$RUNNER_TEMP/postgres-native/test.log"
+          test "$(grep -c '^PASS ' "$RUNNER_TEMP/postgres-native/test.log")" = 9
+          docker exec "$PG_CONTAINER" psql -At -U rpsuite_fixture -d rpsuite_fixture -c "SELECT id || ':' || title FROM audit_products ORDER BY id" > "$RUNNER_TEMP/postgres-native/readback.txt"
+          printf '1:Prodotto A\n2:Prodotto β\n3:Prodotto C\n' | cmp - "$RUNNER_TEMP/postgres-native/readback.txt"
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/postgres-native/source.txt"
+          cd "$RUNNER_TEMP/postgres-native"
+          sha256sum test.log readback.txt source.txt > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: postgres-native
+          path: ${{ runner.temp }}/postgres-native/
+          if-no-files-found: error
+          retention-days: 14
+  full-system-audit:
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.mode != 'targeted'
+    needs: [plan, wordpress, system, evidence, system-evidence, postgres-native]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: coverage-*
+          path: ${{ runner.temp }}/full-audit-inputs
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: factory-summary
+          path: ${{ runner.temp }}/full-audit-inputs/factory-summary
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: system-summary
+          path: ${{ runner.temp }}/full-audit-inputs/system-summary
+      - name: Generate the complete obligation ledger (including all missing evidence)
+        run: python3 -B tools/qa_full_system.py audit --artifacts "$RUNNER_TEMP/full-audit-inputs" --out "$RUNNER_TEMP/full-system-coverage"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: full-system-coverage
+          path: ${{ runner.temp }}/full-system-coverage/
+          if-no-files-found: error
+          retention-days: 30
+  campaign-gate:
+    if: always()
+    needs: [plan, evidence, system-evidence, postgres-native, full-system-audit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Require all selected hosted campaign gates
+        env:
+          MODE: ${{ needs.plan.outputs.mode }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          WANT_WP: ${{ needs.plan.outputs.want_wp }}
+          WANT_SYSTEM: ${{ needs.plan.outputs.want_system }}
+          WP_GATE: ${{ needs.evidence.result }}
+          SYSTEM_GATE: ${{ needs.system-evidence.result }}
+          POSTGRES_GATE: ${{ needs.postgres-native.result }}
+          AUDIT_GATE: ${{ needs.full-system-audit.result }}
+        run: |
+          python3 -B tools/qa_iteration.py gate
+          if [ "$MODE" = targeted ]; then
+            test "$AUDIT_GATE" = skipped
+          else
+            test "$AUDIT_GATE" = success
+          fi

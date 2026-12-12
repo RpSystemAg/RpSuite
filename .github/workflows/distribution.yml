@@ -40,7 +40,9 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       - name: Check root layout and portable ChatGPT archive
-        run: python3 -B source/tools/check_delivery_layout.py delivery
+        run: |
+          if [ -d source/Dipendenze/Sorgenti ]; then src=source/Dipendenze/Sorgenti; else src=source; fi
+          python3 -B "$src/tools/check_delivery_layout.py" delivery
       - name: Verify the distributed SHA-256 manifest
         working-directory: delivery
         run: sha256sum --check --strict Dipendenze/SHA256SUMS.txt
@@ -61,7 +63,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ needs.distribution-layout.outputs.source_sha }}
-        run: python3 -B source/tools/qa_factory_gate.py --repo "$GITHUB_REPOSITORY" --source "$SOURCE_SHA"
+        run: |
+          if [ -d source/Dipendenze/Sorgenti ]; then src=source/Dipendenze/Sorgenti; else src=source; fi
+          python3 -B "$src/tools/qa_factory_gate.py" --repo "$GITHUB_REPOSITORY" --source "$SOURCE_SHA"
   windows-install:
     if: github.ref == 'refs/heads/RpConnectorSystem'
     needs: distribution-layout
@@ -91,4 +95,7 @@ jobs:
       - name: Verify the payload and exercise install, upgrade and uninstall
         env:
           RPSUITE_TEST_CHROMIUM: "1"
-        run: python -B source/tests/integration/test_windows_setup.py delivery
+        run: |
+          $src = if (Test-Path 'source/Dipendenze/Sorgenti') { 'source/Dipendenze/Sorgenti' } else { 'source' }
+          python -B delivery/Dipendenze/Sorgenti/tests/integration/test_windows_setup.py delivery --source $src --official
+          exit $LASTEXITCODE

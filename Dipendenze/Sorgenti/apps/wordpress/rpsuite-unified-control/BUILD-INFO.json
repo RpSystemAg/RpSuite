@@ -1,0 +1,556 @@
+{
+  "abilities_api": {
+    "public": false,
+    "show_in_rest": false
+  },
+  "browser_arbitrary_js_exposed": true,
+  "browser_arbitrary_js_model_facing": true,
+  "browser_command_ir": "model-compiled authoritative structured IR; backend validates and executes exact selected route",
+  "browser_executor_delegation": "paired local_agent may mint distinct browser_executor identity for the RP extension",
+  "browser_executor_roles": {
+    "browser_executor": "browser tasks only",
+    "local_agent": "filesystem/process/supervisor/browser-launch"
+  },
+  "browser_external_model_api_key_required": false,
+  "browser_gsc_hotfix": {
+    "date": "2026-10-02",
+    "inspection_timeout_ms": 18000,
+    "internal_timeout_ms": 120000,
+    "public_schema_unchanged": true,
+    "purpose": "allow authenticated GSC SPA property/inspection/recovery flow to finish without generic 60s truncation"
+  },
+  "browser_local_agent_required": true,
+  "browser_local_core_required": false,
+  "browser_pairing_root_identity": "WordPress URL + pairing code",
+  "browser_raw_cdp_exposed": true,
+  "browser_real_profile_policy": "explicit Chrome/Edge => real profile bridge or fail closed; generic browser may use managed Playwright fallback",
+  "browser_router_hotfix": {
+    "date": "2026-10-02",
+    "explicit_operation_precedes_objective_semantics": true,
+    "family_args_action_preserved": true,
+    "regression": "playwright_new_page_no_longer_resolves_to_console_log"
+  },
+  "browser_targetref_tab_binding_hotfix": {
+    "blind_target_substitution": false,
+    "date": "2026-10-02",
+    "native_playwright_locators": "official_playwright_lane",
+    "pre_dispatch_no_effect_checkpointed": true,
+    "regression_tests": [
+      "diagnostics/session04-mcp-lifecycle-regression-test.php",
+      "browser/tests/target-ref-official-binding.test.mjs"
+    ],
+    "root_cause": "extension-owned targetRef crossed executor boundary before exact-tab semantic validation",
+    "target_ref_executor": "resident_browser_extension_exact_tab",
+    "target_ref_requires_explicit_tab_id": true
+  },
+  "browser_version_policy": "telemetry_only_no_product_version_allowlist",
+  "build_id": "prstudio-wp-2.0.0+m11-r20-rotation-durability.20261015",
+  "built_at_utc": "2026-10-15T07:57:51Z",
+  "command_compiler": {
+    "automatic_batch": true,
+    "automatic_compound": true,
+    "automatic_semantic_fallback": false,
+    "backend_role": "validate_lower_execute_verify_same_operation_recovery",
+    "browser_route_closure": 206,
+    "command_ir_optional": false,
+    "command_routes_hash": "d8aef457e8985f8ccca8e572779a58cd3dd4327c63cd485359269e0b96f68297",
+    "deterministic_routes": 95,
+    "fresh_correlation_per_invocation": true,
+    "hot_arsenal_hash": "2e279feb1cb3ed2bf85464841790a4f0eabd3d9e7a0fc2abf0d9b39d4a88b9ab",
+    "inline_readback": true,
+    "local_core_pair_credential": "device_key",
+    "max_semantic_registry_passes": 0,
+    "model_visible_visual_phase_budget": 3,
+    "natural_objective_first": false,
+    "normal_discovery_round_trips": 0,
+    "objective_first": false,
+    "objective_role": "audit_context_only",
+    "objective_route_recovery": false,
+    "prepared_opcodes": 11512,
+    "public_browser_continuation_via_prstudio_command": true,
+    "release": "RPSUITE-2.0.0",
+    "resident_semantic_objective_routing": false,
+    "semantic_decision_owner": "chatgpt_model",
+    "semantic_fail_closed": true,
+    "semantic_registry": "unified-operation-index-v1",
+    "server_side_dag": true,
+    "server_side_visual_batching": true,
+    "visual_journey_atomic_route": true
+  },
+  "component": "control",
+  "control_plane_v2": {
+    "backend_semantic_planner": false,
+    "extra_user_setup": false,
+    "independent_policy": true,
+    "objective_only_execution": false,
+    "plus_compatible_surface": "four bounded control tools; prstudio_command primary + durable job/cancel/recover lifecycle",
+    "primary_execution_tool": "prstudio_command",
+    "public_control_surface": [
+      "prstudio_command",
+      "prstudio_job",
+      "prstudio_cancel",
+      "prstudio_recover"
+    ],
+    "public_control_surface_count": 4,
+    "semantic_decision_owner": "chatgpt_model",
+    "server_side_discovery": false
+  },
+  "derived_from_release_zip_sha256": "2db44fb56e8ca9b8f14353f464d95d51e804f042ae1122632db706da23ba408c",
+  "documentation_alignment": {
+    "aligned_at_utc": "2026-09-24T14:56:46Z",
+    "documents": [
+      "README.md",
+      "CHANGELOG.md",
+      "diagnostics/drop-ins/README.md"
+    ],
+    "full_suite_release_docs_aligned": true,
+    "variant": "site-safe-hardened-docs-aligned"
+  },
+  "durable_job_first_dispatch_hotfix": {
+    "blind_mutation_replay": false,
+    "client_poll_synthesized_by": "rpsg_job_view",
+    "date": "2026-10-02",
+    "first_upstream_tool": "prstudio_command",
+    "fresh_job_internal_next_action": null,
+    "owner_binding_chain": "standalone OAuth client -> signed pseudonymous gw_* -> WordPress owner_client_id -> job_for_auth",
+    "pre_fix_self_poll_recovery": "site_calls_zero_only",
+    "regression_tests": [
+      "diagnostics/session04-gateway-continuation-regression-test.php",
+      "diagnostics/session04-durable-job-owner-regression-test.php"
+    ],
+    "root_cause": "client-facing standalone poll was persisted as internal WordPress next_action before the original command executed",
+    "symptom": "prstudio_command created a standalone job whose first poll returned WordPress job_not_found for this OAuth client"
+  },
+  "engine_fabric": {
+    "control_plane_v2": true,
+    "engine_count": 51,
+    "model_facing_engine_tools": false,
+    "public_surface": [
+      "prstudio_command",
+      "prstudio_job",
+      "prstudio_cancel",
+      "prstudio_recover"
+    ],
+    "public_surface_count": 4,
+    "skill_count": 257,
+    "zero_config": true
+  },
+  "enterprise_gateway_receipt_ledger": {
+    "immutable_receipts": true,
+    "principal_bound_replay": true,
+    "readback_before_eviction": true,
+    "safety_note": "verification is documented in SESSION-07 report; not a universal capability certification",
+    "scope": "standalone_gateway_and_wordpress_writer",
+    "storage_failure": "fail_closed"
+  },
+  "execution_model": "federated_execution_single_local_knowledge_authority",
+  "execution_policy": {
+    "design_receipt_blocks_execution": false,
+    "risk_metadata_blocks_execution": false,
+    "second_confirmation_required": false,
+    "timesfm_blocks_execution": false,
+    "work_session_required": false,
+    "write_token_required": false
+  },
+  "federated_control_plane": {
+    "knowledge_replica": "generated_from_local_authority",
+    "mode": "multi_peer_execution_single_local_knowledge_authority",
+    "peer": "wordpress",
+    "permanent_master": "RpSuite-Local-Authority-2.0.0",
+    "wordpress_required_for_suite_survival": false
+  },
+  "gateway_compactor": {
+    "bundled": true,
+    "fail_open": true,
+    "legacy_max_input_bytes": 33554432,
+    "loaded_by_direct_microkernel": true,
+    "loaded_by_generated_router": true,
+    "max_state_bytes": 1048576,
+    "product_version": "2.0.0",
+    "warning_safe_non_scalar_status": true
+  },
+  "gateway_owner_binding": {
+    "durable_jobs_preserve_binding": true,
+    "purpose": "Preserve authenticated MCP client ownership across standalone gateway -> WordPress for stateful Browser/Playwright execution.",
+    "raw_client_id_forwarded": false,
+    "version": "signed_gateway_owner_v1"
+  },
+  "hot_arsenal": {
+    "actions": 1276,
+    "capabilities": 1364,
+    "discovery_role": "derived_non_authoritative_compatibility",
+    "execution_fallback": false,
+    "hash": "2e279feb1cb3ed2bf85464841790a4f0eabd3d9e7a0fc2abf0d9b39d4a88b9ab",
+    "internal_mcp_tools": 133,
+    "normal_path": "disabled_for_execution; catalog/introspection compatibility only",
+    "semantic_dispatch": false,
+    "skills": 257,
+    "workflows": 10020
+  },
+  "internal_callable_mcp_tool_count": 133,
+  "knowledge_authority": {
+    "counts": {
+      "browser_action_shadow": 95,
+      "browser_actions": 206,
+      "capabilities": 1364,
+      "catalog_dependency": 231,
+      "catalog_permission": 12,
+      "catalog_precondition": 18,
+      "catalog_schema": 423,
+      "commands": 11598,
+      "executors": 105,
+      "local_core_commands": 65,
+      "local_core_services": 7,
+      "mcp_tools_local_core": 37,
+      "mcp_tools_wordpress": 131,
+      "routes": 97,
+      "skills": 257,
+      "wordpress_abilities": 7,
+      "wordpress_woocommerce_operations": 1276,
+      "workflows": 10020
+    },
+    "exact_key_count": 15170,
+    "folder": "RpSuite-Local-Authority-2.0.0",
+    "index_hash": "901a5c5b2aa20982c1bd6eff576cc0407e158ec972592e8f926db7af8a4f60a8",
+    "introspect_submit_role": "internal_diagnostic_compatibility_only",
+    "legacy_parallel_normal_path_searches": false,
+    "local_core_binary_source_available": false,
+    "mode": "single_local_static_authority",
+    "model_facing_control_tools": [
+      "prstudio_command",
+      "prstudio_job",
+      "prstudio_cancel",
+      "prstudio_recover"
+    ],
+    "object_count": 25949,
+    "peer_registry_role": "generated_non_authoritative_replica",
+    "rebuild_direction": "authority_to_peers_only",
+    "resolver": "unified-operation-index-v1",
+    "skills_role": "advisory_how_not_executor_selection",
+    "structured_entity_route_aliases": 94,
+    "token_count": 18524,
+    "wordpress_abilities_role": "runtime_availability_only",
+    "workflows_role": "orchestration_not_competing_discovery"
+  },
+  "local_first_runtime": {
+    "chatgpt_plugin_zip_required": false,
+    "knowledge_authority_folder": "RpSuite-Local-Authority-2.0.0",
+    "legacy_parallel_discovery_disabled": true,
+    "local_core_binary_rebuilt": false,
+    "local_core_binary_version": "2.0.0",
+    "local_core_source_present_in_supplied_archive": false,
+    "migrated_portable_skills": 6,
+    "resident_skill_count": 257,
+    "stable_mcp_url": "/wp-json/prstudio-unified/v1/mcp",
+    "unified_index_hash": "901a5c5b2aa20982c1bd6eff576cc0407e158ec972592e8f926db7af8a4f60a8",
+    "visual_audit_single_browser_task": true,
+    "visual_model_visible_phase_budget": 3
+  },
+  "mcp_era": "stateless_2026_primary_with_explicit_2025_compatibility",
+  "mcp_protocols": [
+    "2026-07-28",
+    "2025-11-25",
+    "2025-06-18",
+    "2025-03-26"
+  ],
+  "mcp_tool_count": 4,
+  "model_facing_mcp_tool_count": 4,
+  "name": "RpSuite WordPress Control",
+  "normal_discovery_round_trips": 0,
+  "objective_role": "audit_context_only",
+  "official_conformance_date": "2026-09-22",
+  "openai_integration_review": {
+    "checked_on": "2026-09-23",
+    "mcp_endpoint": "/wp-json/prstudio-unified/v1/mcp",
+    "oauth_profile": "OAuth 2.1 + PKCE + protected resource metadata + CIMD/DCR compatibility",
+    "portable_plugin_layout": "plugin.json + mcp.json + skills",
+    "public_submission_shape": "With MCP / Universal URL"
+  },
+  "patch_revision": "session14-strict-origin-options.20261009",
+  "persistence_discovery_fix": {
+    "base_outer_sha256": "159a4d4005272cdea9f2ff920df16e4642215eb60f8662afdd6940b3ba621368",
+    "browser_changed": true,
+    "command_compiler_changed": true,
+    "description_strategy": "first complete sentence <= 180 chars, selection-oriented",
+    "local_core_changed": false,
+    "oauth_changed": false,
+    "protocol_changed": false,
+    "public_control_surface": [
+      "prstudio_command",
+      "prstudio_job",
+      "prstudio_cancel",
+      "prstudio_recover"
+    ],
+    "public_tool": "prstudio_command",
+    "public_tool_count": 4,
+    "scope": "model-facing metadata only"
+  },
+  "php_minimum": "8.0",
+  "post_reinstall_reliability_hotfix": {
+    "date": "2026-10-02",
+    "live_site_mutation_required": false,
+    "regression_tests": [
+      "diagnostics/session04-command-router-test.php",
+      "diagnostics/session04-bug-regression-test.php",
+      "diagnostics/content-readback-regression-test.php",
+      "diagnostics/session04-live-regressions-test.php",
+      "diagnostics/session04-store-regression-test.php",
+      "diagnostics/session04-mcp-lifecycle-regression-test.php",
+      "diagnostics/session04-gateway-continuation-regression-test.php",
+      "diagnostics/session04-durable-job-owner-regression-test.php"
+    ],
+    "scope": [
+      "dotted_local_action_ids",
+      "local_agent_command_array_contract",
+      "compound_effect_classification",
+      "structured_browser_tabs_routing",
+      "browser_queue_visibility",
+      "browser_wake_fail_open_after_persist",
+      "active_work_file_readback_binding",
+      "paged_full_sha_witness",
+      "preexecution_patch_error_reaping",
+      "generic_task_uuid_side_effect_isolation",
+      "standalone_gateway_first_dispatch",
+      "durable_job_owner_binding",
+      "pre_fix_self_poll_recovery_without_replay"
+    ]
+  },
+  "postreinstall_reliability_fixes": {
+    "active_work_readback_binding": true,
+    "browser_assigned_generic_task_claim": true,
+    "browser_tabs_structured_owner": true,
+    "browser_wake_best_effort_exception_isolation": true,
+    "compound_effect_classification": true,
+    "date": "2026-10-02",
+    "durable_job_owner_binding_regression_coverage": true,
+    "internal_uuid_reference_side_effect_guard": true,
+    "local_action_dot_preservation": true,
+    "local_agent_command_vector_contract": true,
+    "paged_read_full_sha_witness": true,
+    "preexecution_work_autoreap": true,
+    "standalone_gateway_exact_next_action_continuation": true,
+    "standalone_gateway_first_dispatch_command": true,
+    "standalone_gateway_prefx_self_poll_recovery": true,
+    "terminal_job_no_synthetic_poll_action": true,
+    "wordpress_content_requested_effect_readback": true,
+    "wp_cli_agency_runner_wordpress_host_ownership": true
+  },
+  "primary_execution_tool": "prstudio_command",
+  "product_version": "2.0.0",
+  "production_proven": false,
+  "release": "RPSUITE-2.0.0",
+  "release_state": "rpsuite_2_0_0",
+  "resident_agent_skills": 257,
+  "runtime_warning_fixes": {
+    "applied_at_utc": "2026-09-24T14:09:49Z",
+    "mcp_json_schema_type_union": true,
+    "standalone_structured_error_code": true,
+    "warning_free_non_scalar_runtime_validation": true
+  },
+  "schema_version": "1.0.0",
+  "semantic_fallbacks": false,
+  "semantic_orchestrator": "chatgpt_model",
+  "session04_reliability_hotfix": {
+    "date": "2026-10-02",
+    "regression_tests": [
+      "diagnostics/session04-command-router-test.php",
+      "diagnostics/session04-bug-regression-test.php",
+      "diagnostics/content-readback-regression-test.php"
+    ],
+    "scope": [
+      "local_core_routing",
+      "effect_classification",
+      "content_alias_and_readback",
+      "file_write_idempotency",
+      "work_session_finalization"
+    ]
+  },
+  "session05_hardening": {
+    "browser_pending_is_not_execution_failure": true,
+    "claim_rechecks_device_under_lock": true,
+    "real_mysql_integration_verified": false,
+    "revoked_device_tasks_cancelled_on_revoke_and_read": true
+  },
+  "session06": {
+    "browser_window_lifecycle_guard": true,
+    "date": "2026-10-08",
+    "full_installer_rebuilt": false,
+    "live_wordpress_tested": false,
+    "native_host_payload_bundled": true,
+    "structured_operation_required": true
+  },
+  "session08_browser_receipt_propagation": {
+    "nested_pending_receipt_not_promoted": true,
+    "note": "source verified locally, not yet deployed to production",
+    "terminal_pending_gate": true,
+    "tested_rejection_cases": 7
+  },
+  "session09_reliability": {
+    "atomic_gateway_in_memory_compaction": true,
+    "gateway_fault_cases": 60,
+    "live_deployment": "NOT_COMPLETE",
+    "negative_routing_cases": 16,
+    "pending_browser_cases": 8000,
+    "routing_fuzz_cases": 3456
+  },
+  "session11_audit": {
+    "no_2_5b_claim": true,
+    "offline_only": true,
+    "report": "AUDIT/SESSION-11/REPORT.md",
+    "source_reliability_fixed": false
+  },
+  "session13_gateway_http_security": {
+    "change": "Reject malformed HTTP Origin values (userinfo, path, query, fragment, non-443 ports).",
+    "observed_after_fix_failures": 0,
+    "observed_before_fix_failures": 10,
+    "production_installed": false,
+    "real_http_gateway_assertions": 7935,
+    "source": "standalone-gateway/index.php"
+  },
+  "site_safe_dropins": {
+    "bundled_executable_templates": false,
+    "deployment": "never_auto_install",
+    "policy": "preserve_existing_wp_content_dropins",
+    "removed_templates": [
+      "db-error.php",
+      "php-error.php"
+    ],
+    "target_site": "configured_site_at_runtime"
+  },
+  "site_safe_hardening": {
+    "agency_maintenance_interval_seconds": 3600,
+    "gateway_state_max_bytes": 1048576,
+    "gc_interval_seconds": 300,
+    "legacy_permanent_minute_runner": false,
+    "preserve_manual_private_backups": true,
+    "preserve_site_diagnostic_logs": true,
+    "wordpress_backend_budget_applies_to_direct_read_only_commands": true,
+    "wordpress_backend_budget_per_minute": 12,
+    "wordpress_circuit_failure_threshold": 3,
+    "wordpress_circuit_open_seconds": 60
+  },
+  "source_archive_sha256": "ae3c989805d3f7ef9523cda189889bda8f9e3099ca6ea62150210724a481dbd8",
+  "source_binding": "Session06: exact model-selected routing, SEO provider readback, navigation document guard and native-host window lifecycle.",
+  "source_commit": null,
+  "source_commit_status": "unavailable: isolated M11 staging plugin derived from M10, no VCS metadata",
+  "source_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF; excludes BUILD-INFO.json, MANIFEST.json, FILE-INTEGRITY.json",
+  "source_digest_sha256": "c558b5e927abb8c6a349cff9c040a4521cd2415973601a26b258f2777a7632eb",
+  "source_tree_sha256": "c558b5e927abb8c6a349cff9c040a4521cd2415973601a26b258f2777a7632eb",
+  "source_tree_sha256_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF; excludes BUILD-INFO.json, MANIFEST.json and FILE-INTEGRITY.json",
+  "stale_work_recovery_hotfix": {
+    "cancel_implicit_rollback": false,
+    "date": "2026-10-01",
+    "gateway_cancel_routes_work_handles_to_wordpress": true,
+    "gateway_job_routes_work_handles_to_wordpress": true,
+    "recover_direct_work_lifecycle_bypass": true,
+    "recover_wordpress_first": true,
+    "storage_policy_version": "2.0.0-ephemeral-wp-11",
+    "work_handle_prefix": "work_",
+    "work_storage_options": [
+      "prstudio_uc_active_work",
+      "prstudio_uc_active_works"
+    ]
+  },
+  "suite_version": "3.1.0",
+  "transport_hotfix": {
+    "bypasses_real_http_responses": false,
+    "date": "2026-09-23",
+    "strategy": "retry same-host WordPress handoff through bounded loopback only after transport-level failure",
+    "symptom": "standalone gateway received upstream HTTP status 0 while public site remained externally reachable",
+    "tls_verification_disabled": false,
+    "transports": [
+      "curl CURLOPT_RESOLVE",
+      "PHP stream Host/SNI loopback"
+    ]
+  },
+  "version": "2.0.0",
+  "woocommerce_hpos_compatibility_declared": true,
+  "woocommerce_tested_up_to": null,
+  "woocommerce_tested_up_to_status": "not stamped without a live WooCommerce 11.1 runtime acceptance test",
+  "wordpress_tested_up_to": "7.1",
+  "zero_context_natural_language": false,
+  "release_approval": "OFFLINE_TESTED_LIVE_VERIFICATION_BLOCKED",
+  "candidate_scope": "M11 isolated WordPress plugin candidate, real WP7.1.3 MariaDB11.8.5 PHP8.1 tested only",
+  "security_pair_hardening_r20": {
+    "normalized_role_persisted": true,
+    "conflicting_roles_rejected": true,
+    "previous_device_rotation_proves_same_owner_key": true,
+    "previous_device_rotation_requires_same_role": true,
+    "staging_php_tests": "5/5 role cases + 4/4 previous-owner cases",
+    "tested_source_sha256": "a58c535cf5ad7acb56aeb67c45525a1915fdb56860c9bbf11d292a66ff922732",
+    "delegation_requires_exact_parent_extension_profile_role_family": true,
+    "real_db_delegate_cases": 5,
+    "real_rest_delegate_cases": 13,
+    "real_mariadb_failed_delegate_insert_old_token_kept": true,
+    "real_mariadb_failed_pair_insert_old_token_kept": true,
+    "trigger_removed_in_both_failure_cases": true
+  },
+  "audit_hardening": {
+    "release": "R84",
+    "production_php_diagnostics_included": false,
+    "offline_diagnostic_archive": "Kit-Aggiornamento/Patch-in-attesa/WordPress-2.0.15-R84-HARDENED-NON-INSTALLATO/Test-Diagnostici-Esclusi-Dalla-Distribuzione.zip",
+    "php_runtime_qa": "8.5.11 CLI, not live 8.5.7"
+  },
+  "installer_version": "2.0.20",
+  "delivery": "R85-ORCHESTRATION-CONTRACTS-STAGED",
+  "production_ready": false,
+  "orchestrator_qa": {
+    "queued_is_waiting_external": true,
+    "read_only_contract_floor": true,
+    "server_durable_auto_resume": false,
+    "two_minute_sla_certified": false
+  },
+  "candidate_release": "POST-LIVE-GATE-HOTFIX-2.0.20-NOT-INSTALLED",
+  "async_continuation": "checkpoint + explicit resume authenticated request_id, required independent evidence; live MySQL not yet tested",
+  "hotfix": {
+    "base_zip_sha256": "0884761b338a05e1b9bece41aa5e7bb956eb543894c8f03b379afb9188839716",
+    "base_version": "2.0.19",
+    "changed_code_files": [
+      "standalone-gateway/index.php",
+      "standalone-gateway/public-tools.json",
+      "includes/class-prstudio-uc-mcp-v5.php"
+    ],
+    "qa_cases": 43,
+    "live_deployed": false,
+    "live_gate": "Browser disabled; command client schema drops structured arguments; no authorized deployment channel currently available"
+  },
+  "plugin_package_version": "2.0.66",
+  "package_release": "FEDERATED-VERIFICATION-CANDIDATE",
+  "enterprise_cycle02_candidate": {
+    "status": "isolated_unreleased",
+    "parent_manifest_sha256": "481839208327b638d801b3db5fa914d1305d9f9e3cfeb70714c709db8d415be8",
+    "parent_tree_digest": "0289ca80a2f4e7d3b31d61a4e0f0587efb9b3e0286fbb47bd3bb768e6ea5f3b3",
+    "overlay_hashes": {
+      "includes/class-prstudio-uc-mcp-toolchain.php": "3dcef2e41bebe1619f76d967c81bbca02a21cacd9bfa22c2d2d7fc6a0e4847a3",
+      "contract/s56-exact-domain-compat.php": "0899985389d33fc289f667bdacd261e3e8bcc90f575bf1a6f723e563287fc1bb"
+    },
+    "legacy_tree_digest_verified_in_manifest_order": true,
+    "canonical_sorted_digest_used_in_candidate": true,
+    "historical_build_provenance_fields_retained": true,
+    "remote_compatibility_not_validated": true,
+    "sidecar_provisioning_hold": true
+  },
+  "enterprise_cycle03_candidate": {
+    "parent_archive_sha256": "d3a8ba24a10609d0aca5cad537109ca78697cff44478b245551bdb3fed5feead",
+    "toolchain_sha256": "221a03765d7aa1e68ee9033d7ec777a2bf51ff0bb5f8c26a10df08ce8a868d90",
+    "runtime_qa": "PHP 8.1.34 and 8.5.13 Windows CLI",
+    "scope": "SQLite input/result budgets and PDO compatibility; not production-approved"
+  },
+  "cycle05_parent_archive_sha256": "cf0ca20942b87fb412ed247ddd72deb4a3931a90af6ef91acb41a601485ef797",
+  "cycle05_gateway_sha256": "a825173ddc2db950f8b5ed4321d38d9d301fc115a0d1dd9e10fcee0d5cec77c2",
+  "cycle05_changes": [
+    "maintenance completion heartbeat",
+    "browser.navigate discovery contract",
+    "gateway worker recovery and operation deduplication"
+  ],
+  "gsc_admission_fix": {
+    "capability": "browser.navigate",
+    "gateway_runtime_index_sha256": "ad298137ce0e840ba12556919970853865dba1ae9dfaf40ea587db6c822f1352"
+  },
+  "incident_recovery": {
+    "source": "cycle05-stabilization",
+    "surface": "WordPress"
+  },
+  "local_playwright_provider": "owner-bound-standalone",
+  "local_playwright_readback": "task-bound-lifecycle-and-observation"
+}

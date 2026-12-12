@@ -1,0 +1,2580 @@
+{
+  "batch": "1+2",
+  "contracts": {
+    "agency.status": {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "contract_version": "1.0.0",
+      "description": "Read durable Agency Runtime health and scheduler status, including queue, playbook. Use for diagnostics only; an unavailable runtime is returned as a technical error, never as a successful status payload.",
+      "error_contract": [
+        {
+          "code": "agency_runtime_unavailable",
+          "retryable": true,
+          "status": 503
+        }
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "legacy_agency_enabled": {
+            "type": "boolean"
+          },
+          "playbooks": {
+            "additionalProperties": {
+              "additionalProperties": false,
+              "properties": {
+                "plan_hash": {
+                  "pattern": "^[a-f0-9]{64}$",
+                  "type": "string"
+                },
+                "steps": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "version": {
+                  "maxLength": 40,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "version",
+                "steps",
+                "plan_hash"
+              ],
+              "type": "object"
+            },
+            "type": "object"
+          },
+          "scheduler": {
+            "additionalProperties": false,
+            "properties": {
+              "action_scheduler_available": {
+                "type": "boolean"
+              },
+              "action_scheduler_next": {
+                "type": [
+                  "integer",
+                  "string",
+                  "boolean"
+                ]
+              },
+              "mode": {
+                "enum": [
+                  "action_scheduler",
+                  "wp_cron"
+                ],
+                "type": "string"
+              },
+              "next_gmt": {
+                "type": "string"
+              },
+              "next_run_pending_without_timestamp": {
+                "type": "boolean"
+              },
+              "scheduled": {
+                "type": "boolean"
+              },
+              "topology": {
+                "type": "string"
+              },
+              "wp_cron_next": {
+                "type": [
+                  "integer",
+                  "boolean"
+                ]
+              }
+            },
+            "required": [
+              "mode",
+              "wp_cron_next",
+              "action_scheduler_available",
+              "action_scheduler_next",
+              "scheduled",
+              "next_gmt",
+              "next_run_pending_without_timestamp",
+              "topology"
+            ],
+            "type": "object"
+          },
+          "store": {
+            "additionalProperties": false,
+            "properties": {
+              "browser_tasks": {
+                "additionalProperties": false,
+                "properties": {
+                  "oldest_undispatched_gmt": {
+                    "type": "string"
+                  },
+                  "states": {
+                    "additionalProperties": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "type": "object"
+                  },
+                  "undispatched": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "undispatched_threshold_seconds": {
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "states",
+                  "undispatched",
+                  "undispatched_threshold_seconds",
+                  "oldest_undispatched_gmt"
+                ],
+                "type": "object"
+              },
+              "dead_letters": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "lease_seconds": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "schema_version": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "states": {
+                "additionalProperties": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "states",
+              "dead_letters",
+              "lease_seconds",
+              "schema_version",
+              "browser_tasks"
+            ],
+            "type": "object"
+          },
+          "version": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "scheduler_health": {
+            "additionalProperties": false,
+            "properties": {
+              "cron_next_gmt": {
+                "type": "string"
+              },
+              "cron_scheduled": {
+                "type": "boolean"
+              },
+              "execution_fresh": {
+                "type": "boolean"
+              },
+              "execution_heartbeat": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "execution_lane": {
+                "type": "string"
+              },
+              "scheduler_mode": {
+                "type": "string"
+              },
+              "version": {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              "execution_age_seconds": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "external_components": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            },
+            "required": [
+              "version",
+              "execution_fresh",
+              "execution_heartbeat",
+              "execution_lane",
+              "scheduler_mode",
+              "cron_scheduled",
+              "cron_next_gmt",
+              "execution_age_seconds",
+              "external_components"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "version",
+          "enabled",
+          "legacy_agency_enabled",
+          "store",
+          "playbooks",
+          "scheduler",
+          "scheduler_health"
+        ],
+        "type": "object"
+      }
+    },
+    "authority.outreach.engine": {
+      "description": "Maintain a bounded SEO outreach CRM for producers, wineries, restaurants, bars, associations, events and editorial partners. Use list to read stored records, or upsert to create/update one record keyed by domain+entity. Returns the stored record(s). Does not send email or mutate the public site.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "authority": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "contact": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "domain": {
+            "description": "Required for upsert.",
+            "maxLength": 300,
+            "minLength": 1,
+            "type": "string"
+          },
+          "entity": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "lane_token": {
+            "description": "Required only when an authenticated MCP client id is present.",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "last_contact_gmt": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "link_status": {
+            "description": "Sanitized status key. Runtime default is prospect.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "next_action": {
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "operation": {
+            "default": "list",
+            "description": "list returns every stored outreach record. upsert requires domain.",
+            "enum": [
+              "list",
+              "upsert"
+            ],
+            "type": "string"
+          },
+          "relationship": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "relevance": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "output_schema": {
+        "$defs": {
+          "outreach_record": {
+            "additionalProperties": false,
+            "properties": {
+              "authority": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "contact": {
+                "type": "string"
+              },
+              "domain": {
+                "type": "string"
+              },
+              "entity": {
+                "type": "string"
+              },
+              "id": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "last_contact_gmt": {
+                "type": "string"
+              },
+              "link_status": {
+                "type": "string"
+              },
+              "next_action": {
+                "type": "string"
+              },
+              "relationship": {
+                "type": "string"
+              },
+              "relevance": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "updated_gmt": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "domain",
+              "entity",
+              "contact",
+              "relationship",
+              "relevance",
+              "authority",
+              "link_status",
+              "last_contact_gmt",
+              "next_action",
+              "updated_gmt"
+            ],
+            "type": "object"
+          }
+        },
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "ok": {
+                "const": true
+              },
+              "records": {
+                "items": {
+                  "$ref": "#/$defs/outreach_record"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "ok",
+              "records"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "ok": {
+                "const": true
+              },
+              "record": {
+                "$ref": "#/$defs/outreach_record"
+              }
+            },
+            "required": [
+              "ok",
+              "record"
+            ],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "browser.inspect": {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": true
+      },
+      "contract_version": "1.0.0",
+      "description": "Inspect a live Browser Agent target. By default it returns a sanitized page snapshot; OCR evidence aliases select the screenshot/OCR path. The terminal observation is explicitly untrusted web content and the capability never mutates WordPress/site state.",
+      "error_contract": [
+        {
+          "code": "prstudio_browser_target_required",
+          "retryable": false,
+          "status": 400
+        },
+        {
+          "code": "prstudio_browser_unavailable",
+          "retryable": true,
+          "status": 503
+        },
+        {
+          "code": "prstudio_browser_agent_offline",
+          "retryable": true,
+          "status": 503
+        },
+        {
+          "code": "prstudio_browser_device_unavailable",
+          "retryable": true,
+          "status": 409
+        }
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "checks": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 25,
+            "type": "array"
+          },
+          "evidence_required": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 25,
+            "type": "array"
+          },
+          "target": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "_control_outcome": {
+            "additionalProperties": false,
+            "properties": {
+              "blocking": {
+                "enum": [
+                  false
+                ],
+                "type": "boolean"
+              },
+              "degraded": {
+                "type": "boolean"
+              },
+              "executed": {
+                "type": "boolean"
+              },
+              "mutated": {
+                "enum": [
+                  false
+                ],
+                "type": "boolean"
+              },
+              "status": {
+                "enum": [
+                  "verified",
+                  "degraded",
+                  "cancelled",
+                  "expired",
+                  "technical_error",
+                  "queued"
+                ],
+                "type": "string"
+              },
+              "verified": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "status",
+              "executed",
+              "mutated",
+              "verified",
+              "degraded",
+              "blocking"
+            ],
+            "type": "object"
+          },
+          "checkpoint": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "correlation_id": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "correlation_id_canonical": {
+            "type": "boolean"
+          },
+          "error": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "message": {
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "prstudio_chrome_extension"
+            ],
+            "type": "string"
+          },
+          "result": {
+            "additionalProperties": false,
+            "properties": {
+              "observation": {
+                "additionalProperties": false,
+                "properties": {
+                  "contentPolicy": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "executableInstructions": {
+                        "enum": [
+                          false
+                        ],
+                        "type": "boolean"
+                      },
+                      "handling": {
+                        "maxLength": 500,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "instructionAuthority": {
+                        "enum": [
+                          "none"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "instructionAuthority",
+                      "executableInstructions",
+                      "handling"
+                    ],
+                    "type": "object"
+                  },
+                  "data": {},
+                  "kind": {
+                    "enum": [
+                      "page_snapshot",
+                      "ocr"
+                    ],
+                    "type": "string"
+                  },
+                  "observedAt": {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "provenance": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "redactionCount": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "schemaVersion": {
+                    "enum": [
+                      "1.0"
+                    ],
+                    "type": "string"
+                  },
+                  "truncated": {
+                    "type": "boolean"
+                  },
+                  "truncationCount": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "trust": {
+                    "enum": [
+                      "untrusted_web_content"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "schemaVersion",
+                  "trust",
+                  "contentPolicy",
+                  "kind",
+                  "observedAt",
+                  "provenance",
+                  "data",
+                  "redactionCount",
+                  "truncated",
+                  "truncationCount"
+                ],
+                "type": "object"
+              },
+              "stepType": {
+                "enum": [
+                  "page_snapshot",
+                  "ocr"
+                ],
+                "type": "string"
+              },
+              "tabId": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "verified": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "leased",
+              "running",
+              "completed",
+              "failed",
+              "cancelled",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "target": {
+            "enum": [
+              "live"
+            ],
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "target",
+          "task_id",
+          "correlation_id",
+          "correlation_id_canonical",
+          "status",
+          "checkpoint",
+          "result",
+          "error",
+          "message",
+          "_control_outcome"
+        ],
+        "type": "object"
+      }
+    },
+    "browser.navigate": {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false
+      },
+      "contract_version": "1.0.0",
+      "description": "Navigate an owned Browser Agent tab using a bounded document-readiness mode. Requires execute mode because the action changes browser session state. Returns the task envelope and the sanitized navigation result when terminal.",
+      "error_contract": [
+        {
+          "code": "prstudio_browser_target_required",
+          "retryable": false,
+          "status": 400
+        },
+        {
+          "code": "prstudio_browser_unavailable",
+          "retryable": true,
+          "status": 503
+        },
+        {
+          "code": "prstudio_browser_agent_offline",
+          "retryable": true,
+          "status": 503
+        },
+        {
+          "code": "prstudio_browser_device_unavailable",
+          "retryable": true,
+          "status": 409
+        }
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "target": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          "wait_until": {
+            "enum": [
+              "complete",
+              "interactive",
+              "domcontentloaded",
+              "dom_content_loaded",
+              "none",
+              "no_wait",
+              "nowait",
+              "loading"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "_control_outcome": {
+            "additionalProperties": false,
+            "properties": {
+              "blocking": {
+                "enum": [
+                  false
+                ],
+                "type": "boolean"
+              },
+              "degraded": {
+                "type": "boolean"
+              },
+              "executed": {
+                "type": "boolean"
+              },
+              "mutated": {
+                "enum": [
+                  false
+                ],
+                "type": "boolean"
+              },
+              "status": {
+                "enum": [
+                  "verified",
+                  "degraded",
+                  "cancelled",
+                  "expired",
+                  "technical_error",
+                  "queued"
+                ],
+                "type": "string"
+              },
+              "verified": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "status",
+              "executed",
+              "mutated",
+              "verified",
+              "degraded",
+              "blocking"
+            ],
+            "type": "object"
+          },
+          "checkpoint": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "correlation_id": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "correlation_id_canonical": {
+            "type": "boolean"
+          },
+          "error": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "message": {
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "prstudio_chrome_extension"
+            ],
+            "type": "string"
+          },
+          "result": {
+            "additionalProperties": false,
+            "properties": {
+              "background": {
+                "type": "boolean"
+              },
+              "observationSecurity": {
+                "additionalProperties": false,
+                "properties": {
+                  "redactionCount": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "truncated": {
+                    "type": "boolean"
+                  },
+                  "truncationCount": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "trust": {
+                    "enum": [
+                      "untrusted_web_content"
+                    ],
+                    "type": "string"
+                  },
+                  "version": {
+                    "maxLength": 40,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "version",
+                  "trust",
+                  "redactionCount",
+                  "truncated",
+                  "truncationCount"
+                ],
+                "type": "object"
+              },
+              "tabId": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "leased",
+              "running",
+              "completed",
+              "failed",
+              "cancelled",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "target": {
+            "enum": [
+              "live"
+            ],
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "target",
+          "task_id",
+          "correlation_id",
+          "correlation_id_canonical",
+          "status",
+          "checkpoint",
+          "result",
+          "error",
+          "message",
+          "_control_outcome"
+        ],
+        "type": "object"
+      }
+    },
+    "business.data_quality.resolve_conflicts": {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "contract_version": "1.0.0",
+      "description": "Resolve contradictory supplied facts deterministically. Facts are grouped by key and ranked by source authority, observation freshness, confidence, then a stable content tie-break. Returns the winning fact and ordered alternatives without mutating durable state.",
+      "error_contract": [
+        {
+          "code": "data_quality_facts_required",
+          "retryable": false,
+          "status": 400
+        },
+        {
+          "code": "data_quality_facts_limit",
+          "retryable": false,
+          "status": 400
+        },
+        {
+          "code": "data_quality_fact_key_required",
+          "retryable": false,
+          "status": 400
+        },
+        {
+          "code": "data_quality_source_required",
+          "retryable": false,
+          "status": 400
+        },
+        {
+          "code": "data_quality_authority_required",
+          "retryable": false,
+          "status": 400
+        },
+        {
+          "code": "data_quality_confidence_required",
+          "retryable": false,
+          "status": 400
+        },
+        {
+          "code": "data_quality_observed_gmt_invalid",
+          "retryable": false,
+          "status": 400
+        }
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "facts": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "authority": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "confidence": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "key": {
+                  "maxLength": 190,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "observed_gmt": {
+                  "maxLength": 40,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "source": {
+                  "maxLength": 190,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "value": {}
+              },
+              "required": [
+                "key",
+                "value",
+                "source",
+                "authority",
+                "observed_gmt",
+                "confidence"
+              ],
+              "type": "object"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "facts"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "conflict_count": {
+            "maximum": 500,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ok": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "resolutions": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "alternatives": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "authority": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "confidence": {
+                        "maximum": 1,
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "key": {
+                        "maxLength": 190,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "observed_gmt": {
+                        "maxLength": 40,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "source": {
+                        "maxLength": 190,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "value": {}
+                    },
+                    "required": [
+                      "key",
+                      "value",
+                      "source",
+                      "authority",
+                      "observed_gmt",
+                      "confidence"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 499,
+                  "type": "array"
+                },
+                "candidate_count": {
+                  "maximum": 500,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "conflict": {
+                  "type": "boolean"
+                },
+                "key": {
+                  "maxLength": 190,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "resolution_basis": {
+                  "enum": [
+                    "identical",
+                    "authority",
+                    "freshness",
+                    "confidence",
+                    "stable_tiebreak"
+                  ],
+                  "type": "string"
+                },
+                "winner": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "authority": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "confidence": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "key": {
+                      "maxLength": 190,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "observed_gmt": {
+                      "maxLength": 40,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "source": {
+                      "maxLength": 190,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "value": {}
+                  },
+                  "required": [
+                    "key",
+                    "value",
+                    "source",
+                    "authority",
+                    "observed_gmt",
+                    "confidence"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "key",
+                "conflict",
+                "candidate_count",
+                "winner",
+                "alternatives",
+                "resolution_basis"
+              ],
+              "type": "object"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          },
+          "resolved_count": {
+            "maximum": 500,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "version": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "version",
+          "resolved_count",
+          "conflict_count",
+          "resolutions"
+        ],
+        "type": "object"
+      }
+    },
+    "business.decision.journal": {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "contract_version": "1.0.0",
+      "description": "Persist one immutable managerial decision with rationale, considered alternatives, evidence and expected outcome in the bounded business-intelligence journal. Replaying identical content is idempotent; reusing a decision_id for different content returns a conflict.",
+      "error_contract": [
+        {
+          "code": "business_decision_required",
+          "retryable": false,
+          "status": 400
+        },
+        {
+          "code": "business_decision_rationale_required",
+          "retryable": false,
+          "status": 400
+        },
+        {
+          "code": "business_expected_outcome_required",
+          "retryable": false,
+          "status": 400
+        },
+        {
+          "code": "business_decision_alternative_invalid",
+          "retryable": false,
+          "status": 400
+        },
+        {
+          "code": "business_decision_evidence_invalid",
+          "retryable": false,
+          "status": 400
+        },
+        {
+          "code": "business_decision_evidence_confidence_invalid",
+          "retryable": false,
+          "status": 400
+        },
+        {
+          "code": "business_decision_id_invalid",
+          "retryable": false,
+          "status": 400
+        },
+        {
+          "code": "business_decision_id_conflict",
+          "retryable": false,
+          "status": 409
+        },
+        {
+          "code": "business_state_lock_failed",
+          "retryable": true,
+          "status": 503
+        },
+        {
+          "code": "business_state_write_failed",
+          "retryable": true,
+          "status": 503
+        }
+      ],
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "alternatives": {
+            "items": {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "decision": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "decision_id": {
+            "maxLength": 96,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "confidence": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "reference": {
+                  "maxLength": 2048,
+                  "type": "string"
+                },
+                "source": {
+                  "maxLength": 190,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "summary": {
+                  "maxLength": 4000,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "source",
+                "summary"
+              ],
+              "type": "object"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "expected_outcome": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "rationale": {
+            "maxLength": 8000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision",
+          "rationale",
+          "expected_outcome"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "created": {
+            "type": "boolean"
+          },
+          "decision": {
+            "additionalProperties": false,
+            "properties": {
+              "alternatives": {
+                "items": {
+                  "maxLength": 2000,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 50,
+                "type": "array"
+              },
+              "content_hash": {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              "decided_gmt": {
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              "decision": {
+                "maxLength": 4000,
+                "minLength": 1,
+                "type": "string"
+              },
+              "decision_id": {
+                "maxLength": 96,
+                "minLength": 1,
+                "type": "string"
+              },
+              "evidence": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "confidence": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "reference": {
+                      "maxLength": 2048,
+                      "type": "string"
+                    },
+                    "source": {
+                      "maxLength": 190,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "summary": {
+                      "maxLength": 4000,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "summary"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              "expected_outcome": {
+                "maxLength": 4000,
+                "minLength": 1,
+                "type": "string"
+              },
+              "rationale": {
+                "maxLength": 8000,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "decision_id",
+              "decision",
+              "rationale",
+              "alternatives",
+              "evidence",
+              "expected_outcome",
+              "content_hash",
+              "decided_gmt"
+            ],
+            "type": "object"
+          },
+          "journal_count": {
+            "maximum": 5000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "ok": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "version": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "version",
+          "created",
+          "changed",
+          "replayed",
+          "decision",
+          "journal_count"
+        ],
+        "type": "object"
+      }
+    },
+    "content.brief.compile": {
+      "description": "Compile a deterministic editorial brief from keyword plus optional campaign, dominant URL, SERP intent, entities, products, links, missing competitor topics, schema type and forbidden overlap. Requires keyword. Persists the brief and returns it with a content hash. Does not publish content.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "campaign_id": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "competitor_topics_missing": {
+            "items": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "forbidden_overlap": {
+            "items": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "image_requirements": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "intent": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "internal_links_in": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "internal_links_out": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "keyword": {
+            "maxLength": 300,
+            "minLength": 1,
+            "type": "string"
+          },
+          "lane_token": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "original_information_required": {
+            "items": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "products_verified": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "required_entities": {
+            "items": {
+              "maxLength": 300,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "required_sections": {
+            "items": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "schema_type": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "search_intent": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "secondary_queries": {
+            "items": {
+              "maxLength": 300,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "target_url": {
+            "maxLength": 2000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "keyword"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "$defs": {
+          "brief": {
+            "additionalProperties": false,
+            "properties": {
+              "brief_hash": {
+                "maxLength": 64,
+                "minLength": 64,
+                "type": "string"
+              },
+              "brief_id": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "campaign": {
+                "additionalProperties": true,
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "competitor_topics_missing": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "compiled_gmt": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "forbidden_overlap": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "image_requirements": {
+                "type": "array"
+              },
+              "intent": {
+                "type": "string"
+              },
+              "intent_hash": {
+                "type": "string"
+              },
+              "internal_links_in": {
+                "type": "array"
+              },
+              "internal_links_out": {
+                "type": "array"
+              },
+              "original_information_required": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "primary_keyword": {
+                "type": "string"
+              },
+              "products_verified": {
+                "type": "array"
+              },
+              "required_entities": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "required_sections": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "schema_type": {
+                "type": "string"
+              },
+              "secondary_queries": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "target_url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "brief_id",
+              "primary_keyword",
+              "secondary_queries",
+              "intent",
+              "intent_hash",
+              "target_url",
+              "campaign",
+              "required_entities",
+              "required_sections",
+              "products_verified",
+              "internal_links_in",
+              "internal_links_out",
+              "competitor_topics_missing",
+              "original_information_required",
+              "schema_type",
+              "image_requirements",
+              "forbidden_overlap",
+              "compiled_gmt",
+              "brief_hash"
+            ],
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "brief": {
+            "$ref": "#/$defs/brief"
+          },
+          "ok": {
+            "const": true
+          }
+        },
+        "required": [
+          "ok",
+          "brief"
+        ],
+        "type": "object"
+      }
+    },
+    "content.claim.ledger": {
+      "description": "Persist, list, check or invalidate factual claim evidence with source, authority, confidence and expiry. Use list/check to read, upsert to store, invalidate to mark stale. Missing or stale evidence never authorizes or vetoes publishing.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "authority": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "claim": {
+            "description": "Required for check, upsert and invalidate.",
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "confidence": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "entity": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "lane_token": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "operation": {
+            "default": "list",
+            "enum": [
+              "list",
+              "check",
+              "upsert",
+              "invalidate"
+            ],
+            "type": "string"
+          },
+          "source_url": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "verified",
+              "unverified",
+              "stale",
+              "rejected"
+            ],
+            "type": "string"
+          },
+          "ttl_seconds": {
+            "maximum": 31536000,
+            "minimum": 60,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "output_schema": {
+        "$defs": {
+          "claim": {
+            "additionalProperties": false,
+            "properties": {
+              "authority": {
+                "type": "string"
+              },
+              "checked_gmt": {
+                "type": "string"
+              },
+              "claim": {
+                "type": "string"
+              },
+              "confidence": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "entity": {
+                "type": "string"
+              },
+              "expires_gmt": {
+                "type": "string"
+              },
+              "id": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "source_url": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "updated_gmt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "claim",
+              "source_url",
+              "authority",
+              "confidence",
+              "status",
+              "checked_gmt",
+              "expires_gmt",
+              "entity"
+            ],
+            "type": "object"
+          }
+        },
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "claims": {
+                "items": {
+                  "$ref": "#/$defs/claim"
+                },
+                "type": "array"
+              },
+              "ok": {
+                "const": true
+              }
+            },
+            "required": [
+              "ok",
+              "claims"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "found": {
+                "const": false
+              },
+              "ok": {
+                "const": true
+              },
+              "verified": {
+                "const": false
+              }
+            },
+            "required": [
+              "ok",
+              "found",
+              "verified"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "claim": {
+                "$ref": "#/$defs/claim"
+              },
+              "expired": {
+                "type": "boolean"
+              },
+              "found": {
+                "const": true
+              },
+              "ok": {
+                "const": true
+              },
+              "verified": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "ok",
+              "found",
+              "verified",
+              "expired",
+              "claim"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "invalidated": {
+                "type": "boolean"
+              },
+              "ok": {
+                "const": true
+              }
+            },
+            "required": [
+              "ok",
+              "invalidated"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "claim": {
+                "$ref": "#/$defs/claim"
+              },
+              "ok": {
+                "const": true
+              }
+            },
+            "required": [
+              "ok",
+              "claim"
+            ],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "content.publish.transaction": {
+      "description": "Create and publish WordPress content server-side with idempotency, taxonomy/Rank Math/schema, DB readback and non-blocking public/sitemap evidence. Requires title and content. Replaying the same idempotency key returns the existing post. Never rolls back a persisted mutation when public evidence is incomplete.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_external_canonical": {
+            "type": "boolean"
+          },
+          "author": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "campaign_id": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "canonical": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "categories": {
+            "items": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "content": {
+            "maxLength": 8388608,
+            "minLength": 1,
+            "type": "string"
+          },
+          "excerpt": {
+            "maxLength": 5000,
+            "type": "string"
+          },
+          "featured_image": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "lane_token": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "policy_id": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "post_type": {
+            "default": "post",
+            "maxLength": 80,
+            "type": "string"
+          },
+          "primary_keyword": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "publish_date": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "required_claims": {
+            "items": {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "schema_json": {
+            "type": "string"
+          },
+          "seo_description": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "seo_title": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "slug": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "status": {
+            "default": "publish",
+            "enum": [
+              "publish",
+              "draft",
+              "pending",
+              "private",
+              "future"
+            ],
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "taxonomies": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "verify_contains": {
+            "maxLength": 1000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "content"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "blocking": {
+                "const": false
+              },
+              "degraded": {
+                "type": "boolean"
+              },
+              "executed": {
+                "const": true
+              },
+              "idempotent_reuse": {
+                "const": true
+              },
+              "ok": {
+                "const": true
+              },
+              "post_id": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "public_verification": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "status": {
+                "type": "string"
+              },
+              "transaction_version": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "verified": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "ok",
+              "transaction_version",
+              "idempotent_reuse",
+              "executed",
+              "post_id",
+              "url",
+              "status",
+              "verified",
+              "degraded",
+              "blocking",
+              "public_verification"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "blocking": {
+                "const": false
+              },
+              "degraded": {
+                "type": "boolean"
+              },
+              "executed": {
+                "const": true
+              },
+              "ok": {
+                "type": "boolean"
+              },
+              "post_id": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "receipt": {
+                "additionalProperties": true,
+                "properties": {
+                  "db_verified": {
+                    "type": "boolean"
+                  },
+                  "expected_content_hash": {
+                    "type": "string"
+                  },
+                  "idempotency_key": {
+                    "type": "string"
+                  },
+                  "observed_content_hash": {
+                    "type": "string"
+                  },
+                  "observed_gmt": {
+                    "type": "string"
+                  },
+                  "post_id": {
+                    "type": "integer"
+                  },
+                  "public_verification": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "render_verified": {
+                    "type": "boolean"
+                  },
+                  "schema_hash": {
+                    "type": "string"
+                  },
+                  "seo_hash": {
+                    "type": "string"
+                  },
+                  "sitemap_verification": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "sitemap_verified": {
+                    "type": "boolean"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "post_id",
+                  "url",
+                  "status",
+                  "db_verified",
+                  "idempotency_key"
+                ],
+                "type": "object"
+              },
+              "state": {
+                "enum": [
+                  "SUCCESS",
+                  "PUBLIC_PERSISTED_UNVERIFIED",
+                  "TECHNICAL_ERROR"
+                ],
+                "type": "string"
+              },
+              "technical_errors": {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "transaction_version": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "verified": {
+                "type": "boolean"
+              },
+              "warnings": {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "ok",
+              "transaction_version",
+              "state",
+              "executed",
+              "verified",
+              "degraded",
+              "blocking",
+              "post_id",
+              "url",
+              "receipt",
+              "technical_errors",
+              "warnings"
+            ],
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "content.transaction.patch": {
+      "description": "Apply a deterministic textual patch to one existing WordPress post using replace_exact, insert_before, insert_after or append_once. Identify the post by numeric id or by a resolvable site URL. Requires an exact search anchor except for append_once. Returns hashes, change flag and optional public verification. Does not roll back a persisted write when public evidence is incomplete.",
+      "input_schema": {
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "properties": {
+              "id": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "url": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "url"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "permalink": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "permalink"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "target": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "target"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "post_url": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "post_url"
+            ],
+            "type": "object"
+          }
+        ],
+        "properties": {
+          "expected_before_sha256": {
+            "maxLength": 64,
+            "minLength": 64,
+            "type": "string"
+          },
+          "expected_modified_gmt": {
+            "type": "string"
+          },
+          "expected_occurrences": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "id": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "idempotency_marker": {
+            "type": "string"
+          },
+          "impact": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "intervention_key": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "lane_token": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "operation": {
+            "enum": [
+              "replace_exact",
+              "insert_before",
+              "insert_after",
+              "append_once"
+            ],
+            "type": "string"
+          },
+          "permalink": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "post_url": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "public_verify": {
+            "type": "boolean"
+          },
+          "replacement": {
+            "type": "string"
+          },
+          "search": {
+            "description": "Exact anchor. Required for every operation except append_once.",
+            "type": "string"
+          },
+          "target": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "url": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "verify_contains": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "replacement"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "after_sha256": {
+                "type": "string"
+              },
+              "before_sha256": {
+                "type": "string"
+              },
+              "changed": {
+                "const": false
+              },
+              "db_verified": {
+                "const": true
+              },
+              "frontend_verification": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "id": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "idempotent_reuse": {
+                "const": true
+              },
+              "permalink": {
+                "type": "string"
+              },
+              "reason": {
+                "enum": [
+                  "marker_already_present",
+                  "no_change"
+                ],
+                "type": "string"
+              },
+              "transaction_version": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "transaction_version",
+              "id",
+              "changed",
+              "idempotent_reuse",
+              "reason",
+              "db_verified",
+              "before_sha256",
+              "after_sha256"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "before_sha256": {
+                "type": "string"
+              },
+              "blocking": {
+                "const": false
+              },
+              "changed": {
+                "const": true
+              },
+              "db_verified": {
+                "const": false
+              },
+              "degraded": {
+                "const": true
+              },
+              "executed": {
+                "const": true
+              },
+              "expected_after_sha256": {
+                "type": "string"
+              },
+              "id": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "observed_sha256": {
+                "type": "string"
+              },
+              "operation": {
+                "type": "string"
+              },
+              "retry_mutation": {
+                "const": false
+              },
+              "revision_id": {
+                "type": "integer"
+              },
+              "state": {
+                "const": "PERSISTED_UNVERIFIED"
+              },
+              "technical_error": {
+                "additionalProperties": true,
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "transaction_version": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "verified": {
+                "const": false
+              }
+            },
+            "required": [
+              "transaction_version",
+              "id",
+              "changed",
+              "executed",
+              "operation",
+              "db_verified",
+              "verified",
+              "degraded",
+              "blocking",
+              "state"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "actual_occurrences": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "after_sha256": {
+                "type": "string"
+              },
+              "before_sha256": {
+                "type": "string"
+              },
+              "changed": {
+                "const": true
+              },
+              "database_only_verified": {
+                "type": "boolean"
+              },
+              "db_verified": {
+                "const": true
+              },
+              "frontend_verification": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "frontend_verified": {
+                "type": "boolean"
+              },
+              "fully_verified": {
+                "type": "boolean"
+              },
+              "id": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "modified_gmt": {
+                "type": "string"
+              },
+              "operation": {
+                "enum": [
+                  "replace_exact",
+                  "insert_before",
+                  "insert_after",
+                  "append_once"
+                ],
+                "type": "string"
+              },
+              "permalink": {
+                "type": "string"
+              },
+              "retry_mutation": {
+                "const": false
+              },
+              "revision_id": {
+                "type": "integer"
+              },
+              "transaction_version": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "verification_scope": {
+                "enum": [
+                  "database_plus_public",
+                  "database_only"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "transaction_version",
+              "id",
+              "changed",
+              "operation",
+              "before_sha256",
+              "after_sha256",
+              "db_verified",
+              "frontend_verification",
+              "frontend_verified",
+              "fully_verified",
+              "verification_scope",
+              "database_only_verified",
+              "retry_mutation",
+              "permalink",
+              "modified_gmt"
+            ],
+            "type": "object"
+          }
+        ]
+      }
+    }
+  },
+  "dialect": "https://json-schema.org/draft/2020-12/schema",
+  "json_schema_dialect": "https://json-schema.org/draft/2020-12/schema",
+  "note": "Unified enterprise capability contract catalog reconciled from PR #13 batch 1 and PR #12 batch 2.",
+  "schema_version": "1.0.0"
+}

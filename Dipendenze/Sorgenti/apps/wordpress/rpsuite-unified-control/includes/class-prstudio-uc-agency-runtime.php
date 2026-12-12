@@ -1,0 +1,366 @@
+<?php
+
+if ( ! defined( 'ABSPATH' ) && ! defined( 'PRSTUDIO_UC_TESTING' ) ) { exit; }
+
+/** SQL-backed, bounded agency worker. Event-driven in 2.0: no permanent one-minute runner. */
+final class PRSTUDIO_UC_Agency_Runtime {
+	public const VERSION='2.0.0';
+	public const CRON_HOOK='prstudio_uc_agency_maintenance_tick';
+	private const MAINTENANCE_HOOK='prstudio_uc_agency_maintenance_tick';
+	private const LEGACY_CRON_HOOK='prstudio_uc_agency_worker_tick';
+	private const LEGACY_AS_HOOK='prstudio_uc_agency_action_scheduler_tick';
+	private const FAST_HOOK='prstudio_uc_agency_fast_tick';
+	private const GROUP='prstudio-unified-control';
+	private const SCHEDULER_TOPOLOGY_OPTION='prstudio_uc_scheduler_topology';
+	private const SCHEDULER_TOPOLOGY_VERSION='2.0.0-event-driven-hourly-v1';
+	private static bool $registered=false;
+
+	private static function uuid(): string {
+		if(function_exists('wp_generate_uuid4'))return wp_generate_uuid4();
+		$hex=bin2hex(random_bytes(16));return substr($hex,0,8).'-'.substr($hex,8,4).'-4'.substr($hex,13,3).'-a'.substr($hex,17,3).'-'.substr($hex,20,12);
+	}
+
+	private static function action_scheduler_ready(): bool {
+		if(class_exists('Action_Scheduler')&&is_callable(array('Action_Scheduler','is_initialized'))){
+			try{return (bool)Action_Scheduler::is_initialized();}catch(Throwable $ignored){return false;}
+		}
+		return function_exists('did_action')&&(int)did_action('action_scheduler_init')>0;
+	}
+
+	public static function init(): void {
+		if(self::$registered)return;self::$registered=true;
+		if(function_exists('add_action')){
+			add_action(self::MAINTENANCE_HOOK,array(__CLASS__,'maintenance_tick'));
+			add_action(self::FAST_HOOK,array(__CLASS__,'fast_tick'));
+			// Action Scheduler provides a dedicated repair hook for recurring actions.
+			add_action('action_scheduler_ensure_recurring_actions',array(__CLASS__,'ensure_schedulers'));
+			add_action('action_scheduler_init',array(__CLASS__,'ensure_schedulers'),20);
+			add_action('init',array(__CLASS__,'ensure_schedulers_on_init'),20);
+		}
+		self::register_cli();
+	}
+
+	public static function activate(): void { self::ensure_schedulers(); self::ensure_default_schedule(); }
+	public static function deactivate(): void {
+		if(function_exists('wp_clear_scheduled_hook')){
+			wp_clear_scheduled_hook(self::MAINTENANCE_HOOK);
+			wp_clear_scheduled_hook(self::FAST_HOOK);
+			wp_clear_scheduled_hook(self::LEGACY_CRON_HOOK);
+		}
+		if(self::action_scheduler_ready()&&function_exists('as_unschedule_all_actions')){
+			as_unschedule_all_actions(self::MAINTENANCE_HOOK,array(),self::GROUP);
+			as_unschedule_all_actions(self::FAST_HOOK,array(),self::GROUP);
+			as_unschedule_all_actions(self::LEGACY_AS_HOOK,array(),self::GROUP);
+		}
+		if(function_exists('delete_option'))delete_option(self::SCHEDULER_TOPOLOGY_OPTION);
+	}
+
+	private static function scheduler_mode(): string {
+		return self::action_scheduler_ready()&&function_exists('as_schedule_recurring_action')&&function_exists('as_has_scheduled_action')?'action_scheduler':'wp_cron';
+	}
+
+	private static function reconcile_scheduler_topology(string $mode): void {
+		$target=self::SCHEDULER_TOPOLOGY_VERSION.'|'.$mode;
+		$current=function_exists('get_option')?(string)get_option(self::SCHEDULER_TOPOLOGY_OPTION,''):'';
+		// Always remove legacy one-minute runners. Old installations may still carry
+		// them in WP-Cron / Action Scheduler after updating the plugin.
+		if(function_exists('wp_clear_scheduled_hook'))wp_clear_scheduled_hook(self::LEGACY_CRON_HOOK);
+		if(self::action_scheduler_ready()&&function_exists('as_unschedule_all_actions'))as_unschedule_all_actions(self::LEGACY_AS_HOOK,array(),self::GROUP);
+		if($current===$target)return;
+		if(function_exists('wp_clear_scheduled_hook'))wp_clear_scheduled_hook(self::MAINTENANCE_HOOK);
+		if(self::action_scheduler_ready()&&function_exists('as_unschedule_all_actions'))as_unschedule_all_actions(self::MAINTENANCE_HOOK,array(),self::GROUP);
+		if(function_exists('update_option'))update_option(self::SCHEDULER_TOPOLOGY_OPTION,$target,false);
+	}
+
+	public static function scheduler_state(): array {
+		$mode=self::scheduler_mode();
+		$wp_next=function_exists('wp_next_scheduled')?wp_next_scheduled(self::MAINTENANCE_HOOK):false;
+		$as_ready=self::action_scheduler_ready();
+		$as_next=$as_ready&&function_exists('as_next_scheduled_action')?as_next_scheduled_action(self::MAINTENANCE_HOOK,array(),self::GROUP):false;
+		$next='action_scheduler'===$mode?$as_next:$wp_next;
+		$timestamp=is_int($next)||(is_string($next)&&preg_match( '/\A[0-9]+\z/', $next ))?(int)$next:0;
+		$scheduled=false!==$next&&null!==$next;
+		return array(
+			'mode'=>$mode,
+			'cadence'=>'event-driven+hourly-maintenance',
+			'maintenance_interval_seconds'=>HOUR_IN_SECONDS,
+			'wp_cron_next'=>$wp_next,
+			'action_scheduler_available'=>$as_ready,
+			'action_scheduler_next'=>$as_next,
+			'scheduled'=>$scheduled,
+			'next_gmt'=>$timestamp>0?gmdate('c',$timestamp):'',
+			'next_run_pending_without_timestamp'=>$scheduled&&$timestamp<=0,
+			'topology'=>(string)(function_exists('get_option')?get_option(self::SCHEDULER_TOPOLOGY_OPTION,''):'')
+		);
+	}
+
+	public static function ensure_schedulers_on_init(): void {
+		// Action Scheduler functions may exist before the datastore is initialized.
+		// Do not reinterpret that bootstrap window as a topology change to WP-Cron.
+		if(function_exists('as_schedule_recurring_action')&&function_exists('as_has_scheduled_action')&&!self::action_scheduler_ready())return;
+		$mode=self::scheduler_mode();
+		$target=self::SCHEDULER_TOPOLOGY_VERSION.'|'.$mode;
+		$current=function_exists('get_option')?(string)get_option(self::SCHEDULER_TOPOLOGY_OPTION,''):'';
+		if($current!==$target){self::ensure_schedulers();return;}
+		if('action_scheduler'===$mode&&function_exists('as_supports')&&as_supports('ensure_recurring_actions_hook'))return;
+		if('action_scheduler'===$mode){if(!as_has_scheduled_action(self::MAINTENANCE_HOOK,array(),self::GROUP))self::ensure_schedulers();return;}
+		if(function_exists('wp_next_scheduled')&&!wp_next_scheduled(self::MAINTENANCE_HOOK))self::ensure_schedulers();
+	}
+
+	public static function ensure_schedulers(): void {
+		// Reconcile only after Action Scheduler's datastore is actually ready.
+		if(function_exists('as_schedule_recurring_action')&&function_exists('as_has_scheduled_action')&&!self::action_scheduler_ready())return;
+		$mode=self::scheduler_mode();self::reconcile_scheduler_topology($mode);
+		if('action_scheduler'===$mode){
+			if(function_exists('wp_clear_scheduled_hook'))wp_clear_scheduled_hook(self::MAINTENANCE_HOOK);
+			if(!as_has_scheduled_action(self::MAINTENANCE_HOOK,array(),self::GROUP))as_schedule_recurring_action(time()+300,HOUR_IN_SECONDS,self::MAINTENANCE_HOOK,array(),self::GROUP,true);
+		}else{
+			if(function_exists('wp_next_scheduled')&&function_exists('wp_schedule_event')&&!wp_next_scheduled(self::MAINTENANCE_HOOK))wp_schedule_event(time()+300,'hourly',self::MAINTENANCE_HOOK);
+		}
+		self::ensure_default_schedule();
+	}
+
+	/** Queue a one-shot worker only when there is actual work to continue. */
+	public static function wake( int $delay = 0 ): bool {
+		if(!PRSTUDIO_UC_Store::schema_ready())return false;
+		$delay=max(0,min(DAY_IN_SECONDS,$delay));$when=time()+$delay;
+		if(self::action_scheduler_ready()){
+			if($delay<=1&&function_exists('as_enqueue_async_action'))return 0!==(int)as_enqueue_async_action(self::FAST_HOOK,array(),self::GROUP,true);
+			if(function_exists('as_schedule_single_action'))return 0!==(int)as_schedule_single_action($when,self::FAST_HOOK,array(),self::GROUP,true);
+		}
+		if(!function_exists('wp_schedule_single_event'))return false;
+		$next=function_exists('wp_next_scheduled')?wp_next_scheduled(self::FAST_HOOK):false;
+		if(false!==$next&&(int)$next<=$when)return true;
+		if(false!==$next&&function_exists('wp_unschedule_event'))wp_unschedule_event((int)$next,self::FAST_HOOK);
+		$result=wp_schedule_single_event(max(time()+1,$when),self::FAST_HOOK,array(),true);
+		return !is_wp_error($result)&&false!==$result;
+	}
+
+	private static function ensure_default_schedule(): void {
+		if(!PRSTUDIO_UC_Store::schema_ready())return;$hash=hash('sha256','prstudio-default-site-guardian');$id=substr($hash,0,8).'-'.substr($hash,8,4).'-4'.substr($hash,13,3).'-a'.substr($hash,17,3).'-'.substr($hash,20,12);
+		if(!PRSTUDIO_UC_Store::get_schedule($id))PRSTUDIO_UC_Store::upsert_schedule('site_guardian','Periodic bounded site guardian',array('scope'=>array('health','queue','content'),'limit'=>100),HOUR_IN_SECONDS,gmdate('Y-m-d H:i:s',time()+300),$id);
+	}
+
+	private static function register_cli(): void {
+		if ( defined( 'WP_CLI' ) && true === constant( 'WP_CLI' ) && is_callable( array( 'WP_CLI', 'add_command' ) ) ) {
+			WP_CLI::add_command('prstudio agency run',array(__CLASS__,'cli_run'));
+			WP_CLI::add_command('prstudio agency status',array(__CLASS__,'cli_status'));
+		}
+	}
+
+	public static function cli_run( array $args, array $assoc_args ): void {
+		if(class_exists('PRSTUDIO_UC_Procedural_Skills')){try{PRSTUDIO_UC_Procedural_Skills::curate(array('apply'=>true));}catch(Throwable $ignored){PRSTUDIO_UC_Store::event('runtime:procedural-skills','runtime.procedural_skills_error',array('source'=>'wp_cli','exception_class'=>get_class($ignored)));}}$limit=max(1,min(100,(int)($assoc_args['limit']??20)));$job=(string)($assoc_args['job']??'');$result=''!==$job?self::run_one($job,'wp-cli',30.0):self::run_batch($limit,'wp-cli',30.0);
+		// Record activity only after the bounded runner invocation returned.
+		PRSTUDIO_UC_Site_Sentinel::record_execution_heartbeat('wp_cli');
+		if(class_exists('WP_CLI')) {
+			WP_CLI::log((string)wp_json_encode($result,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE));
+			if (empty($result['ok'])) WP_CLI::halt(1);
+		}
+	}
+
+	public static function cli_status( array $args, array $assoc_args ): void { if(class_exists('WP_CLI'))WP_CLI::log((string)wp_json_encode(self::status(),JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE)); }
+
+	public static function submit( string $playbook, array $context = array(), array $options = array() ): array {
+		$playbook=sanitize_key($playbook);$plan=PRSTUDIO_UC_Playbook_Engine::build($playbook,$context);if(!$plan)return array('ok'=>false,'error'=>'playbook_unknown','playbook'=>$playbook);
+		$mission_id=substr(sanitize_text_field((string)($options['mission_id']??'')),0,120);if(''===$mission_id)$mission_id='mission:'.self::uuid();
+		$occurrence=substr(sanitize_text_field((string)($options['occurrence_key']??'')),0,190);if(''===$occurrence)$occurrence='manual:'.self::uuid();
+		$owner=substr(sanitize_text_field((string)($options['owner_client_id']??'')),0,190);$idempotency=hash('sha256','agency|'.PRSTUDIO_UC_Memory::site_identity()['key'].'|'.$owner.'|'.$playbook.'|'.$occurrence);
+		$trace_id='trace_'.substr(hash('sha256','mission|'.$mission_id),0,32);$root_span_id='span_'.substr(hash('sha256','mission-root|'.$mission_id),0,20);
+		$checkpoint=array('playbook'=>$playbook,'playbook_version'=>PRSTUDIO_UC_Playbook_Engine::VERSION,'next_step'=>0,'results'=>array(),'trace_id'=>$trace_id,'root_span_id'=>$root_span_id);
+		$job=PRSTUDIO_UC_Store::create_job((string)($options['objective']??str_replace('_',' ',$playbook)),'agency',array('playbook'=>$playbook,'context'=>$context),$plan,$idempotency,(string)$plan['hash'],array('status'=>'READY','priority'=>(int)($options['priority']??100),'mission_id'=>$mission_id,'capability'=>'agency.playbook','occurrence_key'=>$occurrence,'max_attempts'=>(int)($options['max_attempts']??5),'backoff_seconds'=>(int)($options['backoff_seconds']??30),'checkpoint'=>$checkpoint,'request_id'=>(string)($options['request_id']??''),'owner_client_id'=>$owner));
+		$accepted=!empty($job['job_uuid']);$started=null;
+		$start_now=array_key_exists('start_now',$options)?(bool)$options['start_now']:true;
+		if($accepted&&$start_now&&in_array((string)($job['status']??''),array('READY','INTERRUPTED'),true)){
+			$started=self::run_one((string)$job['job_uuid'],'submit-fast');
+			$job=PRSTUDIO_UC_Store::get_job((string)$job['job_uuid'])??$job;
+			if(in_array((string)($job['status']??''),array('READY','INTERRUPTED'),true))self::wake(0);
+		}
+		return array('ok'=>$accepted,'accepted'=>$accepted,'mission_id'=>$mission_id,'started_inline'=>is_array($started)&&!empty($started['claimed']),'start_result'=>$started,'job'=>$job);
+	}
+
+	private static function error_payload( $error ): array {
+		if(is_wp_error($error)){$data=$error->get_error_data();return array('code'=>(string)$error->get_error_code(),'message'=>(string)$error->get_error_message(),'retryable'=>is_array($data)?(bool)($data['retryable']??((int)($data['status']??500)>=500)):true,'class'=>'playbook_step');}
+		return array('code'=>'playbook_step_failed','message'=>'Playbook step failed safely.','retryable'=>true,'class'=>'playbook_step');
+	}
+
+	private static function progress_observation( array $checkpoint, array $job, string $step_id, int $index ): array {
+		$logical=array(
+			'plan_hash'=>(string)($job['plan_hash']??''),
+			'next_step'=>$index,
+			'step_id'=>$step_id,
+			'browser_task_id'=>(string)($checkpoint['browser_task_id']??''),
+			'browser_result_hash'=>isset($checkpoint['browser_result'])?hash('sha256',(string)json_encode($checkpoint['browser_result'],JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE)):'',
+			'results_hash'=>hash('sha256',class_exists('PRSTUDIO_UC_Idempotency')?PRSTUDIO_UC_Idempotency::canonical_json((array)($checkpoint['results']??array())):(string)json_encode((array)($checkpoint['results']??array()))),
+		);
+		$checkpoint['current_step_id']=$step_id;
+		$checkpoint['progress_signature']=hash('sha256',(string)json_encode($logical,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE));
+		$checkpoint['progress_observed_gmt']=gmdate('c');
+		return$checkpoint;
+	}
+
+	private static function execute_step( array $step, array $job ) {
+		$handler=(string)($step['handler']??'');$args=is_array($step['arguments']??null)?$step['arguments']:array();
+		switch($handler){
+			case 'sentinel.scan':return PRSTUDIO_UC_Site_Sentinel::scan($args);
+			case 'twin.sync':return PRSTUDIO_UC_Operational_Twin::sync($args);
+			case 'social.insights':return PRSTUDIO_UC_Social_Intelligence::insights($args);
+			case 'opportunity.rank':return PRSTUDIO_UC_Opportunity_Engine::rank($args);
+			case 'browser.action':
+				$action=sanitize_key((string)($args['action']??''));$browser=is_array($args['arguments']??null)?$args['arguments']:array();$browser['browser_target']='live';$browser['sync_wait_seconds']=0;$browser['_prstudio_job_uuid']=(string)$job['job_uuid'];$browser['_idempotency_key']=hash('sha256',(string)$job['job_uuid'].'|'.(string)($job['plan_hash']??'').'|'.(string)($step['id']??''));
+				return PRSTUDIO_UC_Bridge::dispatch(null,$browser,array('action'=>$action));
+		}
+		return new WP_Error('playbook_handler_unknown','Playbook handler is unavailable.',array('status'=>500,'retryable'=>false,'handler'=>$handler));
+	}
+
+	private static function retry_with_wake( array $job, string $lease, array $error ): ?array {
+		$updated=PRSTUDIO_UC_Store::retry_leased_job((string)$job['job_uuid'],$lease,$error);
+		if(is_array($updated)){
+			$delay=max(5,min(HOUR_IN_SECONDS,(int)($job['backoff_seconds']??30)));
+			self::wake($delay);
+		}
+		return $updated;
+	}
+
+	public static function run_one( string $job_uuid = '', string $worker_source = 'runtime', float $budget_seconds = 5.0 ): array {
+		$worker=$worker_source.':'.substr(self::uuid(),0,12);$job=''!==$job_uuid?PRSTUDIO_UC_Store::claim_job($job_uuid,$worker):PRSTUDIO_UC_Store::claim_next_job($worker);if(!$job)return array('ok'=>true,'claimed'=>false);
+		$lease=(string)($job['lease_token']??'');$started=microtime(true);$processed=0;$budget_seconds=max(0.25,min(30.0,$budget_seconds));
+		try{
+			$plan=is_array($job['plan']??null)?$job['plan']:array();$steps=is_array($plan['steps']??null)?$plan['steps']:array();$checkpoint=(array)($job['checkpoint']??array());$index=max((int)($job['step_index']??0),(int)($checkpoint['next_step']??0));
+			while($index<count($steps)&&(microtime(true)-$started)<$budget_seconds){
+				$step=$steps[$index];$step_id=(string)($step['id']??('step_'.$index));$timeout_seconds=max(5,min(300,(int)($step['timeout_seconds']??60)));
+				$checkpoint=self::progress_observation($checkpoint,$job,$step_id,$index);
+				if(isset($checkpoint['browser_result'])&&(int)($checkpoint['browser_step_index']??-1)===$index){
+					$checkpoint['results'][$step_id]=$checkpoint['browser_result'];unset($checkpoint['browser_result'],$checkpoint['browser_error'],$checkpoint['browser_task_id'],$checkpoint['browser_step_index'],$checkpoint['browser_deadline_gmt']);$checkpoint['next_step']=$index+1;
+					$next_id=(string)($steps[$index+1]['id']??'mission_complete');$checkpoint=self::progress_observation($checkpoint,$job,$next_id,$index+1);
+					$saved=PRSTUDIO_UC_Store::checkpoint_leased_job((string)$job['job_uuid'],$lease,$index,$checkpoint,(int)floor((($index+1)/max(1,count($steps)))*90));if(!$saved)return array('ok'=>false,'claimed'=>true,'conflict'=>true,'job_id'=>$job['job_uuid']);$job=$saved;$index++;$processed++;continue;
+				}
+				$step_started=microtime(true);$span=class_exists('PRSTUDIO_UC_Observability')?PRSTUDIO_UC_Observability::start('agency.step',array('trace_id'=>(string)($checkpoint['trace_id']??''),'parent_span_id'=>(string)($checkpoint['root_span_id']??''),'job_uuid'=>(string)$job['job_uuid'],'mission_id'=>(string)($job['mission_id']??''),'step_id'=>$step_id,'state_from'=>'RUNNING','state_to'=>'RUNNING','progress_signature'=>(string)$checkpoint['progress_signature'])):array();
+				$result=self::execute_step($step,$job);$elapsed=microtime(true)-$step_started;
+				if(is_wp_error($result)){
+					if($span)PRSTUDIO_UC_Observability::finish($span,'error',array('state_to'=>'READY','error'=>$result->get_error_code()));$error=self::error_payload($result);$updated=!empty($error['retryable'])?self::retry_with_wake($job,$lease,$error):(PRSTUDIO_UC_Store::dead_letter_job((string)$job['job_uuid'],$error,'non_retryable',$lease)?PRSTUDIO_UC_Store::get_job((string)$job['job_uuid']):null);return array('ok'=>false,'claimed'=>true,'job'=>$updated,'error'=>$error);
+				}
+				$status=is_array($result)?strtolower((string)($result['status']??'')):'';$task_id=is_array($result)?(string)($result['task_id']??''):'';
+				if(!empty($step['requires_browser'])){
+					if(''===$task_id){if($span)PRSTUDIO_UC_Observability::finish($span,'error',array('state_to'=>'READY','error'=>'browser_task_not_created'));$error=array('code'=>'browser_task_not_created','message'=>'The browser step was not durably queued.','retryable'=>true,'class'=>'browser_task');$updated=self::retry_with_wake($job,$lease,$error);return array('ok'=>false,'claimed'=>true,'job'=>$updated,'error'=>$error);}
+					if(in_array($status,array('failed','cancelled','expired'),true)){$payload=is_array($result['error']??null)?$result['error']:array();$retryable='cancelled'!==$status&&(bool)($payload['retryable']??true);$error=array_merge($payload,array('code'=>(string)($payload['code']??('browser_task_'.$status)),'message'=>(string)($payload['message']??('Browser task ended as '.$status.'.')),'retryable'=>$retryable,'class'=>'browser_task'));if($span)PRSTUDIO_UC_Observability::finish($span,'error',array('state_to'=>$retryable?'READY':'DEAD_LETTER','error'=>$error['code']));$updated=$retryable?self::retry_with_wake($job,$lease,$error):(PRSTUDIO_UC_Store::dead_letter_job((string)$job['job_uuid'],$error,'browser_terminal',$lease)?PRSTUDIO_UC_Store::get_job((string)$job['job_uuid']):null);return array('ok'=>false,'claimed'=>true,'job'=>$updated,'error'=>$error);}
+					if('completed'!==$status){$checkpoint['browser_task_id']=$task_id;$checkpoint['browser_step_index']=$index;$checkpoint['next_step']=$index;$checkpoint['browser_deadline_gmt']=gmdate('c',time()+$timeout_seconds);$checkpoint=self::progress_observation($checkpoint,$job,$step_id,$index);if($span)PRSTUDIO_UC_Observability::finish($span,'waiting',array('state_to'=>'WAITING_FOR_BROWSER','task_uuid'=>$task_id,'browser_deadline_gmt'=>$checkpoint['browser_deadline_gmt'],'progress_signature'=>$checkpoint['progress_signature']));$waiting=PRSTUDIO_UC_Store::wait_leased_job((string)$job['job_uuid'],$lease,'WAITING_FOR_BROWSER',$checkpoint);return array('ok'=>true,'claimed'=>true,'waiting_for_browser'=>true,'job'=>$waiting,'task_id'=>$task_id);}
+				}
+				$checkpoint['results'][$step_id]=class_exists('PRSTUDIO_UC_Memory')?PRSTUDIO_UC_Memory::redact($result):$result;$checkpoint['next_step']=$index+1;$progress=(int)floor((($index+1)/max(1,count($steps)))*90);$next_id=(string)($steps[$index+1]['id']??'mission_complete');$checkpoint=self::progress_observation($checkpoint,$job,$next_id,$index+1);if($span)PRSTUDIO_UC_Observability::finish($span,'ok',array('state_to'=>'RUNNING','progress_signature'=>$checkpoint['progress_signature']));$saved=PRSTUDIO_UC_Store::checkpoint_leased_job((string)$job['job_uuid'],$lease,$index,$checkpoint,$progress);if(!$saved)return array('ok'=>false,'claimed'=>true,'conflict'=>true,'job_id'=>$job['job_uuid']);$job=$saved;$index++;$processed++;
+			}
+			if($index>=count($steps)){$verification=self::mission_verification($checkpoint,$plan);$done=PRSTUDIO_UC_Store::complete_leased_job((string)$job['job_uuid'],$lease,array('playbook'=>$checkpoint['playbook']??'','results'=>$checkpoint['results']??array()),$verification);return array('ok'=>true,'claimed'=>true,'completed'=>(bool)$done,'job'=>$done);}
+			$current_id=(string)($steps[$index]['id']??('step_'.$index));$checkpoint=self::progress_observation($checkpoint,$job,$current_id,$index);$released=PRSTUDIO_UC_Store::release_leased_job((string)$job['job_uuid'],$lease,$checkpoint,$index,(int)($job['progress']??0),0);if(is_array($released))self::wake(1);return array('ok'=>true,'claimed'=>true,'bounded_yield'=>true,'processed_steps'=>$processed,'job'=>$released);
+		}catch(Throwable $e){$error=array('code'=>'agency_worker_exception','message'=>'Agency worker failed safely.','exception_class'=>get_class($e),'retryable'=>true,'class'=>'worker_exception');$updated=self::retry_with_wake($job,$lease,$error);return array('ok'=>false,'claimed'=>true,'job'=>$updated,'error'=>$error);}
+	}
+
+	/**
+	 * Build the mission verification from what the steps actually reported.
+	 *
+	 * This used to be array('ok'=>true,...) written literally, so a mission was
+	 * verified whenever the step index reached the end of the plan. It never
+	 * looked at a single step result. A browser step could return
+	 * verification.ok=false with 'browser_result_missing_verified_evidence' and
+	 * the mission still completed as verified -- the agent reporting a job done
+	 * on evidence it had itself just called insufficient.
+	 *
+	 * That is the same failure as a query that never reaches the database: a
+	 * plausible answer produced without doing the work. It is worse here,
+	 * because this one is the answer the operator reads.
+	 *
+	 * Rules:
+	 *   - any step whose verification says something other than ok makes the
+	 *     mission not ok, and is named in unverified_steps
+	 *   - any degraded step result marks the mission degraded, even when every
+	 *     verification passed
+	 *   - a step with no verification block is not treated as a failure. Most
+	 *     steps do not produce one, and inventing failures from silence would
+	 *     make the flag useless. It is counted in steps_without_evidence
+	 *     instead, so "verified" and "nothing checked it" stay distinguishable.
+	 *
+	 * Per the constitution this is evidence, not authorization: nothing here
+	 * blocks a mutation. It decides what the mission tells you afterwards.
+	 *
+	 * @param array $checkpoint Accumulated step results.
+	 * @param array $plan       The plan being executed.
+	 * @return array
+	 */
+	private static function mission_verification( array $checkpoint, array $plan ): array {
+		$ok=true;$degraded=false;$unverified=array();$without_evidence=0;
+		foreach((array)($checkpoint['results']??array()) as $step_id=>$step_result){
+			if(!is_array($step_result)){$without_evidence++;continue;}
+			$inner=is_array($step_result['result']??null)?$step_result['result']:array();
+			if(!empty($step_result['degraded'])||!empty($inner['degraded'])){$degraded=true;}
+			$evidence=is_array($step_result['verification']??null)?$step_result['verification']:null;
+			if(null===$evidence){$without_evidence++;continue;}
+			if(true!==($evidence['ok']??null)){
+				$ok=false;
+				$unverified[]=array(
+					'step'=>(string)$step_id,
+					'reason'=>(string)($evidence['reason']??'unverified'),
+					'evidence_hash'=>(string)($evidence['evidence_hash']??''),
+				);
+			}
+		}
+		// Ontological trust is a second, independent axis and is reported
+		// beside `ok` rather than folded into it. `ok` answers "does the
+		// evidence support that the requested effects happened"; trust answers
+		// "was the trajectory still the one the user authorized". A mission can
+		// hold on one and drift on the other, and collapsing them into a single
+		// boolean would discard exactly the distinction that makes drift
+		// visible. Neither can stop a mutation -- see LAW 1 and LAW 2.
+		$trust = class_exists('PRSTUDIO_UC_Trust_Trajectory')
+			? PRSTUDIO_UC_Trust_Trajectory::evaluate($plan,$checkpoint)
+			: array('monitor'=>'unavailable','ok'=>null,'drift'=>array(),'blocking'=>false);
+		return array(
+			'ok'=>$ok,
+			'verifier'=>'agency_playbook_v10',
+			'plan_hash'=>(string)($plan['hash']??''),
+			'verified_gmt'=>gmdate('c'),
+			'degraded'=>$degraded,
+			'unverified_steps'=>$unverified,
+			'steps_without_evidence'=>$without_evidence,
+			'trust_ok'=>$trust['ok']??null,
+			'trust_drift'=>$trust['drift']??array(),
+			'trust'=>$trust,
+		);
+	}
+
+	private static function process_schedules( int $limit = 10 ): int {
+		$count=0;foreach(PRSTUDIO_UC_Store::due_schedules($limit) as $schedule){$occurrence='schedule:'.$schedule['schedule_uuid'].':'.gmdate('YmdHis',strtotime((string)$schedule['next_run_gmt'].' UTC'));$submitted=self::submit((string)$schedule['playbook'],(array)$schedule['context'],array('objective'=>(string)$schedule['objective'],'occurrence_key'=>$occurrence,'start_now'=>false));if(!empty($submitted['accepted'])){PRSTUDIO_UC_Store::advance_schedule((string)$schedule['schedule_uuid'],(string)$schedule['next_run_gmt']);$count++;}}return $count;
+	}
+
+	public static function run_batch( int $limit = 5, string $worker_source = 'runtime', float $budget_seconds = 5.0 ): array {
+		$limit=max(1,min(100,$limit));$budget_seconds=max(0.5,min(60.0,$budget_seconds));$started=microtime(true);$items=array();
+		for($i=0;$i<$limit;$i++){
+			$remaining=$budget_seconds-(microtime(true)-$started);if($remaining<=0.05)break;
+			$item=self::run_one('',$worker_source,min(5.0,max(0.25,$remaining)));if(empty($item['claimed']))break;$items[]=$item;
+		}
+		return array('ok'=>true,'processed'=>count($items),'items'=>$items,'queue'=>PRSTUDIO_UC_Store::queue_stats(),'budget_seconds'=>$budget_seconds,'elapsed_ms'=>round((microtime(true)-$started)*1000,3));
+	}
+
+	public static function fast_tick(): void {
+		if(!PRSTUDIO_UC_Store::schema_ready())return;
+		$result=self::run_batch(5,'fast-scheduler',4.0);
+		$continue=(int)($result['processed']??0)>=5;
+		foreach((array)($result['items']??array()) as $item){if(!empty($item['bounded_yield'])){$continue=true;break;}}
+		if($continue)self::wake(1);
+	}
+
+	public static function maintenance_tick(): void { if(!PRSTUDIO_UC_Store::schema_ready())return;
+		self::process_schedules(10);
+		if(class_exists('PRSTUDIO_UC_Procedural_Skills')){try{PRSTUDIO_UC_Procedural_Skills::curate(array('apply'=>true));}catch(Throwable $ignored){PRSTUDIO_UC_Store::event('runtime:procedural-skills','runtime.procedural_skills_error',array('source'=>'maintenance','exception_class'=>get_class($ignored)));}}
+		$result=self::run_batch(5,'maintenance',4.0);
+		if((int)($result['processed']??0)>=5)self::wake(1);
+		if(is_callable(array('PRSTUDIO_UC_Site_Sentinel','record_maintenance_completion')))PRSTUDIO_UC_Site_Sentinel::record_maintenance_completion(self::scheduler_mode());
+	}
+
+	public static function control( string $job_uuid, string $action, array $args = array() ) {
+		$job=PRSTUDIO_UC_Store::get_job($job_uuid);if(!$job)return new WP_Error('agency_job_missing','Mission job not found.',array('status'=>404));$action=sanitize_key($action);$checkpoint=(array)($job['checkpoint']??array());
+		if('cancel'===$action)return PRSTUDIO_UC_Store::cancel_job($job_uuid,(string)($args['reason']??'operator_cancel'));
+		if('retry'===$action&&in_array((string)$job['status'],array('TECHNICAL_ERROR','INTERRUPTED'),true)){$ready=PRSTUDIO_UC_Store::set_job_state($job_uuid,'READY',array('available_gmt'=>gmdate('Y-m-d H:i:s'),'error'=>array()));if(is_array($ready))self::wake(0);return $ready;}
+		return new WP_Error('agency_job_control_conflict','Mission cannot perform that transition.',array('status'=>409,'state'=>$job['status'],'action'=>$action));
+	}
+
+	public static function status(): array {
+		return array('version'=>self::VERSION,'enabled'=>true,'legacy_agency_enabled'=>defined('PRSTUDIO_UC_ENABLE_LEGACY_MCP')?(bool)PRSTUDIO_UC_ENABLE_LEGACY_MCP:false,'store'=>PRSTUDIO_UC_Store::queue_stats(),'playbooks'=>PRSTUDIO_UC_Playbook_Engine::describe(),'scheduler'=>self::scheduler_state(),'scheduler_health'=>PRSTUDIO_UC_Site_Sentinel::status());
+	}
+}

@@ -1,0 +1,4 @@
+# Published SHA-256 values for the Windows x64 wheels bundled with Python 3.15.
+playwright==1.65.3 --hash=sha256:679ef01e2b5af0d46338945614abb1d9243bba6c89a541ea1683140f25582cb4
+greenlet==3.5.6 --hash=sha256:7969bffa322c097bd46ae595ada6a931cefda613f18ba64587e9cff4cb320756
+-r requirements-document-readers.txt
