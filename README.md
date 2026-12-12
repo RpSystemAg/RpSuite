@@ -26,6 +26,11 @@ Aggiornare tutti i componenti nelle posizioni canoniche della distribuzione, con
 
 Pubblicazione sul ramo ufficiale non significa certificazione o autorizzazione a installare in produzione. Non falsificare, disabilitare o eludere i controlli; riportare esattamente eventuali esiti mancanti o falliti, correggerli nel ramo ufficiale. Non modificare la produzione senza autorizzazione. Non cancellare storia, non fare force-push. Eventuali vecchi riferimenti si rimuovono soltanto dopo aver verificato che il loro contenuto e la tracciabilita siano preservati nel ramo ufficiale. Nessuna eccezione autonoma a questa regola.
 
+
+### Cadenza e applicazione obbligatorie - NESSUNA ECCEZIONE
+
+Il punto di partenza corrente e rebuilt.60; tutte le modifiche successive devono proseguire esclusivamente sul branch RpConnectorSystem. NESSUNA ECCEZIONE, neppure per test, collaudo, CI, sicurezza, debug, emergenza, agenti o distribuzione. Non creare tag o branch alternativi per alcuna ragione. Durante il lavoro attivo effettuare e verificare un aggiornamento visibile sul remoto almeno ogni tre minuti (180 secondi): commit e push incrementali coerenti, oppure aggiornamento reale del registro di lavoro con stato, test, blocchi e prossima operazione se non ci sono modifiche di codice da consolidare. Vietati commit vuoti, stato inventato e pubblicazioni duplicate. Alla fine di ogni operazione verificare SHA remoto, file e risultati CI; se il push fallisce, risolvere immediatamente la causa e dichiarare il blocco, senza cambiare destinazione. Eseguire i controlli CI direttamente sul branch ufficiale dopo ogni push, mantenendo visibili esiti reali, senza certificare come funzionante cio che non e verificato.
+
 ## Windows e Chrome
 
 Se hai già RpSuite in `C:\Program Files\RpSuite`, usa `Dipendenze/Aggiorna-RpSuite-ProgramFiles.exe`. L'aggiornamento può riparare anche un'installazione incompleta se riconosce i binari rimasti e la registrazione Native Messaging. Conserva la configurazione e la registrazione del browser. Prima di aggiornare controlla i job in corso e prepara il rollback.
