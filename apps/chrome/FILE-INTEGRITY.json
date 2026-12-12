@@ -4,15 +4,15 @@
   "files": {
     "BUILD-INFO.json": {
       "size": 2664,
-      "sha256": "d2fb40ee7c7f26a955beac9e8d288a0008da3b380a9c2736ef7bcd84c8485076"
+      "sha256": "a32fa6cbe9090142109325914b2cc9f07a5425562fdd34a36b94237e864f15d4"
     },
     "CHANGELOG.md": {
-      "size": 27755,
-      "sha256": "368b0e59f7fbcf619501b90460375a251d6aff47430aa0c9373851e306f425ba"
+      "size": 28114,
+      "sha256": "b706bbff70d26345fcec52bc2ea69000560764d0eb686e0435514c8b9df008ba"
     },
     "COMPONENT-MANIFEST.json": {
       "size": 77362,
-      "sha256": "e293b5fafc2cd753c338ce6be000f6203722ed86da69b6e09d5aaf8c8db6cb80"
+      "sha256": "5981014206ac6994974c4c90342fea382f2fd1d6fe07561b4d72ef89ec0bc03f"
     },
     "LICENSE": {
       "size": 1077,
@@ -1387,8 +1387,8 @@
       "sha256": "3867ee2293d6e585de453ba639a43ac77afdd0a786cd4dbc869eaf0b5de64d6b"
     },
     "lib/browser-profile-api.js": {
-      "size": 7143,
-      "sha256": "0e14f36909b644514edd966c166ef0859a60c4f5ff224772371c5afd9bcf96b2"
+      "size": 7848,
+      "sha256": "6e179948300e899279f5c722c2d85a030e9d60773b8076e78a693e3d979a4c08"
     },
     "lib/cdp-dom-primitives.js": {
       "size": 12619,
@@ -1547,8 +1547,8 @@
       "sha256": "0e356ddae3aebee70806b890cf788a416f3827382c612ce7589159ca5157c917"
     },
     "lib/rp-playwright-extension-bridge.js": {
-      "size": 34379,
-      "sha256": "b22cc0709f5cfd168bf84a54c2f78f5a116aa43e500866ca9790300d1992fd82"
+      "size": 34569,
+      "sha256": "4e9ecfcec2a0e6e1c2f77dee0d6d82eb823d98d1d80d61835ec58ff21d6dc0fe"
     },
     "lib/runtime-capabilities.js": {
       "size": 2738,
@@ -1616,7 +1616,7 @@
     },
     "manifest.json": {
       "size": 1864,
-      "sha256": "7ec1cd1ae27587a10ca5b0d77f2c738c509fdd9c73f1f688ca5c48f0389d7258"
+      "sha256": "0aba2d451212b44016c9fe45c026b013e5ba4ab9f7b942eead88bcbfbd10c629"
     },
     "page-runtime-main.js": {
       "size": 640,
@@ -1631,8 +1631,8 @@
       "sha256": "5cf0fac76e0d5e7dbafddd826af0c7d44ae60232aedc32e766f660b208be2f0a"
     },
     "service-worker.js": {
-      "size": 768209,
-      "sha256": "b8722e12d4e4034f7188e515a0f13d4729d904aa617f8af6639838ff68028c40"
+      "size": 768128,
+      "sha256": "24b75b75c911b768bf4af99f3a61b4e0874d67f43fcf416f880c62df44ca7263"
     },
     "sidepanel.css": {
       "size": 3583,

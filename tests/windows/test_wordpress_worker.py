@@ -514,6 +514,75 @@ class FederatedWorkerTest(unittest.TestCase):
             time.sleep(.025)
         self.assertIsNone(found)
 
+
+    def test_outbox_recovers_after_extended_outage_without_replay(self):
+        self.wp.lose_completion = True
+        self.worker._handle({**self.task, "action": "local.fs.append"})
+        db = self.db.connect()
+        for attempt in range(10):
+            db.execute("UPDATE wordpress_outbox SET next_attempt_at=0")
+            self.worker._retry_deliveries(self.wp.creds())
+        self.wp.lose_completion = False
+        db.execute("UPDATE wordpress_outbox SET next_attempt_at=0")
+        self.worker._retry_deliveries(self.wp.creds())
+        self.assertEqual(len(self.wp.completions), 1)
+        self.assertEqual(self.target.read_bytes(), b"nuovo")
+        self.assertIsNone(db.execute("SELECT lease_token FROM wordpress_outbox").fetchone()[0])
+
+    def test_live_service_distinguishes_unreachable_device_from_saved_pairing(self):
+        import json
+        import urllib.request
+        from unittest.mock import Mock, patch
+        from rp_local_agent.api import Api
+        from rp_local_agent.wordpress_transport import WordPressTransport
+        store = Mock()
+        store.load.return_value = {**self.wp.creds(), "device_key": "synthetic-only",
+                                   "api_base": "https://example.invalid/wp-json/prstudio-unified/v1"}
+        wp = WordPressTransport(store)
+        browser = Mock()
+        browser.status.return_value = {}
+        browser.official_extension_status.return_value = {}
+        worker = OutboundWorker(wp, None, self.dispatcher, self.supervisor)
+        api = Api("127.0.0.1", 0, None, browser, self.dispatcher, self.supervisor, wp, worker, None)
+        port = api.start().server_port
+        self.addCleanup(api.stop)
+
+        def health():
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(
+                    f"http://127.0.0.1:{port}/health", timeout=5) as response:
+                raw = response.read()
+            self.assertNotIn(b"synthetic-only", raw)
+            result = json.loads(raw)
+            self.assertTrue(result["ok"] and result["wordpress_paired"])
+            return result["wordpress"]
+
+        wp._request = Mock(side_effect=ConnectionError("offline"))
+        with self.assertRaises(ConnectionError):
+            wp.next_task()
+        self.assertEqual(health()["state"], "unreachable")
+        wp._request.side_effect = RuntimeError("http_403:denied")
+        with self.assertRaises(RuntimeError):
+            wp.next_task()
+        self.assertEqual(health()["state"], "access_denied")
+        wp._request.side_effect = None
+        wp._request.return_value = {}
+        with self.assertRaises(RuntimeError):
+            wp.next_task()
+        self.assertEqual(health()["state"], "invalid_response")
+        wp._request.return_value = {"task": None}
+        wp.next_task()
+        self.assertEqual(health()["state"], "poll_confirmed")
+        self.assertFalse(health()["worker_running"])
+        self.assertIsNone(health()["last_completion_age_seconds"])
+        wp._request.return_value = {"status": "completed", "task_uuid": "fixture"}
+        wp.complete("fixture", "lease", {})
+        self.assertIsNotNone(health()["last_completion_age_seconds"])
+        with patch("rp_local_agent.wordpress_transport.time.monotonic", return_value=time.monotonic()+91):
+            self.assertEqual(health()["state"], "stale")
+        store.load.return_value["device_key"] = "rotated"
+        self.assertEqual(health()["state"], "unconfirmed")
+        self.assertIsNone(health()["last_completion_age_seconds"])
+
     def test_outbox_recovers_lost_ack_after_worker_restart_without_redispatch(self):
         self.wp.lose_completion = True
         self.worker._handle(self.task)

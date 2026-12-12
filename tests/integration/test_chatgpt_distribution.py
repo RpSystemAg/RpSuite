@@ -34,6 +34,9 @@ class ChatGPTDistributionTests(unittest.TestCase):
                 self.assertFalse(any(name.endswith(("mcp.json", ".app.json")) for name in names))
                 manifest = json.loads(bundle.read("plugin.json"))
                 self.assertNotIn("apps", manifest)
+                self.assertEqual(bundle.read("plugin.json"), (root / "integrations/chatgpt/rpconnector/plugin.json").read_bytes())
+                self.assertFalse((root / "integrations/chatgpt/rpconnector/mcp.json").exists())
+                self.assertNotIn(b"/blob/main/",bundle.read("skills/rpconnector-setup/SKILL.md"))
                 openai = manifest["extensions"]["com.openai"]
                 self.assertNotIn("apps", openai)
                 self.assertIn(openai["onboardingSkill"].removeprefix("./"), names)
@@ -56,6 +59,7 @@ class ChatGPTDistributionTests(unittest.TestCase):
                 self.assertEqual(server["type"], "streamable-http")
                 auth = server["extensions"]["com.openai"]["auth"]
                 self.assertEqual(auth["client"], {"mode": "dcr"})
+                self.assertEqual(auth["resource"],endpoint)
                 self.assertEqual(auth["authorizationUrl"], metadata["authorization_endpoint"])
                 self.assertEqual(auth["tokenUrl"], metadata["token_endpoint"])
                 self.assertEqual(auth["registrationUrl"], metadata["registration_endpoint"])
@@ -121,7 +125,8 @@ class ChatGPTDistributionTests(unittest.TestCase):
                     if self.path!='/wp-json/prstudio-unified/v1/mcp':
                         self.reply(404,{});return
                     self.send_response(401)
-                    self.send_header('WWW-Authenticate','Bearer resource_metadata="'+origin+'/resource"')
+                    scheme = 'Basic' if state['mode']=='wrong-scheme' else 'Bearer'
+                    self.send_header('WWW-Authenticate',scheme+' resource_metadata="'+origin+'/resource"')
                     self.send_header('Content-Length','0');self.end_headers()
                 def do_GET(self):
                     calls.append(('GET',self.path,None))
@@ -131,6 +136,8 @@ class ChatGPTDistributionTests(unittest.TestCase):
                     elif self.path=='/.well-known/oauth-authorization-server':
                         self.reply(200,{'issuer':origin if state['mode']!='issuer' else origin+'/wrong',
                             'code_challenge_methods_supported':['S256'] if state['mode']!='pkce' else ['plain'],
+                            'grant_types_supported':['authorization_code'] if state['mode']!='bad-grant' else ['client_credentials'],
+                            'token_endpoint_auth_methods_supported':['none'] if state['mode']!='bad-method' else ['client_secret_basic'],
                             'authorization_endpoint':origin+'/authorize','token_endpoint':origin+'/token',
                             'registration_endpoint':origin+'/register'})
                     else:self.reply(404,{})
@@ -199,7 +206,7 @@ class ChatGPTDistributionTests(unittest.TestCase):
                             self.assertEqual(staged_base.read_bytes(),distribution_bytes)
                         self.assertEqual(original.read_bytes(),distribution_bytes)
                         print('PASS distributed CMD and embedded Python: all 8 archive files, HTTPS, no overwrite',flush=True)
-                    for mode in ('resource','issuer','pkce'):
+                    for mode in ('resource','issuer','pkce','wrong-scheme','bad-grant','bad-method'):
                         state['mode']=mode
                         denied=root/(mode+'.zip')
                         with self.assertRaises(ValueError):configure_archive(base,denied,endpoint)

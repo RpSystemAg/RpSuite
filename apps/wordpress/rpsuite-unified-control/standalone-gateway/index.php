@@ -1063,7 +1063,7 @@ function rpsg_authenticate(array $state, bool $write = false): string {
     $status = $decision['status'];
     if ($status === 'authorized') return $decision['client_id'];
     if ($status === 'insufficient_scope') {
-        rpsg_json(['error'=>'insufficient_scope','error_description'=>'prstudio.write scope required.'],403,['WWW-Authenticate'=>'Bearer error="insufficient_scope", scope="prstudio.write"']);
+        rpsg_json(['error'=>'insufficient_scope','error_description'=>'prstudio.write scope required.'],403,['WWW-Authenticate'=>'Bearer error="insufficient_scope", scope="prstudio.write", resource_metadata="' . $meta . '"']);
     }
     if (in_array($status, ['auth_store_unavailable','auth_provider_unavailable'], true)) {
         rpsg_json(['error'=>'temporarily_unavailable','error_description'=>'Verifica OAuth temporaneamente indisponibile.','reason'=>$status],503,['Retry-After'=>'5']);
@@ -1085,7 +1085,7 @@ function rpsg_rpc_result($id, array $result): array {
         if (!isset($meta['io.modelcontextprotocol/serverInfo'])) { $meta['io.modelcontextprotocol/serverInfo'] = ['name' => 'RpSuite Standalone Gateway', 'version' => RPSG_VERSION]; }
         $result['_meta'] = $meta;
     }
-    return ['jsonrpc' => '2.0', 'id' => $id, 'result' => $result];
+    return ['jsonrpc' => '2.0', 'id' => $id, 'result' => $result === [] ? new stdClass() : $result];
 }
 
 function rpsg_validate_modern_request(array $payload, string $protocol): ?array {
@@ -2067,7 +2067,15 @@ function rpsg_handle_mcp(array $state): never {
         $job=rpsg_get_job($taskId); if(!$job){rpsg_json(rpsg_rpc_error($id,-32602,'Failed to retrieve task: Task not found'),200);}
         if(!rpsg_job_owned($job,$clientId)){rpsg_json(rpsg_rpc_error($id,-32001,'Task owner mismatch'),403);}
         if($method==='tasks/cancel'){rpsg_cancel_job($taskId);rpsg_json(rpsg_rpc_result($id,[]),200);}
-        if($method==='tasks/update'){rpsg_json(rpsg_rpc_result($id,[]),200);}
+        if ($method === 'tasks/update') {
+            // Validate the required map without conflating JSON arrays and objects.
+            // These jobs never issue inputRequests, so ignore non-outstanding keys.
+            $wire = json_decode($raw);
+            if (!(($wire->params->inputResponses ?? null) instanceof stdClass)) {
+                rpsg_json(rpsg_rpc_error($id, -32602, 'inputResponses must be an object.'), 200);
+            }
+            rpsg_json(rpsg_rpc_result($id, []), 200);
+        }
         if(in_array((string)($job['status']??''),['queued','waiting'],true)&&(int)($job['not_before']??0)<=time()){$progress=rpsg_run_worker($state,$taskId);$job=rpsg_get_job($taskId)??$job;}
         rpsg_json(rpsg_rpc_result($id,rpsg_task_result_from_job($job,true)),200);
     }

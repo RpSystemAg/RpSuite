@@ -18,8 +18,6 @@ final class PRSTUDIO_UC_Work_Session {
     private const COMPLETION_RECEIPT_TTL = 7200;
     private const COMPLETION_RECEIPT_AREA = 'work-completion';
     private const MAX_ACTIVE_STATE_BYTES = 524288; // per work.
-    private const MAX_ACTIVE_STRING_BYTES = 16384;
-    private const MAX_ACTIVE_WORKS = 16;
 
 
     // Serialize work-state finalization, cancellation, readback and expiry.
@@ -60,7 +58,7 @@ final class PRSTUDIO_UC_Work_Session {
     private static function write_json_atomic( string $path, array $payload ): bool {
         $json=wp_json_encode($payload,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE); if(!is_string($json)||strlen($json)>self::PRECHANGE_MAX_BYTES)return false;
         $dir=dirname($path); if(!is_dir($dir)&&!wp_mkdir_p($dir))return false;
-        $tmp=$path.'.tmp-'.substr(hash('sha256',wp_generate_uuid4()),0,8); if(false===@file_put_contents($tmp,$json,LOCK_EX))return false; @chmod($tmp,0600); if(@rename($tmp,$path))return true; @unlink($tmp); return false;
+        $tmp=$path.'.tmp-'.substr(hash('sha256',wp_generate_uuid4()),0,8); if(strlen($json)!==@file_put_contents($tmp,$json,LOCK_EX)){@unlink($tmp);return false;} @chmod($tmp,0600); if(@rename($tmp,$path))return true; @unlink($tmp); return false;
     }
     private static function read_prechange( string $work_id ): array {
         $work_id=self::clean_id($work_id);$p=self::prechange_path($work_id); if(!is_readable($p))return array('version'=>2,'work_id'=>$work_id,'created_gmt'=>gmdate('c'),'files'=>array());
@@ -69,43 +67,37 @@ final class PRSTUDIO_UC_Work_Session {
         return$x;
     }
     private static function delete_prechange( string $work_id = '' ): bool { $p=self::prechange_path($work_id); $ok=!is_file($p)||@unlink($p); $dir=dirname($p); if($ok&&is_dir($dir))@rmdir($dir); return $ok; }
-    private static function bound_active_value( $value, int $depth = 0 ) {
-        if ( $depth > 8 ) { return '[DEPTH_LIMIT]'; }
-        if ( is_string( $value ) ) { return strlen($value) > self::MAX_ACTIVE_STRING_BYTES ? substr($value,0,self::MAX_ACTIVE_STRING_BYTES) . '[TRUNCATED]' : $value; }
-        if ( is_object( $value ) ) { $value = get_object_vars($value); }
-        if ( ! is_array( $value ) ) { return $value; }
-        $out=array(); $count=0;
-        foreach ( $value as $key=>$item ) { if($count++>=128)break; $out[$key]=self::bound_active_value($item,$depth+1); }
-        return $out;
-    }
     private static function all_works(): array {
-        $all=get_option(self::WORKS_OPTION,array()); if(!is_array($all))$all=array();
+        $all=get_option(self::WORKS_OPTION,array()); if(!is_array($all))throw new RuntimeException('Invalid work store. Preserve existing records.');
         // One-time compatibility migration from the old single-work option.
         $legacy=get_option(self::ACTIVE_OPTION,'');
         if(is_array($legacy)&&!empty($legacy['work_id'])){
             $id=self::clean_id((string)$legacy['work_id']); if(''!==$id&&!isset($all[$id]))$all[$id]=$legacy;
-            update_option(self::WORKS_OPTION,$all,false); update_option(self::ACTIVE_OPTION,$id,false);
+            self::persist_works($all); update_option(self::ACTIVE_OPTION,$id,false);
         }
         return $all;
     }
-    private static function compact_work( array $work ): array {
-        $work['updated_gmt']=gmdate('c');$work=self::bound_active_value($work);
-        $json=wp_json_encode($work,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE);
-        if(!is_string($json)||strlen($json)>self::MAX_ACTIVE_STATE_BYTES){
-            foreach(array('step_journal','changes') as $section){if(!isset($work[$section])||!is_array($work[$section]))continue;foreach($work[$section] as $key=>$row){if(is_array($row)){$row['details']=array('truncated'=>true,'reason'=>'active_state_byte_cap');$work[$section][$key]=$row;}}}
-            if(isset($work['plan'])&&is_array($work['plan']))foreach($work['plan'] as $i=>$row){if(is_array($row))unset($work['plan'][$i]['command']);}
-            $json=wp_json_encode($work,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE);
-        }
-        if(!is_string($json)||strlen($json)>self::MAX_ACTIVE_STATE_BYTES){$work=array_intersect_key($work,array_flip(array('work_id','_owner_hash','description','objective','objective_fingerprint','scope','status','started_gmt','updated_gmt','captured_files','changes','completion_contract','checkpoint','anti_crash','storage_policy','finalization_gate','recovery_required','automatic_rollback','nonfile_recovery')));$work['state_compacted']=true;}
-        return $work;
+    private static function persist_works(array $all): void {
+        // An unchanged value and a failed UPDATE both return false. Never
+        // acknowledge a failed write or silently discard evidence to make it fit.
+        if (!update_option(self::WORKS_OPTION,$all,false) && get_option(self::WORKS_OPTION,null)!==$all)
+            throw new RuntimeException('Work persistence failed. Read back before retrying.');
     }
-    private static function save( array $work, bool $activate = true ): void {
-        $id=self::clean_id((string)($work['work_id']??''));if(''===$id)return;$work['work_id']=$id;$work=self::compact_work($work);$all=self::all_works();$all[$id]=$work;
-        // Never evict unresolved work to enforce an admission limit.
-        update_option(self::WORKS_OPTION,$all,false);if($activate)update_option(self::ACTIVE_OPTION,$id,false);
+    private static function save(array $work,bool $activate=true): void {
+        $id=self::clean_id((string)($work['work_id']??''));
+        if($id==='')throw new RuntimeException('Work identifier required.');
+        $work['work_id']=$id;
+        $work['updated_gmt']=gmdate('c');
+        $json=wp_json_encode($work,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE);
+        if(!is_string($json)||strlen($json)>self::MAX_ACTIVE_STATE_BYTES)
+            throw new RuntimeException('Work state exceeds safe storage. Prior evidence retained. Reconcile before retry.');
+        $all=self::all_works();
+        $all[$id]=$work;
+        self::persist_works($all);
+        if($activate)update_option(self::ACTIVE_OPTION,$id,false);
     }
     private static function remove_work( string $work_id ): void {
-        $work_id=self::clean_id($work_id);$all=self::all_works();unset($all[$work_id]);if($all)update_option(self::WORKS_OPTION,$all,false);else delete_option(self::WORKS_OPTION);
+        $work_id=self::clean_id($work_id);$all=self::all_works();unset($all[$work_id]);if($all)self::persist_works($all);elseif(!delete_option(self::WORKS_OPTION)&&get_option(self::WORKS_OPTION,[]))throw new RuntimeException('Cannot release work. Read back before retrying.');
         $active=get_option(self::ACTIVE_OPTION,'');if(is_array($active))$active=(string)($active['work_id']??'');if((string)$active===$work_id){$next='';foreach($all as $id=>$row){if('active'===(string)($row['status']??'')){$next=(string)$id;break;}}if(''!==$next)update_option(self::ACTIVE_OPTION,$next,false);else delete_option(self::ACTIVE_OPTION);}
     }
     private static function rollback_work( array $work ): array {
@@ -130,7 +122,6 @@ final class PRSTUDIO_UC_Work_Session {
     }
     private static function begin_locked( array $args ): array {
         $current=self::active(); if($current&&'active'===($current['status']??'')&&empty($args['force']))return$current;
-        if(count(self::all_works())>=self::MAX_ACTIVE_WORKS)throw new RuntimeException('Active work capacity reached; reconcile existing work.');
         $id=self::id();$scope=array_values(array_unique(array_filter(array_map('sanitize_key',(array)($args['scope']??array('wordpress'))))));$objective=sanitize_text_field((string)($args['objective']??$args['description']??''));
         $work=array(
             'work_id'=>$id,'description'=>sanitize_text_field((string)($args['description']??'Lavoro MCP')),
@@ -141,6 +132,7 @@ final class PRSTUDIO_UC_Work_Session {
             'automatic_rollback'=>false,'recovery_required'=>false,
             'finalization_gate'=>array('state'=>'idle','ready'=>false,'expected_files'=>0,'verified_files'=>0,'files'=>array()),
         );
+        if (!empty($args['_resource'])) $work['_resource']=$args['_resource'];
         if (!empty($args['_owner_hash'])) $work['_owner_hash'] = (string)$args['_owner_hash'];
         self::save($work,true);return$work;
     }
@@ -177,15 +169,34 @@ final class PRSTUDIO_UC_Work_Session {
         return array_key_exists('execution_observed',$details) && false === $details['execution_observed'];
     }
 
-    public static function ensure_for_objective( string $objective, string $requested_work_id = '', array $scope = array('wordpress'), string $owner_hash = '' ) {
-        return self::with_lifecycle_lock(static fn()=>self::ensure_for_objective_locked($objective,$requested_work_id,$scope,$owner_hash),new WP_Error('prstudio_work_lifecycle_busy','Work lifecycle busy; retry after reading original state.',array('status'=>409,'executed'=>false)));
+    private static function target_resource(array $target): string {
+        $id=(int)($target['id']??0);
+        if($id<1)return '';
+        return match($target['kind']??''){
+            'object_meta'=>in_array($target['type']??'',array('post','term'),true)?$target['type'].':'.$id:'',
+            'product_content','product_commerce'=>'post:'.$id,
+            'term_description'=>'term:'.$id,
+            'order_note'=>'order:'.$id,
+            default=>'',
+        };
     }
-    private static function ensure_for_objective_locked( string $objective, string $requested_work_id = '', array $scope = array('wordpress'), string $owner_hash = '' ) {
+    private static function route_resource(array $route): string {
+        if(($route['kind']??'')!=='capability')return '';
+        $target=self::nonfile_target((string)($route['capability']??''),(array)($route['arguments']??array()));
+        return self::target_resource($target['target']??array());
+    }
+    public static function ensure_for_objective( string $objective, string $requested_work_id = '', array $scope = array('wordpress'), string $owner_hash = '', array $route = array() ) {
+        return self::with_lifecycle_lock(static fn()=>self::ensure_for_objective_locked($objective,$requested_work_id,$scope,$owner_hash,$route),new WP_Error('prstudio_work_lifecycle_busy','Work lifecycle busy; retry after reading original state.',array('status'=>409,'executed'=>false)));
+    }
+    private static function ensure_for_objective_locked( string $objective, string $requested_work_id = '', array $scope = array('wordpress'), string $owner_hash = '', array $route = array() ) {
+        $resource=self::route_resource($route);
         $requested_work_id=self::clean_id($requested_work_id);
         if(''!==$requested_work_id){
             $r=self::get($requested_work_id);
             if($r&&'active'===(string)($r['status']??'')&&self::matches_owner($r,$owner_hash)){
                 if(!empty($r['recovery_required'])||!empty($r['nonfile_recovery']))return new WP_Error('prstudio_active_work_requires_verification','Recovery-required work must be reconciled before new writes.',array('status'=>409,'work_id'=>$requested_work_id,'executed'=>false,'mutated'=>false,'committed'=>false,'retryable'=>false,'automatic_rollback'=>false));
+                if(!empty($r['_resource'])&&$r['_resource']!==$resource)
+                    return new WP_Error('prstudio_work_resource_mismatch','Requested work is reserved for a different resource.',array('status'=>409,'executed'=>false));
                 return self::activate($requested_work_id);
             }
             return new WP_Error('prstudio_work_id_invalid','Il work_id richiesto non identifica un lavoro attivo.',array('status'=>409,'work_id'=>$requested_work_id,'automatic_rollback'=>false));
@@ -193,6 +204,15 @@ final class PRSTUDIO_UC_Work_Session {
         $fp=self::objective_fingerprint($objective);$active_other=array();$requested_scope=array_values(array_unique(array_filter(array_map('sanitize_key',$scope))));
         foreach(self::all_works() as $wid=>$c){
             if(!is_array($c)||'active'!==(string)($c['status']??''))continue;
+            // Only isolated single native operations can have disjoint footprints.
+            // Legacy or unknown work stays exclusive until reconciled.
+            $reserved=$c['_resource']??'';
+            if($reserved===''&&empty($c['changes'])&&empty($c['captured_files'])&&empty($c['plan']))
+                $reserved=self::target_resource((array)($c['nonfile_recovery']['target']??array()));
+            if($resource!==''&&$reserved!==''&&$resource!==$reserved)continue;
+            if($reserved!==''&&$resource===''&&self::scopes_conflict((array)($c['scope']??['wordpress']),$requested_scope)){
+                $active_other=$c;break;
+            }
             $cf=(string)($c['objective_fingerprint']??self::objective_fingerprint((string)($c['objective']??'')));
             if(''!==$fp&&''!==$cf&&hash_equals($cf,$fp)&&self::matches_owner($c,$owner_hash)){
                 if(!empty($c['recovery_required'])||!empty($c['nonfile_recovery']))return new WP_Error('prstudio_active_work_requires_verification','Recovery-required work must be reconciled before new writes.',array('status'=>409,'work_id'=>(string)$wid,'executed'=>false,'mutated'=>false,'committed'=>false,'retryable'=>false,'automatic_rollback'=>false));
@@ -225,8 +245,7 @@ final class PRSTUDIO_UC_Work_Session {
                 )
             );
         }
-        if(count(self::all_works())>=self::MAX_ACTIVE_WORKS)return new WP_Error('prstudio_work_capacity','Active work capacity reached; reconcile existing work.',array('status'=>409,'executed'=>false,'mutated'=>false));
-        return self::begin(array('description'=>''!==trim($objective)?$objective:'RpSuite work','objective'=>$objective,'scope'=>$scope,'force'=>true,'_owner_hash'=>$owner_hash));
+        return self::begin(array('description'=>''!==trim($objective)?$objective:'RpSuite work','objective'=>$objective,'scope'=>$scope,'force'=>true,'_resource'=>$resource,'_owner_hash'=>$owner_hash));
     }
     public static function matches_owner( array $work, string $owner_hash ): bool {
         return empty($work['_owner_hash']) || ($owner_hash!=='' && hash_equals((string)$work['_owner_hash'],$owner_hash));
@@ -249,7 +268,7 @@ final class PRSTUDIO_UC_Work_Session {
         $w=''!==trim($work_id)?self::get($work_id):self::active();
         if(!$w){$candidate=self::ensure_for_objective($objective,'',array('wordpress'));if(is_wp_error($candidate))return array();$w=$candidate;}
         if(!$w)return array();self::activate((string)$w['work_id']);
-        $normalized=array();foreach(array_slice($workstreams,0,64) as $stream){if(!is_array($stream)||empty($stream['id']))continue;$workflow_id=(string)($stream['workflows'][0]['id']??'');$capability_id=(string)($stream['capabilities'][0]['id']??'');$execution=(string)($stream['execution_objective']??(''!==$workflow_id?$workflow_id:(''!==$capability_id?$capability_id:(string)($stream['query']??$stream['id']))));$row=array('id'=>sanitize_key((string)$stream['id']),'phase'=>sanitize_key((string)($stream['phase']??'current')),'status'=>'pending','query'=>sanitize_text_field((string)($stream['query']??'')),'requested_effect'=>sanitize_key((string)($stream['requested_effect']??'auto')),'execution_objective'=>sanitize_text_field($execution));if(is_array($stream['command']??null))$row['command']=$stream['command'];$normalized[]=$row;}
+        $normalized=array();foreach($workstreams as $stream){if(!is_array($stream)||empty($stream['id']))continue;$workflow_id=(string)($stream['workflows'][0]['id']??'');$capability_id=(string)($stream['capabilities'][0]['id']??'');$execution=(string)($stream['execution_objective']??(''!==$workflow_id?$workflow_id:(''!==$capability_id?$capability_id:(string)($stream['query']??$stream['id']))));$row=array('id'=>sanitize_key((string)$stream['id']),'phase'=>sanitize_key((string)($stream['phase']??'current')),'status'=>'pending','query'=>sanitize_text_field((string)($stream['query']??'')),'requested_effect'=>sanitize_key((string)($stream['requested_effect']??'auto')),'execution_objective'=>sanitize_text_field($execution));if(is_array($stream['command']??null))$row['command']=$stream['command'];$normalized[]=$row;}
         $w['objective']=sanitize_text_field($objective);$w['objective_fingerprint']=self::objective_fingerprint($objective);$w['plan']=$normalized;$w['checkpoint']=array('next_index'=>0,'last_step'=>'','last_state'=>'planned','updated_gmt'=>gmdate('c'));self::save($w,false);return$w;
     }
     public static function set_completion_contract( string $work_id, array $contract ): array {
@@ -261,7 +280,7 @@ final class PRSTUDIO_UC_Work_Session {
         return self::with_lifecycle_lock(static fn()=>self::checkpoint_for_locked($work_id,$step_id,$state,$details,$idempotency_key,$owner_hash),array('status'=>'work_lifecycle_busy','verified'=>false));
     }
     private static function checkpoint_for_locked( string $work_id,string $step_id,string $state,array $details=array(),string $idempotency_key='',string $owner_hash='' ): array {
-        $w=self::get($work_id);if(!$w||'active'!==(string)($w['status']??'')||!self::matches_owner($w,$owner_hash))return array();$step_id=sanitize_key($step_id);$state=sanitize_key($state);if(!isset($w['step_journal'])||!is_array($w['step_journal']))$w['step_journal']=array();$key=''!==$idempotency_key?hash('sha256',$step_id.'|'.$idempotency_key):hash('sha256',$step_id);$w['step_journal'][$key]=array('step_id'=>$step_id,'state'=>$state,'details'=>$details,'gmt'=>gmdate('c'));if(count($w['step_journal'])>32)$w['step_journal']=array_slice($w['step_journal'],-32,null,true);
+        $w=self::get($work_id);if(!$w||'active'!==(string)($w['status']??'')||!self::matches_owner($w,$owner_hash))return array();$step_id=sanitize_key($step_id);$state=sanitize_key($state);if(!isset($w['step_journal'])||!is_array($w['step_journal']))$w['step_journal']=array();$key=''!==$idempotency_key?hash('sha256',$step_id.'|'.$idempotency_key):hash('sha256',$step_id);$w['step_journal'][$key]=array('step_id'=>$step_id,'state'=>$state,'details'=>$details,'gmt'=>gmdate('c'));
         foreach((array)($w['plan']??array()) as $i=>$stream){if((string)($stream['id']??'')!==$step_id)continue;$w['plan'][$i]['status']=$state;if(in_array($state,array('completed','verified','skipped'),true))$w['checkpoint']['next_index']=max((int)($w['checkpoint']['next_index']??0),$i+1);break;}$w['checkpoint']['last_step']=$step_id;$w['checkpoint']['last_state']=$state;$w['checkpoint']['last_details']=$details;$w['checkpoint']['updated_gmt']=gmdate('c');self::save($w,false);
         // A definitive pre-execution failure owns no persistent effect and must
         // not poison the next objective with an active work lock.
@@ -309,7 +328,7 @@ final class PRSTUDIO_UC_Work_Session {
     }
     private static function record_change_locked( string $type,string $resource,array $details=array() ): void {
         $w=self::active();if(!$w)return;$type=sanitize_key($type);$resource=self::normalize_resource($resource);
-        $w['changes'][]=array('type'=>$type,'resource'=>sanitize_text_field($resource),'details'=>$details,'gmt'=>gmdate('c'));$w['changes']=array_slice($w['changes'],-40);
+        $w['changes'][]=array('type'=>$type,'resource'=>sanitize_text_field($resource),'details'=>$details,'gmt'=>gmdate('c'));
         $after=strtolower((string)($details['after_sha256']??''));
         if('file_write'===$type&&preg_match('/^[a-f0-9]{64}$/',$after)){
             if(!isset($w['finalization_gate'])||!is_array($w['finalization_gate']))$w['finalization_gate']=array('files'=>array());
@@ -466,11 +485,16 @@ final class PRSTUDIO_UC_Work_Session {
             }
         }
         $wid=(string)$w['work_id'];
+        // Stage evidence before releasing either the backup or the active row.
+        // Readers ignore this receipt while the work remains open.
+        $w['completed_gmt']=gmdate('c');
+        $w['status']='completed_with_unverified_public_check';
+        $staged=self::store_completion_receipt($w,$args);
+        if(empty($staged['receipt_saved']))return new WP_Error('prstudio_receipt_write_failed','Cannot persist completion evidence. Work retained.',array('status'=>503,'work_id'=>$wid,'do_not_repeat_mutation'=>true));
         if(!self::delete_prechange($wid))return new WP_Error('prstudio_prechange_delete_failed','Il rollback temporaneo non è stato eliminato; il lavoro rimane attivo.',array('status'=>500,'work_id'=>$wid));
         $w['status']='completed';$w['completed_gmt']=gmdate('c');self::remove_work($wid);$w['retention']=array('policy'=>'prechange_zero_screenshot_short_ttl','prechange_deleted'=>true,'screenshots_purged'=>0,'screenshots_ttl_seconds'=>300,'history_persisted'=>false,'backup_archive_created'=>false);
         if ( class_exists( 'WPAIB_REST' ) && method_exists( 'WPAIB_REST', 'post_finalize_consistency' ) ) {
             $w['status'] = 'completed_with_unverified_public_check';
-            self::store_completion_receipt( $w, $args );
             try {
                 $w['post_finalize_consistency'] = WPAIB_REST::post_finalize_consistency( (string) ( $args['public_url'] ?? '' ), (string) ( $args['public_expected_text'] ?? '' ), (string) ( $args['public_previous_text'] ?? '' ) );
             } catch ( Throwable $error ) {
@@ -497,7 +521,7 @@ final class PRSTUDIO_UC_Work_Session {
             'completed_gmt'=>$work['completed_gmt'], 'expires_at'=>time() + self::COMPLETION_RECEIPT_TTL,
             'file_readbacks'=>$files, 'nonfile_readback'=>$work['nonfile_readback']??null, 'post_finalize_consistency'=>$public,
         );
-        $owner = (string) ( $args['_owner_hash'] ?? '' );
+        $owner = (string) ( $work['_owner_hash'] ?? $args['_owner_hash'] ?? '' );
         $stored = $receipt + array(
             '_owner_hash'=>preg_match( '/^[a-f0-9]{64}$/', $owner ) ? $owner : '',
             '_expected_sha256'=>hash( 'sha256', (string) ( $args['public_expected_text'] ?? '' ) ),
@@ -521,7 +545,7 @@ final class PRSTUDIO_UC_Work_Session {
 
     private static function read_completion_receipt( string $id, string $owner_hash ): array {
         $id = self::clean_id( $id );
-        if ( '' === $id || '' === $owner_hash ) { return array(); }
+        if ( '' === $id || '' === $owner_hash || self::get($id) ) { return array(); }
         $path = self::receipt_path( $id );
         if ( ! is_readable( $path ) ) { return array(); }
         $receipt = json_decode( (string) @file_get_contents( $path ), true );
@@ -647,6 +671,45 @@ final class PRSTUDIO_UC_Work_Session {
             }
             return array('target'=>array('kind'=>'object_meta','type'=>$type,'id'=>$id,'key'=>$key),'expected'=>$values);
         }
+        if('legacy.direct.upsert-term'===$cap && !array_diff(array_keys($args),array('taxonomy','id','description'))
+            && is_int($args['id']??null)&&$args['id']>0 && is_string($args['taxonomy']??null)
+            && taxonomy_exists($args['taxonomy']) && is_string($args['description']??null)){
+            return ['target'=>['kind'=>'term_description','id'=>$args['id'],'taxonomy'=>$args['taxonomy']],
+                'expected'=>['description'=>wp_kses_post($args['description'])]];
+        }
+        if('legacy.security-identity.settings-manage.update-settings'===$cap && count($args)===1){
+            $values=$args['values']??$args['body']??null;
+            if(!is_array($values)||!$values||array_diff(array_keys($values),['blogname','blogdescription']))return null;
+            foreach($values as $v)if(!is_string($v)||$v===''||sanitize_text_field($v)!==$v)return null;
+            return ['target'=>['kind'=>'site_identity','id'=>get_current_blog_id()],'expected'=>$values];
+        }
+        if('legacy.orders-customers.orders-manage.update-note'===$cap
+            && !array_diff(array_keys($args),['order_id','note_id','content'])
+            && is_int($args['order_id']??null)&&$args['order_id']>0 && is_int($args['note_id']??null)&&$args['note_id']>0
+            && is_string($args['content']??null)&&$args['content']!==''&&sanitize_text_field($args['content'])===$args['content']){
+            return ['target'=>['kind'=>'order_note','id'=>$args['order_id'],'note'=>$args['note_id']],
+                'expected'=>['comment_content'=>$args['content']]];
+        }
+        if('legacy.direct.update-product'===$cap && (isset($args['regular_price'])||isset($args['stock_quantity']))){
+            if(!is_int($args['id']??null)||$args['id']<1||array_diff(array_keys($args),['id','regular_price','stock_quantity','expected_modified_gmt'])
+                ||!function_exists('wc_get_product'))return null;
+            $p=wc_get_product($args['id']);
+            if(!$p||$p->get_type()!=='simple'||$p->get_slug()==='')return null;
+            $expected=[];
+            if(array_key_exists('regular_price',$args)){
+                $price=$args['regular_price'];
+                if(!is_string($price)||!preg_match('/^(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,4})?$/D',$price)
+                    ||$p->get_sale_price('edit')!==''||$p->get_date_on_sale_from()||$p->get_date_on_sale_to())return null;
+                $expected['regular_price']=$price;
+            }
+            if(array_key_exists('stock_quantity',$args)){
+                $stock=$args['stock_quantity'];
+                if(!is_int($stock)||$stock<=max(0,(int)get_option('woocommerce_notify_no_stock_amount',0))
+                    ||!$p->managing_stock()||$p->get_stock_status('edit')!=='instock')return null;
+                $expected['stock_quantity']=$stock;
+            }
+            return ['target'=>['kind'=>'product_commerce','id'=>$args['id']],'expected'=>$expected];
+        }
         if('legacy.direct.update-product'===$cap) {
             $id=$args['id']??0;
             $map=array('name'=>'post_title','description'=>'post_content','short_description'=>'post_excerpt');
@@ -697,7 +760,26 @@ final class PRSTUDIO_UC_Work_Session {
             }
             return array('identity'=>$identity,'values'=>$values);
         }
-        if('product_content'===$kind){
+        if('term_description'===$kind){
+            $row=$wpdb->get_row($wpdb->prepare("SELECT t.term_id,t.name,t.slug,tt.term_taxonomy_id,tt.taxonomy,tt.description,tt.parent FROM {$wpdb->terms} t JOIN {$wpdb->term_taxonomy} tt ON tt.term_id=t.term_id WHERE t.term_id=%d AND tt.taxonomy=%s",$id,$target['taxonomy']??''),ARRAY_A);
+            if(!$row||$wpdb->last_error||$row['taxonomy']!==$target['taxonomy'])return new WP_Error('prstudio_nonfile_readback','Term identity unavailable.');
+            return ['row'=>$row];
+        }
+        if('site_identity'===$kind){
+            $row=[];
+            foreach(['blogname','blogdescription'] as $name){
+                $value=$wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name=%s",$name));
+                if($wpdb->last_error||$id!==get_current_blog_id()||!is_string($value)||is_serialized($value,false))return new WP_Error('prstudio_nonfile_readback','Cannot verify site identity.');
+                $row[$name]=$value;
+            }
+            return ['row'=>$row];
+        }
+        if('order_note'===$kind){
+            $row=$wpdb->get_row($wpdb->prepare("SELECT comment_ID,comment_post_ID,comment_type,comment_content,comment_approved,user_id FROM {$wpdb->comments} WHERE comment_ID=%d AND comment_post_ID=%d AND comment_type='order_note'",$target['note']??0,$id),ARRAY_A);
+            if(!$row||$wpdb->last_error||!function_exists('wc_get_order')||!wc_get_order($id))return new WP_Error('prstudio_nonfile_readback','Order or matching note unavailable.');
+            return ['row'=>$row];
+        }
+        if(in_array($kind,['product_content','product_commerce'],true)){
             $row=$wpdb->get_row($wpdb->prepare("SELECT ID,post_type,post_status,post_title,post_content,post_excerpt,post_name,post_parent,post_author,menu_order FROM {$wpdb->posts} WHERE ID=%d",$id),ARRAY_A);
             if(!is_array($row)||!empty($wpdb->last_error)||'product'!==$row['post_type']||empty($row['post_name'])||!class_exists('WooCommerce'))return new WP_Error('prstudio_nonfile_readback','Existing WooCommerce product required.');
             $product=wc_get_product($id);
@@ -709,6 +791,8 @@ final class PRSTUDIO_UC_Work_Session {
             $lookup=$wpdb->prefix.'wc_product_meta_lookup';
             $critical=$wpdb->get_row($wpdb->prepare("SELECT product_id,sku,min_price,max_price,stock_quantity,stock_status FROM {$lookup} WHERE product_id=%d",$id),ARRAY_A);
             if(!is_array($critical)||!empty($wpdb->last_error))return new WP_Error('prstudio_nonfile_readback','Product lookup unavailable.');
+            if($kind==='product_commerce'&&count(array_unique(array_column($meta,'meta_key')))!==count($meta))
+                return new WP_Error('prstudio_nonfile_readback','Ambiguous product metadata.');
             return array('row'=>$row,'critical_meta'=>$meta,'terms'=>$terms,'lookup'=>$critical);
         }
         return new WP_Error('prstudio_nonfile_readback','Unknown recovery adapter.');
@@ -721,9 +805,14 @@ final class PRSTUDIO_UC_Work_Session {
             !preg_match('/^[a-f0-9]{64}$/D',(string)($proof['before_digest']??'')))return new WP_Error('prstudio_nonfile_uncertain','Missing, mixed or unsupported non-file evidence.');
         $target=(array)($proof['target']??array());
         $cap=$proof['capability']??'';
-        if(!in_array($cap,array('legacy.direct.update-object-meta','legacy.direct.update-product'),true)||
-            ('legacy.direct.update-object-meta'===$cap&&'object_meta'!==($target['kind']??''))||
-            ('legacy.direct.update-product'===$cap&&'product_content'!==($target['kind']??'')))return new WP_Error('prstudio_nonfile_uncertain','Adapter mismatch.');
+        $adapters=[
+            'legacy.direct.update-object-meta'=>['object_meta'],
+            'legacy.direct.update-product'=>['product_content','product_commerce'],
+            'legacy.direct.upsert-term'=>['term_description'],
+            'legacy.security-identity.settings-manage.update-settings'=>['site_identity'],
+            'legacy.orders-customers.orders-manage.update-note'=>['order_note'],
+        ];
+        if(!in_array($target['kind']??'', $adapters[$cap]??[],true))return new WP_Error('prstudio_nonfile_uncertain','Adapter mismatch.');
         $a=self::nonfile_snapshot($target);if(is_wp_error($a))return $a;
         $first=self::nonfile_digest($a);
         $b=self::nonfile_snapshot($target);if(is_wp_error($b))return $b;
@@ -733,6 +822,9 @@ final class PRSTUDIO_UC_Work_Session {
     }
     public static function execute_nonfile_recoverable(string $work_id,string $owner,string $cap,array $args,callable $execute) {
         $target=self::nonfile_target($cap,$args);
+        $reservation=self::get($work_id)['_resource']??'';
+        if($reservation!==''&&self::target_resource($target['target']??array())!==$reservation)
+            return new WP_Error('prstudio_work_resource_mismatch','Adapted arguments changed the reserved resource.',array('status'=>409,'executed'=>false,'mutated'=>false));
         if($target){
             $contract=PRSTUDIO_UC_Capability_Registry::get($cap);
             if(!$contract||!empty($contract['read_only'])||PRSTUDIO_UC_Schema_Validator::validate($args,(array)$contract['input_schema']))return $execute();
@@ -759,7 +851,26 @@ final class PRSTUDIO_UC_Work_Session {
                     $modified=is_string($raw_modified)?strtotime($raw_modified.' UTC'):false;
                     if(!$modified||!empty($wpdb->last_error)||gmdate(DATE_ATOM,$modified)!==(string)$args['expected_modified_gmt'])return new WP_Error('wpaib_product_conflict','Prodotto modificato nel frattempo.',array('status'=>409,'executed'=>false,'mutated'=>false));
                 }
-                $expected=$before;foreach($target['expected'] as $k=>$v)$expected['row'][$k]=$v;
+                $expected=$before;
+                if($target['target']['kind']==='product_commerce'){
+                    $meta=array_column($before['critical_meta'],'meta_value','meta_key');
+                    $changes=[];
+                    if(isset($target['expected']['regular_price'])){
+                        if(!isset($meta['_price'],$meta['_regular_price'])||($meta['_sale_price']??'')!==''||$meta['_price']!==$meta['_regular_price']
+                            ||!empty($meta['_sale_price_dates_from'])||!empty($meta['_sale_price_dates_to']))
+                            return new WP_Error('prstudio_nonfile_prepare_failed','Price basis changed.', ['executed'=>false,'mutated'=>false]);
+                        $price=$target['expected']['regular_price'];
+                        $changes['_price']=$changes['_regular_price']=$price;
+                        $expected['lookup']['min_price']=$expected['lookup']['max_price']=explode('.',$price)[0].'.'.str_pad(explode('.',$price)[1]??'',4,'0');
+                    }
+                    if(isset($target['expected']['stock_quantity'])){
+                        if(!isset($meta['_stock'])||($meta['_manage_stock']??'')!=='yes'||($meta['_stock_status']??'')!=='instock')
+                            return new WP_Error('prstudio_nonfile_prepare_failed','Stock basis changed.', ['executed'=>false,'mutated'=>false]);
+                        $changes['_stock']=$expected['lookup']['stock_quantity']=(string)$target['expected']['stock_quantity'];
+                    }
+                    foreach($expected['critical_meta'] as $index=>$pair)
+                        if(isset($changes[$pair['meta_key']]))$expected['critical_meta'][$index]['meta_value']=$changes[$pair['meta_key']];
+                }else foreach($target['expected'] as $k=>$v)$expected['row'][$k]=$v;
             }
             $b=self::nonfile_digest($before);$e=self::nonfile_digest($expected);
             if(!$b||!$e)return new WP_Error('prstudio_nonfile_prepare_failed','Cannot persist bounded evidence.',array('status'=>409,'executed'=>false,'mutated'=>false));

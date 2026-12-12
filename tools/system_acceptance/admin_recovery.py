@@ -117,7 +117,14 @@ try:
                 run([*php,test_fixture,wp,'readback'],'independent-readback')
                 nonfile_fixture=root/'tests/integration/test-admin-nonfile-recovery-wordpress.php'
                 run([*php,nonfile_fixture,wp,'normal','ordinary'],'nonfile-normal')
-                for case in ('meta','term-delete','before','product'):
+                def reserve(i):
+                    result=run([*php,nonfile_fixture,wp,'reserve',str(i)],f'reserve-{i}')
+                    return json.loads(next(l[8:] for l in result.splitlines() if l.startswith('RPSUITE ')))['outcome']
+                with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+                    reservations=list(pool.map(reserve,range(1,21)))
+                assert len(set(reservations))==20 and all(w.startswith('work_') for w in reservations)
+                run([*php,nonfile_fixture,wp,'release','probe'],'reservations-readback')
+                for case in ('commerce','settings','taxonomy','order','meta','term-delete','before','product'):
                     run([*php,nonfile_fixture,wp,'seed',case],f'nonfile-{case}-seed')
                     run([*php,nonfile_fixture,wp,'crash',case],f'nonfile-{case}-crash',expected_exit=77)
                     run([*php,nonfile_fixture,wp,'recover',case],f'nonfile-{case}-recover')

@@ -214,7 +214,6 @@ const displayGeometryCache = new Map();
 const webMcpToolsByTab = new Map();
 const webMcpRegistryMetadataByTab = new Map();
 const NATIVE_BRIDGE_HOST = "com.rpsuite.browser_bridge";
-let nativeBridgeReady = false;
 let officialPlaywrightStatusCache = { at: 0, configured: false, available: false, running: false, error: "" };
 let officialPlaywrightStatusPeer = '';
 const javascriptObservationStore = createObservationStore();
@@ -1883,7 +1882,6 @@ async function ensureNativeBridge(reason = "runtime") {
   // retained so existing runtime wake/recovery call sites do not fork a second
   // lifecycle.
   const result = await ensureRpBrowserBridge(reason);
-  nativeBridgeReady = Boolean(result?.ok && result?.connected);
   return { ok: Boolean(result?.ok), available: true, connected: Boolean(result?.connected), browserBridge: rpBrowserBridgeStatus(), error: result?.lastError || "" };
 }
 
@@ -2024,7 +2022,7 @@ function capabilities(serverCapabilities = null) {
     remotePollLivenessVersion: POLL_LIVENESS_VERSION,
     mv3EventDrivenWake: true,
     mv3WakeVersion: MV3_WAKE_VERSION,
-    nativeLocalCoreWake: { supported: true, host: NATIVE_BRIDGE_HOST, connected: nativeBridgeReady, fallback: "mv3_alarm_event_drain", zeroConfig: true },
+    nativeLocalCoreWake: { supported: true, host: NATIVE_BRIDGE_HOST, connected: rpBrowserBridgeStatus().connected, fallback: "mv3_alarm_event_drain", zeroConfig: true },
     documentIdentityCache: "cdp_target+root_frame+loader_epoch",
     browserEngine: {
       version: CDP_FIRST_ENGINE_VERSION,

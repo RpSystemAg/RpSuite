@@ -29,7 +29,7 @@ function sanitize_text_field($v){return trim(strip_tags((string)$v));}
 function sanitize_file_name($v){return preg_replace('/[^a-zA-Z0-9_.-]/','',$v);}
 function wp_generate_uuid4(){return bin2hex(random_bytes(16));}
 function wp_json_encode($v,$flags=0){return json_encode($v,$flags);}
-function wp_mkdir_p($p){return is_dir($p)||mkdir($p,0700,true);}
+function wp_mkdir_p($p){return is_dir($p)||(!is_file($p)&&mkdir($p,0700,true));}
 function wp_normalize_path($p){return str_replace('\\','/',$p);}
 function trailingslashit($p){return rtrim($p,'/\\').'/';}
 function home_url($path='/'){return 'http://127.0.0.1'.$path;}
@@ -122,6 +122,11 @@ try {
     check(err(PRSTUDIO_UC_Work_Session::administrator_finalize_file_recovery($id,$fp,$nonce,true),'prstudio_admin_recovery_busy'),'recovery lock contention rejected');
     $wpdb->lock=true;
     check(is_file(PRSTUDIO_UC_Work_Session::work_dir($id).'/prechange.json'),'backup retained before finalization');
+    $area=PRSTUDIO_UC_Storage::ephemeral_area('work-completion');
+    file_put_contents($area,'synthetic storage failure');
+    $unwritten=PRSTUDIO_UC_Work_Session::administrator_finalize_file_recovery($id,$fp,$nonce,true);
+    check(err($unwritten,'prstudio_receipt_write_failed')&&PRSTUDIO_UC_Work_Session::get($id)&&is_file(PRSTUDIO_UC_Work_Session::work_dir($id).'/prechange.json'),'unwritable receipt retains active row and backup');
+    unlink($area);
     $done=PRSTUDIO_UC_Work_Session::administrator_finalize_file_recovery($id,$fp,$nonce,true);
     check(is_array($done)&&$done['status']==='completed','administrator finalizes verified stale file work');
     check(!PRSTUDIO_UC_Work_Session::get($id)&&file_get_contents($path)==='new','work released and applied file preserved');
@@ -145,12 +150,17 @@ try {
     check(file_get_contents($path2)==='new','automatic finalization preserves applied file');
     // Admission must never evict a previously unresolved work record.
     $all=[];
-    for($i=0;$i<16;$i++)$all[]=PRSTUDIO_UC_Work_Session::begin(['force'=>true,'objective'=>'Capacity fixture '.$i,'scope'=>['browser'],'_owner_hash'=>str_repeat('c',64)])['work_id'];
-    $limit=PRSTUDIO_UC_Work_Session::ensure_for_objective('Fresh independent work','',['wordpress'],str_repeat('d',64));
-    check(err($limit,'prstudio_work_capacity'),'capacity rejects new work before execution');
-    try{PRSTUDIO_UC_Work_Session::begin(['force'=>true,'objective'=>'Unexpected overflow','scope'=>['browser']]);check(false,'direct capacity check');}
-    catch(RuntimeException $e){check(str_contains($e->getMessage(),'capacity'),'direct begin cannot evict unresolved evidence');}
-    check(count($GLOBALS['opts']['prstudio_uc_active_works'])===16&&PRSTUDIO_UC_Work_Session::get($all[0])!==[],'all existing work retained at capacity');
+    for($i=0;$i<40;$i++)$all[]=PRSTUDIO_UC_Work_Session::begin(['force'=>true,'objective'=>'Capacity fixture '.$i,'scope'=>['browser'],'_owner_hash'=>str_repeat('c',64)])['work_id'];
+    $retained=$GLOBALS['opts']['prstudio_uc_active_works'];
+    $extra=PRSTUDIO_UC_Work_Session::ensure_for_objective('Fresh independent work','',['wordpress'],str_repeat('d',64));
+    check(is_array($extra)&&isset($extra['work_id']),'admit independent work after forty open sessions');
+    check(count($GLOBALS['opts']['prstudio_uc_active_works'])===41,'direct and ordinary admission preserve every session');
+    check(array_intersect_key($GLOBALS['opts']['prstudio_uc_active_works'],$retained)===$retained,'no changes to unresolved evidence during admission');
+    PRSTUDIO_UC_Work_Session::abort(['work_id'=>$extra['work_id']]);
+    $rows=[];
+    for($i=1;$i<=151;$i++)$rows[]=['id'=>'phase-'.$i,'command'=>['ordinal'=>$i]];
+    PRSTUDIO_UC_Work_Session::set_plan($rows,'Long plan',$all[0]);
+    check((PRSTUDIO_UC_Work_Session::get($all[0])['plan'][150]['command']['ordinal']??0)===151,'plan retains commands beyond previous slice and nested count caps');
     foreach($all as $id)PRSTUDIO_UC_Work_Session::abort(['work_id'=>$id]);
     echo 'TOTAL '.$GLOBALS['tests'].' PASS'.PHP_EOL;
 } finally { clean_tree($base); }

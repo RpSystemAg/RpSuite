@@ -1,8 +1,8 @@
 # RpSuite Local per Windows
 
-Questa distribuzione è sperimentale, con deroga una tantum del 2026-12-11 alla sola completezza della copertura funzionale. I gate di sicurezza e installazione non sono derogati.
+La build .59 richiede tutti i controlli previsti. La deroga concessa per la .58 non si applica.
 
-La build `3.1.0.83-rebuilt.58` usa il launcher e l’agente del repository, Python 3.15.2, Playwright 1.65.3 e il Native Host compilabile dai sorgenti. Il campo `release_version` di `/health` e `local.status` identifica la build in esecuzione. Il setup riporta **RpSystem** come editore e usa il monogramma RP del launcher.
+La build `3.1.0.83-rebuilt.59` usa il launcher e l’agente del repository, Python 3.15.2, Playwright 1.65.3 e il Native Host compilabile dai sorgenti. Il campo `release_version` di `/health` e `local.status` identifica la build in esecuzione. Il setup riporta **RpSystem** come editore e usa il monogramma RP del launcher.
 
 L’installer copia i file in `%LOCALAPPDATA%\Programs\RpSuite Local` e registra il Native Host per Chrome e Edge per l’utente corrente. Dal menu Start apri **RpSuite Local**. Il pulsante per Chrome copia negli appunti il percorso della cartella `BrowserExtension`. Da `chrome://extensions`, abilita **Modalità sviluppatore** e usa **Carica estensione non pacchettizzata** con quella cartella.
 

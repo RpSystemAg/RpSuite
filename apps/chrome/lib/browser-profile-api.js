@@ -12,6 +12,13 @@ const url = value => {
   return parsed.href;
 };
 const limit = value => Math.max(1, Math.min(100, Number.isFinite(Number(value)) ? Math.floor(Number(value)) : 50));
+// These Chrome APIs return the complete list. Bound each reply without dropping the tail.
+const page = (rows, key, args, defaultSize) => {
+  const offset = args.offset ?? 0;
+  if (!Number.isSafeInteger(offset) || offset < 0) fail('profile_offset_invalid');
+  const end = offset + limit(args.limit ?? defaultSize);
+  return { [key]: rows.slice(offset, end), truncated: end < rows.length, next_offset: end < rows.length ? end : null };
+};
 const receipt = (operation, result, mutation = false, verified = true) => ({
   ok: true, operation, result, executed: true, verified,
   application_effect_verified: verified ? true : null, verificationStrength: 'native_api_readback',
@@ -36,11 +43,12 @@ export async function executeBrowserProfileStep(step, api = globalThis.chrome) {
       return receipt(operation, { items: await api.history.search(query), limit: query.maxResults });
     }
     const target = url(args.url);
-    if (operation === 'visits') return receipt(operation, { visits: (await api.history.getVisits({ url: target })).slice(0, 100) });
+    if (operation === 'visits') return receipt(operation, page(await api.history.getVisits({ url: target }), 'visits', args, 100));
     if (operation === 'add') {
+      const prior = new Set((await api.history.getVisits({ url: target })).map(visit => visit.visitId));
       await api.history.addUrl({ url: target });
       const visits = await api.history.getVisits({ url: target }).catch(() => null);
-      return receipt(operation, { url: target }, true, Boolean(visits?.length));
+      return receipt(operation, { url: target }, true, Boolean(visits?.some(visit => visit.visitId && !prior.has(visit.visitId))));
     }
     if (operation === 'delete_url') {
       await api.history.deleteUrl({ url: target });
@@ -48,7 +56,7 @@ export async function executeBrowserProfileStep(step, api = globalThis.chrome) {
       return receipt(operation, { url: target }, true, Boolean(visits && visits.length === 0));
     }
   } else if (family === 'bookmarks') {
-    const bounded = rows => ({ nodes: rows.slice(0, limit(args.limit)), truncated: rows.length > limit(args.limit) });
+    const bounded = rows => page(rows, 'nodes', args, 50);
     if (operation === 'search') return receipt(operation, bounded(await api.bookmarks.search(text(args.query, 1000))));
     if (operation === 'children') return receipt(operation, bounded(await api.bookmarks.getChildren(id(args.parentId))));
     if (operation === 'get') return receipt(operation, bounded(await api.bookmarks.get(id(args.id))));
@@ -57,7 +65,7 @@ export async function executeBrowserProfileStep(step, api = globalThis.chrome) {
       if (args.url !== undefined) details.url = url(args.url);
       const created = await api.bookmarks.create(details);
       const after = (await api.bookmarks.get(created.id).catch(() => []))[0];
-      return receipt(operation, { node: after || created }, true, Boolean(after && after.title === details.title && (!details.url || after.url === details.url)));
+      return receipt(operation, { node: after || created }, true, Boolean(after && after.id === created.id && after.parentId === details.parentId && after.title === details.title && (!details.url || after.url === details.url)));
     }
     const target = id(args.id);
     const beforeTarget = (await api.bookmarks.get(target))[0]; // Validate before mutation.
@@ -96,7 +104,7 @@ export async function executeBrowserProfileStep(step, api = globalThis.chrome) {
       }
       const downloadId = await api.downloads.download(options);
       const item = (await api.downloads.search({ id: downloadId }).catch(() => []))[0];
-      return receipt(operation, { download_id: downloadId, item, terminal: item?.state === 'complete' }, true, Boolean(item));
+      return receipt(operation, { download_id: downloadId, item, terminal: item?.state === 'complete' }, true, Boolean(item && item.id === downloadId && item.url === options.url && ['in_progress', 'complete'].includes(item.state)));
     }
     const target = Number(id(args.id));
     if (!Number.isSafeInteger(target)) fail('profile_id_invalid');

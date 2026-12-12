@@ -39,3 +39,33 @@ assert.equal(unknown.application_effect_verified,null);
 assert.equal(unknown.do_not_repeat_mutation,true);
 assert.equal(validateCustomSteps([{type:'profile_history',operation:'search',args:{}}])[0].type,'profile_history');
 console.log('Browser permissions/profile operations, validation and unknown write readback: passed');
+
+// A pre-existing visit is not a postcondition for adding another visit.
+const target='https://example.test/';
+const visits=Array.from({length:203},(_,i)=>({visitId:String(i+1)}));
+const history={getVisits:async()=>visits.slice(),addUrl:async()=>{}};
+const add={type:'profile_history',operation:'add',args:{url:target}};
+assert.equal((await executeBrowserProfileStep(add,{history})).verified,false);
+history.addUrl=async()=>visits.push({visitId:'204'});
+assert.equal((await executeBrowserProfileStep(add,{history})).verified,true);
+for (const [type,operation,key,api] of [
+  ['profile_history','visits','visits',{history}],
+  ['profile_bookmarks','children','nodes',{bookmarks:{getChildren:async()=>visits}}],
+]) {
+  const request={type,operation,args:{url:target,parentId:'1',limit:70}};
+  const all=[];
+  do {
+    const {result}=await executeBrowserProfileStep(request,api);
+    assert.ok(result[key].length<=70);
+    all.push(...result[key]);
+    request.args.offset=result.next_offset;
+    assert.equal(result.truncated,all.length<visits.length);
+  } while (request.args.offset!=null);
+  assert.deepEqual(all,visits);
+  request.args.offset=-1;
+  await assert.rejects(executeBrowserProfileStep(request,api),/profile_offset_invalid/);
+}
+const wrongParent={bookmarks:{create:async()=>({id:'55'}),get:async()=>[{id:'55',parentId:'8',title:'Folder'}]}};
+assert.equal((await executeBrowserProfileStep({type:'profile_bookmarks',operation:'create',args:{parentId:'9',title:'Folder'}},wrongParent)).verified,false);
+const interrupted={downloads:{download:async()=>7,search:async()=>[{id:7,url:target,state:'interrupted'}]}};
+assert.equal((await executeBrowserProfileStep({type:'profile_downloads',operation:'start',args:{url:target}},interrupted)).verified,false);

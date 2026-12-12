@@ -12,7 +12,7 @@ $scratch = Join-Path $env:RUNNER_TEMP 'rpsuite-system-tools'
 New-Item -ItemType Directory -Path $scratch | Out-Null
 $fixtures = @(
     @{Name='wordpress'; Url='https://wordpress.org/wordpress-7.2.zip'; Hash='1c2cc8b25bf47aedc0bf5efcdd3188280cadab326ef40f2f90f84940517889a7'},
-    @{Name='woo'; Url='https://downloads.wordpress.org/plugin/woocommerce.11.3.1.zip'; Hash='1502600c738840f7f9ebfa2f11e1aaff087221a5fc5a2006c51be2d874ae2a09'},
+    @{Name='woo'; Url='https://downloads.wordpress.org/plugin/woocommerce.11.3.2.zip'; Hash='fc14c4f29b37ce23074bddd243784dcffdd4f991cfe87c24c2a5ff3278881455'},
     @{Name='maria'; Url='https://archive.mariadb.org/mariadb-11.8.8/winx64-packages/mariadb-11.8.8-winx64.zip'; Hash='20871a79964e1819ddaad9247b676b9d08c958c345e5e3d4748242b2b2965ff1'},
     @{Name='php'; Url='https://downloads.php.net/~windows/releases/archives/php-8.5.13-nts-Win32-vs17-x64.zip'; Hash='4ae6c72bc0ca4f6b8f3e9b107874bae0135699f3aabe6c26a1f6103d040eea97'}
 )

@@ -6,12 +6,12 @@
     {
       "path": "BUILD-INFO.json",
       "bytes": 2664,
-      "sha256": "d2fb40ee7c7f26a955beac9e8d288a0008da3b380a9c2736ef7bcd84c8485076"
+      "sha256": "a32fa6cbe9090142109325914b2cc9f07a5425562fdd34a36b94237e864f15d4"
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 27755,
-      "sha256": "368b0e59f7fbcf619501b90460375a251d6aff47430aa0c9373851e306f425ba"
+      "bytes": 28114,
+      "sha256": "b706bbff70d26345fcec52bc2ea69000560764d0eb686e0435514c8b9df008ba"
     },
     {
       "path": "LICENSE",
@@ -1730,8 +1730,8 @@
     },
     {
       "path": "lib/browser-profile-api.js",
-      "bytes": 7143,
-      "sha256": "0e14f36909b644514edd966c166ef0859a60c4f5ff224772371c5afd9bcf96b2"
+      "bytes": 7848,
+      "sha256": "6e179948300e899279f5c722c2d85a030e9d60773b8076e78a693e3d979a4c08"
     },
     {
       "path": "lib/cdp-dom-primitives.js",
@@ -1930,8 +1930,8 @@
     },
     {
       "path": "lib/rp-playwright-extension-bridge.js",
-      "bytes": 34379,
-      "sha256": "b22cc0709f5cfd168bf84a54c2f78f5a116aa43e500866ca9790300d1992fd82"
+      "bytes": 34569,
+      "sha256": "4e9ecfcec2a0e6e1c2f77dee0d6d82eb823d98d1d80d61835ec58ff21d6dc0fe"
     },
     {
       "path": "lib/runtime-capabilities.js",
@@ -2016,7 +2016,7 @@
     {
       "path": "manifest.json",
       "bytes": 1864,
-      "sha256": "7ec1cd1ae27587a10ca5b0d77f2c738c509fdd9c73f1f688ca5c48f0389d7258"
+      "sha256": "0aba2d451212b44016c9fe45c026b013e5ba4ab9f7b942eead88bcbfbd10c629"
     },
     {
       "path": "page-runtime-main.js",
@@ -2035,8 +2035,8 @@
     },
     {
       "path": "service-worker.js",
-      "bytes": 768209,
-      "sha256": "b8722e12d4e4034f7188e515a0f13d4729d904aa617f8af6639838ff68028c40"
+      "bytes": 768128,
+      "sha256": "24b75b75c911b768bf4af99f3a61b4e0874d67f43fcf416f880c62df44ca7263"
     },
     {
       "path": "sidepanel.css",
@@ -2063,8 +2063,8 @@
   "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "4127508ecdd2ee18407f1be6a35294f734edbe8daa822184c2f7200462090606",
+  "tree_digest": "cf1fb64ac9199b1e42f8a88555157b7da3f761ed9c12ae222c934eeb056b8c2a",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
-  "version": "2.0.30",
+  "version": "2.0.31",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
 }

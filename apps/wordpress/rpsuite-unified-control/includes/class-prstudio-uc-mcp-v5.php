@@ -3836,7 +3836,7 @@ final class PRSTUDIO_UC_MCP_V5 {
                 }
                 if(self::needs_wordpress_work($compiled,$args)&&empty($args['dry_run'])&&class_exists('PRSTUDIO_UC_Work_Session')&&method_exists('PRSTUDIO_UC_Work_Session','ensure_for_objective')){
                     $objective=trim((string)($args['objective']??$args['task_objective']??''));
-                    $work=PRSTUDIO_UC_Work_Session::ensure_for_objective($objective,(string)($args['work_id']??''),self::work_scope_for_args($args,$compiled),self::owner_hash($auth));
+                    $work=PRSTUDIO_UC_Work_Session::ensure_for_objective($objective,(string)($args['work_id']??''),self::work_scope_for_args($args,$compiled),self::owner_hash($auth),$compiled);
                     if(is_wp_error($work))return $work;
                     if($work&&!empty($work['work_id']))$args['work_id']=(string)$work['work_id'];
                 }

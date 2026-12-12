@@ -158,6 +158,58 @@ def main():
             except HTTPError as result:
                 return result.code,json.load(result)
 
+        def verify_protocol(access):
+            modern = '2026-07-28'
+            def rpc(method, params=None, protocol=modern, *, token=access, negotiated=True, route=None):
+                values = dict(params or {})
+                headers = {'Content-Type':'application/json','Authorization':f'Bearer {token}',
+                           'Accept':'application/json, text/event-stream'}
+                if protocol:
+                    headers['MCP-Protocol-Version'] = protocol
+                if protocol == modern:
+                    capabilities = {'extensions':{'io.modelcontextprotocol/tasks':{}}} if negotiated else {}
+                    values['_meta'] = {'io.modelcontextprotocol/protocolVersion':modern,
+                                       'io.modelcontextprotocol/clientCapabilities':capabilities}
+                    headers['Mcp-Method'] = method
+                    if route:
+                        headers['Mcp-Name'] = route
+                body = json.dumps({'jsonrpc':'2.0','id':42,'method':method,'params':values}).encode()
+                try:
+                    with urlopen(Request(resource,body,headers),timeout=12) as result:
+                        return result.status,json.load(result),result.headers
+                except HTTPError as result:
+                    with result:
+                        return result.code,json.load(result),result.headers
+
+            for revision in ('2025-03-26','2025-06-18','2025-11-25'):
+                status, wire, headers = rpc('initialize', {'protocolVersion':revision,
+                    'clientInfo':{'name':'synthetic-client','version':'1.0'},'capabilities':{}}, protocol=None)
+                assert status==200 and wire['result']['protocolVersion']==revision
+                assert headers['MCP-Protocol-Version']==revision
+                assert rpc('ping',protocol=revision)[1]['result']=={}, 'ping must return an empty JSON object'
+            status, wire, headers = rpc('server/discover')
+            assert status==200 and headers['MCP-Protocol-Version']==modern
+            assert modern in wire['result']['supportedVersions']
+            assert 'io.modelcontextprotocol/tasks' in wire['result']['capabilities']['extensions']
+            assert rpc('initialize')[0]==404
+            assert rpc('server/discover',protocol='2099-12-31')[1]['error']['code']==-32022
+            assert rpc('tools/list')[1]['result']['resultType']=='complete'
+            task = {'taskId':job_id}
+            assert rpc('tasks/get',task,route='wrong')[1]['error']['code']==-32020
+            assert rpc('tasks/get',task,route=job_id,negotiated=False)[1]['error']['code']==-32021
+            assert rpc('tasks/get',task,route=job_id,token=other_token)[0]==403
+            received = rpc('tasks/get',task,route=job_id)[1]['result']
+            assert received['status']=='completed' and received['taskId']==job_id
+            assert received['result']['structuredContent']['image_delivery']==delivery
+            for invalid in (task, dict(task,inputResponses=[]), dict(task,inputResponses=None)):
+                assert rpc('tasks/update',invalid,route=job_id)[1]['error']['code']==-32602
+            assert rpc('tasks/update',dict(task,inputResponses={}),route=job_id)[1]['result']['resultType']=='complete'
+            assert rpc('tasks/get',task,route=job_id)[1]['result']==received
+            status, wire, headers = rpc('tasks/cancel',task,route=job_id,token=other_token)
+            assert status==403 and wire['error']=='insufficient_scope'
+            assert 'resource_metadata="' in headers['WWW-Authenticate']
+            print('PASS 3 legacy handshakes, ping, stateless discovery, task state and scope isolation')
+
         def verify_public_catalog(access):
             expected = json.loads((GATEWAY/'public-tools.json').read_text(encoding='utf-8'))
             seen = {}
@@ -307,6 +359,7 @@ def main():
             assert renewed['scope'] == scope and renewed['access_token'] != access
             assert tools_status(renewed['access_token']) == 200
             verify_public_catalog(renewed['access_token'])
+            verify_protocol(renewed['access_token'])
             assert renew(refresh, 'foreign-client')[0] == 400
             assert renew(refresh, target=resource + '/foreign')[0] == 400
             print('PASS expiry, silent refresh, concurrent retries and unchanged connection scope')

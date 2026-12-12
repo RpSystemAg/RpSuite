@@ -104,21 +104,43 @@ internal static class Program
 			httpWebRequest.Timeout = 2500;
 			httpWebRequest.ReadWriteTimeout = 2500;
 			httpWebRequest.Proxy = null;
+			httpWebRequest.AllowAutoRedirect = false;
 			using HttpWebResponse httpWebResponse = (HttpWebResponse)httpWebRequest.GetResponse();
 			using StreamReader streamReader = new StreamReader(httpWebResponse.GetResponseStream());
 			string input = streamReader.ReadToEnd();
-			if (!(new JavaScriptSerializer().DeserializeObject(input) is Dictionary<string, object> dictionary) || !dictionary.ContainsKey("ok") || !(dictionary["ok"] is bool) || !(bool)dictionary["ok"])
+			if (!(new JavaScriptSerializer().DeserializeObject(input) is Dictionary<string, object> dictionary) || !dictionary.TryGetValue("component", out object component) || !Equals(component, "rp_local_agent") || !dictionary.ContainsKey("ok") || !(dictionary["ok"] is bool) || !(bool)dictionary["ok"])
 			{
 				status = "Local Agent non pronto";
 				return false;
 			}
 			bool flag = dictionary.ContainsKey("wordpress_paired") && dictionary["wordpress_paired"] is bool && (bool)dictionary["wordpress_paired"];
+			string wordpress = flag ? "associazione salvata, connessione da verificare" : "da configurare";
+			if (flag && dictionary.TryGetValue("wordpress", out object detail) && detail is Dictionary<string, object> wp)
+			{
+				wp.TryGetValue("state", out object state);
+				wordpress = (state as string) switch
+				{
+					"poll_confirmed" => "coda raggiungibile",
+					"device_confirmed" => "heartbeat ricevuto",
+					"access_denied" => "accesso negato, verificare associazione",
+					"unreachable" => "connessione fallita, nuovo tentativo automatico",
+					"invalid_response" => "risposta non valida",
+					"stale" => "ultimo contatto scaduto",
+					_ => wordpress
+				};
+				if (!wp.TryGetValue("worker_running", out object running) || !Equals(running, true))
+					wordpress += " (worker fermo)";
+				else if (wp.TryGetValue("busy", out object busy) && Equals(busy, true))
+					wordpress += " (occupato)";
+				if (wp.TryGetValue("last_completion_age_seconds", out object seconds) && seconds is int age)
+					wordpress += "\nUltimo comando confermato da WordPress " + age + " s fa";
+			}
 			int num = 0;
 			if (dictionary.ContainsKey("browser_bridge") && dictionary["browser_bridge"] is Dictionary<string, object> dictionary2 && dictionary2.ContainsKey("connected_sessions"))
 			{
 				num = Convert.ToInt32(dictionary2["connected_sessions"]);
 			}
-			status = "Local M11 online (porta 19487)\nWordPress: " + (flag ? "collegato" : "da configurare") + "\nEstensione Chrome: " + ((num > 0) ? ("collegata (" + num + " sessioni)") : "in attesa della connessione browser");
+			status = "Local M11 online (porta 19487)\nWordPress: " + wordpress + "\nEstensione Chrome: " + ((num > 0) ? ("collegata (" + num + " sessioni)") : "in attesa della connessione browser");
 			return true;
 		}
 		catch (Exception ex)

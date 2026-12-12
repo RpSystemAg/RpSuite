@@ -24,6 +24,23 @@ function age_work(string $id):array{
     check(!empty($w['recovery_required']),'GC detects stale non-file work without rollback file');
     return $w;
 }
+if($mode==='reserve'){
+    $route=['kind'=>'capability','capability'=>'legacy.direct.update-object-meta','arguments'=>['object_type'=>'post','object_id'=>(int)$case,'key'=>'rank_math_title','action'=>'set','value'=>'QA probe']];
+    $work=PRSTUDIO_UC_Work_Session::ensure_for_objective('parallel '.$case,'',['wordpress'],$owner,$route);
+    echo 'RPSUITE '.wp_json_encode(['outcome'=>is_wp_error($work)?$work->get_error_code():$work['work_id']]).PHP_EOL;
+    return;
+}
+if($mode==='release'){
+    $rows=get_option('prstudio_uc_active_works',[]);
+    check(count($rows)===20,'twenty durable reservations survive concurrent admissions');
+    $resources=array_column($rows,'_resource');
+    check(count(array_unique($resources))===20,'all resource reservations unique');
+    foreach($rows as $id=>$row){
+        check(PRSTUDIO_UC_Work_Session::get($id)===$row,'independent readback '.$id);
+        PRSTUDIO_UC_Work_Session::abort(['work_id'=>$id]);
+    }
+    return;
+}
 if($mode==='normal'){
     $rpc=new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class,'dispatch_rpc');
     $call=static function(string $cap,array $args,string $objective)use($rpc,$auth){
@@ -46,6 +63,17 @@ if($mode==='normal'){
     check(wc_get_product($pid)->get_name()==='QA ordinary renamed'&&wc_get_product($pid)->get_description()==='<p>QA ordinary product</p>','normal product content persisted');
     check(!PRSTUDIO_UC_Work_Session::active(),'normal product mutation closes work automatically');
     check(($e['ok']??false)===true,'normal product response remains successful');
+    if(!WC()->cart)wc_load_cart();
+    $cart=WC()->cart;
+    $cart->empty_cart();
+    $item=$cart->add_to_cart($pid,2);
+    $cart->calculate_totals();
+    check($item&&$cart->get_cart_contents_count()===2&&(float)$cart->get_subtotal()===34.9,'cart quantity and subtotal');
+    $order_id=WC()->checkout()->create_order(['billing_first_name'=>'Synthetic','billing_last_name'=>'QA','billing_country'=>'IT','shipping_method'=>[],'payment_method'=>'']);
+    if(is_wp_error($order_id))throw new RuntimeException($order_id->get_error_message());
+    $order=wc_get_order($order_id);
+    check($order&&$order->get_item_count()===2&&(float)$order->get_subtotal()===34.9&&!$order->is_paid(),'checkout creates expected unpaid order');
+    $cart->empty_cart();
     $v=new WC_Product_Variable();$v->set_name('QA variable before');$v->set_status('draft');$vid=$v->save();
     $good=$call('legacy.direct.update-product',['id'=>$vid,'description'=>'<p>QA variable legacy path</p>'],'QA unsupported variable product');
     check(wc_get_product($vid)->get_description()==='<p>QA variable legacy path</p>','unsupported variable product retains existing native path');
@@ -67,6 +95,24 @@ if($mode==='seed'){
     if($case==='product'){
         $cap='legacy.direct.update-product';$args=['id'=>$pid,'description'=>'<p>QA description after interruption</p>','short_description'=>'QA short description'];
     }
+    if($case==='commerce'){
+        $cap='legacy.direct.update-product';$args=['id'=>$pid,'regular_price'=>'19.95','stock_quantity'=>8];
+    }
+    if($case==='taxonomy'){
+        $term=wp_insert_term('QA category '.wp_generate_uuid4(),'product_cat');
+        $cap='legacy.direct.upsert-term';$args=['id'=>(int)$term['term_id'],'taxonomy'=>'product_cat','description'=>'QA new category'];
+    }
+    if($case==='settings'){
+        update_option('blogdescription','QA original description');
+        $cap='legacy.security-identity.settings-manage.update-settings';
+        $args=['values'=>['blogdescription'=>'QA new description']];
+    }
+    if($case==='order'){
+        $order=wc_create_order();
+        $note=$order->add_order_note('QA initial private note');
+        $cap='legacy.orders-customers.orders-manage.update-note';
+        $args=['order_id'=>$order->get_id(),'note_id'=>(int)$note,'content'=>'QA revised private note'];
+    }
     $work=PRSTUDIO_UC_Work_Session::ensure_for_objective('QA native non-file '.$case,'',['wordpress'],$owner);
     check(is_array($work)&&!empty($work['work_id']),'original owner work created');
     file_put_contents($statefile,wp_json_encode(['id'=>$work['work_id'],'pid'=>$pid,'cap'=>$cap,'args'=>$args]),LOCK_EX);
@@ -81,7 +127,13 @@ if($mode==='crash'){
         echo 'PASS deliberate process interruption after or before real native database effect'.PHP_EOL;
         exit(77);
     };
-    if($case==='product'){
+    if($case==='taxonomy'){
+        add_action('edited_term',$f,999,0);
+    }elseif($case==='settings'){
+        add_action('update_option_blogdescription',$f,999,0);
+    }elseif($case==='order'){
+        add_action('edit_comment',$f,999,0);
+    }elseif(in_array($case,['product','commerce'],true)){
         add_action('woocommerce_update_product',static function($product_id)use($pid,$f){if((int)$product_id===$pid)$f();},999,1);
     }elseif($case==='term-delete'){
         add_action('deleted_term_meta',static function($meta_ids,$term_id,$key)use($args,$f){if((int)$term_id===$args['object_id']&&$key===$args['key'])$f();},999,3);
@@ -110,6 +162,18 @@ if($mode==='recover'){
     }
     if($case==='meta'){
         check(get_post_meta($pid,'rank_math_title',true)==='QA title after','independent process sees committed metadata');
+        $rpc=new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class,'dispatch_rpc');
+        $other=wp_insert_post(['post_type'=>'post','post_title'=>'QA disjoint','post_status'=>'draft']);
+        $probe=static function($target)use($rpc,$args,$auth){
+            unset($args['expected_before']);
+            $args['object_id']=$target;$args['value']='QA parallel';
+            $auth['client_id']='qa-disjoint';
+            return $rpc->invoke(null,['jsonrpc'=>'2.0','id'=>2,'method'=>'tools/call','params'=>['name'=>'prstudio_command','arguments'=>['operation'=>'legacy.direct.update-object-meta','operation_kind'=>'capability','args'=>$args,'objective'=>'Independent SEO '.$target,'idempotency_key'=>wp_generate_uuid4(),'read_only'=>false]]],$auth);
+        };
+        $probe($pid);
+        check(get_post_meta($pid,'rank_math_title',true)==='QA title after','overlapping native write refused');
+        $probe($other);
+        check(get_post_meta($other,'rank_math_title',true)==='QA parallel'&&PRSTUDIO_UC_Work_Session::get($id)===$w,'independent native write completes without losing pending work');
         update_post_meta($pid,'rank_math_title','external change');
         check(err(PRSTUDIO_UC_Work_Session::administrator_recovery_preview($id),'prstudio_nonfile_mismatch'),'changed target blocks recovery');
         update_post_meta($pid,'rank_math_title','QA title after');
@@ -130,6 +194,16 @@ if($mode==='recover'){
         check(err(PRSTUDIO_UC_Work_Session::administrator_recovery_preview($id),'prstudio_nonfile_mismatch'),'collateral price mutation blocks content recovery');
         $p->set_regular_price('17.45');$p->save();
     }
+    if($case==='taxonomy')check(get_term($args['id'],'product_cat')->description==='QA new category','term description persists');
+    if($case==='settings')check(get_option('blogdescription')==='QA new description','configuration persists');
+    if($case==='order')check(get_comment($args['note_id'])->comment_content==='QA revised private note','order note persists');
+    if($case==='commerce'){
+        $p=wc_get_product($pid);
+        check((string)$p->get_price()==='19.95'&&(int)$p->get_stock_quantity()===8,'price and inventory both updated');
+        $p->set_stock_quantity(7);$p->save();
+        check(err(PRSTUDIO_UC_Work_Session::administrator_recovery_preview($id),'prstudio_nonfile_mismatch'),'partial commerce effect rejected');
+        $p->set_stock_quantity(8);$p->save();
+    }
     wp_set_current_user(0);
     check(err(PRSTUDIO_UC_Work_Session::administrator_recovery_preview($id),'prstudio_admin_recovery_forbidden'),'non-file recovery requires administrator');
     wp_set_current_user($uid);
@@ -145,7 +219,7 @@ if($mode==='recover'){
     $receipt=PRSTUDIO_UC_Work_Session::completion_receipt($id,$owner);
     check(!empty($receipt['nonfile_readback']['postcondition_verified'])&&$receipt['nonfile_readback']['execution_attribution_verified']===false,'original owner receipt preserves exact evidence limits');
     check(!PRSTUDIO_UC_Work_Session::completion_receipt($id,$foreign),'foreign owner cannot read non-file receipt');
-    check(wc_get_product($pid)->get_regular_price()==='17.45'&&(int)wc_get_product($pid)->get_stock_quantity()===5,'price and inventory preserved');
+    check(wc_get_product($pid)->get_regular_price()===($case==='commerce'?'19.95':'17.45')&&(int)wc_get_product($pid)->get_stock_quantity()===($case==='commerce'?8:5),'price and inventory preserved');
     $next=PRSTUDIO_UC_Work_Session::ensure_for_objective('New post-recovery write','',['wordpress'],$foreign);
     check(is_array($next)&&!empty($next['work_id']),'new authorized work admitted after non-file recovery');
     PRSTUDIO_UC_Work_Session::abort(['work_id'=>$next['work_id']]);

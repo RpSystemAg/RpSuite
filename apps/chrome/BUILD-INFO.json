@@ -22,7 +22,7 @@
   "official_playwright_optional": true,
   "playwright_runtime_required": false,
   "locator_semantics": "CDP-first Browser Engine is authoritative for browser registry actions; official Playwright is compatibility-only and never selected automatically.",
-  "extension_version": "2.0.30",
+  "extension_version": "2.0.31",
   "wordpress_companion_version": "2.0.35",
   "native_session_contract": "Verify the loopback endpoint and exact native session. When hello_ack_version=1 is negotiated, confirm the profile, session, extension and connection epoch before accepting commands.",
   "executor_source_scope": [

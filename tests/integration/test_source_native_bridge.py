@@ -34,9 +34,41 @@ sys.path.insert(0,sys.argv.pop(1))
 from rp_local_agent.main import run
 raise SystemExit(run())
 '''
+def compile_qa_host(root, state, port):
+    """Compile the real host in isolation, replacing only its state path and loopback port."""
+    source = (r/'apps/windows/native-host/Program.cs').read_text()
+    start = source.index('string secretPath = Path.Combine(')
+    end = source.index('string secret;',start)
+    secret = str(state/'native-host-secret.txt').replace('"','""')
+    source = source[:start] + f'string secretPath = @"{secret}";\n        ' + source[end:]
+    if source.count("19487") != 2:
+        raise ValueError("Check endpoint isolation before compiling Native Host")
+    (root/'Program.cs').write_text(source.replace('19487',str(port)),encoding='utf-8')
+    exe = root/'RpSuite-QA-NativeHost.exe'
+    compiler = Path(os.environ["SystemRoot"])/'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+    sp.run([str(compiler),'/nologo','/target:exe','/r:System.Net.Http.dll',
+            '/r:System.Web.Extensions.dll',f'/out:{exe}',str(root/'Program.cs')],check=True)
+    assert sp.run([str(exe),'chrome-extension://invalid/'],input=b'',timeout=10).returncode == 2
+    return exe
+
+def exercise_host_stdio(exe,worker):
+    # Only the OS registration and Chrome's port launcher are replaced.
+    for _ in range(150):
+        message=worker.evaluate('()=>globalThis.__qaMessage')
+        if message:break
+        time.sleep(.1)
+    else: raise RuntimeError("full worker did not bootstrap")
+    assert message['extension_id']==test.EXTENSION_ID and message['type']=='bootstrap'
+    proc=sp.run([str(exe),test.ORIGIN],input=test.frame(message),capture_output=True,timeout=30,check=True)
+    reply,=test.replies(proc.stdout)
+    assert reply.get('ok') and 'cdp_ws_url' not in reply, reply.get('code')
+    worker.evaluate('reply=>globalThis.__qaDeliver(reply)',reply)
+    return message['profile_instance_id']
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--chrome",type=Path)
+    parser.add_argument("--host-stdio",action="store_true",help="Windows QA source host via stdio port fixture with full worker and content scripts")
     args=parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='rpsuite-bridge-source-') as temp, ThreadingHTTPServer(('127.0.0.1',0),test.Fixture) as server,sync_playwright() as pw:
         root=Path(temp);state=root/'state';workspace=root/'workspace';extension=root/'extension';state.mkdir();workspace.mkdir();extension.mkdir()
@@ -78,12 +110,24 @@ def main():
                 files,version=release.load_component(r/'apps/chrome','COMPONENT-MANIFEST.json',is_chrome=True)
                 for name,data in files.items():
                     p=extension/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(data)
-                manifest=json.loads(files['manifest.json'])
-                manifest['background']['service_worker']='qa-native-fixture.js'
-                manifest.pop('content_scripts',None)
-                (extension/'manifest.json').write_text(json.dumps(manifest),encoding='utf-8')
-                (extension/'qa-native-fixture-port.js').write_text(shim,encoding='utf-8')
-                (extension/'qa-native-fixture.js').write_text("import './qa-native-fixture-port.js'; import {ensureRpBrowserBridge,rpBrowserBridgeStatus} from './lib/rp-playwright-extension-bridge.js'; globalThis.__qaStart=ensureRpBrowserBridge;globalThis.__qaStatus=rpBrowserBridgeStatus;",encoding='utf-8')
+                if args.host_stdio:
+                    exe=compile_qa_host(root,state,port)
+                    port_js=shim[:shim.index('    const fixture=')] + """
+    globalThis.__qaMessage=payload;
+    globalThis.__qaDeliver=message=>onMessage.emit(message);
+  },disconnect(){onDisconnect.emit(null)}};
+};
+"""
+                    (extension/'qa-native-fixture-port.js').write_text(port_js,encoding='utf-8')
+                    entry=extension/'service-worker-bootstrap.js'
+                    entry.write_bytes(b"import './qa-native-fixture-port.js';\n"+entry.read_bytes())
+                else:
+                    manifest=json.loads(files['manifest.json'])
+                    manifest['background']['service_worker']='qa-native-fixture.js'
+                    manifest.pop('content_scripts',None)
+                    (extension/'manifest.json').write_text(json.dumps(manifest),encoding='utf-8')
+                    (extension/'qa-native-fixture-port.js').write_text(shim,encoding='utf-8')
+                    (extension/'qa-native-fixture.js').write_text("import './qa-native-fixture-port.js'; import {ensureRpBrowserBridge,rpBrowserBridgeStatus} from './lib/rp-playwright-extension-bridge.js'; globalThis.__qaStart=ensureRpBrowserBridge;globalThis.__qaStatus=rpBrowserBridgeStatus;",encoding='utf-8')
                 chrome=args.chrome or Path(pw.chromium.executable_path)
                 assert chrome.is_file()
                 profile=str(uuid4())
@@ -95,21 +139,30 @@ def main():
                 foreign={'apiBase':foreign['api_base'],'deviceKey':foreign['device_key'],'sessionToken':foreign['session_token']}
                 previous=None
                 for attempt in range(2):
-                    response=bootstrap(profile)
+                    if not args.host_stdio: response=bootstrap(profile)
                     with pw.chromium.launch_persistent_context(str(root/'browser-profile'),channel='chromium',executable_path=str(chrome),headless=True,args=[f'--disable-extensions-except={extension}',f'--load-extension={extension}','--disable-background-networking','--no-first-run']) as context:
                         worker=next((w for w in context.service_workers if w.url.startswith('chrome-extension://'+test.EXTENSION_ID+'/')),None)
                         if worker is None:worker=context.wait_for_event('serviceworker',timeout=20000,predicate=lambda w:w.url.startswith('chrome-extension://'+test.EXTENSION_ID+'/'))
-                        boot=worker.evaluate("""async ({profile,response})=>{
-                                globalThis.__qaNative={profile,response};
-                                await chrome.storage.local.set({rpBrowserProfileInstanceId:profile});
-                                return (await globalThis.__qaStart('isolated-fixture')).ok;
-                        }""",{'profile':profile,'response':response})
-                        assert boot,'fixture native bootstrap did not connect'
+                        if args.host_stdio:
+                            assert worker.url.endswith('/service-worker-bootstrap.js')
+                            profile=exercise_host_stdio(exe,worker)
+                            for _ in range(150):
+                                sessions=request('/health')[1]['browser_bridge']['sessions']
+                                if any(x['profile_instance_id']==profile and x['connected'] for x in sessions): break
+                                time.sleep(.1)
+                            else: raise RuntimeError('Native host handshake failed')
+                        else:
+                            boot=worker.evaluate("""async ({profile,response})=>{
+                                    globalThis.__qaNative={profile,response};
+                                    await chrome.storage.local.set({rpBrowserProfileInstanceId:profile});
+                                    return (await globalThis.__qaStart('isolated-fixture')).ok;
+                            }""",{'profile':profile,'response':response})
+                            assert boot,'fixture native bootstrap did not connect'
                         sessions=request('/health')[1]['browser_bridge']['sessions']
                         session=next(x for x in sessions if x['profile_instance_id']==profile and x['connected'])
                         print('CONNECTED',attempt+1,'extension',version,flush=True)
                         previous=test.exercise_native_wire(context,worker,session,'http://127.0.0.1:'+str(server.server_port)+'/native-wire',foreign,previous,request_fn=signed)
-                print('SOURCE_NATIVE_FIXTURE_PASS',flush=True)
+                print('NATIVE_STDIO_PORT_FIXTURE_PASS' if args.host_stdio else 'SOURCE_NATIVE_FIXTURE_PASS',flush=True)
             finally:
                 server.shutdown();thread.join(5)
                 if proc.poll() is None:

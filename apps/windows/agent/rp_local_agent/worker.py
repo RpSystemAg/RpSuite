@@ -20,7 +20,6 @@ from .wordpress_transport import pairing_identity
 LOG = logging.getLogger(__name__)
 EFFECT_SCHEMA = 'rpsuite.task-effect.v1'
 EFFECT_RECEIPT_KIND = 'wordpress_effect'
-OUTBOX_MAX_ATTEMPTS = 8
 BROWSER_LIFECYCLE_ACTIONS = frozenset(('local.playwright.launch', 'local.playwright.navigate', 'local.playwright.close', 'local.playwright.click', 'local.playwright.fill', 'local.playwright.press'))
 PROCEDURE_READS = frozenset(('local.fs.read', 'local.fs.read_many', 'local.fs.stat', 'local.fs.hash', 'local.fs.list', 'local.fs.find'))
 
@@ -62,11 +61,49 @@ class _WordPressLeaseHeartbeat:
 class OutboundWorker:
     heartbeat_interval_seconds = 10.0
 
-    def __init__(self,wp,local_tasks,dispatcher,supervisor):self.wp=wp;self.local_tasks=local_tasks;self.dispatcher=dispatcher;self.supervisor=supervisor;self._stop=threading.Event();self.thread=None
+    device_interval_seconds = 30
+
+    def __init__(self, wp, local_tasks, dispatcher, supervisor):
+        self.wp = wp
+        self.local_tasks = local_tasks
+        self.dispatcher = dispatcher
+        self.supervisor = supervisor
+        self._stop = threading.Event()
+        self._lifecycle = threading.Lock()
+        self.thread = None
+        self._presence_thread = None
+        self._active_pairing = None
+
     def start(self):
-        if self.thread and self.thread.is_alive():return
-        self._stop.clear();self.thread=threading.Thread(target=self.run,daemon=True,name='rp-wordpress-outbound');self.thread.start()
-    def stop(self):self._stop.set()
+        with self._lifecycle:
+            if self.thread and self.thread.is_alive():
+                return
+            self._stop.clear()
+            self.thread = threading.Thread(target=self.run, daemon=True, name='rp-wordpress-outbound')
+            self.thread.start()
+            if not self._presence_thread or not self._presence_thread.is_alive():
+                self._presence_thread = threading.Thread(target=self._presence, daemon=True, name='rp-wordpress-presence')
+                self._presence_thread.start()
+
+    def stop(self):
+        self._stop.set()
+
+    @property
+    def busy(self):
+        return self._active_pairing is not None
+
+    def _presence(self):
+        # Idle polls already touch last_seen_gmt. During a long command the
+        # task lease only protects that task and does not refresh the device.
+        # Keep network delays here independent of the lease renewal thread.
+        while not self._stop.wait(self.device_interval_seconds):
+            pairing = self._active_pairing
+            if pairing:
+                try:
+                    self.wp.heartbeat(expected_pairing=pairing)
+                except Exception as exc:
+                    LOG.warning('WordPress device heartbeat failed (%s)', type(exc).__name__)
+
     def run(self):
         delay = 0.25
         while not self._stop.is_set():
@@ -78,7 +115,11 @@ class OutboundWorker:
                 task=self.wp.next_task(10, expected_pairing=pairing)
                 delay = 0.25
                 if not task:continue
-                self._handle(task, pairing)
+                self._active_pairing = pairing
+                try:
+                    self._handle(task, pairing)
+                finally:
+                    self._active_pairing = None
             except Exception as exc:
                 LOG.warning('WordPress task polling failed (%s)', type(exc).__name__)
                 self._stop.wait(random.uniform(delay / 2, delay))
@@ -107,7 +148,7 @@ class OutboundWorker:
         # are paired: first-claim wins would make tab ownership nondeterministic.
         executor_role=str(task.get('executor_role') or args.get('executor_role') or '').lower()
         if action=='prstudio_command' and not (args.get('commands') or args.get('intent') or args.get('workflow_id') or args.get('capability_id') or (args.get('operation') and (args.get('domain') or args.get('entity')))):
-            self.wp.fail(tid,lease,{'code':'orchestrator_structure_required','message':'Local/Browser executor refuses objective-only semantic routing. The model must provide exact structured command fields.'});return
+            self.wp.fail(tid,lease,{'code':'orchestrator_structure_required','message':'Local/Browser executor refuses objective-only semantic routing. The model must provide exact structured command fields.'},expected_pairing=heartbeat.pairing);return
         # An upstream WordPress operation cannot become a browser command
         # merely because both use the exact prstudio_command opcode.
         declared_domain=str(args.get('domain') or '').strip().lower()
@@ -116,7 +157,7 @@ class OutboundWorker:
         if action=='prstudio_command' and (declared_domain and declared_domain not in ('browser','browser_agent') or not explicit_browser):
             self.wp.fail(tid,lease,{'code':'local_browser_route_unproven',
                 'message':'This exact WordPress/operations command is not owned by the Local Browser executor.',
-                'pre_dispatch':True,'effect':{'executed':False,'mutated':False}});return
+                'pre_dispatch':True,'effect':{'executed':False,'mutated':False}},expected_pairing=heartbeat.pairing);return
         browser_names={'screenshot','navigate','inspect','accessibility_tree','dom_snapshot','computed_styles','headers','network_log','console_log','verify_url','verify_visual'}
         browser_handoff=(executor_role=='browser_executor' or
             (action=='prstudio_command' and explicit_browser) or action in browser_names or
@@ -153,21 +194,21 @@ class OutboundWorker:
                         'message':'Browser action may have been applied; independent readback required before any new attempt.',
                         'type':type(exc).__name__,'direct_error':str(exc),
                         'do_not_replay':True,'readback_required':True,'mutation_effect':'unknown',
-                        'task_uuid':tid});return
+                        'task_uuid':tid},expected_pairing=heartbeat.pairing);return
                 if browser_execution_rejected(result):
                     self.wp.fail(tid,lease,{'code':'resident_browser_result_rejected',
                         'message':'Browser action returned a rejected result; do not treat this as success.',
                         'do_not_replay':True,'readback_required':True,
-                        'mutation_effect':'unknown','task_uuid':tid});return
+                        'mutation_effect':'unknown','task_uuid':tid},expected_pairing=heartbeat.pairing);return
                 if browser_execution_incomplete(result):
                     # A queue/in-flight receipt is not proof that the page operation finished.
                     # Never redispatch this task: its side effect may still be in progress.
                     self.wp.fail(tid,lease,{'code':'resident_browser_response_not_terminal',
                         'message':'Browser action has no terminal receipt. Check the effect before retrying.',
                         'do_not_replay':True,'readback_required':True,
-                        'mutation_effect':'unknown','task_uuid':tid});return
+                        'mutation_effect':'unknown','task_uuid':tid},expected_pairing=heartbeat.pairing);return
                 heartbeat.check()
-                self.wp.complete(tid,lease,result);return
+                self.wp.complete(tid,lease,result,expected_pairing=heartbeat.pairing);return
             else:
                 # Durable fallback only when no action has been dispatched.
                 heartbeat.check()
@@ -175,21 +216,21 @@ class OutboundWorker:
                     peer=self.local_tasks.resolve_target_device(requested_peer,role='browser')
                     self.local_tasks.enqueue(action,forwarded,device_id=peer,objective=objective,idempotency_key='upstream:'+tid,task_uuid=tid,upstream_task_uuid=tid,upstream_lease_token=lease)
                 except Exception as e:
-                    try:self.wp.fail(tid,lease,{'code':'local_browser_handoff_failed','message':str(e),'direct_error':str(direct_error),'type':type(e).__name__})
+                    try:self.wp.fail(tid,lease,{'code':'local_browser_handoff_failed','message':str(e),'direct_error':str(direct_error),'type':type(e).__name__},expected_pairing=heartbeat.pairing)
                     except Exception:pass
                     return
                 deadline=time.monotonic()+max(20,float(args.get('timeout_ms',30000))/1000+10)
                 while time.monotonic()<deadline and not self._stop.is_set():
                     heartbeat.check()
                     state=self.local_tasks.get(tid)
-                    if state and state['status']=='completed':self.wp.complete(tid,lease,state.get('result') or {});return
-                    if state and state['status']=='failed':self.wp.fail(tid,lease,state.get('error') or {'code':'local_browser_failed'});return
+                    if state and state['status']=='completed':self.wp.complete(tid,lease,state.get('result') or {},expected_pairing=heartbeat.pairing);return
+                    if state and state['status']=='failed':self.wp.fail(tid,lease,state.get('error') or {'code':'local_browser_failed'},expected_pairing=heartbeat.pairing);return
                     self._stop.wait(.25)
                 heartbeat.check()
                 self.wp.fail(tid,lease,{'code':'local_browser_outcome_unverified',
                     'message':'Durable Browser peer did not return a terminal receipt; the action may still be running.',
                     'direct_error':str(direct_error),'task_uuid':tid,
-                    'do_not_replay':True,'readback_required':True,'mutation_effect':'unknown'});return
+                    'do_not_replay':True,'readback_required':True,'mutation_effect':'unknown'},expected_pairing=heartbeat.pairing);return
         self._handle_local(task, action, args, tid, lease, heartbeat)
 
     @staticmethod
@@ -364,10 +405,10 @@ class OutboundWorker:
         now = utc_ts()
         waiting = db.execute(
             'SELECT w.* FROM wordpress_outbox w JOIN operations o USING(operation_id) '
-            'WHERE w.pairing_identity=? AND w.lease_token IS NOT NULL AND w.attempts<? '
+            'WHERE w.pairing_identity=? AND w.lease_token IS NOT NULL '
             'AND w.next_attempt_at<=? AND (o.status IN (\'completed\',\'failed\',\'blocked\') '
             'OR (o.do_not_replay=1 AND o.lease_expires_at<=?)) ORDER BY w.next_attempt_at LIMIT 2',
-            (pairing, OUTBOX_MAX_ATTEMPTS, now, now),
+            (pairing, now, now),
         ).fetchall()
         for row in waiting:
             if self._stop.is_set():
@@ -378,7 +419,7 @@ class OutboundWorker:
             updated = db.execute(
                 'UPDATE wordpress_outbox SET attempts=attempts+1,next_attempt_at=? '
                 'WHERE task_uuid=? AND lease_token=? AND attempts=?',
-                (now + min(60, 2 ** (int(row['attempts']) + 1)), tid, lease, row['attempts']),
+                (now + min(300, 2 ** min(9, int(row['attempts']) + 1)), tid, lease, row['attempts']),
             )
             if updated.rowcount != 1:
                 continue
@@ -394,7 +435,7 @@ class OutboundWorker:
                         continue
                     # A terminal WordPress task cannot accept this delivery any
                     # longer. The Local operation and proof stay in the ledger.
-                    delivered = str(status).lower() in ('completed', 'failed', 'cancelled', 'expired')
+                    delivered = str(status).lower() in ('completed', 'failed', 'cancelled', 'expired', 'technical_error')
                 else:
                     continue
             if delivered:

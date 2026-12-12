@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 from zipfile import ZipFile
 
-from configure_chatgpt import CHATGPT_ARCHIVE, check_names, digest, encode, mcp_connection, write_archive
+from configure_chatgpt import CHATGPT_ARCHIVE, CONNECTED_ARCHIVE, check_names, digest, encode, mcp_connection, write_archive
 
 ROOT = Path(__file__).resolve().parents[1]
 CHROME_STORE_PREFIX = 'RpSuite-Chrome-WebStore-'
@@ -56,28 +56,8 @@ def integrity_records(files):
 def chatgpt_files(mcp_url=None):
     root = ROOT / 'integrations/chatgpt'
     connector = root / 'rpconnector'
-    manifest = json.loads((connector / 'plugin.json').read_bytes())
-    manifest['name'] = 'rpconnector'
-    manifest['license'] = 'MIT'
-    manifest['repository'] = 'https://github.com/RpSystemAg/RpSuite'
-    openai = manifest['extensions']['com.openai']
-    del openai['apps']
-    manifest.pop('author', None)
-    description = 'Collega WordPress, WooCommerce, Browser e RpSuite Local tramite il gateway MCP OAuth.'
-    manifest['description'] = description
-    openai['onboardingSkill'] = './skills/rpconnector-setup/SKILL.md'
-    openai['interface'] = {
-        'displayName': 'RpConnector',
-        'shortDescription': 'Operazioni WordPress via MCP',
-        'longDescription': description,
-        'category': 'Business & Operations',
-        'websiteURL': manifest['repository'],
-        'supportURL': manifest['repository'] + '/issues',
-        'logo': './assets/logo.png',
-        'composerIcon': './assets/logo.png',
-    }
     files = {
-        'plugin.json': encode(manifest),
+        'plugin.json': (connector / 'plugin.json').read_bytes(),
         'assets/logo.png': (ROOT / 'apps/windows/install/RpSuite-Wizard.png').read_bytes(),
         'README.md': (root / 'INSTALLAZIONE-WEB.md').read_bytes(),
     }
@@ -140,6 +120,8 @@ def main():
     parser.add_argument('--windows-base', type=Path, help='Verified Windows payload archive')
     parser.add_argument('--chatgpt-mcp-url', help="Build a separate connector ZIP for this site's HTTPS MCP URL")
     options = parser.parse_args()
+    if options.chatgpt_mcp_url is not None and (options.output / CONNECTED_ARCHIVE).exists():
+        parser.error('Lo ZIP configurato esiste già. Spostalo prima di generarne un altro.')
     connected = chatgpt_files(options.chatgpt_mcp_url) if options.chatgpt_mcp_url is not None else None
     options.output.mkdir(parents=True, exist_ok=True)
     plugin_root = ROOT / 'apps/wordpress/rpsuite-unified-control'
@@ -161,8 +143,8 @@ def main():
     write_archive(chatgpt_archive, chatgpt_files())
     output = [wp_archive, chrome_archive, store_archive, chatgpt_archive]
     if connected is not None:
-        connected_archive = options.output / 'RpConnector-ChatGPT-Collegato.zip'
-        write_archive(connected_archive, connected)
+        connected_archive = options.output / CONNECTED_ARCHIVE
+        write_archive(connected_archive, connected, exclusive=True)
         output.append(connected_archive)
     if options.windows_base:
         files, version = windows_files(options.windows_base, chrome, wp_archive.read_bytes())

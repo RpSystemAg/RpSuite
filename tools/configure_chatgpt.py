@@ -15,6 +15,7 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile, ZipInfo
 
 CHATGPT_ARCHIVE = 'RpConnector-ChatGPT.zip'
 CONNECTED_ARCHIVE = 'RpConnector-ChatGPT-Collegato.zip'
+DEFAULT_SCOPES = ('prstudio.read', 'prstudio.write')
 
 
 def digest(data):
@@ -101,7 +102,10 @@ def read_oauth_discovery(endpoint):
     except HTTPError as error:
         with error:
             challenge = error.headers.get('WWW-Authenticate', '')
-            match = re.search(r'\bresource_metadata="([^"]+)"', challenge, re.IGNORECASE)
+            scheme, _, params = challenge.strip().partition(' ')
+            match = re.search(r'(?:^|,)\s*resource_metadata\s*=\s*"([^"]+)"', params, re.IGNORECASE)
+            if scheme.casefold() != 'bearer':
+                match = None
             if error.code != 401 or not match:
                 raise ValueError('Il server MCP non ha pubblicato i metadati OAuth.') from error
     metadata_url = match[1]
@@ -127,6 +131,13 @@ def read_oauth_discovery(endpoint):
     challenges = oauth.get('code_challenge_methods_supported')
     if oauth.get('issuer') != servers[0] or not isinstance(challenges, list) or 'S256' not in challenges:
         raise ValueError('La configurazione del server OAuth non corrisponde all’issuer o manca PKCE S256.')
+    # Older deployments can omit optional metadata. Never build a DCR package
+    # when the advertised capabilities explicitly exclude our OAuth profile.
+    for field, required in (('grant_types_supported', 'authorization_code'),
+                            ('response_types_supported', 'code'),
+                            ('token_endpoint_auth_methods_supported', 'none')):
+        if field in oauth and (not isinstance(oauth[field], list) or required not in oauth[field]):
+            raise ValueError(f'Profilo OAuth RpConnector incompatibile con {field}.')
     return oauth
 
 
@@ -155,8 +166,9 @@ def mcp_connection(endpoint):
                             'type': 'oauth',
                             **endpoints,
                             'client': {'mode': 'dcr'},
-                            'baseScopes': ['prstudio.read'],
-                            'defaultScopes': ['prstudio.read', 'prstudio.write'],
+                            'resource': endpoint,
+                            'baseScopes': [DEFAULT_SCOPES[0]],
+                            'defaultScopes': list(DEFAULT_SCOPES),
                         }
                     }
                 },

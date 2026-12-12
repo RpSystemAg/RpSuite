@@ -1,23 +1,24 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-  "name": "dev-6ab38de1c10081919a7bd5e4bc68d984",
-  "version": "1.0.9",
-  "description": "Audit, amministrazione e manutenzione autorizzata di idealmarket1987.com, inclusi WordPress, WooCommerce, tema, plugin, filesystem public_html, crawl, log e test del checkout.",
-  "author": {
-    "name": "App developer"
-  },
+  "name": "rpconnector",
+  "version": "1.0.10",
+  "description": "Collega WordPress, WooCommerce, Browser e RpSuite Local tramite il gateway MCP OAuth.",
   "extensions": {
     "com.openai": {
-      "apps": "./.app.json",
       "interface": {
-        "capabilities": [],
-        "category": "Other",
-        "defaultPrompt": null,
-        "developerName": "App developer",
         "displayName": "RpConnector",
-        "longDescription": "Audit, amministrazione e manutenzione autorizzata di idealmarket1987.com, inclusi WordPress, WooCommerce, tema, plugin, filesystem public_html, crawl, log e test del checkout.",
-        "shortDescription": "Audit, amministrazione e manutenzione autorizzata di idealmarket1987.com, inclusi WordPress, WooCommerce, tema, plugin, filesystem public_html, crawl, log e test del checkout."
-      }
+        "shortDescription": "Operazioni WordPress via MCP",
+        "longDescription": "Collega WordPress, WooCommerce, Browser e RpSuite Local tramite il gateway MCP OAuth.",
+        "category": "Business & Operations",
+        "websiteURL": "https://github.com/RpSystemAg/RpSuite",
+        "supportURL": "https://github.com/RpSystemAg/RpSuite/issues",
+        "logo": "./assets/logo.png",
+        "composerIcon": "./assets/logo.png",
+        "developerName": "RpSuite"
+      },
+      "onboardingSkill": "./skills/rpconnector-setup/SKILL.md"
     }
-  }
+  },
+  "license": "MIT",
+  "repository": "https://github.com/RpSystemAg/RpSuite"
 }
