@@ -103,10 +103,16 @@ foreach (PRSTUDIO_UC_MCP_V5::tools() as $tool) {
     }
     $tools[$name] = $tool;
 }
+$recovery = $tools['prstudio_recover'];
+demand(!$recovery['annotations']['readOnlyHint'] && $recovery['annotations']['destructiveHint']
+    && !$recovery['annotations']['idempotentHint'] && $recovery['annotations']['openWorldHint'],
+    'Recovery can finalize, discard rollback state and perform public readback');
+demand(in_array('prstudio.write', $recovery['securitySchemes'][0]['scopes'], true),
+    'Recovery must disclose the scope needed for state transitions');
 $public = json_decode(file_get_contents("$root/standalone-gateway/public-tools.json"), false, 512, JSON_THROW_ON_ERROR);
 foreach ($public as $name => $tool) {
     demand($tool->name === $name && isset($tools[$name]), "Unknown public tool $name");
-    foreach (['inputSchema','outputSchema','annotations'] as $field) {
+    foreach (['title','description','inputSchema','outputSchema','annotations','securitySchemes','_meta'] as $field) {
         demand(isset($tool->$field) && json_encode($tool->$field, JSON_THROW_ON_ERROR)
             === json_encode($tools[$name][$field], JSON_THROW_ON_ERROR), "Gateway contract drift in $name.$field");
     }

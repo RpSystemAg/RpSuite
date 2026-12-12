@@ -3,7 +3,7 @@ Contributors: prstudio
 Requires at least: 6.5
 Requires PHP: 8.3
 Tested up to: 7.2
-Stable tag: 2.0.65
+Stable tag: 2.0.66
 License: GPLv2 or later
 
 PR STUDIO Unified Control 2.0.0 is the WordPress/WooCommerce control plane for RpSuite. Browser tasks are leased only to the `browser_executor` pool; RP Local Agent is the durable local supervisor/execution plane and the Browser Extension is the executor for the user's real Chrome/Edge profile.
@@ -25,6 +25,9 @@ WordPress persists owned jobs, leases, checkpoints, Browser-task correlation and
 For explicit Chrome/Edge/real-browser requests, the Browser Extension controls only deterministically owned tabs in the user's existing browser/profile through the RP Playwright compatibility bridge. Supported Playwright actions are handed once to RP Local Agent; resident/raw CDP paths remain only for explicitly retained specialized semantics. If the required real-browser bridge/profile is unavailable, execution fails closed rather than silently substituting a managed Chromium.
 
 == Changelog ==
+
+= 2.0.66 =
+* Align recovery annotations, scopes and offline discovery with the live MCP tool definitions.
 
 = 2.0.65 =
 * Preserve work evidence across concurrent admissions and receipt failures. Reconcile selected commerce, term, order note and site identity updates by independent readback.

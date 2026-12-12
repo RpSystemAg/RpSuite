@@ -1,7 +1,7 @@
 # RpSuite
 
-> **Candidato rebuilt.59 per il collaudo isolato.** La deroga sperimentale della .58 è scaduta. La promozione richiede la copertura operativa e tutte le verifiche di distribuzione.
-> WordPress 2.0.65 include il gateway e i nuovi controlli sul recupero. Chrome 2.0.31 aggiorna la presenza del bridge. Local distingue il pairing salvato dalla raggiungibilità. RpConnector portatile 1.0.10 richiede la configurazione per il proprio sito.
+> **Candidato rebuilt.60 per il collaudo isolato.** La deroga sperimentale della .58 è scaduta. La promozione richiede la copertura operativa e tutte le verifiche di distribuzione.
+> WordPress 2.0.66 include il gateway e i nuovi controlli sul recupero. Chrome 2.0.31 aggiorna la presenza del bridge. Local distingue il pairing salvato dalla raggiungibilità. RpConnector portatile 1.0.10 richiede la configurazione per il proprio sito.
 
 Scarica l'intera cartella da **Code → Download ZIP**. La distribuzione espone sempre queste voci nella cartella principale.
 
@@ -16,7 +16,7 @@ Se parti da zero, segui la [guida di prima installazione con screenshot](https:/
 | `RpConnector-ChatGPT.zip` | Pacchetto di partenza per il generatore ChatGPT. Configuralo per il tuo sito prima di caricarlo. |
 | `RpSuite-Local.exe` | Avvia il launcher dalla cartella estratta. |
 
-`Dipendenze/RELEASE-SOURCE.txt` identifica il commit della distribuzione. `Dipendenze/SHA256SUMS.txt` contiene gli hash dei file. I [sorgenti e i test esatti della distribuzione](https://github.com/RpSystemAg/RpSuite/blob/RpConnectorSystem/Dipendenze/RpSuite-sorgenti-rebuilt.59.zip) sono inclusi nella stessa pagina, dentro Dipendenze.
+`Dipendenze/RELEASE-SOURCE.txt` identifica il commit della distribuzione. `Dipendenze/SHA256SUMS.txt` contiene gli hash dei file. I [sorgenti e i test esatti della distribuzione](https://github.com/RpSystemAg/RpSuite/blob/RpConnectorSystem/Dipendenze/RpSuite-sorgenti-rebuilt.60.zip) sono inclusi nella stessa pagina, dentro Dipendenze.
 
 ## Regola di pubblicazione e manutenzione
 

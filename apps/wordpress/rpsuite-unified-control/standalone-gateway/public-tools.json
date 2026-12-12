@@ -2,7 +2,7 @@
   "prstudio_command": {
     "name": "prstudio_command",
     "title": "RpSuite exact structured execution",
-    "description": "Execute exact structured operations. Isolated browser: local.playwright.launch/navigate/observe/click/fill/press/close; keep local_browser_ref and local_agent_device_id. Click/press: args.postcondition with selector and text; observe: read_only=true. For authorized PC paths use Local first: local.status, local.fs.read, local.fs.list, local.analysis.file, local.process.read/status/list. For page diagnostics choose browser.studio.page_health, debug_capture, inspect_element, responsive_matrix or site_scan with the browser.studio. prefix. For repeated multi-step work first search prstudio_workflow and the Local workflow registry. Continue with the original job handle.",
+    "description": "Execute exact structured operations. Isolated browser: local.playwright.launch/navigate/observe/click/fill/press/close; keep local_browser_ref and local_agent_device_id.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1298,8 +1298,8 @@
   },
   "prstudio_recover": {
     "name": "prstudio_recover",
-    "title": "Inspect interrupted RpSuite work",
-    "description": "Read the original job/task or work via work_status. For a pending Rank Math redirect, use finalize_redirect with the same work_id to verify the provider and public HTTP response and finalize the work.",
+    "title": "Inspect or reconcile interrupted RpSuite work",
+    "description": "Inspect with work_status. Authorized cancellation or closure may discard rollback data. For pending Rank Math redirects use finalize_redirect with the same work_id.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1567,22 +1567,24 @@
       {
         "type": "oauth2",
         "scopes": [
-          "prstudio.read"
+          "prstudio.read",
+          "prstudio.write"
         ]
       }
     ],
     "annotations": {
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
     },
     "_meta": {
       "securitySchemes": [
         {
           "type": "oauth2",
           "scopes": [
-            "prstudio.read"
+            "prstudio.read",
+            "prstudio.write"
           ]
         }
       ],

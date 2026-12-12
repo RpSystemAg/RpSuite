@@ -11,15 +11,15 @@ DisableDirPage=yes
 UsePreviousAppDir=no
 PrivilegesRequired=admin
 ArchitecturesInstallIn64BitMode=x64compatible
-OutputBaseFilename=RpSuite-Upgrade-ProgramFiles-3.1.0.83-rebuilt.59
+OutputBaseFilename=RpSuite-Upgrade-ProgramFiles-3.1.0.83-rebuilt.60
 #else
 AppId={{396781E3-2868-4A5D-ABDA-A3BE86726DB2}
 AppName=RpSuite Local
 DefaultDirName={%LOCALAPPDATA}\Programs\RpSuite Local
 PrivilegesRequired=lowest
-OutputBaseFilename=RpSuite-Setup-3.1.0.83-rebuilt.59
+OutputBaseFilename=RpSuite-Setup-3.1.0.83-rebuilt.60
 #endif
-AppVersion=3.1.0.83-rebuilt.59
+AppVersion=3.1.0.83-rebuilt.60
 AppPublisher=RpSystem
 DefaultGroupName=RpSuite
 DisableProgramGroupPage=yes
