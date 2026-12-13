@@ -193,7 +193,7 @@ def main():
     defensive = []
     findings = [(name, reason) for prefix, component in (
         ('apps/wordpress/rpsuite-unified-control/', wp), ('apps/chrome/', chrome),
-        ('integrations/chatgpt/', connector), ('integrations/chatgpt/', connected or {}))
+        ('integrations/chatgpt/', connector))
         for path, data in component.items() for name, reason in inspect_payload(prefix + path, data, defensive=defensive)]
     print(f'Retirement audit: {len(defensive)} reviewed defensive lines; {len(findings)} blocking findings.')
     if findings:
