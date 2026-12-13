@@ -1364,7 +1364,7 @@
       ]
     },
     "operation:wordpress_abilities|pr-studio/execute-native-ability": {
-      "scope": "real WordPress 7.1.5 native execution pipeline in isolated SQL fixture; synthetic target and administrator denial",
+      "scope": "real WordPress 7.1.5 native execution pipeline in isolated SQL fixture; read-only PR STUDIO target and anonymous denial",
       "proofs": [
         {
           "check": "availability",

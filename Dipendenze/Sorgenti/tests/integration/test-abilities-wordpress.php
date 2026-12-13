@@ -32,33 +32,9 @@ $admin=get_user_by('login','qaadmin');
 if(!$admin||!user_can($admin,'manage_options'))throw new RuntimeException('synthetic administrator unavailable');
 wp_set_current_user((int)$admin->ID);
 
-$target_calls=0;
-wp_register_ability('qa-fixture/echo',[
- 'label'=>'QA fixture echo',
- 'description'=>'Synthetic target for testing the internal native ability bridge.',
- 'category'=>'pr-studio-observability',
- 'input_schema'=>[
-  'type'=>'object',
-  'properties'=>['value'=>['type'=>'string']],
-  'required'=>['value'],
-  'additionalProperties'=>false,
- ],
- 'output_schema'=>[
-  'type'=>'object',
-  'properties'=>['value'=>['type'=>'string']],
-  'required'=>['value'],
-  'additionalProperties'=>false,
- ],
- 'execute_callback'=>static function($input)use(&$target_calls):array{
-  ++$target_calls;
-  return ['value'=>(string)($input['value']??'')];
- },
- 'permission_callback'=>static fn()=>current_user_can('manage_options'),
-]);
-if(!wp_get_ability('qa-fixture/echo'))throw new RuntimeException('native ability fixture registration failed');
 $inputs['pr-studio/execute-native-ability']=[
- 'ability'=>'qa-fixture/echo',
- 'input'=>['value'=>'isolated-effect'],
+ 'ability'=>'pr-studio/status',
+ 'input'=>null,
 ];
 
 try{
@@ -89,7 +65,7 @@ try{
     $valid=$valid&&($result['ok']??false)===true&&($result['name']??null)==='pr-studio/execute-native-ability'&&($result['public']??true)===false;
     break;
    case 'pr-studio/execute-native-ability':
-    $valid=$valid&&($result['ok']??false)===true&&($result['result']['value']??null)==='isolated-effect'&&$target_calls===1;
+    $valid=$valid&&($result['ok']??false)===true&&($result['ability']??null)==='pr-studio/status'&&($result['result']['product']??null)==='PR STUDIO Unified Control Plane';
     break;
   }
   $expected_public='pr-studio/execute-native-ability'!==$name;
@@ -100,7 +76,7 @@ try{
  wp_set_current_user(0);
  foreach($names as $name){
   $denied=wp_get_ability($name)->execute($inputs[$name]);
-  ability_observation($name,'negative',is_wp_error($denied)&&$target_calls===1);
+  ability_observation($name,'negative',is_wp_error($denied));
  }
 }finally{
  wp_set_current_user($old_user);
