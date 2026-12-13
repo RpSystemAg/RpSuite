@@ -11432,13 +11432,21 @@ async function executeKnownContractAction(state, step) {
     const frames = screencastBuffers.get(tabId) || [];
     const capturedFrameCount = screencastSeen.get(tabId) || frames.length;
     const droppedFrameCount = Math.max(0,capturedFrameCount-frames.length);
-    let recordingArtifact = null, video = null;
+    let recordingArtifact = null, video = null, lastFrameArtifact = null;
+    const frameHashes = [];
     try {
+      for (const frame of frames.slice(-30)) frameHashes.push(await sha256Text(frame.data || ""));
+      const last = frames.at(-1);
+      if (last?.data) {
+        const {width,height,verified} = await measureCapturedImage(last.data);
+        if (verified) lastFrameArtifact = await storeScreenshotArtifact({tabId,dataUrl:"data:image/png;base64,"+last.data,width,height,captureMode:"cdp_screencast_frame"},state,null);
+        else lastFrameArtifact = {persisted:false,verified:false,code:"screencast_frame_dimensions"};
+      }
       video = await encodeScreencastWebm(frames);
       recordingArtifact = await storeBrowserEvidence(video.bytes, "video/webm", state);
-      return { tabId, action, sessionId:session.id, recording:false, mode:"cdp_screencast_webm", frameCount:video.frameCount, capturedFrameCount, droppedFrameCount, durationMs:video.durationMs, width:video.width, height:video.height, audio:false, videoContainerProduced:true, recordingArtifact, verified:recordingArtifact.verified && droppedFrameCount===0, degraded:!recordingArtifact.verified || droppedFrameCount>0, completeRecording:droppedFrameCount===0 && recordingArtifact.verified };
+      return { tabId, action, sessionId:session.id, recording:false, mode:"cdp_screencast_webm", frameCount:video.frameCount, capturedFrameCount, droppedFrameCount, durationMs:video.durationMs, width:video.width, height:video.height, audio:false, videoContainerProduced:true, recordingArtifact, lastFrameArtifact, frameHashes, verified:recordingArtifact.verified && droppedFrameCount===0, degraded:!recordingArtifact.verified || droppedFrameCount>0, completeRecording:droppedFrameCount===0 && recordingArtifact.verified };
     } catch(error) {
-      return {tabId,action,sessionId:session.id,recording:false,mode:"cdp_screencast_webm",frameCount:frames.length,capturedFrameCount,droppedFrameCount,videoContainerProduced:Boolean(video),verified:false,degraded:true,error:serializeError(error)};
+      return {tabId,action,sessionId:session.id,recording:false,mode:"cdp_screencast_webm",frameCount:frames.length,capturedFrameCount,droppedFrameCount,videoContainerProduced:Boolean(video),recordingArtifact,lastFrameArtifact,frameHashes,verified:false,degraded:true,error:serializeError(error)};
     } finally { screencastBuffers.delete(tabId); screencastSeen.delete(tabId); await closeRuntimeSession(tabId,"video",session.id); }
   }
 

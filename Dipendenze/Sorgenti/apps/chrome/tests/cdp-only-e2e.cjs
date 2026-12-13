@@ -10,8 +10,20 @@ const screencastOnly = process.env.RPSUITE_TEST_SCREENCAST === 'only';
 const transferOnly = process.env.RPSUITE_TEST_DOWNLOAD_BYTES === 'only';
 const transferBytes = transferOnly ? Buffer.from(Array.from({length:1024*1024},(_,i)=>(i * 13 + (i >> 7)) & 255)) : null;
 const baselineUploads = [];
+const evidenceUploads = [];
 let rejectBaselineWidth = 0;
 function serveBaselineArtifact(req, res) {
+  if (req.url === '/artifact/browser-evidence' && req.method === 'POST') {
+    res.setHeader('Content-Type','application/json');const chunks=[];
+    req.on('data',chunk=>chunks.push(chunk));
+    req.on('end',()=>{
+      const body=JSON.parse(Buffer.concat(chunks).toString('utf8')),bytes=Buffer.from(body.data,'base64');
+      const sha256=require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+      assert.equal(body.sha256,sha256);assert.equal(body.lease_token,'fixture-lease');assert.equal(body.task_id,'fixture-task');
+      assert.equal(body.mime_type,'video/webm');assert.equal(bytes.subarray(0,4).toString('hex'),'1a45dfa3');
+      evidenceUploads.push({bytes,sha256});res.end(JSON.stringify({artifact_id:sha256.slice(0,32),mime_type:body.mime_type,sha256,bytes:bytes.length,persisted:true,verified:true}));
+    });return true;
+  }
   if (req.url !== '/artifact/screenshot') return false;
   res.setHeader('Content-Type', 'application/json');
   if (req.method === 'GET') {
@@ -174,16 +186,7 @@ const page=await ctx.newPage();await page.goto(url);
 console.log('Fixture created',page.id);
 let tabId=await worker.evaluate(async id=>{await testEngine.registerOwnedTab(id);return id},page.id);
 const call=(action,args={})=>worker.evaluate(async ({tabId,action,args})=>testEngine.runDomAction(tabId,action,args),{tabId,action,args});
-const realVideo=await worker.evaluate(async()=>{
-  const canvas=new OffscreenCanvas(64,48),ctx=canvas.getContext('2d');const frames=[];
-  for(const [i,color] of ['red','blue','green'].entries()){ctx.fillStyle=color;ctx.fillRect(0,0,64,48);const blob=await canvas.convertToBlob({type:'image/png'});frames.push({data:testEngine.evidenceBase64(new Uint8Array(await blob.arrayBuffer())),at:1000+i*200})}
-  const out=await testEngine.encodeScreencastWebm(frames);return {base64:testEngine.evidenceBase64(out.bytes),width:out.width,height:out.height,durationMs:out.durationMs};
-});
-const decodedVideo=await page.evaluate(async data=>{const video=document.createElement('video');video.muted=true;video.preload='auto';const loaded=new Promise((resolve,reject)=>{video.onloadeddata=resolve;video.onerror=()=>reject(Error('WebM decode failed'));setTimeout(()=>reject(Error('WebM decode timeout')),8000)});video.src='data:video/webm;base64,'+data.base64;await loaded;return {width:video.videoWidth,height:video.videoHeight,duration:video.duration} },realVideo);
-require('node:assert/strict').equal(decodedVideo.width,64);
-require('node:assert/strict').equal(decodedVideo.height,48);
-require('node:assert/strict').ok(Number.isFinite(decodedVideo.duration)&&decodedVideo.duration>=0.4);
-console.log('Resident WebM: real Chrome PNG encoding and browser video decoding passed');
+
 
 const check=async(name,fn)=>{try {await fn();results.push({name,status:'passed'});console.log('PASS',name)}catch(e){results.push({name,status:'failed',error:String(e.stack||e)});console.error('FAIL',name,e.message)}};
 const profile=(family,operation,args={})=>worker.evaluate(async ({family,operation,args})=>globalThis.__RPSUITE_EXECUTE_ACTION__({action:'prstudio_command',arguments:{domain:'browser',operation:family,facet:operation,args}}),{family,operation,args});
@@ -243,16 +246,29 @@ if (screencastOnly) await check('CDP screencast delivers its last PNG with a ver
     await chrome.storage.local.set({prstudioConfig:{apiBase:origin, siteUrl:origin, deviceKey:'fixture'}});
   }, new URL(url).origin);
   const action = (name, args = {}) => worker.evaluate(({tabId,name,args}) => testEngine.__test.executeKnownContractAction(
-    {tabId,arguments:{}}, {type:'contract_action',action:name,tabId,args}
+    {tabId,taskId:'fixture-task',leaseToken:'fixture-lease',arguments:{}}, {type:'contract_action',action:name,tabId,args}
   ), {tabId,name,args});
   try {
     const started = await action('playwright_start_video');
+    const realVideo=await worker.evaluate(async()=>{
+      const canvas=new OffscreenCanvas(64,48),ctx=canvas.getContext('2d');const frames=[];
+      for(const [i,color] of ['red','blue','green'].entries()){ctx.fillStyle=color;ctx.fillRect(0,0,64,48);const blob=await canvas.convertToBlob({type:'image/png'});frames.push({data:testEngine.evidenceBase64(new Uint8Array(await blob.arrayBuffer())),at:1000+i*200})}
+      const out=await testEngine.encodeScreencastWebm(frames);return {base64:testEngine.evidenceBase64(out.bytes),width:out.width,height:out.height,durationMs:out.durationMs};
+    });
+    const decodedVideo=await page.evaluate(async data=>{const video=document.createElement('video');video.muted=true;video.preload='auto';const loaded=new Promise((resolve,reject)=>{video.onloadeddata=resolve;video.onerror=()=>reject(Error('WebM decode failed'));setTimeout(()=>reject(Error('WebM decode timeout')),8000)});video.src='data:video/webm;base64,'+data.base64;await loaded;return {width:video.videoWidth,height:video.videoHeight,duration:video.duration} },realVideo);
+    require('node:assert/strict').equal(decodedVideo.width,64);
+    require('node:assert/strict').equal(decodedVideo.height,48);
+    require('node:assert/strict').ok(Number.isFinite(decodedVideo.duration)&&decodedVideo.duration>=0.4);
+    console.log('Resident WebM: real Chrome PNG encoding and browser video decoding passed');
     assert.equal(started.recording, true);
     await page.evaluate(() => { document.body.style.background = 'rgb(35, 54, 96)'; });
     await wait(350);
     const stopped = await action('playwright_stop_video', {sessionId:started.sessionId});
     assert.ok(stopped.frameCount > 0);
     assert.equal(stopped.sessionId, started.sessionId);
+    assert.equal(stopped.videoContainerProduced,true,JSON.stringify(stopped));
+    assert.equal(stopped.recordingArtifact?.verified,true,JSON.stringify(stopped.recordingArtifact));
+    assert.equal(stopped.recordingArtifact.sha256,evidenceUploads.at(-1)?.sha256);
     assert.equal(stopped.lastFrameArtifact?.verified, true, JSON.stringify(stopped.lastFrameArtifact));
     assert.equal(stopped.lastFrameArtifact.sha256, baselineUploads.at(-1)?.sha256);
     assert.deepEqual([stopped.lastFrameArtifact.width, stopped.lastFrameArtifact.height],
@@ -498,7 +514,7 @@ await check('legacy runtime ref and missing target fail closed',async()=>{await 
 await check('disabled fill never changes locked input',async()=>{await assert.rejects(call('fill',{selector:'#disabled',value:'overwrite'}));assert.equal(await page.locator('#disabled').inputValue(),'locked')});
 await check('same-document SPA replacement rebinds unique persistent ref',async()=>{const s=await call('page_snapshot',{includeInteractive:true,maxItems:100});const row=s.interactive.find(e=>e.accessibleName==='Increment');assert.ok(row);await page.evaluate(()=>{const old=document.querySelector('#counter'),b=old.cloneNode(true);old.replaceWith(b)});const located=await call('locate',{targetRef:row.targetRef});assert.equal(located.element.targetRef,row.targetRef);assert.equal(located.match.strategy,'cdp_semantic_rebind')});
 await check('ambiguous SPA replacement fails closed',async()=>{const s=await call('page_snapshot',{includeInteractive:true,maxItems:100});const row=s.interactive.find(e=>e.accessibleName==='Increment');await page.evaluate(()=>{const b=document.querySelector('#counter');b.replaceWith(b.cloneNode(true),b.cloneNode(true))});await assert.rejects(call('locate',{targetRef:row.targetRef}))});
-await check('Chrome keeps the required APIs and limits host access to HTTP(S)',async()=>{const live=await worker.evaluate(()=>({manifest:chrome.runtime.getManifest(),apis:{history:!!chrome.history,bookmarks:!!chrome.bookmarks,downloads:!!chrome.downloads,debugger:!!chrome.debugger,nativeMessaging:typeof chrome.runtime.connectNative==='function',tabGroups:!!chrome.tabGroups,notifications:!!chrome.notifications}}));for(const p of ['debugger','history','bookmarks','downloads','notifications','nativeMessaging','tabGroups'])assert.ok(live.manifest.permissions.includes(p));assert.deepEqual(live.manifest.host_permissions,['http://*/*','https://*/*']);assert.ok(live.manifest.background.service_worker);assert.ok(Object.values(live.apis).every(Boolean))});
+await check('Chrome keeps the required APIs and limits host access to HTTP(S)',async()=>{const live=await worker.evaluate(()=>({manifest:chrome.runtime.getManifest(),apis:{history:!!chrome.history,bookmarks:!!chrome.bookmarks,downloads:!!chrome.downloads,debugger:!!chrome.debugger,tabGroups:!!chrome.tabGroups,notifications:!!chrome.notifications}}));for(const p of ['debugger','history','bookmarks','downloads','notifications','tabGroups'])assert.ok(live.manifest.permissions.includes(p));assert.ok(!live.manifest.permissions.includes('nativeMessaging'));assert.deepEqual(live.manifest.host_permissions,['http://*/*','https://*/*']);assert.ok(live.manifest.background.service_worker);assert.ok(Object.values(live.apis).every(Boolean))});
 await check('profile history add/search/visits/delete through resident command bridge',async()=>{const target=url+'history-only';let r=await profile('history','add',{url:target});assert.equal(r.verified,true);assert.equal(r.applicationAccepted,true);r=await profile('history','search',{text:target,limit:10});assert.ok(r.result.items.some(i=>i.url===target));r=await profile('history','visits',{url:target});assert.ok(r.result.visits.length);r=await profile('history','delete_url',{url:target});assert.equal(r.verified,true);r=await profile('history','visits',{url:target});assert.equal(r.result.visits.length,0)});
 await check('bookmarks create/get/search/update/move/remove with readback',async()=>{const roots=(await profile('bookmarks','children',{parentId:'0'})).result.nodes;const parentId=roots.find(n=>!n.unmodifiable).id;const first=(await profile('bookmarks','create',{parentId,title:'RpSuite fixture folder'})).result.node;const second=(await profile('bookmarks','create',{parentId,title:'RpSuite destination'})).result.node;let bookmark;try{let r=await profile('bookmarks','create',{parentId:first.id,title:'RpSuite fixture link',url});assert.equal(r.verified,true);bookmark=r.result.node;assert.equal((await profile('bookmarks','get',{id:bookmark.id})).result.nodes[0].url,url);r=await profile('bookmarks','update',{id:bookmark.id,title:'RpSuite changed title'});assert.equal(r.verified,true);assert.ok((await profile('bookmarks','search',{query:'RpSuite changed title'})).result.nodes.some(n=>n.id===bookmark.id));r=await profile('bookmarks','move',{id:bookmark.id,parentId:second.id});assert.equal(r.verified,true);r=await profile('bookmarks','remove',{id:bookmark.id});assert.equal(r.verified,true);bookmark=null;}finally{if(bookmark)await profile('bookmarks','remove',{id:bookmark.id}).catch(()=>{});for(const folder of [first,second])assert.equal((await profile('bookmarks','remove',{id:folder.id})).verified,true)}});
 await check('native download start/search/status writes only test directory',async()=>{const r=await profile('downloads','start',{url:url+'download',filename:'rpsuite-fixture.txt'});assert.equal(r.verified,true);const id=r.result.download_id;let item;for(let i=0;i<50;i++){item=(await profile('downloads','status',{id})).result.item;if(item.state==='complete')break;await wait(100)}assert.equal(item.state,'complete');assert.ok(path.resolve(item.filename).startsWith(path.resolve(scratch,'downloads')+path.sep));assert.equal(fs.readFileSync(item.filename,'utf8'),'fixture bytes');assert.ok((await profile('downloads','search',{query:url+'download'})).result.items.some(d=>d.id===id))});
