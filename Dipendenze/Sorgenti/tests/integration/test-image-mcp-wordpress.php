@@ -121,6 +121,12 @@ $unredacted=str_replace('Layout','private-token',$trace);
 verify_image_wire(is_wp_error($store('application/json',$unredacted,hash('sha256',$unredacted),$lease)),'server rejects unredacted trace labels');
 $traceReceipt=$store('application/json',$trace,hash('sha256',$trace),$lease);
 verify_image_wire(is_array($traceReceipt)&&$traceReceipt['verified'],'redacted trace stored with digest');
+// A final screenshot and another capture must not invalidate video/trace references.
+$finalShot=PRSTUDIO_UC_Artifacts::store($device,'data:image/jpeg;base64,'.base64_encode($raw),['task_id'=>$videoId]);
+$nextShot=PRSTUDIO_UC_Artifacts::store($device,'data:image/jpeg;base64,'.base64_encode($raw),['task_id'=>$videoId]);
+verify_image_wire(is_array($finalShot)&&is_array($nextShot),'subsequent screenshots persist');
+verify_image_wire(is_wp_error(PRSTUDIO_UC_Artifacts::read_for_mcp($artifact['artifact_id'])),'oldest screenshot still obeys its two-item quota');
+verify_image_wire(is_array(PRSTUDIO_UC_Artifacts::read_for_mcp($finalShot['artifact_id']))&&is_array(PRSTUDIO_UC_Artifacts::read_for_mcp($nextShot['artifact_id'])),'two newest screenshots retained independently of recording and trace');
 PRSTUDIO_UC_Job_Engine::complete_browser_task($videoId,$lease,['verified'=>true,'ok'=>true,'recordingArtifact'=>$videoReceipt,'traceArtifact'=>$traceReceipt],$device);
 $packet=$formatter->invoke(null,['status'=>'completed','task_id'=>$videoId,'recordingArtifact'=>$videoReceipt,'traceArtifact'=>$traceReceipt],'prstudio_job','',$auth);
 $links=$packet['structuredContent']['browser_evidence_delivery']??[];

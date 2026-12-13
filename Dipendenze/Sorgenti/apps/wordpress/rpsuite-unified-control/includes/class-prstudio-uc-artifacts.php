@@ -134,6 +134,8 @@ final class PRSTUDIO_UC_Artifacts {
 			'min_free_bytes' => self::MIN_FREE_BYTES,
 			'ttl_seconds' => self::TTL,
 			'keep_per_device' => self::KEEP_PER_DEVICE,
+			'keep_per_evidence_type' => self::KEEP_PER_DEVICE,
+			'max_artifacts_per_device' => 3 * self::KEEP_PER_DEVICE,
 			'accepted_mime_types' => array( 'image/png', 'image/jpeg', 'image/webp' ),
 			'browser_evidence_mime_types' => array( 'video/webm', 'application/json' ),
 			'storage' => 'system_temp_ephemeral',
@@ -143,16 +145,24 @@ final class PRSTUDIO_UC_Artifacts {
 	private static function prune_device( string $device_uuid, int $keep = self::KEEP_PER_DEVICE, string $new_id = '' ): void {
 		$ids = self::read_device_index( $device_uuid );
 		if ( '' !== $new_id ) { array_unshift( $ids, $new_id ); }
+		// A final screenshot must not evict an unread recording or trace.
+		// Preserve the existing screenshot quota and apply it independently to each evidence type.
+		$keep = max( 1, $keep );
+		$counts = array( 'image'=>0, 'video/webm'=>0, 'application/json'=>0 );
 		$valid = array();
 		foreach ( array_values( array_unique( $ids ) ) as $id ) {
-			if ( is_file( self::meta_path_id( $id ) ) ) { $valid[] = $id; }
-		}
-		$keep = max( 1, $keep );
-		foreach ( array_slice( $valid, $keep ) as $id ) {
 			$meta = self::read_meta( $id );
-			self::unlink_artifact( $id, $meta );
+			if ( ! is_array( $meta ) || ( $meta['device_uuid'] ?? '' ) !== $device_uuid ) { continue; }
+			$mime = (string) ( $meta['mime_type'] ?? '' );
+			$group = in_array( $mime, array( 'video/webm', 'application/json' ), true ) ? $mime : 'image';
+			if ( $counts[$group] >= $keep ) {
+				self::unlink_artifact( $id, $meta );
+				continue;
+			}
+			$counts[$group]++;
+			$valid[] = $id;
 		}
-		self::write_device_index( $device_uuid, array_slice( $valid, 0, $keep ) );
+		self::write_device_index( $device_uuid, $valid );
 	}
 
 	public static function store( string $device_uuid, string $data_url, array $context = array() ) {

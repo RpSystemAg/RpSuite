@@ -9830,8 +9830,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-artifacts.php",
-      "bytes": 25735,
-      "sha256": "91304bcd058257dea93fccab8f0fe20ee357ce39807d126edee3a4c2a2766f73"
+      "bytes": 26278,
+      "sha256": "02a4fd43d1fb2ef5f6c92309c64cb597c49e06ad0a77d9233e6446fa7778ac68"
     },
     {
       "path": "includes/class-prstudio-uc-audit-trail.php",
