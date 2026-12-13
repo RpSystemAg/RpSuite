@@ -1188,6 +1188,209 @@
           "oracle": "real-isolated-mv3-screencast"
         }
       ]
+    },
+    "operation:wordpress_abilities|pr-studio/status": {
+      "scope": "real WordPress 7.1.5 abilities registry in isolated SQL fixture; synthetic administrator and anonymous caller",
+      "proofs": [
+        {
+          "check": "availability",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-abilities-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "pr-studio/status",
+            "stage": "availability",
+            "pass": true
+          }
+        },
+        {
+          "check": "negative",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-abilities-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "pr-studio/status",
+            "stage": "negative",
+            "pass": true
+          }
+        }
+      ]
+    },
+    "operation:wordpress_abilities|pr-studio/search-capabilities": {
+      "scope": "real WordPress 7.1.5 abilities registry in isolated SQL fixture; synthetic administrator and anonymous caller",
+      "proofs": [
+        {
+          "check": "availability",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-abilities-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "pr-studio/search-capabilities",
+            "stage": "availability",
+            "pass": true
+          }
+        },
+        {
+          "check": "negative",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-abilities-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "pr-studio/search-capabilities",
+            "stage": "negative",
+            "pass": true
+          }
+        }
+      ]
+    },
+    "operation:wordpress_abilities|pr-studio/describe-capability": {
+      "scope": "real WordPress 7.1.5 abilities registry in isolated SQL fixture; synthetic administrator and anonymous caller",
+      "proofs": [
+        {
+          "check": "availability",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-abilities-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "pr-studio/describe-capability",
+            "stage": "availability",
+            "pass": true
+          }
+        },
+        {
+          "check": "negative",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-abilities-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "pr-studio/describe-capability",
+            "stage": "negative",
+            "pass": true
+          }
+        }
+      ]
+    },
+    "operation:wordpress_abilities|pr-studio/search-workflows": {
+      "scope": "real WordPress 7.1.5 abilities registry in isolated SQL fixture; synthetic administrator and anonymous caller",
+      "proofs": [
+        {
+          "check": "availability",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-abilities-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "pr-studio/search-workflows",
+            "stage": "availability",
+            "pass": true
+          }
+        },
+        {
+          "check": "negative",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-abilities-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "pr-studio/search-workflows",
+            "stage": "negative",
+            "pass": true
+          }
+        }
+      ]
+    },
+    "operation:wordpress_abilities|pr-studio/search-native-abilities": {
+      "scope": "real WordPress 7.1.5 abilities registry in isolated SQL fixture; synthetic administrator and anonymous caller",
+      "proofs": [
+        {
+          "check": "availability",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-abilities-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "pr-studio/search-native-abilities",
+            "stage": "availability",
+            "pass": true
+          }
+        },
+        {
+          "check": "negative",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-abilities-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "pr-studio/search-native-abilities",
+            "stage": "negative",
+            "pass": true
+          }
+        }
+      ]
+    },
+    "operation:wordpress_abilities|pr-studio/describe-native-ability": {
+      "scope": "real WordPress 7.1.5 abilities registry in isolated SQL fixture; synthetic administrator and anonymous caller",
+      "proofs": [
+        {
+          "check": "availability",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-abilities-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "pr-studio/describe-native-ability",
+            "stage": "availability",
+            "pass": true
+          }
+        },
+        {
+          "check": "negative",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-abilities-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "pr-studio/describe-native-ability",
+            "stage": "negative",
+            "pass": true
+          }
+        }
+      ]
+    },
+    "operation:wordpress_abilities|pr-studio/execute-native-ability": {
+      "scope": "real WordPress 7.1.5 native execution pipeline in isolated SQL fixture; synthetic target and administrator denial",
+      "proofs": [
+        {
+          "check": "availability",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-abilities-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "pr-studio/execute-native-ability",
+            "stage": "availability",
+            "pass": true
+          }
+        },
+        {
+          "check": "negative",
+          "kind": "wordpress",
+          "group": "native-rest",
+          "phase": "test-abilities-wordpress",
+          "marker": "OBSERVATION",
+          "match": {
+            "op": "pr-studio/execute-native-ability",
+            "stage": "negative",
+            "pass": true
+          }
+        }
+      ]
     }
   }
 }
