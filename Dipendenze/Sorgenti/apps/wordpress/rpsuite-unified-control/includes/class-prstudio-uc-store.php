@@ -612,6 +612,12 @@ final class PRSTUDIO_UC_Store {
                 return $task;
 			}
 		}
+		if ( null !== $device_uuid ) {
+			$destination = self::device_by_uuid( $device_uuid );
+			if ( is_array( $destination ) && self::is_local_agent_device( $destination ) ) {
+				return array( 'ok'=>false, 'error'=>array( 'code'=>'prstudio_native_executor_retired', 'message'=>'New Local Agent tasks are disabled.' ), 'executed'=>false, 'mutated'=>false, 'retryable'=>false );
+			}
+		}
 		$encoded_arguments = self::encode_active_payload( $arguments );
 		if ( null === $encoded_arguments ) {
 			return array( 'ok'=>false, 'error'=>array( 'code'=>'task_payload_too_large', 'message'=>'Task arguments exceed the 512 KiB WordPress active-state cap; pass large content by bounded file/artifact reference instead.' ), 'max_bytes'=>self::MAX_PERSISTENT_JSON_BYTES );
@@ -831,6 +837,7 @@ final class PRSTUDIO_UC_Store {
 		$device = self::device_by_uuid( $device_uuid );
 		if ( ! is_array( $device ) || 'active' !== (string) ( $device['status'] ?? '' ) ) { return null; }
 		$executor_role = self::device_executor_role( $device );
+		if ( 'local_agent' === $executor_role ) { return null; }
 
 		$wpdb->query( 'START TRANSACTION' );
 		try {

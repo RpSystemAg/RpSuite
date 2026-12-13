@@ -199,13 +199,7 @@ final class PRSTUDIO_UC_REST {
 		// Device identity is assigned by the pairing flow; never persist a
 		// self-reported role, delegation relationship or executor privilege.
 		if ( 'rp_local_agent' === $client_type ) {
-			if ( ( '' !== $declared_role && 'local_agent' !== $declared_role )
-				|| ! empty( $capabilities['browserTaskExecutor'] )
-				|| ! empty( $capabilities['rpBrowserExtension'] )
-				|| ! empty( $capabilities['delegatedByLocalAgent'] ) ) {
-				return new WP_Error( 'prstudio_uc_pair_role_conflict', 'Local Agent pairing requests conflicting Browser privileges.', array( 'status'=>400 ) );
-			}
-			$role = 'local_agent';
+			return new WP_Error( 'prstudio_native_executor_retired', 'RP Local Agent is retired. Use the paired browser extension or an authorized WordPress operation.', array( 'status'=>410, 'retryable'=>false, 'executed'=>false, 'mutated'=>false ) );
 		} elseif ( in_array( $client_type, array( '', 'browser_extension', 'browser_executor' ), true ) ) {
 			if ( ( '' !== $declared_role && 'browser_executor' !== $declared_role )
 				|| ! empty( $capabilities['rpLocalAgent'] )
@@ -290,81 +284,8 @@ final class PRSTUDIO_UC_REST {
 	}
 
 	public static function delegate_browser_executor( WP_REST_Request $request ) {
-		$parent = (array) $request->get_param( '_prstudio_device' );
-		if ( ! PRSTUDIO_UC_Store::is_local_agent_device( $parent ) ) {
-			return new WP_Error( 'prstudio_browser_delegate_forbidden', 'Solo un RP Local Agent associato può autorizzare il Browser Executor locale.', array( 'status'=>403 ) );
-		}
-		$extension_id = strtolower( sanitize_text_field( (string) $request->get_param( 'extension_id' ) ) );
-		$profile_id = strtolower( sanitize_text_field( (string) $request->get_param( 'profile_instance_id' ) ) );
-		$browser_family = sanitize_key( (string) $request->get_param( 'browser_family' ) );
-		if ( ! preg_match( '/^[a-p]{32}$/', $extension_id ) ) {
-			return new WP_Error( 'prstudio_browser_extension_id_invalid', 'Extension ID non valido.', array( 'status'=>400 ) );
-		}
-		if ( ! preg_match( '/^[a-f0-9-]{36}$/', $profile_id ) ) {
-			return new WP_Error( 'prstudio_browser_profile_id_invalid', 'Browser profile instance ID non valido.', array( 'status'=>400 ) );
-		}
-		if ( ! in_array( $browser_family, array( 'chrome','edge','chromium' ), true ) ) { $browser_family = 'chromium'; }
-		$capabilities = array(
-			'rpBrowserExtension'=>true,
-			'deviceRole'=>'browser_executor',
-			'localTaskExecutor'=>false,
-			'browserTaskExecutor'=>true,
-			'extensionId'=>$extension_id,
-			'browserProfileInstanceId'=>$profile_id,
-			'browserFamily'=>$browser_family,
-			'delegatedByLocalAgent'=>(string) ( $parent['device_uuid'] ?? '' ),
-			'executorProtocolVersion'=>PRSTUDIO_UC_Browser_Protocol::EXECUTOR_PROTOCOL,
-		);
-		$previous_device_id = sanitize_text_field( (string) $request->get_param( 'previous_device_id' ) );
-		if ( '' !== $previous_device_id ) {
-			$previous = PRSTUDIO_UC_Store::device_by_uuid( $previous_device_id );
-			$previous_caps = is_array( $previous ) ? (array) ( $previous['capabilities'] ?? array() ) : array();
-			// The delegated browser executor belongs to an *exact* profile and
-			// extension. Parent ownership alone is insufficient for rotation.
-			$matching_parent = is_array( $previous ) && hash_equals(
-				(string) ( $parent['device_uuid'] ?? '' ),
-				(string) ( $previous_caps['delegatedByLocalAgent'] ?? '' )
-			);
-			$matching_extension = hash_equals( $extension_id,
-				(string) ( $previous_caps['extensionId'] ?? '' ) );
-			$matching_profile = hash_equals( $profile_id,
-				(string) ( $previous_caps['browserProfileInstanceId'] ?? '' ) );
-			$matching_family = hash_equals( $browser_family,
-				(string) ( $previous_caps['browserFamily'] ?? '' ) );
-			if ( ! $matching_parent || ! $matching_extension || ! $matching_profile || ! $matching_family
-				|| (string) ( $previous['status'] ?? '' ) !== 'active'
-				|| PRSTUDIO_UC_Store::device_executor_role( is_array( $previous ) ? $previous : array() ) !== 'browser_executor'
-				|| empty( $previous_caps['rpBrowserExtension'] ) ) {
-				return new WP_Error( 'prstudio_browser_delegate_previous_forbidden',
-					'Existing Browser Executor must match the same Local Agent, extension, profile and browser family.',
-					array( 'status'=>403 ) );
-			}
-			// Defer revocation until the replacement is durably readable.
-		}
-		$device = PRSTUDIO_UC_Store::create_device( sanitize_text_field( (string) ( $request->get_param( 'name' ) ?: 'RpSuite Browser' ) ), $capabilities );
-		if ( ! is_array( PRSTUDIO_UC_Store::device_by_key( (string) ( $device['device_key'] ?? '' ) ) ) ) {
-			return new WP_Error( 'prstudio_browser_delegate_insert_failed',
-				'Replacement Browser Executor could not be persisted; previous executor remains valid.',
-				array( 'status'=>503 ) );
-		}
-		if ( '' !== $previous_device_id && ! PRSTUDIO_UC_Store::revoke_device( $previous_device_id ) ) {
-			PRSTUDIO_UC_Store::revoke_device( (string) $device['device_id'] );
-			return new WP_Error( 'prstudio_browser_delegate_previous_revoke_failed',
-				'Previous Browser Executor could not be retired; new executor is not available.',
-				array( 'status'=>503 ) );
-		}
-		return array(
-			'ok'=>true,
-			'device_id'=>$device['device_id'],
-			'device_key'=>$device['device_key'],
-			'api_base'=>rest_url( self::NS ),
-			'canonical_url'=>class_exists( 'PRSTUDIO_UC_MCP_Auth_V5' ) ? PRSTUDIO_UC_MCP_Auth_V5::mcp_url() : rest_url( 'prstudio-unified/v1/mcp' ),
-			'version'=>PRSTUDIO_UC_VERSION,
-			'protocol_version'=>PRSTUDIO_UC_Contract::protocol_version(),
-			'browser_executor_protocol'=>PRSTUDIO_UC_Browser_Protocol::EXECUTOR_PROTOCOL,
-			'capabilities'=>$capabilities,
-			'root_identity'=>'wordpress_url_plus_pairing_via_paired_local_agent',
-		);
+		// Existing direct browser credentials are unaffected. No native parent may mint credentials.
+		return new WP_Error( 'prstudio_native_executor_retired', 'RP Local Agent is retired. Use the paired browser extension or an authorized WordPress operation.', array( 'status'=>410, 'retryable'=>false, 'executed'=>false, 'mutated'=>false ) );
 	}
 
 	/**
@@ -444,8 +365,9 @@ final class PRSTUDIO_UC_REST {
 	 * Clients that do not send `wait` get exactly the old behaviour, so an
 	 * unupgraded extension keeps working.
 	 */
-	public static function next_task( WP_REST_Request $request ): array {
+	public static function next_task( WP_REST_Request $request ) {
 		$device = (array) $request->get_param( '_prstudio_device' );
+		if ( PRSTUDIO_UC_Store::is_local_agent_device( $device ) ) { return new WP_Error( 'prstudio_native_executor_retired', 'RP Local Agent is retired. Use the paired browser extension or an authorized WordPress operation.', array( 'status'=>410, 'retryable'=>false, 'executed'=>false, 'mutated'=>false ) ); }
 		$device_uuid = (string) $device['device_uuid'];
 		// Presence needs minute resolution, not millisecond. Writing last_seen
 		// on every poll bought nothing and cost one UPDATE each time.

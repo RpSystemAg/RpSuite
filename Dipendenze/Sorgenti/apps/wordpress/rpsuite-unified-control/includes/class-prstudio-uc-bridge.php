@@ -251,64 +251,8 @@ final class PRSTUDIO_UC_Bridge {
     }
 
 	public static function dispatch_local( string $action, array $arguments = array() ) {
-        $normalized=self::normalize_local_browser_reference(strtolower(trim($action)),$arguments);
-        if (is_wp_error($normalized)) return $normalized;
-        $arguments=$normalized;
-        if(PRSTUDIO_UC_Execution_Guard::simulation($arguments))return array('ok'=>true,'status'=>'preflight','simulation'=>true,'executed'=>false,'mutated'=>false,'verified'=>false,'plan'=>array('action'=>$action,'arguments'=>$arguments),'task_id'=>'');
-        if(!class_exists('PRSTUDIO_UC_Command_Compiler'))require_once __DIR__.'/class-prstudio-uc-command-compiler.php';
-        $contract=PRSTUDIO_UC_Command_Compiler::compile(array('operation'=>$action));
-        $registry_reads=array('skill.list','skill.get','skill.match','workflow.list','workflow.get','subtask.list','desktop.observe','desktop.windows.list','desktop.monitors.list','desktop.uia.tree','desktop.uia.find','desktop.clipboard.get');
-        $registry_reads[] = 'local.playwright.observe';
-        $read_only=in_array(strtolower(trim($action)),$registry_reads,true)||(!empty($contract['compiled'])&&true===($contract['read_only']??false));
-        if(!$read_only){$guard=PRSTUDIO_UC_Execution_Guard::assert_write($arguments);if(is_wp_error($guard))return $guard;}
-        if(!empty($arguments['_prstudio_idempotency_key'])&&empty($arguments['idempotency_key']))$arguments['idempotency_key']=(string)$arguments['_prstudio_idempotency_key'];
-        if(!$read_only){$receipt=PRSTUDIO_UC_Request_Guard::lookup('/local-agent',$action,$arguments);if(null!==$receipt)return $receipt;}
-
-		$action = implode( '.', array_filter( array_map( 'sanitize_key', explode( '.', strtolower( trim( $action ) ) ) ), static fn( $part ) => '' !== $part ) );
-        if ( str_starts_with( $action, 'local.playwright.' ) ) {
-            if ( ! in_array( $action, array( 'local.playwright.launch', 'local.playwright.navigate', 'local.playwright.observe', 'local.playwright.click', 'local.playwright.fill', 'local.playwright.press', 'local.playwright.close' ), true ) ) {
-                return new WP_Error( 'prstudio_local_playwright_action_invalid', 'Unknown Local Playwright action.', array( 'status'=>400 ) );
-            }
-            if ( ! preg_match( '/^[a-f0-9]{64}$/D', (string) ( $arguments['_prstudio_owner_hash'] ?? '' ) ) ) {
-                return new WP_Error( 'prstudio_local_playwright_owner_required', 'An authenticated browser session owner is required.', array( 'status'=>403 ) );
-            }
-        }
-        // Legacy desktop write aliases bypass observed window/element binding.
-        // Reject these even for previously paired operators. desktop.bound is
-        // the sole state-changing desktop dispatch path.
-        if ( in_array($action,array(
-            'desktop.window.focus','desktop.window.move_resize','desktop.mouse',
-            'desktop.drag','desktop.hotkey','desktop.type','desktop.clipboard.set',
-            'desktop.uia.invoke','desktop.uia.set_value','desktop.uia.select',
-            'desktop.uia.scroll'),true) ) {
-            return new WP_Error('prstudio_local_desktop_unbound_denied',
-                'Use desktop.bound with an observed window fingerprint.',array('status'=>403));
-        }
-		// Session 20: permit the exact, audited Local registry/workflow opcodes.
-		// No arbitrary 'skill.*' or 'workflow.*' suffix is accepted.
-		$allowed_registry = array( 'skill.list', 'skill.get', 'skill.match', 'skill.register', 'skill.delete',
-			'workflow.list', 'workflow.get', 'workflow.register', 'workflow.delete', 'workflow.plan', 'workflow.execute', 'workflow.resume', 'subtask.list' );
-		$allowed_nonlocal = array( 'shell.exec','shell.start','process.spawn','process.stdin','process.stdout','process.stderr','process.wait','process.status','process.list','process.kill','session.list','session.attach','session.close','desktop.bound','desktop.observe','desktop.windows.list','desktop.monitors.list','desktop.window.focus','desktop.window.move_resize','desktop.mouse','desktop.drag','desktop.hotkey','desktop.type','desktop.clipboard.get','desktop.clipboard.set','desktop.uia.tree','desktop.uia.find','desktop.uia.invoke','desktop.uia.set_value','desktop.uia.select','desktop.uia.scroll','desktop.screenshot','desktop.record','playwright.launch','playwright.ensure_real_browser','playwright.connect_cdp','playwright.close' );
-		if ( '' === $action || ( ! str_starts_with( $action, 'local.' ) && ! in_array( $action, $allowed_nonlocal, true ) && ! in_array( $action, $allowed_registry, true ) ) ) {
-			return new WP_Error( 'prstudio_local_action_invalid', 'Local Agent action is not allowed by the local dispatch bridge.', array( 'status'=>400, 'action'=>$action ) );
-		}
-		$agents = method_exists( 'PRSTUDIO_UC_Store', 'dispatchable_local_agents' ) ? PRSTUDIO_UC_Store::dispatchable_local_agents() : array();
-		$requested = sanitize_text_field( (string) ( $arguments['device_id'] ?? $arguments['local_agent_device_id'] ?? '' ) );
-		$guard_arguments = $arguments;
-		unset( $arguments['device_id'], $arguments['local_agent_device_id'], $arguments['sync_wait_seconds'] );
-		$device_id = self::select_local_agent( $agents, $requested );
-		if ( is_wp_error( $device_id ) ) { return $device_id; }
-		$owner=(string)($arguments['_prstudio_owner_hash']??$arguments['_mcp_owner_hash']??$arguments['_client_id']??'server');
-        $idempotency=PRSTUDIO_UC_Idempotency::storage_key('local:'.$owner.':'.$action.':'.$device_id,PRSTUDIO_UC_Idempotency::explicit_key($arguments));
-        $plan_hash=PRSTUDIO_UC_Idempotency::plan_hash($action,$arguments);
-        unset($arguments['_prstudio_idempotency_key']);
-        $task = PRSTUDIO_UC_Store::create_task( $action, $arguments, $device_id, $idempotency, $plan_hash );
-		if ( ! is_array( $task ) || ! empty( $task['error'] ) || empty( $task['task_uuid'] ) ) {
-			return new WP_Error( 'prstudio_local_task_create_failed', 'Impossibile creare il task per RP Local Agent.', array( 'status'=>500, 'task'=>$task ) );
-		}
-        $response=self::local_task_response($task);
-        if(!$read_only)PRSTUDIO_UC_Request_Guard::remember('/local-agent',$action,$guard_arguments,$response);
-        return $response;
+		// Legacy receipts remain readable, but new native work must never reach the queue.
+		return new WP_Error( 'prstudio_native_executor_retired', 'RP Local Agent is retired. Use the paired browser extension or an authorized WordPress operation.', array( 'status'=>410, 'retryable'=>false, 'executed'=>false, 'mutated'=>false ) );
 	}
 
 	private static function select_local_agent( array $agents, string $requested ) {

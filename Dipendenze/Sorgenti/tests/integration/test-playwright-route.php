@@ -374,3 +374,11 @@ foreach (['fill','click','press'] as $verb) {
         check_playwright(!PRSTUDIO_UC_Verifier::standalone_lifecycle_receipt($changed,$result,$r)['ok'],"$verb dispatch alone is not verified");
     }
 }
+
+// Legacy Local receipt validation above is intentionally retained for historical tasks.
+foreach (['local.playwright.launch','local.fs.read','local.process.start','desktop.bound','workflow.execute'] as $retiredAction) {
+    $blocked = PRSTUDIO_UC_Bridge::dispatch_local($retiredAction, ['dry_run'=>true]);
+    check_playwright($blocked instanceof WP_Error && $blocked->code === 'prstudio_native_executor_retired'
+        && $blocked->data['status'] === 410 && $blocked->data['executed'] === false && $blocked->data['mutated'] === false,
+        'Local dispatch fails closed before queue or simulation for ' . $retiredAction);
+}
