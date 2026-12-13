@@ -8,7 +8,7 @@ import qa_functional_plan as functional
 import qa_inventory
 GROUPS={f"phase-files-{i}":f"test-phase-files-shard-{i}.php" for i in range(4)}
 FAMILIES={
- "legacy.content-seo.global-search.search-files":("55463b448d84d35f082159a863e52578e5c885c1bf7abbcbbf683275e7ad0",3501),
+ "legacy.content-seo.global-search.search-files":("55463b448d84d35f082159a863e52578f78e5c885c1bf7abbcbbf683275e7ad0",3501),
  "legacy.data-storage.files-manage.read":("d8bfd796b056fea70dbb50cdaf610ecf0431da6b0cbfaf1ebf8f0b20093a22d6",1825),
 }
 MARKER="QA_PHASE_BATCH "
