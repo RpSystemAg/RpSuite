@@ -108,57 +108,103 @@ const MAX_URL_REGEX_PATTERN_LENGTH = 256;
 const MAX_URL_REGEX_SUBJECT_LENGTH = 8192;
 const MAX_URL_REGEX_QUANTIFIERS = 8;
 
-export function assessUserUrlRegex(patternInput) {
+function parseUserUrlRegex(patternInput) {
   const pattern = String(patternInput || "");
   if (!pattern || pattern.length > MAX_URL_REGEX_PATTERN_LENGTH) return { safe: false, reason: pattern ? "pattern_too_large" : "empty_pattern" };
   if (!pattern.startsWith("^") || !pattern.endsWith("$")) return { safe: false, reason: "full_url_anchors_required" };
-  let escaped = false;
-  let inClass = false;
+  const end = pattern.length - 1;
+  const atoms = [];
   let quantifiers = 0;
   let unbounded = 0;
-  for (let i = 0; i < pattern.length; i += 1) {
-    const ch = pattern[i];
-    if (escaped) {
-      if (!inClass && /[1-9]/.test(ch)) return { safe: false, reason: "backreference_forbidden" };
-      escaped = false;
-      continue;
-    }
-    if (ch === "\\") { escaped = true; continue; }
-    if (inClass) { if (ch === "]") inClass = false; continue; }
-    if (ch === "[") { inClass = true; continue; }
+  for (let i = 1; i < end;) {
+    const start = i;
+    const ch = pattern[i++];
     if (ch === "(" || ch === ")" || ch === "|") return { safe: false, reason: "group_or_alternation_forbidden" };
-    if (ch === "*" || ch === "+") {
-      quantifiers += 1;
+    if ("^$*+?{}".includes(ch)) return { safe: false, reason: "unexpected_regex_operator" };
+    if (ch === "[") {
+      while (i < end && pattern[i] !== "]") i += pattern[i] === "\\" ? 2 : 1;
+      if (i >= end) return { safe: false, reason: "unterminated_escape_or_class" };
+      i++;
+    } else if (ch === "\\") {
+      if (i >= end) return { safe: false, reason: "unterminated_escape_or_class" };
+      const escaped = pattern[i++];
+      if (/[1-9]/.test(escaped) || (escaped === "0" && /[0-9]/.test(pattern[i] || ""))) {
+        return { safe: false, reason: "backreference_forbidden" };
+      }
+      if (escaped === "b" || escaped === "B") return { safe: false, reason: "word_boundary_unsupported" };
+      const size = { x: 2, u: 4, c: 1 }[escaped] || 0;
+      const suffix = pattern.slice(i, i + size);
+      if (size && (i + size > end || !(escaped === "c" ? /^[A-Za-z]$/.test(suffix) : /^[0-9a-f]+$/i.test(suffix)))) {
+        return { safe: false, reason: "invalid_character_escape" };
+      }
+      i += size;
+    }
+
+    // Compile one character predicate only. User quantifiers are interpreted
+    // by the bounded matcher below and never run in the JavaScript regex VM.
+    let predicate;
+    try { predicate = new RegExp("^(?:" + pattern.slice(start, i) + ")$"); }
+    catch { return { safe: false, reason: "invalid_regular_expression" }; }
+    let min = 1;
+    let max = 1;
+    const operator = pattern[i];
+    if (operator === "*" || operator === "+") {
+      min = operator === "*" ? 0 : 1;
+      max = Infinity;
       unbounded += 1;
       if (unbounded > 1) return { safe: false, reason: "multiple_unbounded_quantifiers" };
-    } else if (ch === "?") {
-      quantifiers += 1;
-    } else if (ch === "{") {
+      i++;
+    } else if (operator === "?") {
+      min = 0;
+      i++;
+    } else if (operator === "{") {
       const close = pattern.indexOf("}", i + 1);
       if (close < 0) return { safe: false, reason: "invalid_bounded_quantifier" };
       const body = pattern.slice(i + 1, close);
       const match = /^(\d{1,3})(?:,(\d{1,3}))?$/.exec(body);
       if (!match) return { safe: false, reason: "unbounded_or_invalid_brace_quantifier" };
-      const min = Number(match[1]);
-      const max = match[2] === undefined ? min : Number(match[2]);
+      min = Number(match[1]);
+      max = match[2] === undefined ? min : Number(match[2]);
       if (max < min || max > 128) return { safe: false, reason: "bounded_quantifier_too_large" };
+      i = close + 1;
+    }
+    if ("*+?{".includes(operator || "$")) {
       quantifiers += 1;
-      i = close;
+      if (pattern[i] === "?") { i++; quantifiers++; }
     }
     if (quantifiers > MAX_URL_REGEX_QUANTIFIERS) return { safe: false, reason: "too_many_quantifiers" };
+    atoms.push({ predicate, min, max });
   }
-  if (escaped || inClass) return { safe: false, reason: "unterminated_escape_or_class" };
-  try { new RegExp(pattern); } catch { return { safe: false, reason: "invalid_regular_expression" }; }
-  return { safe: true, reason: "safe_subset" };
+  return { safe: true, reason: "safe_subset", atoms };
+}
+
+export function assessUserUrlRegex(patternInput) {
+  const { safe, reason } = parseUserUrlRegex(patternInput);
+  return { safe, reason };
 }
 
 export function testUserUrlRegex(actualInput, patternInput) {
   const actual = String(actualInput || "");
-  const pattern = String(patternInput || "");
   if (actual.length > MAX_URL_REGEX_SUBJECT_LENGTH) return { matched: false, safe: false, reason: "subject_too_large" };
-  const assessment = assessUserUrlRegex(pattern);
-  if (!assessment.safe) return { matched: false, ...assessment };
-  return { matched: new RegExp(pattern).test(actual), ...assessment };
+  const { safe, reason, atoms } = parseUserUrlRegex(patternInput);
+  if (!safe) return { matched: false, safe, reason };
+  const size = actual.length + 1;
+  let reachable = new Uint8Array(size);
+  reachable[0] = 1;
+  for (const { predicate, min, max } of atoms) {
+    const prefix = new Uint16Array(size + 1);
+    for (let i = 0; i < size; i++) prefix[i + 1] = prefix[i] + reachable[i];
+    const next = new Uint8Array(size);
+    let matchingSince = 0;
+    for (let i = 0; i < size; i++) {
+      if (i > 0 && !predicate.test(actual[i - 1])) matchingSince = i;
+      const first = Math.max(matchingSince, i - max);
+      const last = i - min;
+      if (first <= last && prefix[last + 1] !== prefix[first]) next[i] = 1;
+    }
+    reachable = next;
+  }
+  return { matched: reachable[actual.length] === 1, safe, reason };
 }
 
 export function matchLiteralWildcard(actualInput, patternInput) {

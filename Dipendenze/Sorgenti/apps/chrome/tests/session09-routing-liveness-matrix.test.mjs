@@ -51,6 +51,17 @@ test('1000 unsafe URL regular expressions fail before execution',()=>{
  assert.equal(testUserUrlRegex('https://shop.example.test','example').safe,false);
 });
 
+test('bounded URL matching preserves character classes, escapes and repetition',()=>{
+ const pattern=String.raw`^https://shop[0-9]{1,3}\.example\.test/orders/\d+\?view=full$`;
+ assert.deepEqual(testUserUrlRegex('https://shop27.example.test/orders/912?view=full',pattern),
+  {matched:true,safe:true,reason:'safe_subset'});
+ assert.equal(testUserUrlRegex('https://shop1234.example.test/orders/912?view=full',pattern).matched,false);
+ assert.equal(testUserUrlRegex('https://shop3.example.test/orders/912?view=fuller',pattern).matched,false);
+ const repeated=String.raw`^https://example\.test/[a-z]{4,8}[a-z]{4,8}/items?$`;
+ assert.equal(testUserUrlRegex('https://example.test/availability/item',repeated).matched,true);
+ assert.equal(testUserUrlRegex('https://example.test/short/item',repeated).matched,false);
+});
+
 test('liveness exact threshold: 1000 adversarial boundary cases cannot classify stale as connected',()=>{
  const now=2_000_000;
  for(let i=0;i<1000;i++){
