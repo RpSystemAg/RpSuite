@@ -21,7 +21,15 @@ $targets = ['url'=>'http://localhost/qa', 'selector'=>'#qa', 'path'=>'qa/fixture
     'tab_id'=>51, 'tab_ids'=>51, 'plugin'=>'fixture/plugin.php', 'product_ids'=>71,
     'object_ids'=>71, 'object_id'=>71, 'id'=>71];
 $entries = [];
+$retiredAliases = [];
+$retiredRoutes = array_values(array_filter(array_keys($catalog['routes']),
+    static fn($route) => str_starts_with(strtolower($route), 'local.') || str_starts_with(strtolower($route), 'desktop.')));
 foreach ($catalog['aliases'] as $alias => $canonical) {
+    if (str_starts_with(strtolower($canonical), 'local.') || str_starts_with(strtolower($canonical), 'desktop.')) {
+        $retiredAliases[$alias] = $canonical;
+        fwrite(STDERR, "FAIL retired alias still advertised: $alias => $canonical" . PHP_EOL);
+        continue;
+    }
     $item = $catalog['routes'][$canonical] ?? throw new RuntimeException("Catalog target absent: $canonical");
     $target_arg = $item['target_arg'] ?? '';
     $args = match (true) {
@@ -59,7 +67,8 @@ foreach ($catalog['aliases'] as $alias => $canonical) {
         fwrite(STDERR, "FAIL $alias => $canonical, MCP read=" . (int) $mcp . ", plan read=" . (int) $admit . PHP_EOL);
     }
 }
-$summary = ['aliases'=>count($entries),'canonical_routes'=>count(array_unique($catalog['aliases'])),
+$summary = ['aliases'=>count($entries),'canonical_routes'=>count(array_unique(array_column($entries, 'canonical'))),
+    'retired_aliases'=>$retiredAliases, 'retired_routes'=>$retiredRoutes,
     'pass'=>count(array_filter($entries,fn($row)=>$row['pass'])),
     'admission_disagreements'=>count(array_filter($entries,fn($row)=>$row['mcp_read'] !== $row['control_read'])),
     'catalog_sha256'=>hash_file('sha256',"$root/contract/command-routes-compact.json"),
@@ -70,7 +79,9 @@ if (isset($argv[2])) {
     fclose($report);
 }
 echo json_encode($summary, JSON_THROW_ON_ERROR), PHP_EOL;
-$pass = $summary['aliases'] >= 271 && $summary['pass'] === $summary['aliases'];
+// The previous 271 alias baseline includes three explicitly retired aliases.
+$pass = $summary['aliases'] >= 268 && $summary['pass'] === $summary['aliases']
+    && $retiredAliases === [] && $retiredRoutes === [];
 if ($pass) {
     echo 'PASS compiler aliases preserve canonical owner, arguments and admission', PHP_EOL;
 }

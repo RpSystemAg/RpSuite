@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 import zipfile
-from check_retired_runtime import inspect_payload, audit_tree
+from check_retired_runtime import inspect_payload, audit_tree, finding_scope, summarize_findings
 
 
 class RetirementAudit(unittest.TestCase):
@@ -25,6 +25,27 @@ class RetirementAudit(unittest.TestCase):
         self.assertTrue(any('index.json' in p for p, _ in hits))
         self.assertTrue(any('Setup.exe' in p for p, _ in hits))
         self.assertTrue(inspect_payload('bad.zip', b'invalid'))
+
+    def test_scope_report_never_drops_or_double_counts_findings(self):
+        hits = [
+            ('BrowserExtension/worker.js', 'marker A'),
+            ('Dipendenze/RpSuite-Chrome-2.0.31.zip!/worker.js', 'marker A'),
+            ('RpSuite-WordPress.zip!/includes/worker.php', 'marker A'),
+            ('RpConnector-ChatGPT.zip!/plugin.json', 'marker A'),
+            ('Dipendenze/Sorgenti/tests/integration/test-retired.php', 'marker A'),
+            ('Dipendenze/Sorgenti/tools/runner.py', 'marker A'),
+            ('Dipendenze/Sorgenti/tools/runner.py', 'marker B'),
+        ]
+        summary = summarize_findings(hits)
+        self.assertEqual(sum(item['findings'] for item in summary.values()), len(hits))
+        self.assertEqual(summary['chrome'], {'findings': 2, 'paths': 2})
+        self.assertEqual(summary['wordpress'], {'findings': 1, 'paths': 1})
+        self.assertEqual(summary['connector'], {'findings': 1, 'paths': 1})
+        self.assertEqual(summary['shared-tests'], {'findings': 1, 'paths': 1})
+        self.assertEqual(summary['shared-other'], {'findings': 2, 'paths': 1})
+        self.assertEqual(finding_scope('Dipendenze/Sorgenti/apps/wordpress/a.php'), 'wordpress')
+        self.assertEqual(finding_scope('Dipendenze/Sorgenti/apps/chrome/a.js'), 'chrome')
+        self.assertEqual(finding_scope('Dipendenze/Sorgenti/integrations/chatgpt/a.json'), 'connector')
 
     def test_missing_tracked_file_fails(self):
         with tempfile.TemporaryDirectory() as tmp:

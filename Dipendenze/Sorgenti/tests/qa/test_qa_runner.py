@@ -98,6 +98,7 @@ class RunnerTest(unittest.TestCase):
     def test_catalog_reuses_existing_fixture_entry_points(self):
         cases = qa_runner.catalog()
         self.assertEqual(len({case.name for case in cases}), len(cases))
+        self.assertIn("retired-compiler", {case.name for case in cases})
         for case in cases:
             scripts = [arg for arg in case.argv if arg.endswith((".php", ".py", ".mjs"))]
             for script in scripts:

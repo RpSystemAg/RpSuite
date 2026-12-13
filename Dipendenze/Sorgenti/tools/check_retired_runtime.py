@@ -77,6 +77,30 @@ def audit_tree(root, paths):
     return hits
 
 
+def finding_scope(name):
+    """Attribute diagnostics to owners without excluding any finding."""
+    outer = name.split('!/', 1)[0]
+    if outer.startswith(('BrowserExtension/', 'Dipendenze/Sorgenti/apps/chrome/')) or outer.startswith('Dipendenze/RpSuite-Chrome-'):
+        return 'chrome'
+    if outer == 'RpSuite-WordPress.zip' or outer.startswith('Dipendenze/Sorgenti/apps/wordpress/'):
+        return 'wordpress'
+    if outer == 'RpConnector-ChatGPT.zip' or outer.startswith('Dipendenze/Sorgenti/integrations/chatgpt/'):
+        return 'connector'
+    if outer.startswith('Dipendenze/Sorgenti/tests/'):
+        return 'shared-tests'
+    return 'shared-other'
+
+
+def summarize_findings(hits):
+    scopes = {}
+    for name, message in hits:
+        scope = scopes.setdefault(finding_scope(name), {'findings': 0, 'paths': set()})
+        scope['findings'] += 1
+        scope['paths'].add(name)
+    return {name: {'findings': item['findings'], 'paths': len(item['paths'])}
+            for name, item in sorted(scopes.items())}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('repository', type=Path)
@@ -85,7 +109,13 @@ def main():
     raw = subprocess.check_output(['git', 'ls-files', '-z'], cwd=root)
     paths = [name.decode('utf-8') for name in raw.split(b'\0') if name]
     hits = audit_tree(root, paths)
-    for name, message in hits[:200]:
+    # Print every common finding, not merely the first 200 paths (usually Chrome).
+    # All findings, including the protected component findings, still fail the gate.
+    for scope, item in summarize_findings(hits).items():
+        print(f'RETIRED_RUNTIME_SCOPE {scope}: {item["findings"]} findings, {item["paths"]} affected paths.')
+    shared = [(name, message) for name, message in hits if finding_scope(name).startswith('shared-')]
+    protected = [(name, message) for name, message in hits if not finding_scope(name).startswith('shared-')]
+    for name, message in shared + protected[:200]:
         print(f'{name}: {message}')
     print(f'RETIRED_RUNTIME_AUDIT: {len(hits)} findings, {len(set(name for name, _ in hits))} affected paths; {len(paths)} tracked files enumerated.')
     return int(bool(hits))

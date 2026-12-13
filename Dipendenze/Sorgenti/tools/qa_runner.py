@@ -323,7 +323,7 @@ def catalog():
         "admin-work-recovery", "admission", "browser-status-page", "capability-inventory", "compiler-aliases",
         "compound-routing",
         "core-maintenance", "frontend-native-idempotency", "gateway-continuity", "gateway-worker",
-        "playwright-route", "workflow-catalog", "workflow-continuity", "workflow-dry-run",
+        "playwright-route", "retired-compiler", "workflow-catalog", "workflow-continuity", "workflow-dry-run",
     ):
         args = (WP, WP) if name == "playwright-route" else (WP,)
         cases.append(Case(name, "wordpress",

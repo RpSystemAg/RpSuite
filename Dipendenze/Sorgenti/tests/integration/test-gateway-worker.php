@@ -128,31 +128,36 @@ expect_gateway(!rpsg_public_call_requires_write('prstudio_recover', ['operation'
     && rpsg_public_call_requires_write('prstudio_recover', ['operation'=>'finalize','job_id'=>'work_fixture','read_only'=>true], [])
     && rpsg_public_call_requires_write('prstudio_cancel', ['job_id'=>'work_fixture'], []),
     'work inspection is read-only and a handle or read-only flag cannot authorize cancellation or finalization');
-// A fresh canonical status query must not return the same expired read.
-$statusArgs=['operation'=>'local.status'];
+// Keep read admission, occurrence identity and mutation deduplication on resident contracts.
+$statusArgs=['operation'=>'prstudio_health','read_only'=>true];
 $commandDef=['annotations'=>['readOnlyHint'=>false]];
-expect_gateway(rpsg_job_effect($statusArgs)==='read', 'exact local.status is a read at gateway admission');
-expect_gateway(!rpsg_public_call_requires_write('prstudio_command',$statusArgs,$commandDef), 'read-only bearer can request canonical status');
-$f1=rpsg_job_fingerprint($state,'fixture-client',$statusArgs);
-$f2=rpsg_job_fingerprint($state,'fixture-client',$statusArgs);
-expect_gateway($f1!==$f2, 'independent unkeyed status queries get fresh identities');
+expect_gateway(rpsg_job_effect($statusArgs)==='read', 'explicit resident health read is locked to read scope');
+expect_gateway(!rpsg_public_call_requires_write('prstudio_command',$statusArgs,$commandDef), 'read-only bearer can request resident health');
+$navigation=['domain'=>'browser','entity'=>'browser','operation_kind'=>'tool',
+    'operation'=>'browser_viewport','request_id'=>'fixture-navigation-a'];
+$otherNavigation=array_replace($navigation,['request_id'=>'fixture-navigation-b']);
+expect_gateway(rpsg_job_fingerprint($state,'fixture-client',$navigation)!==rpsg_job_fingerprint($state,'fixture-client',$otherNavigation)
+    && rpsg_job_fingerprint($state,'fixture-client',$navigation)===rpsg_job_fingerprint($state,'fixture-client',$navigation),
+    'independent resident observations get fresh identities while explicit retries are stable');
 $explicit=$statusArgs+['idempotency_key'=>'status-occurrence'];
 expect_gateway(rpsg_job_fingerprint($state,'fixture-client',$explicit)===rpsg_job_fingerprint($state,'fixture-client',$explicit)
     && rpsg_job_fingerprint($state,'other-client',$explicit)!==rpsg_job_fingerprint($state,'fixture-client',$explicit),
     'explicit occurrence preserves replay identity and principal isolation');
-$mutating=['operation'=>'local.fs.write','args'=>['path'=>'fixture.txt','content'=>'x']];
+$mutating=['operation'=>'twin.sync','operation_kind'=>'capability'];
 expect_gateway(rpsg_job_effect($mutating)==='write'
     && rpsg_job_fingerprint($state,'fixture-client',$mutating)===rpsg_job_fingerprint($state,'fixture-client',$mutating)
     && rpsg_public_call_requires_write('prstudio_command',$mutating,$commandDef),
     'unkeyed mutations retain payload deduplication and write scope');
+// The standalone fixture has no exact runtime registry: unknown unmarked commands must fail closed.
+$unmarked=['operation'=>'fixture.unknown.read'];
 foreach ([
-    $statusArgs+['commands'=>[$mutating]],
-    $statusArgs+['intent'=>'local.fs.write'],
-    $statusArgs+['operation_kind'=>'workflow'],
-    $statusArgs+['args'=>['path'=>'fixture.txt','content'=>'x']],
+    $unmarked+['commands'=>[$mutating]],
+    $unmarked+['intent'=>'twin.sync'],
+    $unmarked+['operation_kind'=>'workflow'],
+    $unmarked+['args'=>['id'=>71]],
 ] as $mixed) {
     expect_gateway(rpsg_job_effect($mixed)==='write' && rpsg_public_call_requires_write('prstudio_command',$mixed,$commandDef),
-        'mixed or noncanonical status command is not granted implicit read scope');
+        'mixed or unknown unmarked command is not granted implicit read scope');
 }
 // Old installations may contain a bearer record with a shared pseudo-client.
 $legacy = rpsg_token_material($state, 'legacy-migrated', 'prstudio.read prstudio.write', 'https://fixture.invalid/mcp');
@@ -312,3 +317,9 @@ expect_gateway($waiting['status'] === 'waiting' && $waiting['job_id'] === $compe
     && $waiting['not_before'] === ($bucket + 1) * 60 && $waiting['error']['retry_at'] === $waiting['not_before']
     && $waiting['error']['retryable'] === true && !rpsg_acquire_job_lease($competitorId),
     'backend saturation keeps the original unexecuted job until the next admission window');
+
+// Keep this last so the retained gateway checks still run before reporting the migration blocker.
+expect_gateway(!function_exists('rpsg_exact_local_status')
+    && rpsg_job_effect(['operation'=>'local.status'])==='write'
+    && rpsg_public_call_requires_write('prstudio_command',['operation'=>'local.status'],$commandDef),
+    'retired workstation status has no special gateway admission');
