@@ -2,13 +2,13 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "rpconnector",
   "version": "1.0.10",
-  "description": "Collega WordPress, WooCommerce, Browser e RpSuite Local tramite il gateway MCP OAuth.",
+  "description": "Collega WordPress, WooCommerce e l’estensione RpSuite Browser tramite il gateway MCP OAuth.",
   "extensions": {
     "com.openai": {
       "interface": {
         "displayName": "RpConnector",
         "shortDescription": "Operazioni WordPress via MCP",
-        "longDescription": "Collega WordPress, WooCommerce, Browser e RpSuite Local tramite il gateway MCP OAuth.",
+        "longDescription": "Collega WordPress, WooCommerce e l’estensione RpSuite Browser tramite il gateway MCP OAuth.",
         "category": "Business & Operations",
         "websiteURL": "https://github.com/RpSystemAg/RpSuite",
         "supportURL": "https://github.com/RpSystemAg/RpSuite/issues",

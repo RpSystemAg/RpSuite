@@ -70,6 +70,17 @@ final class PRSTUDIO_UC_Command_Compiler {
                 $data['exact']['tool'][$tool] = $definition;
             }
         }
+        // Make typed extension operations reachable through prstudio_command.
+        foreach (array(
+            'browser.render.environment'=>'browser_render_environment',
+            'browser.inspect.pseudo_state'=>'browser_inspect_pseudo_state',
+        ) as $intent=>$tool) {
+            $definition = array('id'=>$tool, 'kind'=>'tool', 'executor_lane'=>'browser',
+                'read_only'=>false, 'mutation'=>true, 'destructive'=>false, 'opcode'=>0,
+                'route_cost'=>5, 'runtime_effect'=>'session', 'site_effect'=>'read', 'verification'=>'executor_readback');
+            $data['routes'][$intent] = $definition;
+            $data['exact']['tool'][$tool] = $definition;
+        }
         return self::$compact_routes = $data;
     }
 

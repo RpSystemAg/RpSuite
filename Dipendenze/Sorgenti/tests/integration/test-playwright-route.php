@@ -286,6 +286,23 @@ foreach (['lab','local','playwright','isolated'] as $retiredTarget) {
 $blocked = $dispatchBrowser->invoke(null, 'local_studio_run', ['operation'=>'filesystem']);
 check_playwright($blocked instanceof WP_Error && $blocked->code === 'prstudio_browser_local_retired',
     'Studio browser dispatch rejects operations that require the retired native executor');
+foreach ([
+    'browser_render_environment'=>'browser_render_environment',
+    'browser.render.environment'=>'browser_render_environment',
+    'browser_inspect_pseudo_state'=>'browser_inspect_pseudo_state',
+    'browser.inspect.pseudo_state'=>'browser_inspect_pseudo_state',
+] as $operation=>$tool) {
+    $payload = ['tab_id'=>81,'device_id'=>'executor-fixture','pseudo_states'=>['hover'],'capture'=>true];
+    $request = ['operation'=>$operation,'operation_kind'=>'tool','domain'=>'browser','args'=>$payload];
+    $route = PRSTUDIO_UC_Command_Compiler::compile($request);
+    check_playwright(($route['tool']??null)===$tool && ($route['executor_lane']??null)==='browser'
+        && ($route['arguments']??null)===$payload && !($route['read_only']??true),
+        "RpConnector exact operation reaches authorized browser write route $operation");
+    check_playwright(empty(PRSTUDIO_UC_Command_Compiler::compile(array_replace($request,['domain'=>'wordpress']))['compiled']),
+        "RpConnector does not move browser operation to WordPress executor $operation");
+    check_playwright(!PRSTUDIO_UC_Control_Plane_V2::admit('read',$route)['allowed'],
+        "RpConnector read scope cannot apply the browser override $operation");
+}
 $pickLocal = new ReflectionMethod(PRSTUDIO_UC_Bridge::class, 'select_local_agent');
 $stale = ['device_uuid'=>'registered-stale','online'=>false];
 $online = ['device_uuid'=>'current-local','online'=>true];

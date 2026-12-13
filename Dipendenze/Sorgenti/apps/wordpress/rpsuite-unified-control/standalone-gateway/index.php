@@ -2081,7 +2081,7 @@ function rpsg_handle_mcp(array $state): never {
     }
     if ($method === 'initialize') {
         if ($protocol === '2026-07-28') { rpsg_json(rpsg_rpc_error($id, -32601, 'initialize is not part of MCP 2026-07-28; use server/discover or call tools directly.'), 404); }
-        rpsg_json(rpsg_rpc_result($id, ['protocolVersion' => $protocol, 'capabilities' => ['tools' => ['listChanged' => false], 'resources'=>['listChanged'=>false], 'prompts'=>['listChanged'=>false]], 'serverInfo' => ['name' => 'RpSuite Standalone Gateway', 'version' => RPSG_VERSION], 'instructions' => PRSTUDIO_UC_MCP_HTTP::ORCHESTRATION . 'Route each workstream to its WordPress, Local Core or Browser peer. Retain original execution identities across polling and recover effects before retrying.']));
+        rpsg_json(rpsg_rpc_result($id, ['protocolVersion' => $protocol, 'capabilities' => ['tools' => ['listChanged' => false], 'resources'=>['listChanged'=>false], 'prompts'=>['listChanged'=>false]], 'serverInfo' => ['name' => 'RpSuite Standalone Gateway', 'version' => RPSG_VERSION], 'instructions' => PRSTUDIO_UC_MCP_HTTP::ORCHESTRATION . 'Use WordPress for backend operations and the authorized extension for browser work. Retain original execution identities across polling and recover effects before retrying.']));
     }
     if ($method === 'notifications/initialized') { http_response_code(202); exit; }
     if ($method === 'prompts/list') {

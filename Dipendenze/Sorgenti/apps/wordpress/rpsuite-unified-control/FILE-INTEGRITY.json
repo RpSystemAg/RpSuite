@@ -9890,8 +9890,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-command-compiler.php",
-      "bytes": 214926,
-      "sha256": "06495cd9332258d689dd02348b21cb63905d287a48d90420de0e63236555b732"
+      "bytes": 215639,
+      "sha256": "ae6774c6bd60fba1bd51798bba62f965de6fc43d40f0582f3bd1f2219e1fe6a7"
     },
     {
       "path": "includes/class-prstudio-uc-commerce-engine.php",
@@ -11080,8 +11080,8 @@
     },
     {
       "path": "standalone-gateway/index.php",
-      "bytes": 157986,
-      "sha256": "13de9520ff1a803840002a6a77bdccff23466f77a32dddc2274ae8a2d1bdfe0d"
+      "bytes": 158002,
+      "sha256": "e7ad7d56dbd7042464e65bc9cb3e6417cf3ec4ec55167d787344f4ef4fed8024"
     },
     {
       "path": "standalone-gateway/mcp-http.php",
@@ -11108,7 +11108,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "b44d94e42d0ce73ff834b9833e7cd79cb187f7842b44775b75ef9aca92650103",
+  "tree_digest": "008ce72260aa1eea150675ad3d0ee18071ea5271265ff5a4c386325fce4039e7",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.66",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
