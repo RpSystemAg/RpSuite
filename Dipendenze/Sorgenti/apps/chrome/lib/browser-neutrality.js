@@ -8,6 +8,7 @@ const EMULATION_KEY = Object.freeze({
   viewport: "device_metrics",
   device: "device_metrics",
   media: "media",
+  vision: "vision_deficiency",
   offline: "network_conditions",
   network: "network_conditions",
   headers: "extra_headers",
@@ -53,6 +54,7 @@ export function neutralizationCommandsForLedger(ledger = {}) {
   }
   if (has("device_metrics")) rows.push({ key: "device_metrics", method: "Emulation.clearDeviceMetricsOverride", params: {} });
   if (has("media")) rows.push({ key: "media", method: "Emulation.setEmulatedMedia", params: { media: "", features: [] } });
+  if (has("vision_deficiency")) rows.push({ key: "vision_deficiency", method: "Emulation.setEmulatedVisionDeficiency", params: { type: "none" } });
   if (has("network_conditions")) rows.push({
     key: "network_conditions",
     method: "Network.emulateNetworkConditions",

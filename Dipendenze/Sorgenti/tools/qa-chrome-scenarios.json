@@ -71,6 +71,9 @@
     "pause and resume preserve complete binary download and its original handle",
     "tab-correlated download reaches completion without a native follow-up"
   ],
+  "render-environment": [
+    "render overrides validate, affect Chrome media and restore tab state"
+  ],
   "screencast": [
     "CDP screencast delivers its last PNG with a verified receipt",
     "screencast interrupted by a top-level origin change cannot upload after returning"

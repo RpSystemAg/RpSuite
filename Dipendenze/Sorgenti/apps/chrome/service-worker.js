@@ -8545,9 +8545,72 @@ async function reconcilePendingBrowserNeutrality() {
   return { ok: results.every((row) => row.ok !== false), pending: results.filter((row) => row.ok === false).length, results };
 }
 
+const RENDER_MEDIA_FEATURES = {
+  color_scheme: ["prefers-color-scheme", ["light", "dark", "no-preference"]],
+  reduced_motion: ["prefers-reduced-motion", ["reduce", "no-preference"]],
+  forced_colors: ["forced-colors", ["active", "none"]],
+  contrast: ["prefers-contrast", ["more", "less", "custom", "no-preference"]],
+};
+const VISION_DEFICIENCIES = new Set([
+  "none", "blurredVision", "reducedContrast", "achromatopsia", "deuteranopia", "protanopia", "tritanopia",
+]);
+
+async function applyRenderEnvironment(tabId, value) {
+  const { media, cpu_rate: rate, vision } = value;
+  const features = [];
+  let setMedia = media !== undefined;
+  if (setMedia && !["", "screen", "print"].includes(media)) {
+    throw codedError("emulation_media_invalid", "Media must be screen, print or an empty string to reset.");
+  }
+  for (const [parameter, [name, supported]] of Object.entries(RENDER_MEDIA_FEATURES)) {
+    if (value[parameter] === undefined) continue;
+    const requested = value[parameter];
+    if (!supported.includes(requested)) throw codedError("emulation_feature_invalid", "Invalid media feature.", { parameter });
+    setMedia = true;
+    if (parameter !== "color_scheme" || requested !== "no-preference") features.push({ name, value: requested });
+  }
+  if (vision !== undefined && !VISION_DEFICIENCIES.has(vision)) {
+    throw codedError("emulation_vision_invalid", "Unsupported Chrome vision deficiency.");
+  }
+  if (rate !== undefined && (!Number.isFinite(rate) || rate < 1 || rate > 20)) {
+    throw codedError("emulation_cpu_rate_invalid", "CPU throttle must be a number from 1 to 20.");
+  }
+  if (!setMedia && vision === undefined && rate === undefined) {
+    throw codedError("emulation_environment_empty", "Specify at least one environment override.");
+  }
+
+  const result = {};
+  if (setMedia) {
+    await markTaskBrowserMutation(tabId, "media");
+    await cdp(tabId, "Emulation.setEmulatedMedia", { media: media || "", features });
+    const queries = features.map(({ name, value }) => "(" + name + ": " + value + ")");
+    if (media) queries.unshift(media);
+    const results = queries.length ? await chrome.scripting.executeScript({
+      target: { tabId },
+      func: requested => requested.map(query => matchMedia(query).matches),
+      args: [queries],
+    }).catch(() => null) : null;
+    const actual = results?.[0]?.result;
+    const verified = Array.isArray(actual) && actual.length === queries.length ? actual.every(Boolean) : null;
+    result.media = { media: media || "", features, queries, matches: actual ?? null, verified };
+  }
+  if (vision !== undefined) {
+    await markTaskBrowserMutation(tabId, "vision");
+    await cdp(tabId, "Emulation.setEmulatedVisionDeficiency", { type: vision });
+    result.vision = { type: vision, acknowledged: true };
+  }
+  if (rate !== undefined) {
+    await markTaskBrowserMutation(tabId, "cpu");
+    await cdp(tabId, "Emulation.setCPUThrottlingRate", { rate });
+    result.cpu = { rate, acknowledged: true };
+  }
+  return { command: "render_environment", applied: true, overrides: result, effectVerified: vision === undefined && rate === undefined ? result.media?.verified ?? null : null };
+}
+
 async function applyEmulation(tabId, command, value) {
   await assertOwnedTab(tabId);
   await attachDebugger(tabId);
+  if (command === "render_environment") return applyRenderEnvironment(tabId, value || {});
   await markTaskBrowserMutation(tabId, command);
   switch (command) {
     case "geolocation":

@@ -6,6 +6,7 @@ const crawlFixture = require('./crawl-recovery-fixture.cjs');
 const chatFixture = require('./chat-continuation-fixture.cjs');
 const chatOnly = process.env.RPSUITE_TEST_CHAT_CONTINUATION === 'only';
 const pixelOnly = process.env.RPSUITE_TEST_PIXEL_GRID === 'only';
+const environmentOnly = process.env.RPSUITE_TEST_RENDER_ENVIRONMENT === 'only';
 const screencastOnly = process.env.RPSUITE_TEST_SCREENCAST === 'only';
 const transferOnly = process.env.RPSUITE_TEST_DOWNLOAD_BYTES === 'only';
 const transferBytes = transferOnly ? Buffer.from(Array.from({length:1024*1024},(_,i)=>(i * 13 + (i >> 7)) & 255)) : null;
@@ -327,7 +328,31 @@ if (screencastOnly) await check('screencast interrupted by a top-level origin ch
     await worker.evaluate(() => chrome.storage.local.remove('prstudioConfig'));
   }
 });
-if (!chatOnly && !pixelOnly && !transferOnly && !screencastOnly && process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
+if (environmentOnly) await check('render overrides validate, affect Chrome media and restore tab state', async () => {
+  const update = value => worker.evaluate(({tabId,value}) => testEngine.executeStep(
+    {tabId,arguments:{}}, {type:'emulation',command:'render_environment',value}
+  ), {tabId,value});
+  const readMedia = () => page.evaluate(() => [matchMedia('print').matches, matchMedia('(forced-colors: active)').matches,
+    matchMedia('(prefers-reduced-motion: reduce)').matches, matchMedia('(prefers-contrast: more)').matches]);
+  await call('dom_snapshot', {selector:'h1'});
+  const before = await readMedia();
+  const invalid = await update({media:'print',cpu_rate:0}).then(() => null, error => error);
+  assert.match(invalid?.message ?? '', /CPU throttle/);
+  assert.deepEqual(await readMedia(), before);
+  try {
+    const applied = await update({media:'print',forced_colors:'active',reduced_motion:'reduce',contrast:'more',
+      vision:'achromatopsia',cpu_rate:4});
+    assert.equal(applied.overrides.media.verified, true, JSON.stringify(applied));
+    assert.deepEqual(await readMedia(), [true,true,true,true]);
+    assert.deepEqual(applied.overrides.vision, {type:'achromatopsia',acknowledged:true});
+    assert.deepEqual(applied.overrides.cpu, {rate:4,acknowledged:true});
+  } finally {
+    const reset = await worker.evaluate(id => testEngine.__test.neutralizeTaskBrowserState(id), tabId);
+    assert.deepEqual([reset.ok,reset.reset], [true,3]);
+  }
+  assert.deepEqual(await readMedia(), before);
+});
+if (!chatOnly && !pixelOnly && !transferOnly && !screencastOnly && !environmentOnly && process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
 await check('a slow ensure_page emits a navigation timeout and removes the provisional tab', async () => {
   const result = await worker.evaluate(async ({url, slowUrl}) => {
     const warm = await testEngine.executeStep({taskId:'initial-window',arguments:{_prstudio_lane_id:'initial-window'}}, {type:'open_tab',url});

@@ -17,6 +17,7 @@ MODES={
     'cdp':None,'continuation':'RPSUITE_TEST_CHAT_CONTINUATION',
     'pixel':'RPSUITE_TEST_PIXEL_GRID','download':'RPSUITE_TEST_DOWNLOAD_BYTES',
     'screencast':'RPSUITE_TEST_SCREENCAST',
+    'render-environment':'RPSUITE_TEST_RENDER_ENVIRONMENT',
     'crawl-worker':'RPSUITE_TEST_CRAWL_RESTART','crawl-browser':None,
 }
 INTERFACES={mode:'chrome-'+('resident-cdp' if mode=='cdp' else mode)+'-fixture' for mode in MODES}

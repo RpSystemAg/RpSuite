@@ -323,6 +323,7 @@ export function compileBrowserCommand(command = {}) {
     "browser.resize": "playwright_set_viewport",
     "browser.set_viewport_size": "playwright_set_viewport",
     "browser.device.emulate": "playwright_emulate_device",
+    "browser.render.environment": "playwright_render_environment",
     "browser.network.report": "playwright_network_idle_report",
     "browser.console.report": "playwright_console_report",
     "browser.errors.report": "playwright_page_errors",
@@ -568,6 +569,12 @@ export function actionToSteps(action, args = {}) {
     return [{ type: "ocr", tabId: tabArg(args), language: args.ocr_language || "ita+eng" }];
   }
 
+  if (action === "playwright_render_environment") {
+    const tabId = tabArg(args);
+    const steps = [{ type: "emulation", tabId, command: "render_environment", value: args }];
+    if (args.capture === true) steps.push({ type: "screenshot", tabId, format: "png" });
+    return steps;
+  }
   const s = selectorArgs(args);
   // Other action routes must not validate viewport arguments eagerly.
   const viewportSpec = action === "playwright_set_viewport"
@@ -630,7 +637,7 @@ export function actionToSteps(action, args = {}) {
     playwright_set_timezone: [{ type: "emulation", tabId: tabArg(args), command: "timezone", value: args.timezone || args.timezone_id }],
     playwright_set_user_agent: [{ type: "emulation", tabId: tabArg(args), command: "user_agent", value: args.user_agent || args.value }],
     playwright_set_viewport: [{ type: "emulation", tabId: tabArg(args), command: "viewport", value: viewportSpec }],
-    playwright_set_color_scheme: [{ type: "emulation", tabId: tabArg(args), command: "media", value: { colorScheme: args.color_scheme || args.value || "light" } }],
+    playwright_set_color_scheme: [{ type: "emulation", tabId: tabArg(args), command: "media", value: { colorScheme: args.color_scheme || args.scheme || args.value || "light" } }],
     playwright_set_reduced_motion: [{ type: "emulation", tabId: tabArg(args), command: "media", value: { reducedMotion: args.reduced_motion || args.value || "reduce" } }],
     playwright_set_offline: [{ type: "emulation", tabId: tabArg(args), command: "offline", value: Boolean(args.offline ?? args.value) }],
     playwright_set_extra_headers: [{ type: "emulation", tabId: tabArg(args), command: "headers", value: args.headers || {} }],

@@ -12,7 +12,7 @@
     },
     "COMPONENT-MANIFEST.json": {
       "size": 77682,
-      "sha256": "e73ee616f0bd0c3226288baf2637d2ef09ac8e65309f6d0429dfd6cdded4a002"
+      "sha256": "de185c087881b20e0eb57cf1792492ef237ea58d1f85fd6776c7b72e9d582626"
     },
     "LICENSE": {
       "size": 1077,
@@ -1383,8 +1383,8 @@
       "sha256": "eb26994396a5807e90e57b1e3f8f2256075c558c07b01f6b52ba47a70f8e4b2f"
     },
     "lib/browser-neutrality.js": {
-      "size": 2987,
-      "sha256": "f48ddf74105a5c37513c97d280c6c54785294038359c7990fc47c2af69161680"
+      "size": 3166,
+      "sha256": "e5db236f1c5d4848bad11af2bb9d7ad01be6fe37126d0fdef3c995f11d9982b2"
     },
     "lib/browser-parity-runtime.js": {
       "size": 10536,
@@ -1519,16 +1519,16 @@
       "sha256": "7c8331c5b48ed954097d26ff94fcf18c0235495a9f3cc34c68a5e610d884dac1"
     },
     "lib/policy.js": {
-      "size": 11507,
-      "sha256": "e5440641ebecfc2b112c16e8de27eb005634272460ef5021f1ec578933934ef7"
+      "size": 11548,
+      "sha256": "d950977b6b46cf94c4163a79047268ca4402eaf2e6cd751c7b255c0d4658c5bb"
     },
     "lib/poll-liveness.js": {
       "size": 4379,
       "sha256": "efc400d092cdbbcda58088468d18f93c0db7c4828eefa16cec68651217ab546d"
     },
     "lib/protocol.js": {
-      "size": 44668,
-      "sha256": "351b3007ec14a2f05fc47f83c1463b75085f67011b502533c5402ca05e1e9499"
+      "size": 45039,
+      "sha256": "6ad72e1f5f7e669e05e3261a36b0531e0edd30228adc8d8709ee22b7d0bd8e0d"
     },
     "lib/reconnect-backoff.js": {
       "size": 2666,
@@ -1639,8 +1639,8 @@
       "sha256": "5cf0fac76e0d5e7dbafddd826af0c7d44ae60232aedc32e766f660b208be2f0a"
     },
     "service-worker.js": {
-      "size": 757834,
-      "sha256": "cc36638348b4ee02f96f5a8d2364b8081edd35f3cb22bf3826b4cb5509b1aebb"
+      "size": 761087,
+      "sha256": "d3c098b02772e560bb54d32b9f7206173754440f39b4e7b5937b8d42f4255e10"
     },
     "sidepanel.css": {
       "size": 3583,

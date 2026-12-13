@@ -1793,6 +1793,16 @@ final class PRSTUDIO_UC_MCP_V5 {
         $tools[]=self::tool('browser_color_scheme','Set the colour scheme','Render the page as light or dark so both themes can be observed.',self::obj(array_merge($tab,array(
             'scheme'=>self::str('light, dark or no-preference.')
         )),array('scheme')),self::annotations(false,false,false,true));
+        $tools[]=self::tool('browser_render_environment','Emulate the tab rendering environment','Apply temporary media, accessibility and CPU overrides to an authorized Chrome tab. Capture a PNG before cleanup if requested.',self::obj(array_merge($tab,array(
+            'media'=>self::str('screen, print, or empty to reset.'),
+            'color_scheme'=>self::str('light, dark, or no-preference to reset.'),
+            'reduced_motion'=>self::str('reduce or no-preference.'),
+            'forced_colors'=>self::str('active or none.'),
+            'contrast'=>self::str('more, less, custom, or no-preference.'),
+            'vision'=>self::str('none, blurredVision, reducedContrast, achromatopsia, deuteranopia, protanopia, or tritanopia.'),
+            'cpu_rate'=>self::number('CPU slowdown factor from 1 to 20.'),
+            'capture'=>self::bool('Capture the emulated page inside the same task.')
+        ))),self::annotations(false,false,false,true));
         $tools[]=self::tool('browser_dom','Browser DOM snapshot','Read targeted sanitized HTML in bounded pages. Follow next_arguments; changed source requires a fresh observation.',self::obj(array_merge($tab,$observation)),self::annotations(true,false,true,true));
         $tools[]=self::tool('browser_accessibility','Browser accessibility tree','Read the live AX tree in bounded pages. Capture failure does not prove controls absent.',self::obj(array_merge($tab,$observation)),self::annotations(true,false,true,true));
         // button and click_count instead of separate right-click and triple-click
@@ -4049,6 +4059,7 @@ final class PRSTUDIO_UC_MCP_V5 {
             case 'browser_video': return self::browser_dispatch('stop'===strtolower((string)($args['action']??''))?'playwright_stop_video':'playwright_start_video',$args);
             case 'browser_emulate_device': return self::browser_dispatch('playwright_emulate_device',$args);
             case 'browser_color_scheme': return self::browser_dispatch('playwright_set_color_scheme',$args);
+            case 'browser_render_environment': return self::browser_dispatch('playwright_render_environment',$args);
             case 'browser_snapshot': return self::browser_dispatch('playwright_observation_bundle',array_merge($args,array('includeScreenshot'=>true,'detail'=>'compact','sync_wait_seconds'=>15)));
             case 'browser_dom': return self::browser_dispatch('playwright_dom_snapshot',$args);
             case 'browser_accessibility': return self::browser_dispatch('playwright_accessibility_snapshot',$args);

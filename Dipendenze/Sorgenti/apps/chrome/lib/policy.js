@@ -58,7 +58,7 @@ export const INTERNAL_CDP_METHODS = Object.freeze([
   "DOM.getNodeForLocation", "DOM.getSearchResults", "DOM.getTopLayerElements",
   "DOM.performSearch", "DOM.resolveNode", "DOM.setFileInputFiles",
   "Emulation.clearDeviceMetricsOverride", "Emulation.setCPUThrottlingRate",
-  "Emulation.setDeviceMetricsOverride", "Emulation.setEmulatedMedia",
+  "Emulation.setDeviceMetricsOverride", "Emulation.setEmulatedMedia", "Emulation.setEmulatedVisionDeficiency",
   "Emulation.setGeolocationOverride", "Emulation.setLocaleOverride",
   "Emulation.setTimezoneOverride", "Emulation.setUserAgentOverride",
   "Fetch.continueRequest", "Fetch.disable", "Fetch.enable",
