@@ -1,6 +1,6 @@
 # RpSuite — installazione browser e WordPress
 
-> Migrazione in corso: la distribuzione nativa è stata ritirata. I pacchetti WordPress, Chrome e ChatGPT precedenti e la cartella BrowserExtension distribuita sono stati ritirati dal ramo corrente perché contenevano ancora il vecchio codice. Non esiste attualmente una distribuzione installabile verificata; i componenti saranno ricostruiti nelle posizioni canoniche dopo il collaudo. Stato operativo: BLOCKED. Non usare questa pagina come attestazione di una release completata.
+> Migrazione in corso: viene rimosso esclusivamente il runtime nativo PC. RpConnector-ChatGPT.zip è nuovamente disponibile nella posizione canonica, rigenerato dai sorgenti del connettore. Plugin WordPress ed estensione Chrome rimangono componenti obbligatori; i rispettivi pacchetti sono da ricostruire senza i residui del runtime ritirato. Stato del sistema completo: BLOCKED. Non installare pacchetti non ancora collaudati.
 
 ## Architettura prevista
 
