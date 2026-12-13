@@ -1,7 +1,9 @@
 <?php
 declare(strict_types=1);
 // Real packaged WordPress. No stubs or replacement of production classes.
-if(PHP_SAPI!=='cli'||$argc!==3)exit(2);
+if(PHP_SAPI!=='cli'||!in_array($argc,[3,4],true)||($argc===4&&$argv[3]!=='--bulk'))exit(2);
+$bulk=$argc===4;
+if($bulk&&getenv('GITHUB_ACTIONS')!=='true')exit(2);
 require $argv[1];
 if(wp_get_environment_type()!=='local'||DB_NAME!=='rpsuite_fixture'||DB_HOST!=='127.0.0.1:39473'||!in_array(wp_parse_url(home_url(),PHP_URL_HOST),['localhost','127.0.0.1'],true))throw new RuntimeException('fixture fence');
 wp_set_current_user((int)get_user_by('login','qaadmin')->ID);
@@ -54,12 +56,13 @@ try{
         $content="line-one\nneedle-".$token."\nline-three\n";
         if(file_put_contents($file,$content)!==strlen($content))throw new RuntimeException('fixture write');
         $before=hash_file('sha256',$file);
-        $execution=false;$oracle=false;$err=null;$definition=null;$args=[];
+        $execution=false;$oracle=false;$err=null;$definition=null;$args=[];$result=null;$negative=null;$negativeArgs=[];$negativeOk=false;
         $start=microtime(true);
         try{
             $workflow=PRSTUDIO_UC_Enterprise_Workflows::get($id);
             $raw=$workflow['phases'][$ord]??null;
             if(!is_array($raw)||$raw['id']!==$pid||$raw['capability']!==$cap||$raw['read_only']!==true||!empty($raw['mutation'])||!empty($raw['destructive']))throw new RuntimeException('phase identity or unsafe classification');
+            if($bulk&&(!in_array($cap,['legacy.content-seo.global-search.search-files','legacy.data-storage.files-manage.read'],true)||($raw['arguments']??null)!==[]))throw new RuntimeException('unreviewed bulk phase');
             $definition=phase_hash($raw);
             if($definition!==$entry['definition_sha256'])throw new RuntimeException('phase definition differs');
             if($cap==='legacy.content-seo.global-search.search-files'){
@@ -92,12 +95,34 @@ try{
                 $v=payload($value,['audit_id','added','removed','changed','verified']);
                 $oracle=is_array($v)&&$v['audit_id']===$args['audit_id']&&$v['added']===[]&&$v['removed']===[]&&$v['changed']===[]&&$v['verified']===true;
             }
+            if($bulk&&$execution&&$oracle){
+                $negativeArgs=array_replace($args,['path'=>$rel.'.missing']);
+                if(file_exists(ABSPATH.$negativeArgs['path']))throw new RuntimeException('negative fixture exists');
+                $nc=PRSTUDIO_UC_Enterprise_Workflows::compile($id,[],[$pid=>$negativeArgs]);$ns=$nc['phases'][$ord]??null;
+                if(!is_array($ns)||$ns['execution_contract_id']!==$id.':'.$pid||$ns['capability']!==$cap||$ns['arguments']!==$negativeArgs)throw new RuntimeException('negative phase compile mismatch');
+                PRSTUDIO_UC_Execution_Guard::enter(['read_only'=>true]);
+                try{$negative=$flow->invoke(null,['steps'=>[$ns],'idempotency_key'=>'qa-negative-'.$token,'_r89_phase_offset'=>$ord],$auth);}
+                finally{PRSTUDIO_UC_Execution_Guard::leave();}
+                $nr=is_array($negative)?($negative['results'][0]??[]):[];
+                $negativeOk=is_array($negative)&&($negative['ok']??null)===false&&($negative['status']??'')==='failed'
+                    &&($negative['terminal']??null)===true&&($nr['ok']??null)===false&&($nr['execution_contract_id']??'')===$id.':'.$pid
+                    &&($nr['phase_id']??'')===$pid&&($nr['name']??'')===$cap&&error_code($negative)==='wpaib_file_missing'
+                    &&!file_exists(ABSPATH.$negativeArgs['path']);
+            }
             $err=$execution?null:error_code($result);
         }catch(Throwable $e){$err=get_class($e).': '.$e->getMessage();}
-        $unchanged=is_file($file)&&hash_file('sha256',$file)===$before;
-        $pass=$execution&&$oracle&&$unchanged;
+        $after=is_file($file)?hash_file('sha256',$file):null;
+        $unchanged=$after===$before;
+        $pass=$execution&&$oracle&&$unchanged&&(!$bulk||$negativeOk);
         if(!$pass)$failed++;
         echo 'QA_PHASE_PILOT ',json_encode(['key'=>$key,'phase_id'=>$pid,'capability'=>$cap,'definition_sha256'=>$definition,'execution_ok'=>$execution,'independent_oracle_ok'=>$oracle,'no_file_mutation'=>$unchanged,'error'=>$err,'input_sha256'=>hash('sha256',json_encode($args,JSON_THROW_ON_ERROR)),'fixture_sha256'=>$before,'elapsed_ms'=>round(1000*(microtime(true)-$start),3)],JSON_THROW_ON_ERROR),PHP_EOL;
+        if($bulk)echo 'QA_PHASE_BATCH ',json_encode([
+            'op'=>$key,'source'=>$plan['source'],'phase_id'=>$pid,'capability'=>$cap,
+            'definition_sha256'=>$definition,'scenario_signature'=>$entry['scenario_signature'],
+            'path'=>$rel,'fixture_sha256'=>$before,'after_sha256'=>$after,
+            'arguments'=>$args,'negative_arguments'=>$negativeArgs,'positive'=>$result,'negative'=>$negative,
+            'pass'=>$pass,'error'=>$err
+        ],JSON_THROW_ON_ERROR),PHP_EOL;
         if(is_file($file))unlink($file);
     }
 }finally{

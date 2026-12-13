@@ -376,6 +376,15 @@ def build_report(artifacts,out,*,local=False):
                 errors.append('workflow-compiler-identities: '+str(e))
         counts=Counter();by_component=defaultdict(Counter)
         rules=reviewed_rules()
+        batch_proofs={}
+        if not local:
+            try:
+                import qa_phase_batch
+                batch_proofs=qa_phase_batch.verify_all(db,wp,artifacts,source())
+                need(not rules.keys() & batch_proofs.keys(),"duplicate phase proof mapping")
+            except (OSError,ValueError,KeyError,TypeError) as e:
+                batch_proofs={}
+                errors.append("phase-batch: "+str(e))
         contract_proofs={}
         if not local:
             try:
@@ -407,6 +416,9 @@ def build_report(artifacts,out,*,local=False):
                             status='PARTIAL'
                             evidence={'compiled_identity':compiler_proofs[(ident,int(ordinal))],
                                       'scope':'exact compiled phase identity only, not execution or effects'}
+                            if key in batch_proofs:
+                                status='PASS'
+                                evidence={'reviewed_rule':batch_proofs[key],'compiled_identity':compiler_proofs[(ident,int(ordinal))]}
                     elif kind=='operation':
                         ident=key.split('|',1)[-1]
                         if ident in observed:

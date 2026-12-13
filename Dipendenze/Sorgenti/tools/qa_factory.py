@@ -24,6 +24,7 @@ import urllib.request
 from zipfile import ZipFile
 
 from qa_iteration import group_subset
+import qa_phase_batch
 
 ROOT = Path(__file__).resolve().parents[1]
 GROUPS = {
@@ -38,6 +39,7 @@ GROUPS = {
     "http-effects": [("test-shadow-http-wave5.php", ("setup", "verify", "remove", "cleanup"))],
     "http-reports": [("test-shadow-report-http-wave7.php", ())],
 }
+GROUPS.update({group:[(script, ())] for group,script in qa_phase_batch.GROUPS.items()})
 WP_VERSION = "7.1.5"
 WOO_VERSION = "11.3.1"
 INPUTS = {
@@ -219,12 +221,12 @@ def observations(path):
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         if line.startswith("PASS "):
             counts["PASS"] += 1
-        for marker in ("OBSERVATION", "SHADOW", "SHADOW_SUMMARY", "QA_RUNTIME", "QA_HTTP"):
+        for marker in ("OBSERVATION", "SHADOW", "SHADOW_SUMMARY", "QA_RUNTIME", "QA_HTTP", "QA_PHASE_BATCH"):
             if not line.startswith(marker + " "):
                 continue
             counts[marker] += 1
             obj = json.loads(line[len(marker)+1:])
-            if marker in ("OBSERVATION", "SHADOW", "QA_HTTP"):
+            if marker in ("OBSERVATION", "SHADOW", "QA_HTTP", "QA_PHASE_BATCH"):
                 if obj.get("pass") is not True:
                     failures.append(obj.get("op", obj.get("test", marker)))
                 if isinstance(obj.get("op"), str):
@@ -262,7 +264,7 @@ def campaign(source, work, out, group, php):
         log = out / (label + ".log")
         with log.open("xb") as f:
             try:
-                cp = sp.run([*php_args(), "-d", "memory_limit=768M", str(script), *map(str,args)], cwd=work, stdout=f, stderr=sp.STDOUT, timeout=180)
+                cp = sp.run([*php_args(), "-d", "memory_limit=768M", str(script), *map(str,args)], cwd=work, stdout=f, stderr=sp.STDOUT, timeout=600 if group in qa_phase_batch.GROUPS else 180)
                 code = cp.returncode
             except sp.TimeoutExpired:
                 code = 124
@@ -288,7 +290,10 @@ def campaign(source, work, out, group, php):
             script = ROOT / "tests/integration" / name
             stem = script.stem
             state = work / (stem + ".json")
-            if group == "http-reports":
+            if group in qa_phase_batch.GROUPS:
+                plan=qa_phase_batch.write_plan(ROOT,work,group,head())
+                run(stem,script,wp/"wp-load.php",plan)
+            elif group == "http-reports":
                 hits = []
                 class Handler(http.server.BaseHTTPRequestHandler):
                     def do_GET(self):

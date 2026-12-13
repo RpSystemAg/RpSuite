@@ -3,11 +3,12 @@ import argparse
 import json
 import os
 from pathlib import Path
+from qa_phase_batch import GROUPS as PHASE_BATCH_GROUPS
 import subprocess as sp
 
 OFFICIAL_REF = "RpConnectorSystem"
 WP_GROUPS = ("commerce", "data", "persistence", "records", "native-rest", "lease-recovery", "routing", "contacts",
-             "http-effects", "http-reports")
+             "http-effects", "http-reports") + tuple(PHASE_BATCH_GROUPS)
 SYSTEM_GROUPS = ("catalog", "security", "workflow", "resilience", "browser-bridge",
                  "release", "acceptance-wire", "chrome-0", "chrome-1", "chrome-2", "chrome-3", "browser-real")
 # Exact fixture paths only. Product, contract and shared changes retain full coverage.
@@ -30,6 +31,7 @@ LEAF = {WP_PREFIX + name: ("wordpress", group) for name, group in {
     "test-shadow-http-wave5.php": "http-effects",
     "test-shadow-report-http-wave7.php": "http-reports",
 }.items()}
+LEAF.update({WP_PREFIX+script:("wordpress",group) for group,script in PHASE_BATCH_GROUPS.items()})
 
 
 def os_for(group):
