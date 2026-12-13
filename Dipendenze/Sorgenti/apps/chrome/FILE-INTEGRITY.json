@@ -12,7 +12,7 @@
     },
     "COMPONENT-MANIFEST.json": {
       "size": 74032,
-      "sha256": "bb04ffaee2031deb48de9d1265d215740e584d997e37d44b1a2d7712857e8259"
+      "sha256": "8e0ae53d1ca6ea57984b6c3878a2fc53e3c24d4386d8ce23130d8fce2303c7c0"
     },
     "LICENSE": {
       "size": 1077,
@@ -1447,8 +1447,8 @@
       "sha256": "1871fc2671b713598d18ef1356d733dd1629870cfb6ccd28f5b7a3c149c57f86"
     },
     "lib/policy.js": {
-      "size": 11610,
-      "sha256": "950d663a81b91125fe75488230eaaeba61cefb6ec09d1c18f2ad6dd716ad2600"
+      "size": 13702,
+      "sha256": "a1e0bbc691eec0a26b7fc1bd6c9178b7b22b1fac8117132a2624772c969ee661"
     },
     "lib/poll-liveness.js": {
       "size": 4379,

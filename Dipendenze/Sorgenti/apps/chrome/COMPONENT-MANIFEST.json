@@ -1805,8 +1805,8 @@
     },
     {
       "path": "lib/policy.js",
-      "bytes": 11610,
-      "sha256": "950d663a81b91125fe75488230eaaeba61cefb6ec09d1c18f2ad6dd716ad2600"
+      "bytes": 13702,
+      "sha256": "a1e0bbc691eec0a26b7fc1bd6c9178b7b22b1fac8117132a2624772c969ee661"
     },
     {
       "path": "lib/poll-liveness.js",
@@ -1983,7 +1983,7 @@
   "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "ed62e6df651b00af83a4f33874bf876a0ced9746e9ca3564109267bdd1e23c57",
+  "tree_digest": "74de3b725afc04be257f8dbc973dfd209364d2c043fdab4074d0741c226bd2f0",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.31",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

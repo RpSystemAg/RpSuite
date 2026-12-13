@@ -82,11 +82,44 @@ export const INTERNAL_CDP_METHODS = Object.freeze([
 ]);
 const RAW_CDP_ALLOWED = new Set(RAW_CDP_METHODS);
 const INTERNAL_CDP_ALLOWED = new Set(INTERNAL_CDP_METHODS);
+const RAW_CDP_PARAMETERS = Object.freeze({
+  "Accessibility.getFullAXTree": { depth: "depth", frameId: "string" },
+  "Accessibility.getPartialAXTree": { nodeId: "nodeId", backendNodeId: "nodeId", objectId: "string", fetchRelatives: "boolean" },
+  "Accessibility.queryAXTree": { nodeId: "nodeId", backendNodeId: "nodeId", objectId: "string", accessibleName: "string", role: "string" },
+  "CSS.getComputedStyleForNode": { nodeId: "nodeId" },
+  "CSS.getMatchedStylesForNode": { nodeId: "nodeId" },
+  "DOM.describeNode": { nodeId: "nodeId", backendNodeId: "nodeId", objectId: "string", depth: "depth", pierce: "boolean" },
+  "DOM.getAttributes": { nodeId: "nodeId" },
+  "DOM.getBoxModel": { nodeId: "nodeId", backendNodeId: "nodeId", objectId: "string" },
+  "DOM.getDocument": { depth: "depth", pierce: "boolean" },
+  "DOM.getOuterHTML": { nodeId: "nodeId", backendNodeId: "nodeId", objectId: "string", includeShadowDOM: "boolean" },
+  "DOM.querySelector": { nodeId: "nodeId", selector: "selector" },
+  "DOM.querySelectorAll": { nodeId: "nodeId", selector: "selector" },
+  "Page.getFrameTree": { frameId: "string" },
+  "Page.getLayoutMetrics": {},
+  "Performance.getMetrics": {},
+});
+
+function validateRawCdpParams(method, params) {
+  const schema = RAW_CDP_PARAMETERS[method];
+  for (const [key, value] of Object.entries(params)) {
+    const type = schema[key];
+    if (!type) return "cdp_parameter_unclassified";
+    if (type === "boolean" && typeof value !== "boolean") return "cdp_parameter_type_invalid";
+    if (type === "string" && (typeof value !== "string" || value.length > 4096)) return "cdp_parameter_type_invalid";
+    if (type === "selector" && (typeof value !== "string" || !value.trim() || value.length > 4096)) return "cdp_parameter_type_invalid";
+    if (type === "nodeId" && (!Number.isSafeInteger(value) || value <= 0)) return "cdp_parameter_value_invalid";
+    if (type === "depth" && (!Number.isSafeInteger(value) || value < -1 || value > 1000)) return "cdp_parameter_value_invalid";
+  }
+  return null;
+}
+
 function validateCdpParams(method, params = {}, scope = "raw") {
   if (!params || typeof params !== "object" || Array.isArray(params)) return "cdp_params_object_required";
   let serialized = "";
   try { serialized = JSON.stringify(params); } catch { return "cdp_params_not_serializable"; }
   if (serialized.length > 2_000_000) return "cdp_params_too_large";
+  if (scope === "raw") return validateRawCdpParams(method, params);
   return null;
 }
 
