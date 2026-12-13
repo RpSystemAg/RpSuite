@@ -1,7 +1,7 @@
 {
   "algorithm": "SHA-256",
   "component": "browser_agent",
-  "file_count": 412,
+  "file_count": 413,
   "files": [
     {
       "path": "BUILD-INFO.json",
@@ -1854,6 +1854,11 @@
       "sha256": "c0e9d4eda8109d946f8882ae969008319a887748c251a4ae0d7e460eec42fbba"
     },
     {
+      "path": "lib/network-diagnostics.js",
+      "bytes": 3511,
+      "sha256": "f1c2c63f0d38bb73fe926d947b450b7fb91645a71082805812340ee1cda4b4e3"
+    },
+    {
       "path": "lib/observation-budget.js",
       "bytes": 4938,
       "sha256": "86d4fc2c8674d4b98fd8b8e316985ae2d99798e24f2922a966e8522fba2307ff"
@@ -1905,8 +1910,8 @@
     },
     {
       "path": "lib/protocol.js",
-      "bytes": 45039,
-      "sha256": "6ad72e1f5f7e669e05e3261a36b0531e0edd30228adc8d8709ee22b7d0bd8e0d"
+      "bytes": 45082,
+      "sha256": "f034ab656d595282663d6ac65493cef2d62da0df9ff3f44a71a0479942381c71"
     },
     {
       "path": "lib/reconnect-backoff.js",
@@ -2045,8 +2050,8 @@
     },
     {
       "path": "service-worker.js",
-      "bytes": 761087,
-      "sha256": "d3c098b02772e560bb54d32b9f7206173754440f39b4e7b5937b8d42f4255e10"
+      "bytes": 763356,
+      "sha256": "b5fdf77e943ffffbdd3d1117ba4b6c785ce1767eeb5a5bc2872ee50a8510f729"
     },
     {
       "path": "sidepanel.css",
@@ -2073,7 +2078,7 @@
   "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "52e1a4f65200033665b004aa215a160bf5bdef76264d461b9d6091f54569a30f",
+  "tree_digest": "c11ab0769665c79a028f28a75bc520e5d434ad09296802387d0c7cbc05f41efa",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.31",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

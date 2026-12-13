@@ -6,6 +6,7 @@ const crawlFixture = require('./crawl-recovery-fixture.cjs');
 const chatFixture = require('./chat-continuation-fixture.cjs');
 const chatOnly = process.env.RPSUITE_TEST_CHAT_CONTINUATION === 'only';
 const pixelOnly = process.env.RPSUITE_TEST_PIXEL_GRID === 'only';
+const connectionsOnly = process.env.RPSUITE_TEST_CONNECTIONS === 'only';
 const environmentOnly = process.env.RPSUITE_TEST_RENDER_ENVIRONMENT === 'only';
 const screencastOnly = process.env.RPSUITE_TEST_SCREENCAST === 'only';
 const transferOnly = process.env.RPSUITE_TEST_DOWNLOAD_BYTES === 'only';
@@ -96,7 +97,18 @@ function sendTransfer(req,res) {
   res.on('close',()=>clearInterval(timer));
   send();
 }
-const server=chatOnly ? http.createServer(chatFixture.respond) : http.createServer((req,res)=>{if(serveBaselineArtifact(req,res))return;if(req.url==='/transfer-artifact')return sendTransfer(req,res);if(crawlFixture.respond(req,res))return;if(req.url==='/fixture-slow-deadline'){setTimeout(()=>{if(!res.destroyed){res.setHeader('Content-Type','text/html');res.end(pageHtml)}},2200);return}if(req.url==='/slow-next'){setTimeout(()=>{res.setHeader('Content-Type','text/html');res.end(pageHtml)},600);return}if(req.url==='/redirect'){res.writeHead(302,{Location:'/redirected'});res.end();return}if(req.url==='/slow-download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=slow.txt','Content-Length':1048576,'Accept-Ranges':'bytes'});res.write(Buffer.alloc(1024));const timer=setInterval(()=>res.write(Buffer.alloc(1024)),100);res.on('close',()=>clearInterval(timer));return}if(req.url==='/download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=fixture.txt','Content-Length':13});return res.end('fixture bytes')}res.setHeader('Content-Type','text/html');res.end(req.url==='/oopif'?'<button id="oopif-button" onclick="this.textContent=\'OOPIF done\'">OOPIF control</button>':req.url==='/frame'?'<button id="frame-button">Frame control</button>':pageHtml)});
+const server=chatOnly ? http.createServer(chatFixture.respond) : http.createServer((req,res)=>{if(serveBaselineArtifact(req,res))return;if(connectionsOnly&&req.url==='/fixture-sse'){res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'});res.write('data: SSE_PAYLOAD_MUST_STAY_LOCAL\n\n');setTimeout(()=>res.end(),900);return}if(req.url==='/transfer-artifact')return sendTransfer(req,res);if(crawlFixture.respond(req,res))return;if(req.url==='/fixture-slow-deadline'){setTimeout(()=>{if(!res.destroyed){res.setHeader('Content-Type','text/html');res.end(pageHtml)}},2200);return}if(req.url==='/slow-next'){setTimeout(()=>{res.setHeader('Content-Type','text/html');res.end(pageHtml)},600);return}if(req.url==='/redirect'){res.writeHead(302,{Location:'/redirected'});res.end();return}if(req.url==='/slow-download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=slow.txt','Content-Length':1048576,'Accept-Ranges':'bytes'});res.write(Buffer.alloc(1024));const timer=setInterval(()=>res.write(Buffer.alloc(1024)),100);res.on('close',()=>clearInterval(timer));return}if(req.url==='/download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=fixture.txt','Content-Length':13});return res.end('fixture bytes')}res.setHeader('Content-Type','text/html');res.end(req.url==='/oopif'?'<button id="oopif-button" onclick="this.textContent=\'OOPIF done\'">OOPIF control</button>':req.url==='/frame'?'<button id="frame-button">Frame control</button>':pageHtml)});
+if (connectionsOnly) server.on('upgrade', (request, socket) => {
+  const {createHash} = require('node:crypto');
+  const accept = createHash('sha1').update(request.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+  socket.write(['HTTP/1.1 101 Switching Protocols', 'Upgrade: websocket', 'Connection: Upgrade',
+    'Sec-WebSocket-Accept: ' + accept, '', ''].join('\r\n'));
+  const payload = Buffer.from('WS_PAYLOAD_MUST_STAY_LOCAL');
+  socket.write(Buffer.concat([Buffer.from([0x81, payload.length]), payload]));
+  socket.on('error', () => {});
+  socket.resume();
+  setTimeout(() => socket.destroy(), 1000);
+});
 const results=[];
 let cleanupTestBrowser=async()=>{};
 (async()=>{
@@ -352,7 +364,32 @@ if (environmentOnly) await check('render overrides validate, affect Chrome media
   }
   assert.deepEqual(await readMedia(), before);
 });
-if (!chatOnly && !pixelOnly && !transferOnly && !screencastOnly && !environmentOnly && process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
+if (connectionsOnly) await check('connection diagnostics count WebSocket and SSE while suppressing payloads', async () => {
+  await call('dom_snapshot', {selector:'h1'});
+  const report = worker.evaluate(id => testEngine.executeStep({tabId:id,arguments:{}},
+    {type:'network_report',view:'connections',sampleMs:1200}), tabId);
+  await wait(250);
+  await page.evaluate(() => {
+    const socket = new WebSocket(location.origin.replace(/^http/, 'ws') + '/fixture-websocket');
+    socket.onmessage = () => socket.send('CLIENT_PAYLOAD_MUST_STAY_LOCAL');
+    const events = new EventSource('/fixture-sse');
+    events.onmessage = () => events.close();
+  });
+  const result = await report;
+  assert.equal(result.observation.payloadsIncluded, false);
+  assert.equal(result.observation.tls, null);
+  const {streams} = result.observation;
+  assert.equal(streams.length, 2, JSON.stringify(result));
+  const ws = streams.find(row => row.type === 'websocket');
+  const sse = streams.find(row => row.type === 'sse');
+  assert.equal(ws.sent.count, 1, JSON.stringify(ws));
+  assert.equal(ws.received.count, 1, JSON.stringify(ws));
+  assert.equal(sse.received.count, 1, JSON.stringify(sse));
+  assert.equal(ws.received.bytes, Buffer.byteLength('WS_PAYLOAD_MUST_STAY_LOCAL'));
+  assert.equal(sse.received.bytes, Buffer.byteLength('SSE_PAYLOAD_MUST_STAY_LOCAL'));
+  assert.doesNotMatch(JSON.stringify(result), /PAYLOAD_MUST_STAY_LOCAL|fixture-websocket|fixture-sse/);
+});
+if (!chatOnly && !pixelOnly && !transferOnly && !screencastOnly && !environmentOnly && !connectionsOnly && process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
 await check('a slow ensure_page emits a navigation timeout and removes the provisional tab', async () => {
   const result = await worker.evaluate(async ({url, slowUrl}) => {
     const warm = await testEngine.executeStep({taskId:'initial-window',arguments:{_prstudio_lane_id:'initial-window'}}, {type:'open_tab',url});

@@ -71,6 +71,9 @@
     "pause and resume preserve complete binary download and its original handle",
     "tab-correlated download reaches completion without a native follow-up"
   ],
+  "connections": [
+    "connection diagnostics count WebSocket and SSE while suppressing payloads"
+  ],
   "render-environment": [
     "render overrides validate, affect Chrome media and restore tab state"
   ],

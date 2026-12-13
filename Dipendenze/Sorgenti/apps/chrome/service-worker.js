@@ -94,6 +94,7 @@ import { BROWSER_NEUTRALITY_VERSION, emulationMutationKey, mergeNeutralityLedger
 import { inspectLocalObstruction } from "./lib/local-overlay-recovery.js";
 import { executeOfficialCandidate, isOfficialPlaywrightCandidate, isMutatingOfficialAction, officialStepMatches, officialActionForStep, officialArgumentsForStep, hasExtensionTargetRef, buildOfficialRequest, officialEngineReady, officialStatusPeerKey } from "./lib/playwright-official-lane.js";
 import { createObservationStore } from "./lib/observation-store.js";
+import { isNetworkStreamEvent, startConnectionObservation } from "./lib/network-diagnostics.js";
 import { encodeScreencastWebm, traceEvidence, evidenceDigest, evidenceBase64 } from "./lib/browser-evidence.js";
 import { ensureRpBrowserBridge, rpBrowserBridgeStatus, hasBrowserWindows, disconnectRpBrowserBridge, consumeRpBrowserExistingTabConsent, rpBridgeCreatedTabScope, rpBrowserExistingTabScopeActive } from "./lib/resident-tab-consent.js";
 import { authorizeAdoptedTabReplacement } from "./lib/tab-replacement-provenance.js";
@@ -231,6 +232,7 @@ let remoteDrainPromise = null;
 let taskLeaseHeartbeatTimer = null;
 let taskExtensionKeepaliveTimer = null;
 const networkBuffers = new Map();
+const connectionObservations = new Map();
 const consoleBuffers = new Map();
 const cdpEventBuffers = new Map();
 const traceBuffers = new Map();
@@ -782,10 +784,22 @@ function verifyScreencastNavigation({ tabId, frameId, url } = {}) {
   chrome.debugger.sendCommand({ tabId }, "Page.stopScreencast").catch(() => {});
 }
 
-chrome.webNavigation.onBeforeNavigate?.addListener(verifyScreencastNavigation);
+function verifyConnectionNavigation({ tabId, frameId, url } = {}) {
+  const observation = connectionObservations.get(Number(tabId));
+  if (!observation || frameId !== 0) return;
+  let origin = "";
+  try { origin = new URL(url).origin; } catch { /* Invalid navigation leaves the observation scope. */ }
+  if (origin !== observation.origin) observation.interrupted = true;
+}
+
+chrome.webNavigation.onBeforeNavigate?.addListener(details => {
+  verifyScreencastNavigation(details);
+  verifyConnectionNavigation(details);
+});
 chrome.webNavigation.onCommitted.addListener((details) => {
   if (!details?.tabId) return;
   verifyScreencastNavigation(details);
+  verifyConnectionNavigation(details);
   invalidateTabPerceptionState(details.tabId, `navigation_committed:${String(details.documentId || "")}`);
 });
 chrome.webNavigation.onHistoryStateUpdated.addListener((details) => {
@@ -826,6 +840,8 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
 
 chrome.debugger.onDetach.addListener(async (source, reason) => {
   interruptScreencast(source.tabId, "debugger_detached");
+  const connectionObservation = connectionObservations.get(Number(source.tabId));
+  if (connectionObservation) connectionObservation.interrupted = true;
   semanticObservationLedger.invalidate(Number(source.tabId || 0));
   debuggerProtocolByTab.delete(Number(source.tabId || 0));
   pendingBrowserDialogs.delete(Number(source.tabId || 0));
@@ -849,6 +865,12 @@ chrome.debugger.onDetach.addListener(async (source, reason) => {
 chrome.debugger.onEvent.addListener((source, method, params) => {
   if (!source.tabId) return;
   const tabId = Number(source.tabId || 0);
+  const streamEvent = isNetworkStreamEvent(method);
+  if (!source.sessionId && (streamEvent || method === "Network.responseReceived")) {
+    connectionObservations.get(tabId)?.record(method, params);
+  }
+  // The generic CDP event buffer excludes stream frame contents and handshakes.
+  if (streamEvent) return;
   if (method === "Target.attachedToTarget" && params?.sessionId) {
     let sessions = cdpChildSessionsByTab.get(tabId);
     if (!sessions) { sessions = new Map(); cdpChildSessionsByTab.set(tabId, sessions); }
@@ -4557,6 +4579,7 @@ async function executeStep(state, step) {
     }
     case "network_report": {
       const tabId = await resolveTabId(state, step);
+      if (step.view === "connections") return observeNetworkConnections(tabId, step.sampleMs);
       await attachDebugger(tabId);
       return { tabId, events: networkBuffers.get(tabId) || [] };
     }
@@ -8666,6 +8689,28 @@ async function applyEmulation(tabId, command, value) {
       throw codedError("emulation_command_invalid", `Comando di emulazione non riconosciuto: ${command}`);
   }
   return { command, applied: true, value };
+}
+
+async function observeNetworkConnections(tabId, sampleMs) {
+  const { origin } = await currentTabOrigin(tabId);
+  if (sampleMs !== undefined && (!Number.isInteger(sampleMs) || sampleMs < 250 || sampleMs > 5000)) {
+    throw codedError("network_sample_budget_invalid", "The connection sample must be between 250 and 5000 ms.");
+  }
+  const observation = startConnectionObservation(origin);
+  if (connectionObservations.has(tabId)) throw codedError("network_sample_busy", "The controlled tab already has a connection sample.");
+  connectionObservations.set(tabId, observation);
+  try {
+    await cdp(tabId, "Network.enable", {});
+    const durationMs = sampleMs ?? 1000;
+    await abortableSleep(durationMs);
+    const current = await currentTabOrigin(tabId).catch(() => null);
+    if (observation.interrupted || current?.origin !== origin) {
+      throw codedError("network_sample_interrupted", "The tab left the authorized connection sample scope.");
+    }
+    return { tabId, durationMs, observation: observation.snapshot() };
+  } finally {
+    connectionObservations.delete(tabId);
+  }
 }
 
 async function captureStructuredNetworkPayload(tabId, requestId) {

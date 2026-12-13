@@ -622,7 +622,7 @@ export function actionToSteps(action, args = {}) {
     playwright_screenshot_page: [{ region: args.region || null, scale: args.scale ? Number(args.scale) : 0, type: "screenshot", tabId: tabArg(args), fullPage: Boolean(args.full_page), lazyLoad: args.lazy_load === true, format: args.format || "auto", quality: Number(args.quality || 82), maxPixels: Number(args.max_pixels || args.maxPixels || 28000000), exactViewport: Boolean(args.exact_viewport || args.exactViewport || args.viewport || args.width || args.height), expectedViewport: args.viewport || ((args.width && args.height) ? { width: Number(args.width), height: Number(args.height) } : null) }],
     playwright_screenshot_element: [{ type: "screenshot_element", ...s }],
     playwright_pdf: [{ type: "pdf", tabId: tabArg(args), landscape: Boolean(args.landscape), printBackground: args.print_background !== false }],
-    playwright_network_idle_report: [{ type: "network_report", tabId: tabArg(args) }],
+    playwright_network_idle_report: [{ type: "network_report", tabId: tabArg(args), view: args.view, sampleMs: args.sample_ms }],
     playwright_console_report: [{ type: "console_report", tabId: tabArg(args) }],
     playwright_page_errors: [{ type: "page_errors", tabId: tabArg(args) }],
     playwright_find_elements: [{ type: "find_elements", tabId: tabArg(args), query: args.query || "", role: args.role || "", name: args.name || "", text: args.text || "", label: args.label || "", limit: args.limit || 20 }],
