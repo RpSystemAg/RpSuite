@@ -1,97 +1,33 @@
-name: Apply verified retirement audit hardening
+name: Verify Local retirement and canonical distribution
+
 on:
+  workflow_dispatch:
   push:
     branches: [RpConnectorSystem]
-    paths: ['.github/workflows/local-retirement-audit-hardening.yml']
+    paths:
+      - "Dipendenze/Sorgenti/**"
+      - "Dipendenze/RELEASE-SOURCE.txt"
+      - "Dipendenze/RpSuite-WordPress.zip"
+      - "Dipendenze/SHA256SUMS.txt"
+      - ".github/workflows/local-retirement-audit-hardening.yml"
+
 permissions:
   contents: read
+
 jobs:
-  verify-and-publish:
-    if: github.event.before == 'caac7244ecb79411696da1d3f62156450eae21b6'
+  verify:
+    if: github.ref == 'refs/heads/RpConnectorSystem'
     runs-on: ubuntu-latest
-    timeout-minutes: 18
-    permissions:
-      contents: write
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 2
-      - name: Apply exact reviewed patch
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD^)" = 'caac7244ecb79411696da1d3f62156450eae21b6'
-          test "$(git ls-remote origin refs/heads/RpConnectorSystem | cut -f1)" = "$GITHUB_SHA"
-          gzip -dc Dipendenze/QA/migrations/retirement-audit-hardening.py.gz > "$RUNNER_TEMP/retirement-audit-hardening.py"
-          echo "3b764e08e9a1d83fac0b767d02b79c6a5b1f28a96b8c49039774956f245033f4  $RUNNER_TEMP/retirement-audit-hardening.py" | sha256sum --check
-          python -B "$RUNNER_TEMP/retirement-audit-hardening.py" Dipendenze/Sorgenti
-          python -B - <<'PY'
-          from pathlib import Path
-          p=Path('Dipendenze/Sorgenti/apps/chrome/tests/m11-r22-dispatch-full-exposed-cdp-all-scopes.test.mjs')
-          s=p.read_bytes()
-          old=b"'Page.getFrameTree': { frameId: 'root-frame' },"
-          assert s.count(old)==1
-          p.write_bytes(s.replace(old,b"'Page.getFrameTree': {},"))
-          PY
-      - name: Verify unit tests and exact source regression suite
+          persist-credentials: false
+      - name: Verify source and contract checks
         working-directory: Dipendenze/Sorgenti
+        run: python3 -B tools/check.py
+      - name: Verify the canonical distribution and Local retirement
         run: |
-          set -euo pipefail
-          PYTHONPATH=tools python -B -m unittest -v tools/test_retired_runtime_audit.py
-          node --test apps/chrome/tests/m06-cdp-policy.test.mjs apps/chrome/tests/m08-bridge-cdp-security.test.mjs apps/chrome/tests/m11-*.test.mjs apps/chrome/tests/new-page-owned-tab-recovery.test.mjs
-          php -l apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-complete-runtime-registry.php
-          python -B tools/qa_runner.py --workers 4 --state "$RUNNER_TEMP/retirement-qa" --report "$RUNNER_TEMP/retirement-qa-report.json"
-      - name: Audit tracked source independently
-        run: |
-          set -euo pipefail
-          PYTHONPATH=Dipendenze/Sorgenti/tools python -B - <<'PY'
-          import json,subprocess
-          from pathlib import Path
-          from check_retired_runtime import audit_tree
-          paths=[x for x in subprocess.check_output(['git','ls-files','-z','Dipendenze/Sorgenti']).decode().split('\0') if x]
-          defensive=[]
-          hits=audit_tree(Path('.'),paths,defensive)
-          print(json.dumps({'source_paths':len(paths),'blocking':hits,'defensive':defensive},indent=2))
-          assert not hits, hits
-          PY
-      - name: Commit only audited and tested source changes
-        run: |
-          set -euo pipefail
-          test "$(git ls-remote origin refs/heads/RpConnectorSystem | cut -f1)" = "$GITHUB_SHA"
-          python -B - <<'PY'
-          import json,os,subprocess
-          from pathlib import Path
-          changed=subprocess.check_output(['git','diff','--name-only','-z']).decode().split('\0')
-          assert all(p.startswith('Dipendenze/Sorgenti/') for p in changed if p),changed
-          report=json.loads((Path(os.environ['RUNNER_TEMP'])/'retirement-qa-report.json').read_text())
-          p=Path('Dipendenze/REGISTRO-LAVORO.md')
-          with p.open('a',encoding='utf-8') as f:
-              f.write('\n2026-12-13: integrato commit concorrente 7c3d4f7 senza sovrascriverlo; schema CDP resistente a chiavi ereditate, eliminata pubblicita del vecchio executor, audit rafforzato con marker aggiuntivi e impronte delle sole righe difensive. Test unitari audit, sicurezza CDP, suite sorgenti e build ZIP superati in runner isolato. Nessun pacchetto canonico o produzione modificati; QA Factory, CodeQL e distribuzione restano gate vincolanti.\n')
-          PY
-          git add Dipendenze/Sorgenti Dipendenze/REGISTRO-LAVORO.md
-          python -B - <<'PY'
-          from pathlib import Path
-          import hashlib,subprocess
-          paths=[x for x in subprocess.check_output(['git','ls-files','-z']).decode().split('\0') if x and x!='Dipendenze/SHA256SUMS.txt']
-          Path('Dipendenze/SHA256SUMS.txt').write_text(''.join(f'{hashlib.sha256(Path(p).read_bytes()).hexdigest()}  {p}\n' for p in sorted(paths)),encoding='utf-8',newline='\n')
-          PY
-          git add Dipendenze/SHA256SUMS.txt
-          sha256sum --check --strict --quiet Dipendenze/SHA256SUMS.txt
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Distinguish defensive retirement guards and reject prototype CDP fields' -m 'Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>'
-          python -B Dipendenze/Sorgenti/tools/release.py --canonical --output "$PWD"
-          git add -A -- BrowserExtension Dipendenze RpSuite-WordPress.zip RpConnector-ChatGPT.zip
-          python -B Dipendenze/Sorgenti/tools/check_delivery_layout.py .
-          python -B Dipendenze/Sorgenti/tools/check_retired_runtime.py .
-          sha256sum --check --strict --quiet Dipendenze/SHA256SUMS.txt
-          git commit -m 'Synchronize exact canonical distribution' -m 'Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>'
-          git push origin HEAD:refs/heads/RpConnectorSystem
-          test "$(git ls-remote origin refs/heads/RpConnectorSystem | cut -f1)" = "$(git rev-parse HEAD)"
-          echo "Published verified source commit $(git rev-parse HEAD)"
-      - name: Save regression evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: retirement-hardening-evidence
-          path: |
-            ${{ runner.temp }}/retirement-qa-report.json
-            ${{ runner.temp }}/retirement-qa/logs
-          if-no-files-found: ignore
+          python3 -B Dipendenze/Sorgenti/tools/check_delivery_layout.py .
+          python3 -B Dipendenze/Sorgenti/tools/check_retired_runtime.py .
+          sha256sum --check --strict Dipendenze/SHA256SUMS.txt
