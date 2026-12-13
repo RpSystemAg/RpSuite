@@ -1,0 +1,23 @@
+name: Reconstruct retained component package objects
+on:
+  push:
+    branches: [RpConnectorSystem]
+    paths:
+      - 'Dipendenze/Sorgenti/tools/prepare_resident_package_restoration.py'
+permissions:
+  contents: read
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/RpConnectorSystem'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Rebuild exact retained component archives, no release or ref writes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B Dipendenze/Sorgenti/tools/prepare_resident_package_restoration.py
