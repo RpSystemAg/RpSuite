@@ -94,6 +94,7 @@ import { BROWSER_NEUTRALITY_VERSION, emulationMutationKey, mergeNeutralityLedger
 import { inspectLocalObstruction } from "./lib/local-overlay-recovery.js";
 import { executeOfficialCandidate, isOfficialPlaywrightCandidate, isMutatingOfficialAction, officialStepMatches, officialActionForStep, officialArgumentsForStep, hasExtensionTargetRef, buildOfficialRequest, officialEngineReady, officialStatusPeerKey } from "./lib/playwright-official-lane.js";
 import { createObservationStore } from "./lib/observation-store.js";
+import { encodeScreencastWebm, traceEvidence, evidenceDigest, evidenceBase64 } from "./lib/browser-evidence.js";
 import { ensureRpBrowserBridge, rpBrowserBridgeStatus, hasBrowserWindows, disconnectRpBrowserBridge, consumeRpBrowserExistingTabConsent, rpBridgeCreatedTabScope, rpBrowserExistingTabScopeActive } from "./lib/resident-tab-consent.js";
 import { authorizeAdoptedTabReplacement } from "./lib/tab-replacement-provenance.js";
 import { CDP_FIRST_ENGINE_VERSION, CDP_REGISTRY_SCHEMA_VERSION, CDP_REGISTRY_TTL_MS, isCdpElementRef, makeCdpElementRef, parseCdpElementRef, chooseUniqueRebindCandidate, normalizePersistentDescriptor, pruneRegistryState } from "./lib/cdp-first-engine.js";
@@ -234,6 +235,7 @@ const consoleBuffers = new Map();
 const cdpEventBuffers = new Map();
 const traceBuffers = new Map();
 const screencastBuffers = new Map();
+const screencastSeen = new Map();
 const routeRules = new Map();
 const downloadBuffers = new Map();
 const structuredNetworkPayloads = new Map();
@@ -650,7 +652,7 @@ async function handleTabReplacement(addedTabId, removedTabId) {
   await saveRuntimeSessions(migrated.runtimeSessions);
 
   networkBuffers.delete(removedId); consoleBuffers.delete(removedId); cdpEventBuffers.delete(removedId);
-  traceBuffers.delete(removedId); screencastBuffers.delete(removedId); downloadBuffers.delete(removedId);
+  traceBuffers.delete(removedId); screencastBuffers.delete(removedId); screencastSeen.delete(removedId); downloadBuffers.delete(removedId);
   structuredNetworkPayloads.delete(removedId); routeRules.delete(removedId);
   gscCollectionGenerations.delete(removedId); gscRequestGenerations.delete(removedId);
   debuggerProtocolByTab.delete(removedId); intentionalDebuggerDetaches.delete(removedId); automationInputUntilByTab.delete(removedId); semanticTargetCache.delete(removedId); pageRuntimePorts.delete(removedId); pageRuntimeFrames.delete(removedId); cdpChildSessionsByTab.delete(removedId); cdpAutoAttachTabs.delete(removedId); pendingBrowserDialogs.delete(removedId); perceptionFrameCache.delete(removedId); webMcpToolsByTab.delete(removedId); webMcpRegistryMetadataByTab.delete(removedId);
@@ -675,7 +677,7 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   const intentionalClose = intentionalTabCloses.delete(id) || durableIntent;
   await forceCloseRuntimeSessions(tabId).catch(() => {});
   networkBuffers.delete(id); consoleBuffers.delete(id); cdpEventBuffers.delete(id);
-  traceBuffers.delete(id); screencastBuffers.delete(id); downloadBuffers.delete(id);
+  traceBuffers.delete(id); screencastBuffers.delete(id); screencastSeen.delete(id); downloadBuffers.delete(id);
   structuredNetworkPayloads.delete(id); routeRules.delete(id);
   await dropCdpTabRegistry(id).catch(() => {});
   const registry = await getTabRegistry();
@@ -883,6 +885,7 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
     traceBuffers.set(source.tabId, trimArrayByApproxBytes(current, 10_000, TRACE_BUFFER_MAX_BYTES));
   }
   if (method === "Page.screencastFrame") {
+    if (screencastSeen.has(source.tabId)) screencastSeen.set(source.tabId, screencastSeen.get(source.tabId)+1);
     const frames = screencastBuffers.get(source.tabId) || [];
     frames.push({ data: params?.data || "", metadata: params?.metadata || {}, sessionId: params?.sessionId, at });
     screencastBuffers.set(source.tabId, trimArrayByApproxBytes(
@@ -1906,7 +1909,7 @@ async function forgetPairing() {
     STORAGE_KEYS.LOCAL_FLIGHT, STORAGE_KEYS.LOCAL_RESULTS, STORAGE_KEYS.SENSITIVE_STATES, STORAGE_KEYS.RUNTIME_SESSIONS,
     STORAGE_KEYS.AGENT_WINDOW, STORAGE_KEYS.VISUAL_SESSION, STORAGE_KEYS.PUSH_STATE, STORAGE_KEYS.TASK_NEUTRALITY, STORAGE_KEYS.CDP_ELEMENT_REGISTRY,
   ]);
-  networkBuffers.clear(); consoleBuffers.clear(); cdpEventBuffers.clear(); traceBuffers.clear(); screencastBuffers.clear();
+  networkBuffers.clear(); consoleBuffers.clear(); cdpEventBuffers.clear(); traceBuffers.clear(); screencastBuffers.clear(); screencastSeen.clear();
   routeRules.clear(); downloadBuffers.clear(); structuredNetworkPayloads.clear(); gscCollectionGenerations.clear(); gscRequestGenerations.clear();
   debuggerProtocolByTab.clear(); intentionalDebuggerDetaches.clear(); automationInputUntilByTab.clear();
   await setBadge("OFF", "#666666");
@@ -11405,40 +11408,38 @@ async function executeKnownContractAction(state, step) {
       await abortableSleep(boundedRuntimeTimeout(args.settle_ms, 500, 10_000, 0));
     }
     const events = traceBuffers.get(tabId) || [];
-    const payload = JSON.stringify({ traceEvents: events });
-    if (action === "playwright_stop_trace") await closeRuntimeSession(tabId, "trace", session.id);
-    return { tabId, action, sessionId: session.id, eventCount: events.length, traceCompleteObserved: action === "playwright_stop_trace" ? Boolean(tracingComplete) : null, sha256: await sha256Text(payload), bytes: new TextEncoder().encode(payload).length, contentOmitted: true };
+    const payload = traceEvidence(events);
+    let traceArtifact;
+    try { traceArtifact = await storeBrowserEvidence(payload, "application/json", state); }
+    finally { if (action === "playwright_stop_trace") { traceBuffers.delete(tabId); await closeRuntimeSession(tabId, "trace", session.id); } }
+    return { tabId, action, sessionId: session.id, eventCount: events.length, traceCompleteObserved: action === "playwright_stop_trace" ? Boolean(tracingComplete) : null, sha256: await evidenceDigest(payload), bytes: payload.length, contentOmitted: !traceArtifact.persisted, redactedTimingOnly: true, traceArtifact, verified: traceArtifact.verified };
   }
 
   if (action === "playwright_start_video") {
-    screencastBuffers.set(tabId, []);
-    await attachDebugger(tabId);
-    await cdp(tabId, "Page.startScreencast", { format: "png", everyNthFrame: Math.max(1, Number(args.every_nth_frame || 1)) });
-    const session = await openRuntimeSession(tabId, "video");
-    return { tabId, action, recording: true, mode: "cdp_screencast_frames", sessionId: session.id, expiresAt: session.expiresAt };
+    if (await findRuntimeSession(tabId, "video")) throw codedError("video_session_already_active", "Stop the existing recording first.");
+    screencastBuffers.set(tabId, []); screencastSeen.set(tabId, 0);
+    try {
+      await attachDebugger(tabId);
+      await cdp(tabId, "Page.startScreencast", { format: "png", maxWidth:1280, maxHeight:720, everyNthFrame: Math.max(1, Math.min(60, Math.trunc(Number(args.every_nth_frame)||1))) });
+      const session = await openRuntimeSession(tabId, "video");
+      return { tabId, action, recording: true, mode: "cdp_screencast_webm", sessionId: session.id, expiresAt: session.expiresAt, maxRetainedFrames:60, maxBytes:6291456, audio:false };
+    } catch (error) { screencastBuffers.delete(tabId); screencastSeen.delete(tabId); await cdp(tabId, "Page.stopScreencast", {}).catch(()=>{}); throw error; }
   }
   if (action === "playwright_stop_video") {
     const session = await assertRuntimeSessionUsable(tabId, "video", args.session_id || args.sessionId || "");
     await attachDebugger(tabId);
     await cdp(tabId, "Page.stopScreencast", {});
     const frames = screencastBuffers.get(tabId) || [];
-    const hashes = [];
-    for (const frame of frames.slice(-30)) hashes.push(await sha256Text(frame.data || ""));
-    const last = frames.at(-1);
-    let artifact = null;
+    const capturedFrameCount = screencastSeen.get(tabId) || frames.length;
+    const droppedFrameCount = Math.max(0,capturedFrameCount-frames.length);
+    let recordingArtifact = null, video = null;
     try {
-      if (last?.data) {
-        const { width, height, verified } = await measureCapturedImage(last.data);
-        if (!verified) throw codedError("screencast_frame_dimensions", "Dimensioni del frame CDP non verificabili.");
-        artifact = await storeScreenshotArtifact({
-          tabId, dataUrl: "data:image/png;base64," + last.data, width, height, captureMode: "cdp_screencast_frame",
-        }, state, null);
-      }
-    } finally {
-      screencastBuffers.delete(tabId);
-      await closeRuntimeSession(tabId, "video", session.id);
-    }
-    return { tabId, action, sessionId: session.id, recording: false, mode: "cdp_screencast_frames", frameCount: frames.length, frameHashes: hashes, lastFrameArtifact: artifact, videoContainerProduced: false };
+      video = await encodeScreencastWebm(frames);
+      recordingArtifact = await storeBrowserEvidence(video.bytes, "video/webm", state);
+      return { tabId, action, sessionId:session.id, recording:false, mode:"cdp_screencast_webm", frameCount:video.frameCount, capturedFrameCount, droppedFrameCount, durationMs:video.durationMs, width:video.width, height:video.height, audio:false, videoContainerProduced:true, recordingArtifact, verified:recordingArtifact.verified && droppedFrameCount===0, degraded:!recordingArtifact.verified || droppedFrameCount>0, completeRecording:droppedFrameCount===0 && recordingArtifact.verified };
+    } catch(error) {
+      return {tabId,action,sessionId:session.id,recording:false,mode:"cdp_screencast_webm",frameCount:frames.length,capturedFrameCount,droppedFrameCount,videoContainerProduced:Boolean(video),verified:false,degraded:true,error:serializeError(error)};
+    } finally { screencastBuffers.delete(tabId); screencastSeen.delete(tabId); await closeRuntimeSession(tabId,"video",session.id); }
   }
 
   if (action === "playwright_start_har") {
@@ -11862,6 +11863,18 @@ function screenshotPayloadBytes(dataUrl = "") {
 function releaseScreenshotBuffer(image) {
   if (!image || typeof image !== "object") return;
   if (typeof image.dataUrl === "string") image.dataUrl = "";
+}
+
+async function storeBrowserEvidence(bytes, mime, state) {
+  const sha256 = await evidenceDigest(bytes);
+  const base = {mime_type:mime, bytes:bytes.length, sha256, persisted:false, verified:false};
+  if (!state?.taskId || !state?.leaseToken) return {...base, code:"evidence_active_lease_required"};
+  if (!bytes.length || bytes.length>6291456) return {...base, code:"evidence_size_limit"};
+  try {
+    const receipt=await api("/artifact/browser-evidence",{method:"POST",timeoutMs:SCREENSHOT_UPLOAD_TIMEOUT_MS,body:{mime_type:mime,data:evidenceBase64(bytes),sha256,task_id:state.taskId,lease_token:state.leaseToken,step_index:Number(state.stepIndex||0)}});
+    if (receipt?.verified!==true || receipt?.persisted!==true || !/^[a-f0-9]{32}$/.test(String(receipt.artifact_id||"")) || receipt.sha256!==sha256 || Number(receipt.bytes)!==bytes.length || receipt.mime_type!==mime) return {...base, code:"evidence_receipt_mismatch"};
+    return {...base,...receipt,persisted:true,verified:true};
+  } catch(error) { return {...base,code:"evidence_upload_failed",error:serializeError(error)}; }
 }
 
 async function storeScreenshotArtifact(image, state, preflight = null, options = {}) {
@@ -12751,7 +12764,7 @@ async function cleanupTaskRuntime(state = {}, options = {}) {
   if (!activeTypes.has("har")) networkBuffers.delete(tabId);
   consoleBuffers.delete(tabId); cdpEventBuffers.delete(tabId);
   if (!activeTypes.has("trace")) traceBuffers.delete(tabId);
-  if (!activeTypes.has("video")) screencastBuffers.delete(tabId);
+  if (!activeTypes.has("video")) { screencastBuffers.delete(tabId); screencastSeen.delete(tabId); }
   downloadBuffers.delete(tabId); structuredNetworkPayloads.delete(tabId);
   gscCollectionGenerations.delete(tabId); gscRequestGenerations.delete(tabId);
 
@@ -12860,7 +12873,7 @@ async function manualCleanupRuntime() {
   await removeCrawlBoundary();
   await chrome.storage.local.remove(transientKeys);
   networkBuffers.clear(); consoleBuffers.clear(); cdpEventBuffers.clear();
-  traceBuffers.clear(); screencastBuffers.clear(); downloadBuffers.clear();
+  traceBuffers.clear(); screencastBuffers.clear(); screencastSeen.clear(); downloadBuffers.clear();
   structuredNetworkPayloads.clear(); routeRules.clear();
   await setBadge("OK", "#176b32").catch(() => {});
   startRuntime("manual_cleanup_completed").catch(logError);

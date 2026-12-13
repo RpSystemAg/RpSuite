@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {extractVp8,muxVp8Webm,traceEvidence,evidenceBase64,evidenceDigest} from '../lib/browser-evidence.js';
+const vp8=Uint8Array.of(0,0,0,157,1,42,16,0,16,0);
+const bytes=new Uint8Array(30);bytes.set(new TextEncoder().encode('RIFF'));new DataView(bytes.buffer).setUint32(4,22,true);bytes.set(new TextEncoder().encode('WEBPVP8 '),8);new DataView(bytes.buffer).setUint32(16,10,true);bytes.set(vp8,20);
+assert.deepEqual(extractVp8(bytes),{data:vp8,width:16,height:16});
+assert.throws(()=>extractVp8(bytes.slice(0,29)),/invalid_webp/);
+const frames=[{data:vp8,at:0},{data:vp8,at:100}];
+const video=muxVp8Webm(frames,16,16,200);
+assert.deepEqual([...video.slice(0,4)],[26,69,223,163]);
+assert.ok(Buffer.from(video).includes(Buffer.from('V_VP8')));
+assert.throws(()=>muxVp8Webm(frames,16,16,200,30),/too_large/);
+assert.throws(()=>muxVp8Webm([frames[0],frames[0]],16,16,200),/invalid_frame_time/);
+const trace=traceEvidence([{name:'Layout',cat:'devtools.timeline',ph:'X',ts:42,pid:1,tid:2,dur:10,args:{cookie:'secret'}},{name:'secretToken',cat:'secretCategory',ph:'X',ts:45,pid:1,tid:2}]);
+const json=JSON.parse(new TextDecoder().decode(trace));assert.equal(json.traceEvents.length,2);assert.equal(json.traceEvents[0].dur,10);assert.ok(!new TextDecoder().decode(trace).includes('secret'));
+assert.deepEqual(Buffer.from(evidenceBase64(video),'base64'),Buffer.from(video));
+assert.match(await evidenceDigest(video),/^[a-f0-9]{64}$/);
+console.log('browser evidence structural container, bounds, trace redaction and digest: passed');

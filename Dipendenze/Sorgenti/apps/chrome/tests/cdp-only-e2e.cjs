@@ -51,6 +51,7 @@ if (process.env.RPSUITE_TEST_OBSERVATION_RECOVERY === '1') {
     }`));
 }
 fs.appendFileSync(path.join(fixture,'service-worker.js'),'\nexport { runDomAction, executeStep, executeStepWithRetry, serializeTerminalBrowserError, runAutonomousLinkCrawler, runAutonomousSitemapCrawler, readCrawlBoundary, recoverSavedTask, saveActiveTask, clearActiveTask, registerOwnedTab, findElementCandidates, resolveCdpElementRef, waitForCdpSelector, readDomElementValue, executeJavascriptSource, captureScreenshot, cdp, pageDimensions, ensureWorkerRuntimeReady, locateSelectorInCdpSession };\n');
+fs.appendFileSync(path.join(fixture,'service-worker.js'),'\nexport { encodeScreencastWebm, evidenceBase64 };\n');
 fs.appendFileSync(path.join(fixture,'service-worker-bootstrap.js'),'\nimport * as testEngine from "./service-worker.js"; globalThis.testEngine = testEngine;\n');
 const pageHtml=`<!doctype html><title>CDP fixture</title><style>body{font:16px sans-serif}input,button,select{margin:8px;padding:8px}#deep{margin-top:1200px}</style>
 <h1>Fixture text</h1><button id="counter">Increment</button><output id="count">0</output>
@@ -173,6 +174,17 @@ const page=await ctx.newPage();await page.goto(url);
 console.log('Fixture created',page.id);
 let tabId=await worker.evaluate(async id=>{await testEngine.registerOwnedTab(id);return id},page.id);
 const call=(action,args={})=>worker.evaluate(async ({tabId,action,args})=>testEngine.runDomAction(tabId,action,args),{tabId,action,args});
+const realVideo=await worker.evaluate(async()=>{
+  const canvas=new OffscreenCanvas(64,48),ctx=canvas.getContext('2d');const frames=[];
+  for(const [i,color] of ['red','blue','green'].entries()){ctx.fillStyle=color;ctx.fillRect(0,0,64,48);const blob=await canvas.convertToBlob({type:'image/png'});frames.push({data:testEngine.evidenceBase64(new Uint8Array(await blob.arrayBuffer())),at:1000+i*200})}
+  const out=await testEngine.encodeScreencastWebm(frames);return {base64:testEngine.evidenceBase64(out.bytes),width:out.width,height:out.height,durationMs:out.durationMs};
+});
+const decodedVideo=await page.evaluate(async data=>{const video=document.createElement('video');video.muted=true;video.preload='auto';const loaded=new Promise((resolve,reject)=>{video.onloadeddata=resolve;video.onerror=()=>reject(Error('WebM decode failed'));setTimeout(()=>reject(Error('WebM decode timeout')),8000)});video.src='data:video/webm;base64,'+data.base64;await loaded;return {width:video.videoWidth,height:video.videoHeight,duration:video.duration} },realVideo);
+require('node:assert/strict').equal(decodedVideo.width,64);
+require('node:assert/strict').equal(decodedVideo.height,48);
+require('node:assert/strict').ok(Number.isFinite(decodedVideo.duration)&&decodedVideo.duration>=0.4);
+console.log('Resident WebM: real Chrome PNG encoding and browser video decoding passed');
+
 const check=async(name,fn)=>{try {await fn();results.push({name,status:'passed'});console.log('PASS',name)}catch(e){results.push({name,status:'failed',error:String(e.stack||e)});console.error('FAIL',name,e.message)}};
 const profile=(family,operation,args={})=>worker.evaluate(async ({family,operation,args})=>globalThis.__RPSUITE_EXECUTE_ACTION__({action:'prstudio_command',arguments:{domain:'browser',operation:family,facet:operation,args}}),{family,operation,args});
 if (chatOnly) await chatFixture.checkContinuation({check, worker, url, wait});

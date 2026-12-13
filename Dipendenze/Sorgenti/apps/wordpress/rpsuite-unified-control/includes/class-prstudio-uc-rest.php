@@ -127,6 +127,8 @@ final class PRSTUDIO_UC_REST {
 			)
 		);
 
+		register_rest_route(self::NS,'/artifact/browser-evidence',array('methods'=>'POST','callback'=>array(__CLASS__,'browser_evidence_store'),'permission_callback'=>array('PRSTUDIO_UC_Auth','device_permission')));
+
 		register_rest_route(
 			self::NS,
 			'/artifact/screenshot/(?P<id>[a-f0-9]{32})',
@@ -644,6 +646,15 @@ final class PRSTUDIO_UC_REST {
 				'full_page_complete' => (bool) $request->get_param( 'full_page_complete' ),
 			)
 		);
+	}
+
+	public static function browser_evidence_store( WP_REST_Request $request ) {
+		$device=(array)$request->get_param('_prstudio_device');$task_id=(string)$request->get_param('task_id');$lease=(string)$request->get_param('lease_token');
+		$task=PRSTUDIO_UC_Store::get_task($task_id);
+		if (!$task||PRSTUDIO_UC_Store::is_local_agent_device($device)||empty($device['device_uuid'])||!hash_equals((string)$task['device_uuid'],(string)$device['device_uuid'])||''===$lease||!hash_equals((string)$task['lease_token'],$lease)||!in_array($task['status'],array(PRSTUDIO_UC_State_Machine::LEASED,PRSTUDIO_UC_State_Machine::RUNNING),true)) {
+			return new WP_Error('prstudio_evidence_lease','Evidence requires an active task leased to this browser extension.',array('status'=>409));
+		}
+		return PRSTUDIO_UC_Artifacts::store_browser_evidence((string)$device['device_uuid'],(string)$request->get_param('mime_type'),(string)$request->get_param('data'),(string)$request->get_param('sha256'),array('task_id'=>$task_id,'step_index'=>absint($request->get_param('step_index'))));
 	}
 
 	public static function screenshot_delete( WP_REST_Request $request ): array {
