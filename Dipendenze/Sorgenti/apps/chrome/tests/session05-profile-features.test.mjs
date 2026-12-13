@@ -5,7 +5,7 @@ import { compileBrowserCommand, validateCustomSteps } from '../lib/protocol.js';
 import { isMutatingStep } from '../lib/policy.js';
 
 const manifest=JSON.parse(fs.readFileSync(new URL('../manifest.json',import.meta.url)));
-for(const permission of ['debugger','history','notifications','bookmarks','downloads','nativeMessaging','tabGroups'])assert.ok(manifest.permissions.includes(permission));
+for(const permission of ['debugger','history','notifications','bookmarks','downloads','tabGroups'])assert.ok(manifest.permissions.includes(permission));
 assert.deepEqual(manifest.host_permissions, ['http://*/*', 'https://*/*']);
 const continuationWatch = manifest.content_scripts.find(script => script.js.includes("chat-continuation-watch.js"));
 assert.deepEqual(continuationWatch?.matches, ["https://chatgpt.com/*"]);

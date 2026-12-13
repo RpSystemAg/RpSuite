@@ -496,7 +496,7 @@ final class PRSTUDIO_UC_Store {
 			static function( $device ): bool {
 				$device = (array) $device;
 				$caps = is_array( $device['capabilities'] ?? null ) ? (array) $device['capabilities'] : array();
-				if ( ! empty( $caps['browserTaskExecutor'] ) ) { return true; }
+				// A native agent may advertise browser capabilities, but is not a resident extension.
 				return ! self::is_local_agent_device( $device );
 			}
 		) );

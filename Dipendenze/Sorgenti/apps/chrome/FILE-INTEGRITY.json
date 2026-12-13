@@ -11,8 +11,8 @@
       "sha256": "b706bbff70d26345fcec52bc2ea69000560764d0eb686e0435514c8b9df008ba"
     },
     "COMPONENT-MANIFEST.json": {
-      "size": 77362,
-      "sha256": "5981014206ac6994974c4c90342fea382f2fd1d6fe07561b4d72ef89ec0bc03f"
+      "size": 77524,
+      "sha256": "4c133eaec1fe50f7e0689a93f05d2eb641c0d5d92ab8e607f29182d0d586dbc7"
     },
     "LICENSE": {
       "size": 1077,
@@ -1538,6 +1538,10 @@
       "size": 4544,
       "sha256": "10b20d65d70b6c520333c31ee1bb223afbdfce96d841784b59819b673ad4f1b0"
     },
+    "lib/resident-tab-consent.js": {
+      "size": 4699,
+      "sha256": "dd74c4b0d6e4e80830127c3d48ec6aeb28167732ac15dc296f36dc8ecec34ca3"
+    },
     "lib/resilience.js": {
       "size": 17794,
       "sha256": "c8469aaccf8879cef109344ab4ffede7e8fcb203ff3a807bf4d8a43206bdde06"
@@ -1615,8 +1619,8 @@
       "sha256": "5399427e335893d8269409da3f6d0b2e41987710635917bc4caf72673448553e"
     },
     "manifest.json": {
-      "size": 1864,
-      "sha256": "0aba2d451212b44016c9fe45c026b013e5ba4ab9f7b942eead88bcbfbd10c629"
+      "size": 1758,
+      "sha256": "34a44bbf6002269f2222b00528937c90acb390c30eaad737325cf3c27bc3530c"
     },
     "page-runtime-main.js": {
       "size": 640,
@@ -1631,20 +1635,20 @@
       "sha256": "5cf0fac76e0d5e7dbafddd826af0c7d44ae60232aedc32e766f660b208be2f0a"
     },
     "service-worker.js": {
-      "size": 768128,
-      "sha256": "24b75b75c911b768bf4af99f3a61b4e0874d67f43fcf416f880c62df44ca7263"
+      "size": 754895,
+      "sha256": "328e3c9d81ae8131503a18b55e50ded17d8df072117a210c1d7f827266a4d4fc"
     },
     "sidepanel.css": {
       "size": 3583,
       "sha256": "c5f6670f53b3384a454ca3e5f1f97c8e8e10cee017a99db5e222800f102adcc4"
     },
     "sidepanel.html": {
-      "size": 7486,
-      "sha256": "d4080f82535970a7da123b89d1d077f419587586217f1ccb19e79b8909e8b730"
+      "size": 7317,
+      "sha256": "4947d1a43c3dd9ad588f1939d103201dbd66edc670ba2f3095b7202f2ebb32bd"
     },
     "sidepanel.js": {
-      "size": 21671,
-      "sha256": "54de977ee7d09ad185758c498eeba289aa135963feee09348dd6162aee307e6c"
+      "size": 20775,
+      "sha256": "9ee33b3a3ac8a997bd966f54bd1070a6d29dbaf1045d99d461c9b718a9e78366"
     }
   },
   "verification": "byte_sha256_manifest"

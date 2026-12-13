@@ -1882,7 +1882,7 @@ async function ensureNativeBridge(reason = "runtime") {
   // retained so existing runtime wake/recovery call sites do not fork a second
   // lifecycle.
   const result = await ensureRpBrowserBridge(reason);
-  return { ok: Boolean(result?.ok), available: true, connected: Boolean(result?.connected), browserBridge: rpBrowserBridgeStatus(), error: result?.lastError || "" };
+  return { ok: Boolean(result?.ok), available: false, connected: false, browserBridge: rpBrowserBridgeStatus(), error: result?.lastError || "" };
 }
 
 // Local Core identity is provisioned exclusively by trusted Native Messaging.
@@ -12924,7 +12924,8 @@ async function statusPayload() {
   return {
     paired: Boolean(config?.deviceKey),
     wordpressPaired: Boolean(wordpress?.deviceKey),
-    localCorePaired: Boolean(localCore?.deviceKey),
+    localCorePaired: false,
+    legacyLocalCredentialsPresent: Boolean(localCore?.deviceKey),
     nativeBridge: {
       connected: nativeBridge.connected,
       nativeConnected: nativeBridge.nativeConnected,
@@ -12933,8 +12934,8 @@ async function statusPayload() {
     },
     remoteHostPreference: "wordpress_control_plane",
     activeRemoteHost: active?.remoteHostType || (config ? "wordpress" : null),
-    localCorePort: localCore?.localPort || null,
-    localCoreDeviceId: localCore?.deviceId || null,
+    localCorePort: null,
+    localCoreDeviceId: null,
     wordpressDeviceId: wordpress?.deviceId || null,
     controlPlane: { mode: 'wordpress_root_identity', taskIssuer: 'wordpress', executionPlane: 'browser_extension', registry: completeRegistryStatus },
     browserEngines: {
@@ -13016,7 +13017,7 @@ async function getLocalCoreConfig() {
 }
 async function getRemoteHostPreference() {
   // Kept as a compatibility status field only. Routing is not user-selectable:
-  // WordPress is the control plane; RP Local Agent is the execution plane.
+  // WordPress is the control plane; the extension is the execution plane.
   return "wordpress_control_plane";
 }
 async function getControlPlaneConfig() {
