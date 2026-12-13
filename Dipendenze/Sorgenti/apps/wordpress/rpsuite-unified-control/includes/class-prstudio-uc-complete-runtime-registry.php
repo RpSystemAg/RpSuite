@@ -575,12 +575,13 @@ $row['matched_specific_concepts']=$specific_matched;
     }
 
     public static function operation_contract_for_item( array $item ): array {
+        if(!self::supported_row($item))return array('found'=>false,'contract'=>null,'resolver'=>'unified-operation-index-v1');
         $ref=(string)($item['operation_contract_ref']??'');
+        if(preg_match('/^(?:local_core_command:|local_core_service:|mcp_tool:local_core:)/D',$ref))return array('found'=>false,'contract'=>null,'resolver'=>'unified-operation-index-v1');
         if(''===$ref){
             $kind=(string)($item['kind']??'');
-            $map=array('commands'=>'command','capabilities'=>'capability','wordpress_woocommerce_operations'=>'wordpress_operation','browser_actions'=>'browser_action','browser_action_shadow'=>'browser_action','local_core_commands'=>'local_core_command','local_core_services'=>'local_core_service','routes'=>'route');
+            $map=array('commands'=>'command','capabilities'=>'capability','wordpress_woocommerce_operations'=>'wordpress_operation','browser_actions'=>'browser_action','browser_action_shadow'=>'browser_action','routes'=>'route');
             if('mcp_tools_wordpress'===$kind && !empty($item['id']))$ref='mcp_tool:wordpress:'.(string)$item['id'];
-            elseif('mcp_tools_local_core'===$kind && !empty($item['id']))$ref='mcp_tool:local_core:'.(string)$item['id'];
             else { $ck=(string)($map[$kind]??''); if($ck&& !empty($item['id']))$ref=$ck.':'.(string)$item['id']; }
         }
         if(''===$ref)return array('found'=>false,'contract'=>null,'resolver'=>'unified-operation-index-v1');
