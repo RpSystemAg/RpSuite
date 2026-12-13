@@ -1,6 +1,6 @@
 # RpSuite — installazione browser e WordPress
 
-> Migrazione in corso: la distribuzione nativa è stata ritirata. I pacchetti WordPress, Chrome e ChatGPT ancora presenti provengono dalla precedente build e devono essere ricostruiti e verificati prima di essere installati. Stato operativo: BLOCKED. Non usare questa pagina come attestazione di una release completata.
+> Migrazione in corso: la distribuzione nativa è stata ritirata. I pacchetti WordPress, Chrome e ChatGPT precedenti e la cartella BrowserExtension distribuita sono stati ritirati dal ramo corrente perché contenevano ancora il vecchio codice. Non esiste attualmente una distribuzione installabile verificata; i componenti saranno ricostruiti nelle posizioni canoniche dopo il collaudo. Stato operativo: BLOCKED. Non usare questa pagina come attestazione di una release completata.
 
 ## Architettura prevista
 
@@ -19,7 +19,7 @@ Per le installazioni esistenti, preservare dati, sessioni e ricevute prima del r
 
 ## Stato e tracciabilità
 
-Sorgenti modificabili: `Dipendenze/Sorgenti`. Le versioni precedenti sono recuperabili dalla cronologia Git, non dalla distribuzione corrente. `Dipendenze/RELEASE-SOURCE.txt` identifica ancora la build storica dei pacchetti non sostituiti. La sostituzione dei pacchetti, il collaudo e l'adeguamento dei gate sono obbligatori.
+Sorgenti modificabili: `Dipendenze/Sorgenti`. Le versioni precedenti sono recuperabili dalla cronologia Git, non dalla distribuzione corrente. `Dipendenze/RELEASE-SOURCE.txt` identifica la precedente build storica ritirata; non indica una release installabile corrente. La sostituzione dei pacchetti, il collaudo e l'adeguamento dei gate sono obbligatori.
 
 ## Regola inderogabile del proprietario: branch ufficiale unico
 
