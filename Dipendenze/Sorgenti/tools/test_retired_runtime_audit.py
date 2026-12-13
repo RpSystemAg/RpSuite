@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 import zipfile
-from check_retired_runtime import inspect_payload, audit_tree, finding_scope, summarize_findings
+from check_retired_runtime import inspect_payload, audit_tree, finding_scope, summarize_findings, physical_findings
 
 
 class RetirementAudit(unittest.TestCase):
@@ -46,6 +46,20 @@ class RetirementAudit(unittest.TestCase):
         self.assertEqual(finding_scope('Dipendenze/Sorgenti/apps/wordpress/a.php'), 'wordpress')
         self.assertEqual(finding_scope('Dipendenze/Sorgenti/apps/chrome/a.js'), 'chrome')
         self.assertEqual(finding_scope('Dipendenze/Sorgenti/integrations/chatgpt/a.json'), 'connector')
+
+    def test_physical_summary_keeps_catalog_and_inspection_failures_distinct(self):
+        hits = [
+            ('release.zip!/apps/windows/runtime.py', 'retired path or executable'),
+            ('release.zip!/Setup.exe', 'retired path or executable'),
+            ('release.zip!/local_core_commands/00.json', 'retired path or executable'),
+            ('worker.js', 'line 1: nativeMessaging'),
+            ('broken.zip', 'unreadable archive: invalid'),
+            ('missing.js', 'missing or non-regular tracked file'),
+        ]
+        self.assertEqual(physical_findings(hits), (
+            ['release.zip!/Setup.exe', 'release.zip!/apps/windows/runtime.py'],
+            ['broken.zip', 'missing.js']))
+        self.assertEqual(physical_findings([]), ([], []))
 
     def test_missing_tracked_file_fails(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -18,7 +18,7 @@ from qa_iteration import group_subset
 
 ROOT=runner.ROOT
 BASE_GROUPS={
-    "catalog": ("capability-inventory","compiler-aliases","compound-routing","qa-self"),
+    "catalog": ("capability-inventory","compiler-aliases","compound-routing","retired-compiler","qa-self"),
     "security": ("admission","oauth-refresh"),
     "workflow": ("workflow-index","workflow-catalog","workflow-continuity","workflow-dry-run"),
     "resilience": ("admin-work-recovery","gateway-continuity","gateway-worker","frontend-native-idempotency"),

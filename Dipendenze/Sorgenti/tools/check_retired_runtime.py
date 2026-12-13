@@ -9,6 +9,7 @@ import zipfile
 
 LIMIT = 64 * 1024 * 1024
 PATH = re.compile(r'(?:^|/)(?:rp_local_agent|native-host|apps/windows|local-core-operations|playwright-driver)(?:/|$)|(?:^|/)(?:local-core-transport|rp-playwright-extension-bridge|playwright-official-lane)\.js$|(?:^|/)(?:local_core_commands|local_core_services|mcp_tools_local_core)(?:/|$)|\.(?:exe|msi)$', re.I)
+PHYSICAL_PATH = re.compile(r'(?:^|/)(?:rp_local_agent|native-host|apps/windows|local-core-operations|playwright-driver)(?:/|$)|(?:^|/)(?:local-core-transport|rp-playwright-extension-bridge|playwright-official-lane)\.js$|\.(?:exe|msi)$', re.I)
 TEXT = re.compile(rb'\b(?:rp_local_agent|local_core|local_agent|local_playwright|local_core_commands|local_core_services|mcp_tools_local_core|nativeMessaging|connectNative|sendNativeMessage|prstudioLocalCoreConfig)\b|\b(?:Local Core|RP Local Agent|RpSuite-Local|RpSuite-NativeHost)\b|com\.rpsuite\.browser_bridge|\b(?:localhost|127\.0\.0\.1):(?:19487|18777|18887)\b|\blocal\.(?:fs|process|playwright|skill|workflow|subtask|shell|status|analysis)\b|/playwright/(?:status|execute|verify)\b', re.I)
 TEXT_SUFFIXES = {'.js', '.mjs', '.cjs', '.php', '.py', '.ps1', '.cmd', '.bat', '.sh', '.json', '.jsonl', '.yaml', '.yml', '.md', '.txt', '.html', '.xml', '.ini', '.toml', '.css'}
 EXCLUDED_NAMES = {'check_retired_runtime.py', 'test_retired_runtime_audit.py', 'retired-native-transport.test.mjs', 'REGISTRO-LAVORO.md', 'CHANGELOG.md', 'LICENSE', 'THIRD-PARTY-NOTICES.md'}
@@ -101,6 +102,15 @@ def summarize_findings(hits):
             for name, item in sorted(scopes.items())}
 
 
+def physical_findings(hits):
+    """Distinguish actual executable/module paths from catalog/text references."""
+    paths = {name for name, message in hits
+             if message == 'retired path or executable' and PHYSICAL_PATH.search(name)}
+    errors = {name for name, message in hits
+              if message != 'retired path or executable' and not message.startswith('line ')}
+    return sorted(paths), sorted(errors)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('repository', type=Path)
@@ -113,6 +123,13 @@ def main():
     # All findings, including the protected component findings, still fail the gate.
     for scope, item in summarize_findings(hits).items():
         print(f'RETIRED_RUNTIME_SCOPE {scope}: {item["findings"]} findings, {item["paths"]} affected paths.')
+    physical, errors = physical_findings(hits)
+    print(f'RETIRED_RUNTIME_PHYSICAL: {len(physical)} retired executable/module paths in audited files and archives.')
+    print(f'RETIRED_RUNTIME_INSPECTION_ERRORS: {len(errors)} paths with incomplete or invalid inspection.')
+    for name in physical:
+        print(f'RETIRED_RUNTIME_PHYSICAL_PATH {name}')
+    for name in errors:
+        print(f'RETIRED_RUNTIME_INSPECTION_ERROR_PATH {name}')
     shared = [(name, message) for name, message in hits if finding_scope(name).startswith('shared-')]
     protected = [(name, message) for name, message in hits if not finding_scope(name).startswith('shared-')]
     for name, message in shared + protected[:200]:

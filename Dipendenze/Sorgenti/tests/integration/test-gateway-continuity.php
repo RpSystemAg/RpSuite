@@ -47,6 +47,7 @@ require $argv[1] . '/includes/class-prstudio-uc-turn.php';
 require $argv[1] . '/includes/class-prstudio-uc-outcome.php';
 function is_wp_error($value): bool { return false; }
 
+// Historical terminal receipts must stay readable, never redispatched.
 $executed = [
     'ok' => true,
     'status' => 'execution_result_unverified',
@@ -75,7 +76,7 @@ foreach (['execution_result_unverified', 'EXECUTION_RESULT_UNVERIFIED'] as $stat
     }
 }
 $pending = PRSTUDIO_UC_Turn::normalize([
-    'status'=>'running', 'terminal'=>false, 'provider'=>'rp_local_agent', 'task_id'=>'still-running',
+    'status'=>'running', 'terminal'=>false, 'provider'=>'prstudio_chrome_extension', 'task_id'=>'still-running',
 ], 'corr_pending');
 if (!rpsg_result_is_nonterminal($pending)
     || ($pending['next_action']['arguments']['args']['task_id'] ?? '') !== 'still-running'
