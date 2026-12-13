@@ -12,7 +12,7 @@
     },
     "COMPONENT-MANIFEST.json": {
       "size": 77843,
-      "sha256": "646847e919ceaa677dba527482b3f1a94acbe7c57609f7bcfc69cc0ca3a70e36"
+      "sha256": "676699bbf0927b92b12266f913c833e7958e3f55fbadb8aa8601f62eb8cdbb25"
     },
     "LICENSE": {
       "size": 1077,
@@ -1555,8 +1555,8 @@
       "sha256": "c8469aaccf8879cef109344ab4ffede7e8fcb203ff3a807bf4d8a43206bdde06"
     },
     "lib/responsive-contract.js": {
-      "size": 4970,
-      "sha256": "0e356ddae3aebee70806b890cf788a416f3827382c612ce7589159ca5157c917"
+      "size": 5609,
+      "sha256": "32bf000043dcacd21befd34c0c3e2376e68955d6012ed8fda4980d89ca3629a1"
     },
     "lib/rp-playwright-extension-bridge.js": {
       "size": 34569,
@@ -1643,8 +1643,8 @@
       "sha256": "5cf0fac76e0d5e7dbafddd826af0c7d44ae60232aedc32e766f660b208be2f0a"
     },
     "service-worker.js": {
-      "size": 778205,
-      "sha256": "b7d6ecad4476b72eba70be8e4d855576ad5968616a1cc9cf42ff5b592febc5ea"
+      "size": 778946,
+      "sha256": "3586dbf6bb750112566f5ecc936e3e92336ad41f9d8e93a98b95c6f596008ea5"
     },
     "sidepanel.css": {
       "size": 3583,

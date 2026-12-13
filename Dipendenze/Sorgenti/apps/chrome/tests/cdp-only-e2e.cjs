@@ -365,6 +365,24 @@ if (environmentOnly) await check('render overrides validate, affect Chrome media
   }
   assert.deepEqual(await readMedia(), before);
 });
+if (environmentOnly) await check('viewport confirms pixel ratio and orientation and restores the original device state', async () => {
+  const update = value => worker.evaluate(({tabId,value}) => testEngine.executeStep(
+    {tabId,arguments:{}}, {type:'emulation',command:'viewport',value}
+  ), {tabId,value});
+  const read = () => page.evaluate(() => [devicePixelRatio,screen.orientation.type,screen.orientation.angle]);
+  const before = await read();
+  try {
+    await assert.rejects(update({width:980,height:600,screenOrientation:{type:'invalid',angle:90}}), /invalid_screen_orientation/);
+    const requested = {width:980,height:600,deviceScaleFactor:2,screenOrientation:{type:'portraitSecondary',angle:180}};
+    const updated = await update(requested);
+    assert.deepEqual([updated.viewport.dprMatched,updated.viewport.orientationMatched], [true,true]);
+    assert.deepEqual(await read(), [2,'portrait-secondary',180]);
+  } finally {
+    const reset = await worker.evaluate(id => testEngine.__test.neutralizeTaskBrowserState(id),tabId);
+    assert.equal(reset.ok,true);
+  }
+  assert.deepEqual(await read(),before);
+});
 if (connectionsOnly) await check('connection diagnostics count WebSocket and SSE while suppressing payloads', async () => {
   await call('dom_snapshot', {selector:'h1'});
   const report = worker.evaluate(id => testEngine.executeStep({tabId:id,arguments:{}},

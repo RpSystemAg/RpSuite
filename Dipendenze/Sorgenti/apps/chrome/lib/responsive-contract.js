@@ -5,6 +5,16 @@ export const RESPONSIVE_VIEWPORT_DEFAULTS = Object.freeze([
   Object.freeze({ width: 1440, height: 900, name: "desktop" }),
 ]);
 
+const ORIENTATION_NAMES = new Set(["portraitPrimary", "portraitSecondary", "landscapePrimary", "landscapeSecondary"]);
+
+export function normalizeScreenOrientation(value) {
+  if (value === undefined) return null;
+  if (!value || typeof value !== "object" || !ORIENTATION_NAMES.has(value.type) || ![0, 90, 180, 270].includes(value.angle)) {
+    throw new RangeError("responsive_matrix_invalid_screen_orientation");
+  }
+  return { type: value.type, angle: value.angle };
+}
+
 export function normalizeResponsiveMatrixViewports(args = {}) {
   if (!args || typeof args !== "object" || Array.isArray(args)) throw new TypeError("responsive_matrix_invalid_arguments");
   const hasArray = Object.prototype.hasOwnProperty.call(args, "viewports");
@@ -36,7 +46,9 @@ export function normalizeResponsiveMatrixViewports(args = {}) {
     const name = String(size.name ?? size.label ?? `${width}x${height}`).trim().slice(0, 72);
     // A CSS responsive viewport is not automatically an emulated mobile device.
     // Mobile emulation is only enabled when explicitly requested.
-    return { width, height, name: name || `${width}x${height}`, deviceScaleFactor: scale, mobile: size.mobile === true };
+    const screenOrientation = normalizeScreenOrientation(size.screenOrientation ?? size.screen_orientation);
+    return { width, height, name: name || width + "x" + height, deviceScaleFactor: scale, mobile: size.mobile === true,
+      ...(screenOrientation ? { screenOrientation } : {}) };
   });
 }
 

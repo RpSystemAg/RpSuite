@@ -80,7 +80,8 @@
     "connection diagnostics count WebSocket and SSE while suppressing payloads"
   ],
   "render-environment": [
-    "render overrides validate, affect Chrome media and restore tab state"
+    "render overrides validate, affect Chrome media and restore tab state",
+    "viewport confirms pixel ratio and orientation and restores the original device state"
   ],
   "screencast": [
     "CDP screencast delivers its last PNG with a verified receipt",

@@ -57,7 +57,7 @@ import { findFreshBufferedEvent } from "./lib/event-waits.js";
 import { VISUAL_STRICT_MODE, assertVisualStrictOperation, visualStrictCapabilityDescriptor } from "./lib/visual-strict.js";
 import { createVisualSessionLease, validateVisualSessionLease } from "./lib/visual-session-lease.js";
 import { normalizeBrowserFailure } from "./lib/browser-failure-taxonomy.js";
-import { normalizeResponsiveMatrixViewports, compareResponsiveViewportEvidence } from "./lib/responsive-contract.js";
+import { normalizeResponsiveMatrixViewports, compareResponsiveViewportEvidence, normalizeScreenOrientation } from "./lib/responsive-contract.js";
 import { originBindingDecision } from "./lib/origin-safety.js";
 import { AGENT_GROUP_TITLE, AGENT_GROUP_COLOR, isReusableGroup } from "./lib/agent-tab-group.js";
 import {
@@ -8300,13 +8300,21 @@ async function verifiedViewportEvidence(tabId, requested = {}, { failClosed = tr
           devicePixelRatio: Number(window.devicePixelRatio || 1),
           screenWidth: Number(window.screen?.width || 0),
           screenHeight: Number(window.screen?.height || 0),
+          orientation: window.screen?.orientation?.type || "",
+          orientationAngle: window.screen?.orientation?.angle ?? null,
           url: String(location.href || ""),
         }),
       }).catch(() => []),
     ]);
     const dom = rows?.[0]?.result || {};
     const comparison = compareResponsiveViewportEvidence({ width, height }, dom, dimensions);
-    evidence = { ...comparison, dom, layoutMetrics: dimensions, attempts: attempt + 1 };
+    const requestedDpr = requested.deviceScaleFactor;
+    const dprMatched = requestedDpr === undefined ? null : dom.devicePixelRatio === requestedDpr;
+    const requestedOrientation = requested.screenOrientation;
+    const orientationMatched = requestedOrientation ? dom.orientation === requestedOrientation.type.replace(/(Primary|Secondary)$/, "-$1").toLowerCase()
+      && dom.orientationAngle === requestedOrientation.angle : null;
+    evidence = { ...comparison, dom, layoutMetrics: dimensions, attempts: attempt + 1, dprMatched, orientationMatched,
+      matched: comparison.matched && dprMatched !== false && orientationMatched !== false };
     if (evidence.matched) return evidence;
     // Chrome may settle layout on the next render tick after CDP acknowledges
     // DeviceMetricsOverride. Retry reads only; never resend a mutating command.
@@ -8846,6 +8854,8 @@ async function applyEmulation(tabId, command, value) {
         width: Number(v.width || 1280), height: Number(v.height || 720),
         deviceScaleFactor: Number(v.deviceScaleFactor || v.device_scale_factor || 1), mobile: Boolean(v.mobile),
       };
+      const screenOrientation = normalizeScreenOrientation(v.screenOrientation ?? v.screen_orientation);
+      if (screenOrientation) requested.screenOrientation = screenOrientation;
       await cdp(tabId, "Emulation.setDeviceMetricsOverride", requested);
       const evidence = await verifiedViewportEvidence(tabId, requested, { failClosed: true, settleRetries: 3 });
       return { command, applied: true, value: requested, viewport: evidence, effectVerified: true };
@@ -12185,18 +12195,13 @@ async function executeKnownContractAction(state, step) {
       for (let index = 0; index < sizes.length; index += 1) {
         const size = sizes[index];
         const viewportDeadlineAt = Math.min(matrixDeadlineAt, Date.now() + RESPONSIVE_MATRIX_VIEWPORT_TIMEOUT_MS);
-        const appliedViewport = await applyEmulation(tabId, "viewport", {
-          width: size.width,
-          height: size.height,
-          deviceScaleFactor: size.deviceScaleFactor,
-          mobile: size.mobile,
-        });
+        const appliedViewport = await applyEmulation(tabId, "viewport", size);
         const settleMs = Math.min(150, Math.max(0, responsiveMatrixRemainingMs(viewportDeadlineAt, 250, "viewport_settle") - 75));
         if (settleMs > 0) await abortableSleep(settleMs, taskAbortController?.signal);
         await waitForVisualStability(tabId, { timeoutMs: Math.min(2500, Math.max(800, viewportDeadlineAt - Date.now() - 800)) }).catch(() => null);
         const captureDeadlineAt = Math.min(viewportDeadlineAt, Date.now() + SCREENSHOT_CAPTURE_TIMEOUT_MS);
         const expectedViewport = { width: Number(size.width), height: Number(size.height) };
-        const viewport = await verifiedViewportEvidence(tabId, expectedViewport, { failClosed: true });
+        const viewport = await verifiedViewportEvidence(tabId, size, { failClosed: true });
         const captured = await captureVerifiedResponsiveScreenshot(tabId, expectedViewport, { deadlineAt: captureDeadlineAt });
         const image = captured.image;
         let artifact = null;
