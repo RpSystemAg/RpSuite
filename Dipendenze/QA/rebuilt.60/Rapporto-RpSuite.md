@@ -141,7 +141,7 @@ git rev-parse HEAD
 php -n tests/integration/test-admin-work-recovery.php apps/wordpress/rpsuite-unified-control
 python -B -m unittest discover -s tests/qa -v
 python -B tools/qa_runner.py --scope wordpress --workers 4 --state "$lab/state" --report "$lab/results.json"
-python -B tools/release.py --output "$lab/packages"
+python -B tools/check_delivery_layout.py "$delivery"
 $env:RPSUITE_QA_CONNECTOR_DELIVERY = $delivery
 python -B tests/integration/test_chatgpt_distribution.py -v
 node --test apps/chrome/tests/*.test.mjs

@@ -1,4 +1,4 @@
-name: Build and verify browser and WordPress components
+name: Verify canonical browser and WordPress components
 on:
   workflow_dispatch:
 permissions:
@@ -11,14 +11,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Build exact-source component archives
+      - name: Verify the committed canonical distribution
         working-directory: Dipendenze/Sorgenti
-        run: python3 -B tools/release.py --output "$RUNNER_TEMP/rpsuite-components"
-      - name: Verify generated checksums
-        run: |
-          cd "$RUNNER_TEMP/rpsuite-components"
-          sha256sum --check --strict SHA256SUMS.txt
+        run: python3 -B tools/check_delivery_layout.py "$GITHUB_WORKSPACE"
       - name: Require migration acceptance before release
         run: |
-          echo 'Component build only. Distribution and operational QA gates remain mandatory.'
-          echo 'The canonical distribution has not yet been rebuilt.'
+          echo 'Canonical package integrity is verified; operational QA gates remain mandatory.'

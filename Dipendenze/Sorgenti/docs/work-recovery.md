@@ -38,7 +38,7 @@ The shared installation lock serializes tested work transitions, but does not st
 
 - `php -n tests/integration/test-admin-work-recovery.php apps/wordpress/rpsuite-unified-control`
 - `python -B -m unittest discover -s tests/qa -v`
-- `python -B tools/release.py --output <isolated-output>`
+- `python -B tools/check_delivery_layout.py ../..`
 - Windows disposable integration: `python -B tools/system_acceptance/admin_recovery.py --wordpress <core-directory> --woocommerce <woo-directory> --php <php.exe> --mariadb <bin-directory> --output <isolated-output> --plugin-archive <exact-wordpress-zip>`
 
 The last fixture installs isolated WordPress/WooCommerce/MariaDB, validates the exact package inventory and hashes, runs previous file-recovery and concurrency tests, exercises ordinary native writes, and deliberately exits PHP inside actual metadata, product, order-note, term and settings hooks before and after the database effect. A separate process verifies persistence, owner isolation, nonce checks, duplicate/mismatched data, expected prices/inventory, and the ability to admit a subsequent authorized work. The exact-package hosted acceptance invokes the same suite. The source QA resilience matrix includes the unit test and the fixture inventory identifies real-environment prerequisites.

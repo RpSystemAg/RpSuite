@@ -40,7 +40,6 @@ jobs:
               (cd tools && python3 -B -m unittest -v test_retired_runtime_audit)
               node --test apps/chrome/tests/deterministic-engine-alignment.test.mjs apps/chrome/tests/retired-native-transport.test.mjs apps/chrome/tests/m08-bridge-cdp-security.test.mjs
               python3 -B tools/qa_runner.py --workers 4 --state "$RUNNER_TEMP/nominal-qa-$attempt" --report "$RUNNER_TEMP/nominal-qa-report-$attempt.json"
-              python3 -B tools/release.py --output "$RUNNER_TEMP/nominal-candidate-$attempt"
             )
             python3 -B - <<'PY'
           from pathlib import Path
@@ -54,13 +53,13 @@ jobs:
           PY
             git add Dipendenze/REGISTRO-LAVORO.md Dipendenze/SHA256SUMS.txt
             sha256sum --check --strict --quiet Dipendenze/SHA256SUMS.txt
-            git commit -m "Rename resident Browser Studio and reject obsolete product branding"
+            git commit -m "Rename resident Browser Studio and reject obsolete product branding" -m "Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>"
             python3 -B Dipendenze/Sorgenti/tools/release.py --canonical --output "$PWD"
             git add -A -- BrowserExtension Dipendenze RpSuite-WordPress.zip RpConnector-ChatGPT.zip
             python3 -B Dipendenze/Sorgenti/tools/check_delivery_layout.py .
             python3 -B Dipendenze/Sorgenti/tools/check_retired_runtime.py .
             sha256sum --check --strict --quiet Dipendenze/SHA256SUMS.txt
-            git commit -m "Synchronize exact Browser Studio distribution"
+            git commit -m "Synchronize exact Browser Studio distribution" -m "Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>"
             git fetch --no-tags origin RpConnectorSystem
             if test "$(git rev-parse origin/RpConnectorSystem)" != "$base"; then
               echo "Concurrent official changes detected; repeating validation on latest tree."

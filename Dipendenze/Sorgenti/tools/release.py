@@ -1,4 +1,4 @@
-"""Build matching WordPress, Chrome, ChatGPT archives."""
+"""Synchronize the official canonical WordPress, Chrome and ChatGPT distribution."""
 import argparse
 import json
 from pathlib import Path
@@ -7,7 +7,7 @@ import subprocess
 
 from check_retired_runtime import inspect_payload
 
-from configure_chatgpt import CHATGPT_ARCHIVE, CONNECTED_ARCHIVE, check_names, digest, encode, mcp_connection, write_archive
+from configure_chatgpt import CHATGPT_ARCHIVE, check_names, digest, encode, mcp_connection, write_archive
 
 ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY_ROOT = ROOT.parents[1]
@@ -173,21 +173,16 @@ def publish_canonical(wp, chrome, chrome_version, connector):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--chatgpt-mcp-url', help="Build a separate connector ZIP for this site's HTTPS MCP URL")
     parser.add_argument('--canonical', action='store_true',
                         help='Synchronize the current official branch distribution in place')
     options = parser.parse_args()
-    if options.canonical and options.output.resolve() != REPOSITORY_ROOT.resolve():
+    if not options.canonical:
+        parser.error('Only canonical in-place distribution updates are supported.')
+    if options.output.resolve() != REPOSITORY_ROOT.resolve():
         parser.error('--canonical requires --output to be the repository root')
-    if options.canonical and options.chatgpt_mcp_url is not None:
-        parser.error('--canonical cannot publish a site-specific connector package')
-    if options.chatgpt_mcp_url is not None and (options.output / CONNECTED_ARCHIVE).exists():
-        parser.error('Lo ZIP configurato esiste già. Spostalo prima di generarne un altro.')
-    connected = chatgpt_files(options.chatgpt_mcp_url) if options.chatgpt_mcp_url is not None else None
-    options.output.mkdir(parents=True, exist_ok=True)
     plugin_root = ROOT / 'apps/wordpress/rpsuite-unified-control'
     extension_root = ROOT / 'apps/chrome'
-    wp, wp_version = load_component(plugin_root, 'MANIFEST.json')
+    wp, _wp_version = load_component(plugin_root, 'MANIFEST.json')
     chrome, chrome_version = load_component(extension_root, 'COMPONENT-MANIFEST.json', is_chrome=True)
     for root, name, files in ((plugin_root, 'MANIFEST.json', wp),
                               (extension_root, 'COMPONENT-MANIFEST.json', chrome)):
@@ -204,25 +199,7 @@ def main():
     if findings:
         sample = '; '.join(f'{name}: {reason}' for name, reason in findings[:10])
         raise ValueError(f'Retired workstation runtime present: {len(findings)} findings; {sample}')
-    if options.canonical:
-        publish_canonical(wp, chrome, chrome_version, connector)
-        return
-    wp_archive = options.output / f'RpSuite-WordPress-{wp_version}.zip'
-    chrome_archive = options.output / f'RpSuite-Chrome-{chrome_version}.zip'
-    store_archive = options.output / f'{CHROME_STORE_PREFIX}{chrome_version}.zip'
-    chatgpt_archive = options.output / CHATGPT_ARCHIVE
-    write_archive(wp_archive, {'rpsuite-unified-control/' + name: value for name, value in wp.items()})
-    write_archive(chrome_archive, {'BrowserExtension/' + name: value for name, value in chrome.items()})
-    write_archive(store_archive, chrome)
-    write_archive(chatgpt_archive, connector)
-    output = [wp_archive, chrome_archive, store_archive, chatgpt_archive]
-    if connected is not None:
-        connected_archive = options.output / CONNECTED_ARCHIVE
-        write_archive(connected_archive, connected, exclusive=True)
-        output.append(connected_archive)
-    checksums = ''.join(f'{digest(path.read_bytes())}  {path.name}\n' for path in output)
-    (options.output / 'SHA256SUMS.txt').write_text(checksums, encoding='utf-8', newline='\n')
-    print(checksums, end='')
+    publish_canonical(wp, chrome, chrome_version, connector)
 
 
 if __name__ == '__main__':

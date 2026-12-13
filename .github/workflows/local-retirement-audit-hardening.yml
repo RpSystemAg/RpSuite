@@ -39,7 +39,6 @@ jobs:
           PYTHONPATH=tools python -B -m unittest -v tools/test_retired_runtime_audit.py
           node --test apps/chrome/tests/m06-cdp-policy.test.mjs apps/chrome/tests/m08-bridge-cdp-security.test.mjs apps/chrome/tests/m11-*.test.mjs apps/chrome/tests/new-page-owned-tab-recovery.test.mjs
           php -l apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-complete-runtime-registry.php
-          python -B tools/release.py --output "$RUNNER_TEMP/candidate"
           python -B tools/qa_runner.py --workers 4 --state "$RUNNER_TEMP/retirement-qa" --report "$RUNNER_TEMP/retirement-qa-report.json"
       - name: Audit tracked source independently
         run: |
@@ -77,7 +76,13 @@ jobs:
           PY
           git add Dipendenze/SHA256SUMS.txt
           sha256sum --check --strict --quiet Dipendenze/SHA256SUMS.txt
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Distinguish defensive retirement guards and reject prototype CDP fields'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Distinguish defensive retirement guards and reject prototype CDP fields' -m 'Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>'
+          python -B Dipendenze/Sorgenti/tools/release.py --canonical --output "$PWD"
+          git add -A -- BrowserExtension Dipendenze RpSuite-WordPress.zip RpConnector-ChatGPT.zip
+          python -B Dipendenze/Sorgenti/tools/check_delivery_layout.py .
+          python -B Dipendenze/Sorgenti/tools/check_retired_runtime.py .
+          sha256sum --check --strict --quiet Dipendenze/SHA256SUMS.txt
+          git commit -m 'Synchronize exact canonical distribution' -m 'Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>'
           git push origin HEAD:refs/heads/RpConnectorSystem
           test "$(git ls-remote origin refs/heads/RpConnectorSystem | cut -f1)" = "$(git rev-parse HEAD)"
           echo "Published verified source commit $(git rev-parse HEAD)"

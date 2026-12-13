@@ -52,8 +52,8 @@ jobs:
             ${{ runner.temp }}/rpsuite-source-receipts/receipts.sqlite3
             ${{ runner.temp }}/rpsuite-source-receipts/logs/
           if-no-files-found: warn
-      - name: Verify component packages
-        run: python3 tools/release.py --output dist
+      - name: Verify the canonical distribution
+        run: python3 -B tools/check_delivery_layout.py "$GITHUB_WORKSPACE"
       - name: Verify the native PostgreSQL read path
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
