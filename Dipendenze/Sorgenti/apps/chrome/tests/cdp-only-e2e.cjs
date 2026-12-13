@@ -432,6 +432,22 @@ if (inspectionOnly) await check('live CDP inspection reports exact closed-shadow
   assert.equal(hasHoverRule(hovered), true, JSON.stringify(hovered));
   assert.equal(hasHoverRule(await inspect('matched', ['--probe-state'])), false);
 });
+if (inspectionOnly) await check('DOM structure reports layout and closed roots, and rejects stale pagination', async () => {
+  const snapshot = options => worker.evaluate(({tabId,options}) => testEngine.executeStep({tabId,arguments:{}},
+    {type:'dom_snapshot',tabId,view:'structure',properties:['color','font-size'],...options}), {tabId,options});
+  const first = await snapshot({maxItems:4});
+  assert.equal(first.nodes.length, 4);
+  assert.match(first.source_fingerprint, /^[a-f0-9]{64}$/);
+  const resumed = await snapshot({offset:first.next_arguments.offset,expectedFingerprint:first.source_fingerprint});
+  assert.equal(resumed.source_fingerprint, first.source_fingerprint);
+  assert.equal(resumed.offset, 4);
+  assert.ok(resumed.nodes.some(row => row.shadowRoot === 'closed'), JSON.stringify(resumed.nodes.map(row=>row.shadowRoot)));
+  const button = resumed.nodes.find(row => row.attributes.id === 'closed-inspection-button');
+  assert.ok(button?.bounds?.[2] > 0 && button.bounds[3] > 0);
+  assert.equal(button.styles[0], 'rgb(128, 0, 128)');
+  await page.evaluate(() => { document.body.append(document.createElement('article')); });
+  await assert.rejects(snapshot({offset:4,expectedFingerprint:first.source_fingerprint}), /structure changed/);
+});
 if (!chatOnly && !pixelOnly && !transferOnly && !screencastOnly && !environmentOnly && !connectionsOnly && !inspectionOnly && process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
 await check('a slow ensure_page emits a navigation timeout and removes the provisional tab', async () => {
   const result = await worker.evaluate(async ({url, slowUrl}) => {

@@ -1807,7 +1807,10 @@ final class PRSTUDIO_UC_MCP_V5 {
             'pseudo_states'=>array('type'=>'array','items'=>array('type'=>'string','enum'=>array('hover','active','focus','focus-visible','focus-within')),'minItems'=>1,'maxItems'=>5),
             'properties'=>array('type'=>'array','items'=>self::str('CSS property name.'),'maxItems'=>100)
         )),array('pseudo_states'),false),self::annotations(false,false,false,true));
-        $tools[]=self::tool('browser_dom','Browser DOM snapshot','Read targeted sanitized HTML in bounded pages. Follow next_arguments; changed source requires a fresh observation.',self::obj(array_merge($tab,$observation)),self::annotations(true,false,true,true));
+        $tools[]=self::tool('browser_dom','Browser DOM snapshot','Read sanitized HTML or paginated same-origin DOM topology and layout. Follow next_arguments; changed source requires a fresh observation.',self::obj(array_merge($tab,$observation,array(
+            'view'=>self::str('structure for nodes, parent links, Shadow roots, document boxes and computed CSS.'),
+            'properties'=>array('type'=>'array','items'=>self::str('Computed CSS property name.'),'maxItems'=>12)
+        ))),self::annotations(true,false,true,true));
         $tools[]=self::tool('browser_accessibility','Browser accessibility tree','Read the live AX tree in bounded pages. Capture failure does not prove controls absent.',self::obj(array_merge($tab,$observation)),self::annotations(true,false,true,true));
         // button and click_count instead of separate right-click and triple-click
         // tools. The reference tooling exposes one pointer action with a mode

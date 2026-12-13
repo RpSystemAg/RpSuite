@@ -622,7 +622,7 @@ export function actionToSteps(action, args = {}) {
     playwright_tap: [{ type: "tap", ...s, risk: args.risk }],
     playwright_content: [{ type: "extract_text", ...s, ...observationArgs(args), selector: args.selector || "body" }],
     playwright_locator_snapshot: [{ type: "page_snapshot", tabId: tabArg(args), ...observationArgs(args), includeInteractive: true }],
-    playwright_dom_snapshot: [{ type: "dom_snapshot", tabId: tabArg(args), ...observationArgs(args) }],
+    playwright_dom_snapshot: [{ type: "dom_snapshot", tabId: tabArg(args), ...observationArgs(args), view: args.view, properties: args.properties }],
     playwright_accessibility_snapshot: [{ type: "accessibility_snapshot", tabId: tabArg(args), ...observationArgs(args) }],
     playwright_screenshot_page: [{ region: args.region || null, scale: args.scale ? Number(args.scale) : 0, type: "screenshot", tabId: tabArg(args), fullPage: Boolean(args.full_page), lazyLoad: args.lazy_load === true, format: args.format || "auto", quality: Number(args.quality || 82), maxPixels: Number(args.max_pixels || args.maxPixels || 28000000), exactViewport: Boolean(args.exact_viewport || args.exactViewport || args.viewport || args.width || args.height), expectedViewport: args.viewport || ((args.width && args.height) ? { width: Number(args.width), height: Number(args.height) } : null) }],
     playwright_screenshot_element: [{ type: "screenshot_element", ...s }],

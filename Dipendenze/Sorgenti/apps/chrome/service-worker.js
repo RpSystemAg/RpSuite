@@ -3665,6 +3665,103 @@ function cdpSnapshotAttributes(raw = [], strings = []) {
   return out;
 }
 
+async function observeDomStructure(tabId, step) {
+  const offset = Number(step.offset ?? 0);
+  const expected = String(step.expectedFingerprint || "");
+  if (!Number.isSafeInteger(offset) || offset < 0 || (offset > 0 && !/^[a-f0-9]{64}$/.test(expected))) {
+    throw codedError("dom_structure_cursor_invalid", "Continuing the DOM structure requires the previous snapshot fingerprint and a valid offset.");
+  }
+  const properties = step.properties === undefined ? ["display", "position", "color", "font-size", "visibility"] : step.properties;
+  if (!Array.isArray(properties) || properties.length > 12 || properties.some(name =>
+    typeof name !== "string" || !/^[-a-zA-Z][-_a-zA-Z0-9]{0,80}$/.test(name))) {
+    throw codedError("dom_structure_properties_invalid", "Specify at most twelve valid CSS property names.");
+  }
+  const maxItems = Math.max(1, Math.min(120, Math.floor(Number(step.maxItems) || 60)));
+  const maxBytes = Math.max(2048, Math.min(64000, Math.floor(Number(step.maxBytes) || 64000)));
+  const { origin } = await currentTabOrigin(tabId);
+  const identity = await currentCdpDocumentIdentity(tabId);
+  const capture = await debuggerCommandWithTimeout(tabId, "DOMSnapshot.captureSnapshot", {
+    computedStyles: properties, includePaintOrder: true, includeDOMRects: true,
+  }, 8000, "dom_structure_capture_timeout");
+  const current = await currentCdpDocumentIdentity(tabId);
+  if (identity.documentKey !== current.documentKey || (await currentTabOrigin(tabId)).origin !== origin) {
+    throw codedError("dom_structure_document_changed", "The controlled document changed during capture.");
+  }
+  const strings = capture.strings || [];
+  const text = index => cdpSnapshotString(strings, index);
+  const rows = [];
+  const frames = [];
+  const limit = 20_000;
+  let truncated = false;
+  for (const document of capture.documents || []) {
+    const url = text(document.documentURL);
+    let sameOrigin = false;
+    try { sameOrigin = new URL(url).origin === origin; } catch { /* Unknown document ownership. */ }
+    if (!sameOrigin) continue;
+    if (frames.length >= 64) {
+      truncated = true;
+      break;
+    }
+    const frame = frames.length;
+    frames.push({ frameId: text(document.frameId), scrollX: document.scrollOffsetX, scrollY: document.scrollOffsetY });
+    const nodes = document.nodes || {};
+    const layout = document.layout || {};
+    const layoutIndex = new Map((layout.nodeIndex || []).map((node, index) => [node, index]));
+    const shadowRoots = new Map((nodes.shadowRootType?.index || []).map((node, index) => [node, text(nodes.shadowRootType.value[index])]));
+    const attributes = new Set(["id", "class", "role", "type"]);
+    for (let node = 0; node < (nodes.nodeName?.length || 0); node++) {
+      if (rows.length >= limit) {
+        truncated = true;
+        break;
+      }
+      const layoutRow = layoutIndex.get(node);
+      const rawAttributes = nodes.attributes?.[node] || [];
+      const filtered = {};
+      for (let i = 0; i + 1 < rawAttributes.length; i += 2) {
+        const name = text(rawAttributes[i]);
+        if (attributes.has(name)) filtered[name] = text(rawAttributes[i + 1]).slice(0, 100);
+      }
+      const row = { frame, node, parent: nodes.parentIndex?.[node] ?? -1, name: text(nodes.nodeName[node]).slice(0, 100),
+        type: nodes.nodeType?.[node], attributes: filtered };
+      if (shadowRoots.has(node)) row.shadowRoot = shadowRoots.get(node);
+      if (layoutRow !== undefined) {
+        row.bounds = layout.bounds?.[layoutRow] ?? null;
+        row.paintOrder = layout.paintOrders?.[layoutRow] ?? null;
+        row.styles = (layout.styles?.[layoutRow] || []).map(index => {
+          const value = text(index);
+          return /url\s*\(/i.test(value) ? "[URL omitted]" : value.slice(0, 120);
+        });
+      }
+      rows.push(row);
+    }
+    if (truncated) break;
+  }
+  const sourceFingerprint = await sha256Text(JSON.stringify([identity.documentKey, properties, frames, rows, truncated]));
+  if (expected && expected !== sourceFingerprint) {
+    throw codedError("dom_structure_snapshot_stale", "The structure changed; start a new snapshot at offset zero.");
+  }
+  const page = [];
+  let bytes = 0;
+  let next = offset;
+  while (next < rows.length && page.length < maxItems) {
+    const row = rows[next];
+    const size = new TextEncoder().encode(JSON.stringify(row)).byteLength + 1;
+    if (bytes + size > maxBytes) {
+      if (!page.length) throw codedError("dom_structure_budget_too_small", "Increase max_bytes to return this node.");
+      break;
+    }
+    page.push(row);
+    bytes += size;
+    next++;
+  }
+  const nextArguments = next < rows.length ? {
+    tab_id: tabId, view: "structure", properties, offset: next,
+    max_items: maxItems, max_bytes: maxBytes, expected_fingerprint: sourceFingerprint,
+  } : null;
+  return { tabId, origin, frames, properties, nodes: page, nodeCount: rows.length, offset,
+    source_fingerprint: sourceFingerprint, next_arguments: nextArguments, truncated };
+}
+
 async function captureCdpDomSnapshotSession(tabId, sessionId = "") {
   const send = (method, params = {}, timeout = 6000) => sessionId
     ? debuggerSessionCommandWithTimeout(tabId, sessionId, method, params, timeout)
@@ -4463,6 +4560,7 @@ async function executeStep(state, step) {
     case "page_snapshot":
     case "computed_styles": {
       const tabId = await resolveTabId(state, step);
+      if (step.type === "dom_snapshot" && step.view === "structure") return observeDomStructure(tabId, step);
       if (step.type === "computed_styles" && ["matched", "listeners"].includes(step.view)) {
         return inspectLiveDomNode(tabId, step);
       }
