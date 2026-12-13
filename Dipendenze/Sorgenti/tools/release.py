@@ -90,6 +90,7 @@ def publish_canonical(wp, chrome, chrome_version, connector):
     tracked = set(subprocess.check_output(
         ['git', 'ls-files', '-z', '--', 'BrowserExtension'], cwd=REPOSITORY_ROOT,
     ).decode().split('\0')) - {''}
+    tracked = {name.removeprefix('BrowserExtension/') for name in tracked}
     tracked_all = set(subprocess.check_output(
         ['git', 'ls-files', '-z'], cwd=REPOSITORY_ROOT,
     ).decode().split('\0')) - {''}
