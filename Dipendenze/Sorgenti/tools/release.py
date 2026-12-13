@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 import re
 
+from check_retired_runtime import inspect_payload
+
 from configure_chatgpt import CHATGPT_ARCHIVE, CONNECTED_ARCHIVE, check_names, digest, encode, mcp_connection, write_archive
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -87,6 +89,12 @@ def main():
         for manifest in (name, 'FILE-INTEGRITY.json'):
             if (root / manifest).read_bytes() != files[manifest]:
                 raise ValueError(f'Stale release manifest: {(root / manifest).relative_to(ROOT)}')
+    connector = chatgpt_files()
+    findings = [(name, reason) for component in (wp, chrome, connector, connected or {})
+                for path, data in component.items() for name, reason in inspect_payload(path, data)]
+    if findings:
+        sample = '; '.join(f'{name}: {reason}' for name, reason in findings[:10])
+        raise ValueError(f'Retired workstation runtime present: {len(findings)} findings; {sample}')
     wp_archive = options.output / f'RpSuite-WordPress-{wp_version}.zip'
     chrome_archive = options.output / f'RpSuite-Chrome-{chrome_version}.zip'
     store_archive = options.output / f'{CHROME_STORE_PREFIX}{chrome_version}.zip'
@@ -94,7 +102,7 @@ def main():
     write_archive(wp_archive, {'rpsuite-unified-control/' + name: value for name, value in wp.items()})
     write_archive(chrome_archive, {'BrowserExtension/' + name: value for name, value in chrome.items()})
     write_archive(store_archive, chrome)
-    write_archive(chatgpt_archive, chatgpt_files())
+    write_archive(chatgpt_archive, connector)
     output = [wp_archive, chrome_archive, store_archive, chatgpt_archive]
     if connected is not None:
         connected_archive = options.output / CONNECTED_ARCHIVE
