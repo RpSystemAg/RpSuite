@@ -11,8 +11,8 @@
       "sha256": "b706bbff70d26345fcec52bc2ea69000560764d0eb686e0435514c8b9df008ba"
     },
     "COMPONENT-MANIFEST.json": {
-      "size": 77843,
-      "sha256": "f011d5e00b38c8723fc2548177f847c65348e44d7bbced4597bc9557d6824a9f"
+      "size": 77508,
+      "sha256": "d6445b0d206a3b08c626ae216257ceff7c5135ffe1fa9a0e33d74cac4f68e34e"
     },
     "LICENSE": {
       "size": 1077,
@@ -1454,10 +1454,6 @@
       "size": 1462,
       "sha256": "ec1b454e8260713aae7079eac39f10668fdf0442d46920823c88eb61313ea567"
     },
-    "lib/local-core-transport.js": {
-      "size": 3824,
-      "sha256": "62dc2c7e789c785f7ed6230df68e2cb79be428279243f8356bf0d8bd59574209"
-    },
     "lib/local-overlay-recovery.js": {
       "size": 5188,
       "sha256": "839d55920b395613f1ced9bcd45291034f723072168ca4539ed3953ea2185d99"
@@ -1557,10 +1553,6 @@
     "lib/responsive-contract.js": {
       "size": 5609,
       "sha256": "32bf000043dcacd21befd34c0c3e2376e68955d6012ed8fda4980d89ca3629a1"
-    },
-    "lib/rp-playwright-extension-bridge.js": {
-      "size": 34569,
-      "sha256": "4e9ecfcec2a0e6e1c2f77dee0d6d82eb823d98d1d80d61835ec58ff21d6dc0fe"
     },
     "lib/runtime-capabilities.js": {
       "size": 2738,

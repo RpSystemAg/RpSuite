@@ -52,7 +52,6 @@ const ext=process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(__dirna
 const scratch=path.resolve(process.env.RPSUITE_TEST_WORK || 'work/e2e');fs.mkdirSync(scratch,{recursive:true});
 const fixture=path.join(scratch,'extension');fs.cpSync(ext,fixture,{recursive:true});
 fs.writeFileSync(path.join(fixture, 'worker-lifecycle-fixture.html'), '<!doctype html><title>Fixture</title>');
-const bridgeFixture=path.join(fixture,'lib/rp-playwright-extension-bridge.js');fs.writeFileSync(bridgeFixture,fs.readFileSync(bridgeFixture,'utf8').replace('com.rpsuite.browser_bridge','com.rpsuite.session06_isolated_test'));
 const manifest=JSON.parse(fs.readFileSync(path.join(fixture,'manifest.json'),'utf8'));delete manifest.content_scripts;fs.writeFileSync(path.join(fixture,'manifest.json'),JSON.stringify(manifest));
 if(process.env.RPSUITE_TEST_NO_SELECTOR_RECOVERY==='1'){const p=path.join(fixture,'service-worker.js');fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace('attempt < 2','attempt < 1'))}
 if (process.env.RPSUITE_TEST_OBSERVATION_RECOVERY === '1') {

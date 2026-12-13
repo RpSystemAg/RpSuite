@@ -46,18 +46,10 @@ test('M08 autoattach is bounded to child targets of the authorized tab',()=>{
   assert.equal(bridgeChildSessionEvent('Target.attachedToTarget',{sessionId:'other',targetInfo:{type:'page'}}).ignore,true);
 });
 
-test('M08 real bridge source enforces CDP policy before forwarding to chrome.debugger',()=>{
-  const source=fs.readFileSync(new URL('../lib/rp-playwright-extension-bridge.js',import.meta.url),'utf8');
-  assert.match(source,/authorizeBridgeCdpCommand\(/);
-  assert.match(source,/bridgeChildSessionEvent\(/);
-  assert.match(source,/if \(!decision\.ok\) throw new Error\(String\(decision\.code\)\)/);
-  assert.match(source,/knownChildSessionsByTab/);
-});
-
-test('M08 bridge local fallback must not use the obsolete 18777 port',()=>{
-  const source=fs.readFileSync(new URL('../lib/rp-playwright-extension-bridge.js',import.meta.url),'utf8');
-  assert.doesNotMatch(source,/18777/);
-  assert.match(source,/localPort: Number\(new URL\(origin\)\.port \|\| 18887\)/);
+test('M08 retired native bridge cannot be loaded or forward privileged CDP commands',()=>{
+  assert.equal(fs.existsSync(new URL('../lib/rp-playwright-extension-bridge.js',import.meta.url)),false);
+  const worker=fs.readFileSync(new URL('../service-worker.js',import.meta.url),'utf8');
+  assert.doesNotMatch(worker,/connectNative\s*\(|sendNativeMessage\s*\(/);
 });
 
 test('M08 tab creation and CDP navigation refuse restricted schemes before dispatch',()=>{
