@@ -11427,7 +11427,13 @@ async function executeKnownContractAction(state, step) {
     const last = frames.at(-1);
     let artifact = null;
     try {
-      artifact = last?.data ? await storeScreenshotArtifact({ tabId, dataUrl: `data:image/png;base64,${last.data}` }, state, null) : null;
+      if (last?.data) {
+        const { width, height, verified } = await measureCapturedImage(last.data);
+        if (!verified) throw codedError("screencast_frame_dimensions", "Dimensioni del frame CDP non verificabili.");
+        artifact = await storeScreenshotArtifact({
+          tabId, dataUrl: "data:image/png;base64," + last.data, width, height, captureMode: "cdp_screencast_frame",
+        }, state, null);
+      }
     } finally {
       screencastBuffers.delete(tabId);
       await closeRuntimeSession(tabId, "video", session.id);
@@ -12777,39 +12783,6 @@ async function restoreDynamicMasks(tabId) {
 
 
 
-function bytesToHex(bytes) {
-  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-async function localCoreSignedHeaders(config, method, requestUrl, bodyText) {
-  const credential = String(config?.sessionToken || config?.deviceKey || "");
-  if (!credential) throw codedError("local_core_credential_missing", "Credenziale RP Local Agent mancante.");
-  const enc = new TextEncoder();
-  const keyHash = await crypto.subtle.digest("SHA-256", enc.encode(credential));
-  const bodyHash = bytesToHex(await crypto.subtle.digest("SHA-256", enc.encode(bodyText || "")));
-  const timestamp = String(Math.floor(Date.now() / 1000));
-  const nonce = crypto.randomUUID ? crypto.randomUUID() : bytesToHex(crypto.getRandomValues(new Uint8Array(24)));
-  const target = `${requestUrl.pathname}${requestUrl.search}`;
-  const canonical = `${String(method || "GET").toUpperCase()}\n${target}\n${timestamp}\n${nonce}\n${bodyHash}`;
-  const key = await crypto.subtle.importKey("raw", keyHash, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const signature = bytesToHex(await crypto.subtle.sign("HMAC", key, enc.encode(canonical)));
-  const authHeader = config?.sessionToken ? { "X-RP-Session-Token": credential } : { "X-PRStudio-Device-Key": credential };
-  return { ...authHeader, "X-RP-Timestamp": timestamp, "X-RP-Nonce": nonce, "X-RP-Signature": signature };
-}
-
-async function refreshLocalCoreSessionIfNeeded(config, path, options = {}) {
-  if (config?.hostType !== "local_core" || options?._skipLocalSessionRefresh || path === "/device/session/rotate") return config;
-  const expiry = Number(config.sessionExpiresAt || 0);
-  if (config.sessionToken && expiry > Date.now() + 15 * 60 * 1000) return config;
-  const base = { ...config };
-  if (!expiry || expiry <= Date.now()) { base.sessionToken = ""; base.sessionExpiresAt = 0; }
-  const rotated = await apiWithConfig(base, "/device/session/rotate", { method: "POST", body: {}, timeoutMs: 15_000, _skipLocalSessionRefresh: true });
-  if (!rotated?.session_token) throw codedError("local_core_session_rotation_failed", "RP Local Agent non ha restituito un nuovo token di sessione.");
-  const next = { ...config, sessionToken: String(rotated.session_token), sessionExpiresAt: Number(rotated.session_expires_at || 0) * 1000, authExpired: false, lastAuthError: null };
-  await chrome.storage.local.set({ [STORAGE_KEYS.LOCAL_CORE_CONFIG]: next });
-  return next;
-}
-
 async function apiWithConfig(config, path, options = {}) {
   if (!config?.apiBase || !config?.deviceKey) throw new Error("Estensione non associata");
   if (config.hostType === "local_core") throw codedError("native_executor_retired", "Local Core transport is disabled.");
@@ -12829,9 +12802,7 @@ async function apiWithConfig(config, path, options = {}) {
   const timer = setTimeout(() => { timedOut = true; controller.abort("api_timeout"); }, timeoutMs);
   const method = String(options.method || "GET").toUpperCase();
   const bodyText = options.body === undefined ? "" : JSON.stringify(options.body);
-  const authHeaders = config.hostType === "local_core"
-    ? await localCoreSignedHeaders(config, method, requestUrl, bodyText)
-    : { "X-PRStudio-Device-Key": String(config.deviceKey || "") };
+  const authHeaders = { "X-PRStudio-Device-Key": String(config.deviceKey || "") };
   let response;
   try {
     response = await fetch(requestUrl.href, {

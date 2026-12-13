@@ -6,6 +6,7 @@ const crawlFixture = require('./crawl-recovery-fixture.cjs');
 const chatFixture = require('./chat-continuation-fixture.cjs');
 const chatOnly = process.env.RPSUITE_TEST_CHAT_CONTINUATION === 'only';
 const pixelOnly = process.env.RPSUITE_TEST_PIXEL_GRID === 'only';
+const screencastOnly = process.env.RPSUITE_TEST_SCREENCAST === 'only';
 const transferOnly = process.env.RPSUITE_TEST_DOWNLOAD_BYTES === 'only';
 const transferBytes = transferOnly ? Buffer.from(Array.from({length:1024*1024},(_,i)=>(i * 13 + (i >> 7)) & 255)) : null;
 const baselineUploads = [];
@@ -225,7 +226,31 @@ if (transferOnly) await check('pause and resume preserve complete binary downloa
   assert.equal(path.basename(item.filename),'risultato-è-β.bin');
   assert.deepEqual(fs.readFileSync(item.filename),transferBytes);
 });
-if (!chatOnly && !pixelOnly && !transferOnly && process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
+if (screencastOnly) await check('CDP screencast delivers its last PNG with a verified receipt', async () => {
+  await worker.evaluate(async origin => {
+    await chrome.storage.local.set({prstudioConfig:{apiBase:origin, siteUrl:origin, deviceKey:'fixture'}});
+  }, new URL(url).origin);
+  const action = (name, args = {}) => worker.evaluate(({tabId,name,args}) => testEngine.__test.executeKnownContractAction(
+    {tabId,arguments:{}}, {type:'contract_action',action:name,tabId,args}
+  ), {tabId,name,args});
+  try {
+    const started = await action('playwright_start_video');
+    assert.equal(started.recording, true);
+    await page.evaluate(() => { document.body.style.background = 'rgb(35, 54, 96)'; });
+    await wait(350);
+    const stopped = await action('playwright_stop_video', {sessionId:started.sessionId});
+    assert.ok(stopped.frameCount > 0);
+    assert.equal(stopped.sessionId, started.sessionId);
+    assert.equal(stopped.lastFrameArtifact?.verified, true, JSON.stringify(stopped.lastFrameArtifact));
+    assert.equal(stopped.lastFrameArtifact.sha256, baselineUploads.at(-1)?.sha256);
+    assert.deepEqual([stopped.lastFrameArtifact.width, stopped.lastFrameArtifact.height],
+      [baselineUploads.at(-1).width, baselineUploads.at(-1).height]);
+    await assert.rejects(action('playwright_stop_video', {sessionId:started.sessionId}), /Sessione video non trovata/);
+  } finally {
+    await worker.evaluate(() => chrome.storage.local.remove('prstudioConfig'));
+  }
+});
+if (!chatOnly && !pixelOnly && !transferOnly && !screencastOnly && process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
 await check('a slow ensure_page emits a navigation timeout and removes the provisional tab', async () => {
   const result = await worker.evaluate(async ({url, slowUrl}) => {
     const warm = await testEngine.executeStep({taskId:'initial-window',arguments:{_prstudio_lane_id:'initial-window'}}, {type:'open_tab',url});
