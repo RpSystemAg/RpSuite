@@ -1,0 +1,85 @@
+name: Verify and synchronize Browser Studio naming
+on:
+  push:
+    branches: [RpConnectorSystem]
+    paths: ['.github/workflows/browser-studio-nominal-cleanup.yml']
+permissions:
+  contents: read
+jobs:
+  verify-and-sync:
+    if: github.event.before == '2fe8b6bad78762291e677bbf77a52e9be46c60e3'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - name: Verify and synchronize the official branch
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = '2fe8b6bad78762291e677bbf77a52e9be46c60e3'
+          test "$(git branch --show-current)" = RpConnectorSystem
+          gzip -dc 'Dipendenze/QA/migrations/browser-studio-nominal-cleanup.py.gz' > "$RUNNER_TEMP/nominal-cleanup.py"
+          echo "e2c0a177782510e848508393a6cf0d1a1871997756806d2b9a842b089d71fee7  $RUNNER_TEMP/nominal-cleanup.py" | sha256sum --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            git fetch --no-tags origin RpConnectorSystem
+            base=$(git rev-parse origin/RpConnectorSystem)
+            git merge-base --is-ancestor "$GITHUB_SHA" "$base"
+            git reset --hard "$base"
+            test -z "$(git status --porcelain)"
+            python3 -B "$RUNNER_TEMP/nominal-cleanup.py" Dipendenze/Sorgenti
+            git add -A -- Dipendenze/Sorgenti
+            (
+              cd Dipendenze/Sorgenti
+              (cd tools && python3 -B -m unittest -v test_retired_runtime_audit)
+              node --test apps/chrome/tests/deterministic-engine-alignment.test.mjs apps/chrome/tests/retired-native-transport.test.mjs apps/chrome/tests/m08-bridge-cdp-security.test.mjs
+              python3 -B tools/qa_runner.py --workers 4 --state "$RUNNER_TEMP/nominal-qa-$attempt" --report "$RUNNER_TEMP/nominal-qa-report-$attempt.json"
+              python3 -B tools/release.py --output "$RUNNER_TEMP/nominal-candidate-$attempt"
+            )
+            python3 -B - <<'PY'
+          from pathlib import Path
+          import hashlib,subprocess
+          p=Path('Dipendenze/REGISTRO-LAVORO.md')
+          with p.open('a',encoding='utf-8') as f:
+              f.write('\n2026-12-13: bonifica nomenclatura Browser Studio, metadati connettore, moduli e UI Chrome, documentazione e cataloghi compressi. Conservati gli identificativi wire per compatibilita dei job; ampliato audit con nuove varianti nominali. Test sorgenti, regressioni mirate e build isolata PASS. Gate operativo integrale invariato; nessun deploy.\n')
+          target='Dipendenze/SHA256SUMS.txt'
+          paths=subprocess.check_output(['git','ls-files','-z']).decode().split('\0')
+          Path(target).write_text(''.join(f'{hashlib.sha256(Path(p).read_bytes()).hexdigest()}  {p}\n' for p in sorted(set(filter(None,paths))) if p!=target),encoding='utf-8',newline='\n')
+          PY
+            git add Dipendenze/REGISTRO-LAVORO.md Dipendenze/SHA256SUMS.txt
+            sha256sum --check --strict --quiet Dipendenze/SHA256SUMS.txt
+            git commit -m "Rename resident Browser Studio and reject obsolete product branding"
+            python3 -B Dipendenze/Sorgenti/tools/release.py --canonical --output "$PWD"
+            git add -A -- BrowserExtension Dipendenze RpSuite-WordPress.zip RpConnector-ChatGPT.zip
+            python3 -B Dipendenze/Sorgenti/tools/check_delivery_layout.py .
+            python3 -B Dipendenze/Sorgenti/tools/check_retired_runtime.py .
+            sha256sum --check --strict --quiet Dipendenze/SHA256SUMS.txt
+            git commit -m "Synchronize exact Browser Studio distribution"
+            git fetch --no-tags origin RpConnectorSystem
+            if test "$(git rev-parse origin/RpConnectorSystem)" != "$base"; then
+              echo "Concurrent official changes detected; repeating validation on latest tree."
+              continue
+            fi
+            if git push origin HEAD:refs/heads/RpConnectorSystem; then
+              test "$(git ls-remote origin refs/heads/RpConnectorSystem | cut -f1)" = "$(git rev-parse HEAD)"
+              echo "PUBLISHED $(git rev-parse HEAD)"
+              exit 0
+            fi
+            git fetch --no-tags origin RpConnectorSystem
+            test "$(git rev-parse origin/RpConnectorSystem)" != "$base" || exit 1
+          done
+          echo "Concurrent changes prevented a verified fast-forward after three attempts."
+          exit 1
+      - name: Preserve source QA receipts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: browser-studio-nominal-evidence
+          path: ${{ runner.temp }}/nominal-qa-report-*.json
+          if-no-files-found: ignore
