@@ -24,12 +24,16 @@
       "world": "ISOLATED"
     },
     {
-      "js": ["chat-continuation-watch.js"],
-      "matches": ["https://chatgpt.com/*"],
+      "js": [
+        "chat-continuation-watch.js"
+      ],
+      "matches": [
+        "https://chatgpt.com/*"
+      ],
       "run_at": "document_idle"
     }
   ],
-  "description": "RpSuite deterministic resident CDP browser executor with explicit compatibility lanes and Native Messaging.",
+  "description": "RpSuite direct WordPress-connected CDP browser executor.",
   "host_permissions": [
     "http://*/*",
     "https://*/*"
@@ -52,7 +56,6 @@
     "tabGroups",
     "system.display",
     "notifications",
-    "nativeMessaging",
     "history",
     "bookmarks"
   ],

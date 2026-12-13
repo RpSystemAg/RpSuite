@@ -77,10 +77,11 @@ final class PRSTUDIO_UC_Bridge {
 		if ( $requested_action !== $action ) { $arguments['_prstudio_action_alias'] = $requested_action; }
 		$target = sanitize_key( (string) ( $arguments['browser_target'] ?? $arguments['target'] ?? '' ) );
 		if ( '' === $target ) {
-			$dispatchable = method_exists( 'PRSTUDIO_UC_Store', 'dispatchable_browser_devices' ) ? PRSTUDIO_UC_Store::dispatchable_browser_devices() : PRSTUDIO_UC_Store::dispatchable_devices();
-			$target = $dispatchable ? 'live' : 'lab';
+			$target = 'live';
 		}
-		if ( in_array( $target, array( 'lab', 'local', 'playwright' ), true ) ) { return null; }
+		if ( in_array( $target, array( 'lab', 'local', 'playwright' ), true ) && self::is_browser_action( $action ) ) {
+			return new WP_Error( 'prstudio_native_browser_retired', 'Use the authorized browser extension instead of the native browser lab.', array( 'status'=>409, 'executed'=>false, 'mutated'=>false ) );
+		}
 		if ( ! in_array( $target, array( 'live', 'personal_chrome', 'chrome_extension', 'chrome', 'real_chrome', 'personal_edge', 'edge', 'real_edge', 'existing_tab', 'my_browser' ), true ) ) { return null; }
 		if ( ! self::is_browser_action( $action ) ) { return null; }
 
@@ -211,22 +212,9 @@ final class PRSTUDIO_UC_Bridge {
             if ( '' !== $browser_family ) $arguments['browser_family'] = $browser_family;
             $arguments['real_browser_required'] = true;
         }
-		$wake = null;
-		if ( $requires_real_browser && ! $selected_online ) {
-			$wake_args = array( 'browser_family'=>$browser_family, 'timeout'=>20, '_prstudio_idempotency_key'=>hash( 'sha256', 'browser-wake:' . $browser_family . ':' . $job_uuid . ':' . (string) ( $arguments['_prstudio_idempotency_key'] ?? '' ) ) );
-			if ( is_array( $selected_device ) ) {
-				$caps = is_array( $selected_device['capabilities'] ?? null ) ? (array) $selected_device['capabilities'] : array();
-				$delegated_parent = sanitize_text_field( (string) ( $caps['delegatedByLocalAgent'] ?? $caps['delegated_by_local_agent'] ?? '' ) );
-				if ( '' !== $delegated_parent ) { $wake_args['local_agent_device_id'] = $delegated_parent; }
-			}
-			$wake = self::dispatch_local( 'playwright.ensure_real_browser', $wake_args );
-			// If the requested real browser cannot be woken, do not enqueue work that
-			// is already known to be stranded. Fail closed at the control plane.
-			if ( is_wp_error( $wake ) ) { return $wake; }
-			if ( is_array( $wake ) && ! empty( $wake['task_id'] ) ) { $arguments['_rpsuite_browser_wake_task_id'] = (string) $wake['task_id']; }
-		}
-		if ( ! $dispatchable_devices && ! $requires_real_browser ) {
-			return new WP_Error( 'prstudio_browser_agent_unavailable', 'Nessun Browser Agent associato e attivo.', array( 'status'=>503, 'retryable'=>true, 'devices'=>PRSTUDIO_UC_Store::public_devices( PRSTUDIO_UC_Store::list_devices() ) ) );
+		// A browser extension cannot launch a closed browser. Never dispatch a native wake.
+		if ( ! $dispatchable_devices ) {
+			return new WP_Error( 'prstudio_browser_agent_unavailable', 'Open Chrome with the paired RpSuite extension and retry.', array( 'status'=>503, 'retryable'=>true, 'executed'=>false, 'mutated'=>false ) );
 		}
 		$device_id = is_array( $selected_device ) ? (string) ( $selected_device['device_uuid'] ?? '' ) : null;
 		if ( '' === (string) $device_id ) { $device_id = null; }

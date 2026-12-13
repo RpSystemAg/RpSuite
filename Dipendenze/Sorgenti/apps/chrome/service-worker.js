@@ -94,7 +94,7 @@ import { BROWSER_NEUTRALITY_VERSION, emulationMutationKey, mergeNeutralityLedger
 import { inspectLocalObstruction } from "./lib/local-overlay-recovery.js";
 import { executeOfficialCandidate, isOfficialPlaywrightCandidate, isMutatingOfficialAction, officialStepMatches, officialActionForStep, officialArgumentsForStep, hasExtensionTargetRef, buildOfficialRequest, officialEngineReady, officialStatusPeerKey } from "./lib/playwright-official-lane.js";
 import { createObservationStore } from "./lib/observation-store.js";
-import { ensureRpBrowserBridge, rpBrowserBridgeStatus, hasBrowserWindows, disconnectRpBrowserBridge, consumeRpBrowserExistingTabConsent, rpBridgeCreatedTabScope, rpBrowserExistingTabScopeActive } from "./lib/rp-playwright-extension-bridge.js";
+import { ensureRpBrowserBridge, rpBrowserBridgeStatus, hasBrowserWindows, disconnectRpBrowserBridge, consumeRpBrowserExistingTabConsent, rpBridgeCreatedTabScope, rpBrowserExistingTabScopeActive } from "./lib/resident-tab-consent.js";
 import { authorizeAdoptedTabReplacement } from "./lib/tab-replacement-provenance.js";
 import { CDP_FIRST_ENGINE_VERSION, CDP_REGISTRY_SCHEMA_VERSION, CDP_REGISTRY_TTL_MS, isCdpElementRef, makeCdpElementRef, parseCdpElementRef, chooseUniqueRebindCandidate, normalizePersistentDescriptor, pruneRegistryState } from "./lib/cdp-first-engine.js";
 
@@ -371,7 +371,7 @@ function ensureWorkerRuntimeReady() {
     await reconcileAgentOwnership().catch(logError);
     await pruneCrawlBoundary().catch(logError);
     await cleanupExtensionStorageHistory().catch(logError);
-    await ensureNativeBridge("worker_ready").catch(() => null);
+    // WordPress pairing is the only control-plane identity. No native bootstrap.
     return { ok: true };
   })();
   return runtimeReadyPromise;
@@ -2017,12 +2017,13 @@ function capabilities(serverCapabilities = null) {
     officialPlaywrightExtensionAttempts: 0,
     officialPlaywrightRetryOwner: "explicit_compatibility_only",
     officialPlaywrightAutomatic: false,
-    officialPlaywrightCompatibilityOnly: true,
+    officialPlaywrightCompatibilityOnly: false,
     remotePollLivenessWatchdog: false,
     remotePollLivenessVersion: POLL_LIVENESS_VERSION,
     mv3EventDrivenWake: true,
     mv3WakeVersion: MV3_WAKE_VERSION,
-    nativeLocalCoreWake: { supported: true, host: NATIVE_BRIDGE_HOST, connected: rpBrowserBridgeStatus().connected, fallback: "mv3_alarm_event_drain", zeroConfig: true },
+    nativeLocalCoreWake: { supported: false, fallback: "mv3_alarm_event_drain" },
+    extensionOnly: true,
     documentIdentityCache: "cdp_target+root_frame+loader_epoch",
     browserEngine: {
       version: CDP_FIRST_ENGINE_VERSION,
@@ -2078,7 +2079,7 @@ function capabilities(serverCapabilities = null) {
     legacyBrowserAgentPromptPolicy: "fail_closed_browser_autonomous_agent_disabled",
     optionalMcpSidecarsAware: true,
     residentPlaywrightSemantics: true,
-    officialPlaywrightOffloadPolicy: "explicit_compatibility_only_never_automatic",
+    officialPlaywrightOffloadPolicy: "retired_no_native_executor",
   };
 }
 
@@ -2181,6 +2182,7 @@ async function resumeSavedTaskAfterWake() {
   const saved = await getActiveTask();
   if (taskAbortController) return { ok: true, resumed: false, blocked: true, reason: "task_already_executing" };
   if (!saved?.taskId) return { ok: true, resumed: false, reason: "no_saved_task" };
+  if (saved.remoteHostType === "local_core") return { ok: false, resumed: false, blocked: true, reason: "legacy_local_task_requires_reconciliation" };
   const disposition = await recoverSavedTask();
   if (["preserve_cancel", "anti_crash_stopped", "lease_lost", "lookup_retry_deferred"].includes(String(disposition?.action || ""))) {
     return { ok: true, resumed: false, blocked: true, reason: disposition.action };
@@ -2951,7 +2953,10 @@ function pageRuntimeCompatibilityEnabled(state = {}, step = {}) {
 }
 
 function officialPlaywrightCompatibilityEnabled(state = {}, step = {}) {
-  return requestedBrowserExecutionEngine(state, step) === OFFICIAL_PLAYWRIGHT_COMPAT_ENGINE;
+  if (requestedBrowserExecutionEngine(state, step) === OFFICIAL_PLAYWRIGHT_COMPAT_ENGINE) {
+    throw codedError("native_executor_retired", "Use the resident CDP browser executor; the native compatibility lane has been retired.", { preDispatch: true, executed: false, mutated: false });
+  }
+  return false;
 }
 
 async function executeStepWithRetry(state, step) {
@@ -12807,7 +12812,7 @@ async function refreshLocalCoreSessionIfNeeded(config, path, options = {}) {
 
 async function apiWithConfig(config, path, options = {}) {
   if (!config?.apiBase || !config?.deviceKey) throw new Error("Estensione non associata");
-  config = await refreshLocalCoreSessionIfNeeded(config, path, options);
+  if (config.hostType === "local_core") throw codedError("native_executor_retired", "Local Core transport is disabled.");
   const siteOrigin = normalizeSiteUrl(config.siteUrl || config.apiBase);
   const apiBase = new URL(String(config.apiBase));
   if (apiBase.origin !== new URL(siteOrigin).origin) throw codedError("api_origin_mismatch", "L'endpoint API memorizzato non appartiene all'origine associata.");
@@ -12899,9 +12904,7 @@ async function statusPayload() {
   const completeRegistryStatus = globalThis.__RPSUITE_COMPLETE_RUNTIME_REGISTRY__?.status
     ? await globalThis.__RPSUITE_COMPLETE_RUNTIME_REGISTRY__.status().catch((error) => ({ loaded:false, inventory_complete:false, degraded:true, error:String(error?.message||error) }))
     : { loaded:false, inventory_complete:false, degraded:true, error:'registry_reader_unavailable' };
-  const officialPlaywrightStatus = localCore?.deviceKey && !localCore?.authExpired
-    ? await officialPlaywrightPreflight(localCore).catch(() => ({ configured: false, available: false, running: false }))
-    : { configured: false, available: false, running: false };
+  const officialPlaywrightStatus = { configured: false, available: false, running: false };
   const safeActive = redactObservation(active, { console: true, limits: { maxStringLength: 8192, maxArrayLength: 100, maxObjectKeys: 100 } }).value;
   const safeTabs = redactObservation(tabs, { limits: { maxStringLength: 4096, maxArrayLength: 100, maxObjectKeys: 100 } }).value;
   const now = Date.now();
@@ -12933,7 +12936,7 @@ async function statusPayload() {
     localCorePort: localCore?.localPort || null,
     localCoreDeviceId: localCore?.deviceId || null,
     wordpressDeviceId: wordpress?.deviceId || null,
-    controlPlane: { mode: 'wordpress_root_identity', taskIssuer: 'wordpress', executionPlane: 'rp_local_agent', registry: completeRegistryStatus },
+    controlPlane: { mode: 'wordpress_root_identity', taskIssuer: 'wordpress', executionPlane: 'browser_extension', registry: completeRegistryStatus },
     browserEngines: {
       officialPlaywright: {
         available: Boolean(officialPlaywrightStatus?.available),
@@ -12947,7 +12950,7 @@ async function statusPayload() {
         available: true,
         lane: "chrome_debugger_cdp",
         fallback: false,
-        policy: "specialized_evidence_only",
+        policy: "authoritative_resident_executor",
       },
       browserExecutor: { semanticPlanning: false, semanticDecisionOwner: "chatgpt_model", technicalSupervisor: "durable_exact_operation_supervisor", legacyAutonomousAgent: "disabled" },
     },
@@ -13027,7 +13030,7 @@ async function getActiveRemoteConfig() {
   // Compatibility only: a task already leased by an older build stays bound to
   // the issuer that owns that lease until it terminalizes. No new task may be
   // claimed from Local Core.
-  if (active?.remoteHostType === "local_core" && localCore?.deviceKey) return localCore;
+  if (active?.remoteHostType === "local_core") return null;
   return wordpress?.deviceKey ? wordpress : null;
 }
 
@@ -13065,7 +13068,7 @@ async function queueTerminalDelivery(state, kind, payload = {}) {
 
 async function terminalDeliveryConfig(hostType = "") {
   const stored = await chrome.storage.local.get([STORAGE_KEYS.CONFIG, STORAGE_KEYS.LOCAL_CORE_CONFIG]);
-  if (hostType === "local_core") return stored[STORAGE_KEYS.LOCAL_CORE_CONFIG] || null; // legacy leased task only
+  if (hostType === "local_core") return null; // Preserve historical receipts; never send to a retired issuer.
   return stored[STORAGE_KEYS.CONFIG] || null;
 }
 
