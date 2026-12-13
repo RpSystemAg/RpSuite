@@ -1,6 +1,6 @@
 # RpSuite — installazione browser e WordPress
 
-> Migrazione in corso: viene rimosso esclusivamente il runtime nativo PC. I componenti obbligatori sono stati ripristinati nelle posizioni canoniche: RpConnector-ChatGPT.zip, RpSuite-WordPress.zip, BrowserExtension e ZIP Chrome Web Store. Gli archivi WordPress e Chrome sono ricostruiti dai sorgenti correnti e verificati byte per byte, ma NON sono una release certificata: l'audit ha ancora rilevato rispettivamente 2226 e 306 occorrenze del runtime ritirato. Stato del sistema completo: BLOCKED. Non installare o aggiornare con queste build finché audit, sicurezza e QA non risultano superati.
+> Migrazione in corso: viene rimosso esclusivamente il runtime nativo PC. I componenti obbligatori sono stati ripristinati nelle posizioni canoniche: RpConnector-ChatGPT.zip, RpSuite-WordPress.zip, BrowserExtension, ZIP Chrome portatile e ZIP Chrome Web Store. Gli archivi WordPress e Chrome sono ricostruiti dai sorgenti correnti e verificati byte per byte, ma NON sono una release certificata: l'audit ha ancora rilevato rispettivamente 2226 e 306 occorrenze del runtime ritirato. Stato del sistema completo: BLOCKED. Non installare o aggiornare con queste build finché audit, sicurezza e QA non risultano superati.
 
 ## Architettura prevista
 
@@ -19,4 +19,4 @@ Per le installazioni esistenti, preservare dati, sessioni e ricevute prima del r
 
 ## Stato e tracciabilità
 
-Sorgenti modificabili: `Dipendenze/Sorgenti`. Le versioni precedenti sono recuperabili dalla cronologia Git, non dalla distribuzione corrente. `Dipendenze/RELEASE-SOURCE.txt` identifica la precedente build storica ritirata; non indica una release installabile corrente. La sostituzione dei pacchetti, il collaudo e l'adeguamento dei gate sono obbligatori.
+Sorgenti modificabili: `Dipendenze/Sorgenti`. Le versioni precedenti sono recuperabili dalla cronologia Git, non dalla distribuzione corrente. `Dipendenze/RELEASE-SOURCE.txt` identifica il commit sorgente esatto dei pacchetti ripristinati; non attesta una release approvata. Il completamento della bonifica, il collaudo e l'adeguamento dei gate sono obbligatori.
