@@ -9830,8 +9830,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-artifacts.php",
-      "bytes": 22971,
-      "sha256": "1f478184cffff07a7d2260f53c27c397b107b0a78fdea4ebb9401f21cb87dab6"
+      "bytes": 25735,
+      "sha256": "91304bcd058257dea93fccab8f0fe20ee357ce39807d126edee3a4c2a2766f73"
     },
     {
       "path": "includes/class-prstudio-uc-audit-trail.php",
@@ -10115,8 +10115,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-mcp-v5.php",
-      "bytes": 407099,
-      "sha256": "72a6c4b759ec1bc9ea6de18aeab063546c13875d4982097c1fe8cadca4fb196b"
+      "bytes": 411433,
+      "sha256": "8213f0e9aa9beb13f69e4193ea6f3f1bc4fe565792f542c72d93a22f91c2d3b5"
     },
     {
       "path": "includes/class-prstudio-uc-memory.php",
@@ -10240,8 +10240,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-rest.php",
-      "bytes": 41208,
-      "sha256": "b0a5fee2da629cf01ba4e959e3289ed3a572ad9cd259765b8990eeb646e218f0"
+      "bytes": 41274,
+      "sha256": "dfebac33130e42d04ef3ce567cf243c750a80c1e200335d7234cc6d7f2539e16"
     },
     {
       "path": "includes/class-prstudio-uc-retry-policy.php",
@@ -11080,8 +11080,8 @@
     },
     {
       "path": "standalone-gateway/index.php",
-      "bytes": 157401,
-      "sha256": "fd4a1c48427e0589df0cf478641118ebcf76c5cc82906d55f756d82b9743fdab"
+      "bytes": 157986,
+      "sha256": "13de9520ff1a803840002a6a77bdccff23466f77a32dddc2274ae8a2d1bdfe0d"
     },
     {
       "path": "standalone-gateway/mcp-http.php",
@@ -11108,7 +11108,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "a1a08c7ff3b29dc71d86043e03c221e0bafa461620ec04b0462147542c3b3b43",
+  "tree_digest": "e484ba40cf00f1321b7997e0fab9780d7284d38f572ec6647515143ee6ccb0e2",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.66",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

@@ -219,7 +219,12 @@ final class PRSTUDIO_UC_Artifacts {
 		} else {
 			$doc=json_decode($raw,true,32);
 			if (!is_array($doc)||true!==($doc['redacted']??false)||!is_array($doc['traceEvents']??null)||count($doc['traceEvents'])>10000||array_diff(array_keys($doc),array('traceEvents','redacted','sourceEventCount'))) return new WP_Error('prstudio_evidence_trace','Expected a bounded redacted trace.',array('status'=>400));
-			foreach($doc['traceEvents'] as $row) if(!is_array($row)||array_diff(array_keys($row),array('name','cat','ph','ts','dur','pid','tid'))) return new WP_Error('prstudio_evidence_trace_fields','Unexpected trace fields.',array('status'=>400));
+			$names=array('Layout','UpdateLayoutTree','Paint','PrePaint','CompositeLayers','RasterTask','RunTask','FunctionCall','EvaluateScript','EventDispatch','TimerFire','AnimationFrame','FireAnimationFrame','MinorGC','MajorGC','ParseHTML','Commit','BeginFrame','DrawFrame','ResourceSendRequest','ResourceReceiveResponse','ResourceFinish','redacted');
+			$cats=array('devtools.timeline','disabled-by-default-devtools.timeline','v8.execute','blink.user_timing','toplevel','cc','blink','');
+			if(!is_int($doc['sourceEventCount']??null)||$doc['sourceEventCount']<count($doc['traceEvents'])) return new WP_Error('prstudio_evidence_trace_count','Invalid source trace count.',array('status'=>400));
+			foreach($doc['traceEvents'] as $row) {
+				if(!is_array($row)||array_diff(array_keys($row),array('name','cat','ph','ts','dur','pid','tid'))||!in_array($row['name']??null,$names,true)||!is_string($row['cat']??null)||array_diff(explode(',',$row['cat']),$cats)||!is_string($row['ph']??null)||!preg_match('/^[BEbensXICR]$/D',$row['ph'])||!(is_int($row['ts']??null)||is_float($row['ts']??null))||!is_finite((float)$row['ts'])||!is_int($row['pid']??null)||!is_int($row['tid']??null)||(isset($row['dur'])&&(!(is_int($row['dur'])||is_float($row['dur']))||!is_finite((float)$row['dur'])||$row['dur']<0))) return new WP_Error('prstudio_evidence_trace_fields','Unexpected or unredacted trace fields.',array('status'=>400));
+			}
 		}
 		$status=self::fast_storage_health();
 		if (empty($status['ok'])) return new WP_Error('prstudio_evidence_storage','Evidence storage unavailable.',array('status'=>507));
@@ -227,14 +232,30 @@ final class PRSTUDIO_UC_Artifacts {
 		if (strlen($raw)!==@file_put_contents($tmp,$raw,LOCK_EX)||!hash_equals($expected_sha,(string)@hash_file('sha256',$tmp))||!@rename($tmp,$path)) {
 			@unlink($tmp);return new WP_Error('prstudio_evidence_write','Evidence persistence failed.',array('status'=>507));
 		}
-		$meta=array('artifact_id'=>$id,'device_uuid'=>$device_uuid,'device_fingerprint'=>self::device_key($device_uuid),'sha256'=>$expected_sha,'bytes'=>strlen($raw),'mime_type'=>$mime,'filename'=>basename($path),'created_gmt'=>gmdate('c'),'task_id'=>(string)$context['task_id'],'step_index'=>(int)($context['step_index']??0),'capture_mode'=>'browser_evidence');
+		$meta=array('artifact_id'=>$id,'device_uuid'=>$device_uuid,'device_fingerprint'=>self::device_key($device_uuid),'sha256'=>$expected_sha,'bytes'=>strlen($raw),'mime_type'=>$mime,'filename'=>basename($path),'created_gmt'=>gmdate('c'),'task_id'=>(string)$context['task_id'],'step_index'=>(int)($context['step_index']??0),'capture_mode'=>'browser_evidence','owner_hash'=>preg_match('/^[a-f0-9]{64}$/D',(string)($context['owner_hash']??''))?(string)$context['owner_hash']:'');
 		$json=wp_json_encode($meta,JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES);
 		$meta_path=self::meta_path_id($id);$meta_tmp=$meta_path.'.tmp-'.substr(wp_generate_uuid4(),0,8);
 		if (!is_string($json)||strlen($json)!==@file_put_contents($meta_tmp,$json,LOCK_EX)||!@rename($meta_tmp,$meta_path)) {
 			@unlink($meta_tmp);@unlink($path);return new WP_Error('prstudio_evidence_meta','Evidence metadata persistence failed.',array('status'=>507));
 		}
 		self::prune_device($device_uuid,self::KEEP_PER_DEVICE,$id);
-		return $meta+array('url'=>self::signed_url($id),'expires_gmt'=>gmdate('c',time()+self::TTL),'persisted'=>true,'verified'=>true);
+		unset($meta['owner_hash']);
+		return $meta+array('expires_gmt'=>gmdate('c',time()+self::TTL),'persisted'=>true,'verified'=>true);
+	}
+
+	/** Read exact recording/trace bytes through an independently authorized owner. */
+	public static function read_browser_evidence(string $id, callable $authorize) {
+		if(!preg_match('/^[a-f0-9]{32}$/D',$id)) return new WP_Error('prstudio_evidence_id','Invalid evidence id.',array('status'=>400));
+		$meta=self::read_meta($id);
+		if(!is_array($meta)||'browser_evidence'!==($meta['capture_mode']??null)||!in_array($meta['mime_type']??null,array('video/webm','application/json'),true)||!$authorize($meta)) return new WP_Error('prstudio_evidence_unavailable','Evidence is absent or not authorized.',array('status'=>404));
+		$path=self::image_path_from_meta($id,$meta);
+		$mtime=@filemtime($path);
+		if(false===$mtime||$mtime<time()-self::TTL) return new WP_Error('prstudio_evidence_expired','Evidence expired.',array('status'=>410));
+		$size=@filesize($path);
+		if(false===$size||$size<1||$size>self::MAX_BYTES||$size!==(int)($meta['bytes']??0)) return new WP_Error('prstudio_evidence_integrity','Evidence size mismatch.',array('status'=>409));
+		$raw=@file_get_contents($path,false,null,0,self::MAX_BYTES+1);
+		if(!is_string($raw)||strlen($raw)!==$size||!hash_equals((string)($meta['sha256']??''),hash('sha256',$raw))) return new WP_Error('prstudio_evidence_integrity','Evidence digest mismatch.',array('status'=>409));
+		return array('artifact_id'=>$id,'mime_type'=>$meta['mime_type'],'bytes'=>$size,'sha256'=>$meta['sha256'],'task_id'=>(string)$meta['task_id'],'raw'=>$raw);
 	}
 
 	public static function delete_current( string $device_uuid ): array {

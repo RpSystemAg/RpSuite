@@ -2089,6 +2089,12 @@ function rpsg_handle_mcp(array $state): never {
         rpsg_json(isset($prompts['error']) ? $prompts : rpsg_rpc_result($id, $prompts['result']));
     }
     if ($method === 'prompts/get') { rpsg_json(rpsg_rpc_error($id, -32602, 'Unknown prompt.')); }
+    // Dynamic browser evidence belongs to the authenticated WordPress task, never the static gateway.
+    if ($method==='resources/read' && is_string($preParams['uri']??null) && preg_match('#^rpsuite://browser-evidence/[a-f0-9]{32}$#D',$preParams['uri'])) {
+        $up=rpsg_proxy_lifecycle_to_wordpress($state,$raw,$protocol,$clientId);
+        if(!empty($up['handled'])) rpsg_json(rpsg_decode_wire_response((string)$up['upstream']['body']),(int)$up['http_status']);
+        rpsg_json(rpsg_rpc_error($id,-32000,'Browser evidence backend unavailable.'),503);
+    }
     if (in_array($method, ['resources/list', 'resources/templates/list', 'resources/read'], true)) {
         $resource = PRSTUDIO_UC_MCP_HTTP::resource_response($method, $preParams, $protocol, $id);
         rpsg_json(isset($resource['error']) ? $resource : rpsg_rpc_result($id, $resource['result']));

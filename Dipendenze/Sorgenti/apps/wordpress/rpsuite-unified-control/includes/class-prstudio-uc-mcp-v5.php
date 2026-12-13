@@ -282,6 +282,15 @@ final class PRSTUDIO_UC_MCP_V5 {
             if ( '2026-07-28' === self::$response_protocol ) { return self::rpc_error( $id, -32601, 'Method not found: ping' ); }
             return self::rpc_result( $id, new stdClass() );
         }
+        if ('resources/read'===$method && is_string($params['uri']??null) && preg_match('#^rpsuite://browser-evidence/([a-f0-9]{32})$#D',$params['uri'],$match)) {
+            $evidence=class_exists('PRSTUDIO_UC_Artifacts')?PRSTUDIO_UC_Artifacts::read_browser_evidence($match[1],static fn(array $meta):bool=>self::browser_evidence_owned($meta,$auth)):null;
+            if(!is_array($evidence)) return self::rpc_error($id,'2026-07-28'===self::$response_protocol?-32602:-32002,'Browser evidence unavailable.');
+            $content=array('uri'=>$params['uri'],'mimeType'=>$evidence['mime_type']);
+            if('application/json'===$evidence['mime_type']) $content['text']=$evidence['raw']; else $content['blob']=base64_encode($evidence['raw']);
+            $result=array('contents'=>array($content));
+            if('2026-07-28'===self::$response_protocol) $result+=array('ttlMs'=>0,'cacheScope'=>'private');
+            return self::rpc_result($id,$result);
+        }
         if ( in_array( $method, array( 'resources/list', 'resources/templates/list', 'resources/read' ), true ) ) {
             $resource = PRSTUDIO_UC_MCP_HTTP::resource_response( $method, $params, self::$response_protocol, $id );
             return isset( $resource['error'] ) ? $resource : self::rpc_result( $id, $resource['result'] );
@@ -1129,10 +1138,34 @@ final class PRSTUDIO_UC_MCP_V5 {
         }
         return PRSTUDIO_UC_Outcome::normalize($envelope);
     }
+    /** Evidence owner is derived at upload from the assigned server-side task, never from browser input. */
+    private static function browser_evidence_owned(array $meta,array $auth,string $expected_task=''):bool {
+        $task_id=(string)($meta['task_id']??'');$owner=self::owner_hash($auth);
+        if(''===$task_id||''===$owner||($expected_task!==''&&$task_id!==$expected_task))return false;
+        $stored=(string)($meta['owner_hash']??'');
+        if($stored!=='')return hash_equals($stored,$owner);
+        $task=self::browser_task_for_auth($task_id,$auth);
+        return $task&&!empty($task['device_uuid'])&&hash_equals((string)$task['device_uuid'],(string)($meta['device_uuid']??''));
+    }
+    private static function find_browser_evidence_receipts($value,int $depth=0):array {
+        if(!is_array($value)||$depth>12)return array();
+        $out=array();
+        foreach(array('recordingArtifact','traceArtifact') as $key){
+            $r=$value[$key]??null;
+            if(is_array($r)&&true===($r['verified']??false)&&true===($r['persisted']??false)&&preg_match('/^[a-f0-9]{32}$/D',(string)($r['artifact_id']??'')))$out[(string)$r['artifact_id']]=$r;
+        }
+        foreach(array('result','partial','payload','observation','data','results','steps','last_result','checkpoint') as $key){
+            $child=$value[$key]??null;if(!is_array($child))continue;
+            foreach(array_is_list($child)?array_slice($child,0,20):array($child) as $row){$out+=self::find_browser_evidence_receipts($row,$depth+1);if(count($out)>=4)return array_slice($out,0,4,true);}
+        }
+        return $out;
+    }
+
     private static function tool_success( $value, string $tool_name = '', string $correlation_id = '', array $auth = array(), array $request_args = array() ): array {
-        $receipt=array();
+        $receipt=array();$evidence_receipts=array();
         if (in_array($tool_name,array('browser_screenshot','browser_screenshot_element','browser_snapshot','browser_observation_bundle','prstudio_command','prstudio_job','prstudio_job_get','prstudio_recover'),true)) {
             $receipt=self::find_visual_receipt($value);
+            $evidence_receipts=self::find_browser_evidence_receipts($value);
         }
         if ( 'browser_snapshot' === $tool_name ) {
             self::strip_snapshot_inline_images( $value );
@@ -1175,9 +1208,26 @@ final class PRSTUDIO_UC_MCP_V5 {
                 $image=null;
             }
         }
+        $links=array();
+        if($evidence_receipts&&($structured['error']['code']??'')!=='context_leak_blocked'&&empty($structured['effect']['simulation'])&&class_exists('PRSTUDIO_UC_Artifacts')){
+            $expected_task=(string)($request_args['task_id']??$request_args['args']['task_id']??'');
+            if($expected_task==='')$expected_task=(string)($structured['task_id']??'');
+            foreach($evidence_receipts as $artifact_id=>$r){
+                $evidence=PRSTUDIO_UC_Artifacts::read_browser_evidence($artifact_id,static fn(array $meta):bool=>self::browser_evidence_owned($meta,$auth,$expected_task));
+                $available=is_array($evidence)&&$evidence['mime_type']===($r['mime_type']??null)&&$evidence['bytes']===(int)($r['bytes']??0)&&hash_equals($evidence['sha256'],(string)($r['sha256']??''));
+                $delivery=array('artifact_id'=>$artifact_id,'available'=>$available,'status'=>$available?'mcp_authenticated_resource':'unavailable');
+                if($available){
+                    $uri='rpsuite://browser-evidence/'.$artifact_id;
+                    $delivery+=array('uri'=>$uri,'mime_type'=>$evidence['mime_type'],'bytes'=>$evidence['bytes'],'sha256'=>$evidence['sha256']);
+                    $links[]=array('type'=>'resource_link','uri'=>$uri,'name'=>'RpSuite browser evidence','mimeType'=>$evidence['mime_type'],'size'=>$evidence['bytes']);
+                }
+                $structured['browser_evidence_delivery'][]=$delivery;
+            }
+        }
         $text = wp_json_encode( $structured, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
         $content = array( array( 'type'=>'text', 'text'=>false === $text ? '{"ok":true,"status":"completed","result":{}}' : $text ) );
         if ($image) $content[]=array('type'=>'image','data'=>base64_encode($image['raw']),'mimeType'=>$image['mime_type']);
+        if('2025-03-26'!==self::$response_protocol)foreach($links as $link)$content[]=$link;
         return array( 'content'=>$content, 'structuredContent'=>$structured, 'isError'=>empty($structured['ok']) );
     }
     /**

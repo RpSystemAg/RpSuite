@@ -654,7 +654,7 @@ final class PRSTUDIO_UC_REST {
 		if (!$task||PRSTUDIO_UC_Store::is_local_agent_device($device)||empty($device['device_uuid'])||!hash_equals((string)$task['device_uuid'],(string)$device['device_uuid'])||''===$lease||!hash_equals((string)$task['lease_token'],$lease)||!in_array($task['status'],array(PRSTUDIO_UC_State_Machine::LEASED,PRSTUDIO_UC_State_Machine::RUNNING),true)) {
 			return new WP_Error('prstudio_evidence_lease','Evidence requires an active task leased to this browser extension.',array('status'=>409));
 		}
-		return PRSTUDIO_UC_Artifacts::store_browser_evidence((string)$device['device_uuid'],(string)$request->get_param('mime_type'),(string)$request->get_param('data'),(string)$request->get_param('sha256'),array('task_id'=>$task_id,'step_index'=>absint($request->get_param('step_index'))));
+		return PRSTUDIO_UC_Artifacts::store_browser_evidence((string)$device['device_uuid'],(string)$request->get_param('mime_type'),(string)$request->get_param('data'),(string)$request->get_param('sha256'),array('task_id'=>$task_id,'step_index'=>absint($request->get_param('step_index')),'owner_hash'=>(string)($task['arguments']['_mcp_owner_hash']??'')));
 	}
 
 	public static function screenshot_delete( WP_REST_Request $request ): array {
