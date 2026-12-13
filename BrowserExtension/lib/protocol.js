@@ -35,7 +35,7 @@ export function createRuntimeState(task) {
 export function resumableState(saved, serverTask) {
   const serverHostType = String(serverTask.remote_host_type || serverTask.remoteHostType || "") || null;
   // Task UUIDs are only unique within a control plane. Never merge persisted
-  // execution state across WordPress and Local Core merely because the UUID
+  // execution state across different issuers merely because the UUID
   // string happens to be the same.
   const incomingJob = String(serverTask.job_uuid || "");
   const incomingObjective = String(serverTask.objective_id || incomingJob || "");
@@ -107,58 +107,143 @@ export function normalizeUrlForEvidence(value) {
 const MAX_URL_REGEX_PATTERN_LENGTH = 256;
 const MAX_URL_REGEX_SUBJECT_LENGTH = 8192;
 const MAX_URL_REGEX_QUANTIFIERS = 8;
+const URL_REGEX_CLASSES = Object.freeze({ d: /[0-9]/, w: /[A-Za-z0-9_]/, s: /\s/ });
+const URL_REGEX_ESCAPES = Object.freeze({ "0": "\0", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v" });
 
-export function assessUserUrlRegex(patternInput) {
+function urlRegexLiteral(value, index) {
+  return { literal: value, index, matches: character => character === value };
+}
+
+function urlRegexCharacter(pattern, index, end, inClass = false) {
+  const first = pattern[index++];
+  if (first !== "\\") return urlRegexLiteral(first, index);
+  if (index >= end) return { error: "unterminated_escape_or_class" };
+  const escaped = pattern[index++];
+  if (/[1-9]/.test(escaped) || (escaped === "0" && /[0-9]/.test(pattern[index] || ""))) {
+    return { error: "backreference_forbidden" };
+  }
+  if (!inClass && (escaped === "b" || escaped === "B")) return { error: "word_boundary_unsupported" };
+  const characterClass = URL_REGEX_CLASSES[escaped.toLowerCase()];
+  if (characterClass) {
+    const negated = escaped === escaped.toUpperCase();
+    return { index, matches: character => characterClass.test(character) !== negated };
+  }
+  const size = { x: 2, u: 4, c: 1 }[escaped] || 0;
+  if (!size) return urlRegexLiteral(URL_REGEX_ESCAPES[escaped] ?? escaped, index);
+  const suffix = pattern.slice(index, index + size);
+  if (suffix.length !== size || index + size > end
+    || !(escaped === "c" ? /^[A-Za-z]$/.test(suffix) : /^[0-9a-f]+$/i.test(suffix))) {
+    return { error: "invalid_character_escape" };
+  }
+  const code = escaped === "c" ? suffix.charCodeAt(0) % 32 : Number.parseInt(suffix, 16);
+  return urlRegexLiteral(String.fromCharCode(code), index + size);
+}
+
+function urlRegexCharacterClass(pattern, index, end) {
+  const negated = pattern[index] === "^";
+  if (negated) index++;
+  const members = [];
+  while (index < end && pattern[index] !== "]") {
+    const first = urlRegexCharacter(pattern, index, end, true);
+    if (first.error) return first;
+    index = first.index;
+    if (pattern[index] !== "-" || index + 1 >= end || pattern[index + 1] === "]") {
+      members.push(first.matches);
+      continue;
+    }
+    const last = urlRegexCharacter(pattern, index + 1, end, true);
+    if (last.error) return last;
+    index = last.index;
+    if (first.literal === undefined || last.literal === undefined) {
+      // In the non-Unicode JavaScript dialect, a dash adjacent to a class
+      // escape is a literal rather than a range.
+      members.push(first.matches, last.matches, character => character === "-");
+      continue;
+    }
+    if (first.literal > last.literal) return { error: "invalid_character_range" };
+    members.push(character => first.literal <= character && character <= last.literal);
+  }
+  if (index >= end) return { error: "unterminated_escape_or_class" };
+  return { index: index + 1, matches: character => members.some(member => member(character)) !== negated };
+}
+
+function parseUserUrlRegex(patternInput) {
   const pattern = String(patternInput || "");
   if (!pattern || pattern.length > MAX_URL_REGEX_PATTERN_LENGTH) return { safe: false, reason: pattern ? "pattern_too_large" : "empty_pattern" };
   if (!pattern.startsWith("^") || !pattern.endsWith("$")) return { safe: false, reason: "full_url_anchors_required" };
-  let escaped = false;
-  let inClass = false;
+  const end = pattern.length - 1;
+  const atoms = [];
   let quantifiers = 0;
   let unbounded = 0;
-  for (let i = 0; i < pattern.length; i += 1) {
+  for (let i = 1; i < end;) {
     const ch = pattern[i];
-    if (escaped) {
-      if (!inClass && /[1-9]/.test(ch)) return { safe: false, reason: "backreference_forbidden" };
-      escaped = false;
-      continue;
-    }
-    if (ch === "\\") { escaped = true; continue; }
-    if (inClass) { if (ch === "]") inClass = false; continue; }
-    if (ch === "[") { inClass = true; continue; }
     if (ch === "(" || ch === ")" || ch === "|") return { safe: false, reason: "group_or_alternation_forbidden" };
-    if (ch === "*" || ch === "+") {
-      quantifiers += 1;
+    if ("^$*+?{}".includes(ch)) return { safe: false, reason: "unexpected_regex_operator" };
+    const atom = ch === "[" ? urlRegexCharacterClass(pattern, i + 1, end)
+      : ch === "." ? { index: i + 1, matches: character => !/[\n\r\u2028\u2029]/.test(character) }
+      : urlRegexCharacter(pattern, i, end);
+    if (atom.error) return { safe: false, reason: atom.error };
+    i = atom.index;
+    let min = 1;
+    let max = 1;
+    const operator = pattern[i];
+    if (operator === "*" || operator === "+") {
+      min = operator === "*" ? 0 : 1;
+      max = Infinity;
       unbounded += 1;
       if (unbounded > 1) return { safe: false, reason: "multiple_unbounded_quantifiers" };
-    } else if (ch === "?") {
-      quantifiers += 1;
-    } else if (ch === "{") {
+      i++;
+    } else if (operator === "?") {
+      min = 0;
+      i++;
+    } else if (operator === "{") {
       const close = pattern.indexOf("}", i + 1);
       if (close < 0) return { safe: false, reason: "invalid_bounded_quantifier" };
       const body = pattern.slice(i + 1, close);
       const match = /^(\d{1,3})(?:,(\d{1,3}))?$/.exec(body);
       if (!match) return { safe: false, reason: "unbounded_or_invalid_brace_quantifier" };
-      const min = Number(match[1]);
-      const max = match[2] === undefined ? min : Number(match[2]);
+      min = Number(match[1]);
+      max = match[2] === undefined ? min : Number(match[2]);
       if (max < min || max > 128) return { safe: false, reason: "bounded_quantifier_too_large" };
+      i = close + 1;
+    }
+    if ("*+?{".includes(operator || "$")) {
       quantifiers += 1;
-      i = close;
+      if (pattern[i] === "?") { i++; quantifiers++; }
     }
     if (quantifiers > MAX_URL_REGEX_QUANTIFIERS) return { safe: false, reason: "too_many_quantifiers" };
+    atoms.push({ matches: atom.matches, min, max });
   }
-  if (escaped || inClass) return { safe: false, reason: "unterminated_escape_or_class" };
-  try { new RegExp(pattern); } catch { return { safe: false, reason: "invalid_regular_expression" }; }
-  return { safe: true, reason: "safe_subset" };
+  return { safe: true, reason: "safe_subset", atoms };
+}
+
+export function assessUserUrlRegex(patternInput) {
+  const { safe, reason } = parseUserUrlRegex(patternInput);
+  return { safe, reason };
 }
 
 export function testUserUrlRegex(actualInput, patternInput) {
   const actual = String(actualInput || "");
-  const pattern = String(patternInput || "");
   if (actual.length > MAX_URL_REGEX_SUBJECT_LENGTH) return { matched: false, safe: false, reason: "subject_too_large" };
-  const assessment = assessUserUrlRegex(pattern);
-  if (!assessment.safe) return { matched: false, ...assessment };
-  return { matched: new RegExp(pattern).test(actual), ...assessment };
+  const { safe, reason, atoms } = parseUserUrlRegex(patternInput);
+  if (!safe) return { matched: false, safe, reason };
+  const size = actual.length + 1;
+  let reachable = new Uint8Array(size);
+  reachable[0] = 1;
+  for (const { matches, min, max } of atoms) {
+    const prefix = new Uint16Array(size + 1);
+    for (let i = 0; i < size; i++) prefix[i + 1] = prefix[i] + reachable[i];
+    const next = new Uint8Array(size);
+    let matchingSince = 0;
+    for (let i = 0; i < size; i++) {
+      if (i > 0 && !matches(actual[i - 1])) matchingSince = i;
+      const first = Math.max(matchingSince, i - max);
+      const last = i - min;
+      if (first <= last && prefix[last + 1] !== prefix[first]) next[i] = 1;
+    }
+    reachable = next;
+  }
+  return { matched: reachable[actual.length] === 1, safe, reason };
 }
 
 export function matchLiteralWildcard(actualInput, patternInput) {
@@ -588,17 +673,19 @@ export function actionToSteps(action, args = {}) {
   const direct = {
     playwright_status: [{ type: "agent_status" }],
     playwright_evaluate: [{ type: "javascript_exec", tabId: tabArg(args), ...observationArgs(args), resultRef: args.result_ref || args.resultRef || '', script: String(args.expression ?? args.script ?? args.source ?? args.code ?? args.function ?? ""), timeoutMs: boundedTimeout(args.timeout_ms ?? args.timeout, 30000, 120000), risk: "identity", postcondition: args.postcondition || args.verify || null }],
-    playwright_new_page: [{ type: "open_tab", url: args.url || "about:blank", expectedOrigin: args.expected_origin || "", waitUntil: args.wait_until || "interactive" }],
+    playwright_new_page: [{ type: "open_tab", url: args.url || "about:blank", expectedOrigin: args.expected_origin || "", waitUntil: args.wait_until || "interactive", timeoutMs: boundedTimeout(args.timeout_ms ?? args.timeoutMs ?? args.timeout, 45000, 120000) }],
     playwright_close_page: [{ type: "close_tab", tabId: tabArg(args) }],
     playwright_list_pages: [{ type: "list_tabs", tabId: tabArg(args), activate: Boolean(args.activate) }],
     playwright_adopt_tabs: [{ type: "adopt_tabs", tabIds: args.tab_ids || [], origin: args.origin || "", urlContains: args.url_contains || "", titleContains: args.title_contains || "", limit: Number(args.limit || 5), laneId: args._prstudio_lane_id || args.lane_id || "" }],
     playwright_release_lane_tabs: [{ type: "release_lane_tabs", laneId: args._prstudio_lane_id || args.lane_id || "" }],
     local_studio_run: [{ type: "local_studio", tabId: tabArg(args), operation: args.operation || "status", payload: args.payload || args, laneId: args._prstudio_lane_id || args.lane_id || "" }],
-    playwright_goto: [{ type: "navigate", tabId: tabArg(args), url: args.url, expectedOrigin: args.expected_origin || "", waitUntil: args.wait_until || "interactive" }],
-    playwright_reload: [{ type: "reload", tabId: tabArg(args) }],
+    playwright_goto: [{ type: "navigate", tabId: tabArg(args), url: args.url, expectedOrigin: args.expected_origin || "", waitUntil: args.wait_until || "interactive", timeoutMs: boundedTimeout(args.timeout_ms ?? args.timeoutMs ?? args.timeout, 45000, 120000) }],
+    playwright_reload: [{ type: "reload", tabId: tabArg(args), action: args.action ?? "reload", ignoreCache: args.ignore_cache === true }],
     playwright_go_back: [{ type: "history", direction: "back", tabId: tabArg(args) }],
     playwright_go_forward: [{ type: "history", direction: "forward", tabId: tabArg(args) }],
-    playwright_wait_for_load_state: [{ type: "wait_load", tabId: tabArg(args), state: args.state || args.load_state || "complete", timeoutMs: boundedTimeout(args.timeout_ms ?? args.timeoutMs ?? args.timeout, 30000, 120000), selector: args.selector || args.ready_selector || "" }],
+    playwright_wait_for_load_state: [{ type: "wait_load", tabId: tabArg(args), state: args.state || args.load_state || "complete",
+      timeoutMs: boundedTimeout(args.timeout_ms ?? args.timeoutMs ?? args.timeout, 30000, 120000),
+      quietMs: args.quiet_ms, selector: args.selector || args.ready_selector || "" }],
     playwright_wait_for_url: [{ type: "wait_url", tabId: tabArg(args), url: args.url || args.pattern || "", timeoutMs: boundedTimeout(args.timeout_ms ?? args.timeoutMs ?? args.timeout, 30000, 120000) }],
     playwright_wait_for_selector: [{ type: "wait_selector", ...s, timeoutMs: boundedTimeout(args.timeout_ms ?? args.timeoutMs ?? args.timeout, 30000, 120000) }],
     // button and clickCount reach the input layer, which has always supported
@@ -618,15 +705,19 @@ export function actionToSteps(action, args = {}) {
     playwright_select_text: [{ type: "select_text", ...s, text: args.text ?? args.value ?? "" }],
     playwright_check: [{ type: "check", ...s, checked: true }],
     playwright_uncheck: [{ type: "check", ...s, checked: false }],
-    playwright_scroll: [{ ...s, type: "scroll", tabId: tabArg(args), x: Number(args.x || args.delta_x || 0), y: Number(args.y || args.delta_y || args.amount || 0), to: args.to || args.position || "", progressive: Boolean(args.progressive || args.to === "bottom") }],
+    playwright_scroll: [{ ...s, type: "scroll", tabId: tabArg(args), mode: args.mode, scrollLeft: args.scroll_left,
+      scrollTop: args.scroll_top, x: Number(args.x || args.delta_x || 0), y: Number(args.y || args.delta_y || args.amount || 0),
+      to: args.to || args.position || "", progressive: Boolean(args.progressive || args.to === "bottom") }],
     playwright_tap: [{ type: "tap", ...s, risk: args.risk }],
     playwright_content: [{ type: "extract_text", ...s, ...observationArgs(args), selector: args.selector || "body" }],
     playwright_locator_snapshot: [{ type: "page_snapshot", tabId: tabArg(args), ...observationArgs(args), includeInteractive: true }],
     playwright_dom_snapshot: [{ type: "dom_snapshot", tabId: tabArg(args), ...observationArgs(args), view: args.view, properties: args.properties }],
     playwright_accessibility_snapshot: [{ type: "accessibility_snapshot", tabId: tabArg(args), ...observationArgs(args) }],
-    playwright_screenshot_page: [{ annotate: args.annotate === true, maxMarks: args.max_marks, region: args.region || null, scale: args.scale ? Number(args.scale) : 0, type: "screenshot", tabId: tabArg(args), fullPage: Boolean(args.full_page), lazyLoad: args.lazy_load === true, format: args.format || "auto", quality: Number(args.quality ?? 82), maxPixels: Number(args.max_pixels || args.maxPixels || 28000000), exactViewport: Boolean(args.exact_viewport || args.exactViewport || args.viewport || args.width || args.height), expectedViewport: args.viewport || ((args.width && args.height) ? { width: Number(args.width), height: Number(args.height) } : null) }],
+    playwright_screenshot_page: [{ annotate: args.annotate === true, maxMarks: args.max_marks, comparison: args.comparison, region: args.region || null, scale: args.scale ? Number(args.scale) : 0, type: "screenshot", tabId: tabArg(args), fullPage: Boolean(args.full_page), lazyLoad: args.lazy_load === true, format: args.format || "auto", quality: Number(args.quality ?? 82), maxPixels: Number(args.max_pixels || args.maxPixels || 28000000), exactViewport: Boolean(args.exact_viewport || args.exactViewport || args.viewport || args.width || args.height), expectedViewport: args.viewport || ((args.width && args.height) ? { width: Number(args.width), height: Number(args.height) } : null) }],
     playwright_screenshot_element: [{ type: "screenshot_element", ...s }],
-    playwright_pdf: [{ type: "pdf", tabId: tabArg(args), landscape: Boolean(args.landscape), printBackground: args.print_background !== false }],
+    playwright_pdf: [{ type: "pdf", tabId: tabArg(args), landscape: args.landscape === true,
+      printBackground: args.print_background !== false, scale: args.scale, margins: args.margins,
+      header: args.header, footer: args.footer, maxPages: args.max_pages }],
     playwright_network_idle_report: [{ type: "network_report", tabId: tabArg(args), view: args.view, sampleMs: args.sample_ms, resourceId: args.resource_id, includeBytes: args.include_bytes === true }],
     playwright_console_report: [{ type: "console_report", tabId: tabArg(args) }],
     playwright_page_errors: [{ type: "page_errors", tabId: tabArg(args) }],

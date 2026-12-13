@@ -53,7 +53,9 @@ import { migrateOneGuardLegacyState } from "./lib/legacy-one-guard-migration.js"
 import { parseUserUrl, describeUrlInput, resolveWordPressPairingEndpoint } from "./lib/url-input.js";
 import { agentCursorPainter, isDrawablePoint, cursorModeForEvent, CURSOR_ELEMENT_ID } from "./lib/agent-cursor.js";
 import { buildScreenshotCandidates, captureMatchesExactViewport, chooseStrictViewportClip } from "./lib/screenshot-candidates.js";
+import { readScreenshotComparison, screenshotComparison, screenshotComparisonOptions } from "./lib/screenshot-comparison.js";
 import { findFreshBufferedEvent } from "./lib/event-waits.js";
+import { readHeapUsage, summarizeHeapUsage } from "./lib/heap-usage.js";
 import { VISUAL_STRICT_MODE, assertVisualStrictOperation, visualStrictCapabilityDescriptor } from "./lib/visual-strict.js";
 import { createVisualSessionLease, validateVisualSessionLease } from "./lib/visual-session-lease.js";
 import { normalizeBrowserFailure } from "./lib/browser-failure-taxonomy.js";
@@ -215,6 +217,7 @@ let taskLeaseHeartbeatTimer = null;
 let taskExtensionKeepaliveTimer = null;
 const networkBuffers = new Map();
 const connectionObservations = new Map();
+const networkIdleObservers = new Map();
 const consoleBuffers = new Map();
 const cdpEventBuffers = new Map();
 const traceBuffers = new Map();
@@ -826,6 +829,8 @@ chrome.debugger.onDetach.addListener(async (source, reason) => {
   interruptScreencast(source.tabId, "debugger_detached");
   const connectionObservation = connectionObservations.get(Number(source.tabId));
   if (connectionObservation) connectionObservation.interrupted = true;
+  const idleObserver = networkIdleObservers.get(Number(source.tabId));
+  if (idleObserver) idleObserver.interrupted = true;
   semanticObservationLedger.invalidate(Number(source.tabId || 0));
   debuggerProtocolByTab.delete(Number(source.tabId || 0));
   pendingBrowserDialogs.delete(Number(source.tabId || 0));
@@ -890,6 +895,7 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   }
   const at = Date.now();
   const isNetworkEvent = ["Network.requestWillBeSent", "Network.responseReceived", "Network.loadingFinished", "Network.loadingFailed"].includes(method);
+  if (!source.sessionId && isNetworkEvent) networkIdleObservers.get(tabId)?.record(method, params);
   const isConsoleEvent = method === "Log.entryAdded" || method === "Runtime.consoleAPICalled" || method === "Runtime.exceptionThrown";
   const isDownloadEvent = ["Page.downloadWillBegin", "Page.downloadProgress"].includes(method);
   // High-volume domains have dedicated bounded buffers; do not duplicate them in the generic CDP buffer.
@@ -1955,7 +1961,6 @@ function capabilities(serverCapabilities = null) {
     version: API_VERSION,
     component: "browser_agent",
     deviceRole: "browser_executor",
-    localTaskExecutor: false,
     browserTaskExecutor: true,
     rpBrowserExtension: true,
     componentVersion: SUITE_VERSION,
@@ -2635,7 +2640,7 @@ async function executeTask(serverTask) {
       const stepHash = await digestStep(step);
       const studioNavigation = step.type === "local_studio" && STUDIO_PAGE_OPERATIONS.has(step.operation)
         && ((!step.tabId && Boolean(step.payload?.url)) || (step.operation === "debug_capture" && step.payload?.reload === true));
-      const durableMutation = studioNavigation || (isMutatingStep(step) && String(step.type || "") !== "scroll");
+      const durableMutation = studioNavigation || (isMutatingStep(step) && (step.type !== "scroll" || step.mode === "container"));
       state = beginInFlightState(state, step, index, stepHash, durableMutation);
       await saveActiveTask(state);
       const result = await executeStepWithRetry(state, step);
@@ -2686,8 +2691,7 @@ async function executeTask(serverTask) {
       }
     }
 
-    // The queued WordPress route now offers the SAME optional readback as the
-    // resident Native Messaging route. A failed observation does not transform
+    // The resident WordPress task route offers optional readback. A failed observation does not transform
     // an already performed mutation into a failed/retriable action.
     const turnObservation = await capturePostActionObservation(state.arguments || {}, state).catch(() => ({ status: "unavailable", reason: "post_observation_failed" }));
     if (postActionObservationRequest(state.arguments || {})) {
@@ -2841,7 +2845,7 @@ async function executeStepWithRetry(state, step) {
   // operations may repeat the *same* CDP observation. No retry may substitute
   // an executor, locator strategy or target.
   const sameOperationReadRetry = new Set(["wait_selector", "wait_url", "wait_load", "accessibility_snapshot", "find_elements", "page_snapshot", "dom_snapshot", "extract_text", "computed_styles", "network_report", "console_report"]);
-  const mutatingStep = isMutatingStep(step) && String(step?.type || "") !== "scroll";
+  const mutatingStep = isMutatingStep(step) && (step.type !== "scroll" || step.mode === "container");
   assertResidentExecutionEngine(state, step);
   const attempts = (!mutatingStep && sameOperationReadRetry.has(step.type)) ? REMOTE_MAX_STEP_ATTEMPTS : 1;
   let lastError;
@@ -2870,6 +2874,13 @@ async function executeStepWithRetry(state, step) {
       const stepInput = ["ensure_page", "open_tab", "navigate"].includes(step.type)
         ? { ...step, navigationDeadlineAt: Date.now() + deadlineMs - 350 }
         : step;
+      const profileInteraction = state.arguments?.profile_interaction === true && tabId
+        && ["click", "fill", "press", "scroll"].includes(step.type);
+      const baseline = profileInteraction
+        ? await readInteractionPerformance(tabId, true).catch(() => null)
+        : null;
+      throwIfTaskAborted();
+      const startedAt = profileInteraction ? performance.now() : 0;
       const verified = await promiseWithTimeout(
         (async () => {
           const result = await executeStep(state, stepInput);
@@ -2887,7 +2898,10 @@ async function executeStepWithRetry(state, step) {
         }),
         () => cleanupTaskRuntime({ tabId }).catch(() => {}),
       );
-      return verified;
+      if (!profileInteraction) return verified;
+      const elapsedMs = Math.round(performance.now() - startedAt);
+      const measurement = await finishInteractionPerformance(tabId, baseline, elapsedMs);
+      return { ...verified, interactionPerformance: measurement };
     } catch (error) {
       lastError = error;
       await appendLog("step.attempt.failed", { type: step.type, attempt, error: serializeError(error), tabId, retrySafe: isRetrySafeFailure(step, error) });
@@ -2905,6 +2919,35 @@ async function executeStepWithRetry(state, step) {
     });
   }
   throw lastError;
+}
+
+async function readInteractionPerformance(tabId, first = false) {
+  return promiseWithTimeout((async () => {
+    const identity = await currentCdpDocumentIdentity(tabId);
+    if (first) await cdp(tabId, "Performance.enable", {});
+    const { metrics } = await cdp(tabId, "Performance.getMetrics", {});
+    const after = await currentCdpDocumentIdentity(tabId);
+    if (after.documentKey !== identity.documentKey || !Array.isArray(metrics) || !metrics.length) return null;
+    return { documentKey: identity.documentKey,
+      metrics: new Map(metrics.filter(row => Number.isFinite(row.value)).map(row => [row.name, row.value])) };
+  })(), 1200, () => codedError("interaction_profile_unavailable", "The interaction timing sample exceeded its budget."));
+}
+
+async function finishInteractionPerformance(tabId, before, elapsedMs) {
+  const measurement = { scope: "action_and_effect_readback", elapsedMs };
+  if (!before) return { ...measurement, status: "unavailable", reason: "baseline_unavailable" };
+  const after = await readInteractionPerformance(tabId).catch(() => null);
+  if (!after) return { ...measurement, status: "unavailable", reason: "readback_unavailable" };
+  if (before.documentKey !== after.documentKey) return { ...measurement, status: "unavailable", reason: "document_changed" };
+  const metricDeltas = {};
+  for (const name of ["LayoutCount", "RecalcStyleCount", "ScriptDuration", "LayoutDuration", "RecalcStyleDuration", "TaskDuration"]) {
+    const start = before.metrics.get(name);
+    const end = after.metrics.get(name);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) continue;
+    const duration = name.endsWith("Duration");
+    metricDeltas[duration ? `${name}Ms` : name] = Math.round((end - start) * (duration ? 1000 : 1));
+  }
+  return { ...measurement, status: Object.keys(metricDeltas).length ? "available" : "unavailable", metricDeltas };
 }
 
 async function verifyPostcondition(tabId, condition = {}) {
@@ -3968,9 +4011,7 @@ async function executeStep(state, step) {
     }
     case "reload": {
       const tabId = await resolveTabId(state, step);
-      await chrome.tabs.reload(tabId);
-      await waitForTab(tabId, "interactive", 45000);
-      return { tabId, reloaded: true };
+      return reloadOrStopOwnedTab(tabId, step);
     }
     case "profile_history":
     case "profile_bookmarks":
@@ -4027,12 +4068,17 @@ async function executeStep(state, step) {
     case "wait_load": {
       const tabId = await resolveTabId(state, step);
       const requestedState = String(step.state || "complete").toLowerCase();
-      const effectiveState = ["networkidle", "network_idle", "interactive", "domcontentloaded"].includes(requestedState) ? "interactive" : requestedState;
+      if (["networkidle", "network_idle"].includes(requestedState)) {
+        if (executionMode === VISUAL_STRICT_MODE) throw codedError("VISUAL_STRICT_BLOCKED", "Network observation requires the normal browser lane.");
+        if (step.selector) throw codedError("network_idle_selector_conflict", "Wait for a selector in a separate browser step.");
+        return waitForObservedNetworkIdle(tabId, step);
+      }
+      const effectiveState = ["interactive", "domcontentloaded"].includes(requestedState) ? "interactive" : requestedState;
       await waitForTab(tabId, effectiveState, step.timeoutMs || 30000);
       const tab = await chrome.tabs.get(tabId);
       const host = (() => { try { return new URL(tab.url || "").hostname; } catch { return ""; } })();
       const visualStrict = executionMode === VISUAL_STRICT_MODE;
-      const spaStrategy = !visualStrict && (["networkidle", "network_idle", "interactive", "domcontentloaded"].includes(requestedState) || /(^|\.)search\.google\.com$/.test(host));
+      const spaStrategy = !visualStrict && (["interactive", "domcontentloaded"].includes(requestedState) || /(^|\.)search\.google\.com$/.test(host));
       let readiness = null;
       if (spaStrategy) readiness = await waitForSpaReady(tabId, step.timeoutMs || 30000, step.selector || "");
       if (visualStrict) await ensureVisualSessionLease(state, tabId);
@@ -4097,6 +4143,7 @@ async function executeStep(state, step) {
     case "computed_styles": {
       const tabId = await resolveTabId(state, step);
       if (step.type === "dom_snapshot" && step.view === "structure") return observeDomStructure(tabId, step);
+      if (step.type === "computed_styles" && step.view === "node") return runDomAction(tabId, "inspect_node", step);
       if (step.type === "computed_styles" && ["matched", "listeners", "fonts"].includes(step.view)) {
         return inspectLiveDomNode(tabId, step);
       }
@@ -4137,6 +4184,26 @@ async function executeStep(state, step) {
     case "scroll": {
       const tabId = await resolveTabId(state, step);
       const visualStrict = executionMode === VISUAL_STRICT_MODE;
+      if (step.mode !== "container" && (step.scrollLeft !== undefined || step.scrollTop !== undefined)) {
+        throw codedError("container_scroll_invalid", "Container offsets require mode=container.", { preDispatch: true, executed: false });
+      }
+      if (step.mode === "container") {
+        if (visualStrict) throw codedError("VISUAL_STRICT_BLOCKED", "Container scrolling requires the page DOM.");
+        const { selector, scrollLeft: left, scrollTop: top } = step;
+        const valid = value => value === undefined || (Number.isFinite(value) && Math.abs(value) <= 10_000_000);
+        if (typeof selector !== "string" || !selector.trim() || selector.length > 4096 || step.targetRef || step.coordinates
+          || step.role || step.label || step.name || step.text || step.xpath || (step.selectorType && !["css", "auto"].includes(step.selectorType))
+          || (left === undefined && top === undefined) || !valid(left) || !valid(top)) {
+          throw codedError("container_scroll_invalid", "Supply one exact CSS selector and at least one finite container offset.", { preDispatch: true, executed: false });
+        }
+        await ensureHostPermissionForTab(tabId);
+        const identity = await currentCdpDocumentIdentity(tabId);
+        const result = await callCdpDomPrimitive(tabId, "scroll_container", { selector, left, top });
+        const sameDocument = (await currentCdpDocumentIdentity(tabId).catch(() => null))?.documentKey === identity.documentKey;
+        const verified = sameDocument && result.viewportUnchanged && result.offsetsMatched;
+        return { tabId, ...result, sameDocument, verified, effectVerified: verified,
+          verificationStrength: "container_offset_readback" };
+      }
       if (visualStrict) {
         await ensureVisualSessionLease(state, tabId);
         if (step.targetRef || step.target_ref || step.selector || step.role || step.name || step.label) {
@@ -4187,12 +4254,46 @@ async function executeStep(state, step) {
       const deadlineAt = Date.now() + SCREENSHOT_STEP_TIMEOUT_MS;
       const captureDeadlineAt = Math.min(deadlineAt - SCREENSHOT_UPLOAD_TIMEOUT_MS, Date.now() + SCREENSHOT_CAPTURE_TIMEOUT_MS);
       const annotate = step.annotate === true;
+      const comparison = screenshotComparisonOptions(step.comparison);
       if (annotate && (step.fullPage || step.lazyLoad || step.region)) {
         throw codedError("screenshot_annotation_viewport_only", "Interactive annotation requires a viewport screenshot.");
       }
+      if (comparison?.error) throw codedError(comparison.error, "Invalid screenshot comparison parameters.");
+      let comparisonBinding = null;
+      let baseline = null;
+      if (comparison) {
+        if (annotate || step.fullPage || step.lazyLoad || step.region || step.scale || !["auto", "png"].includes(step.format || "auto")) {
+          throw codedError("screenshot_comparison_viewport_only", "Pixel comparison requires an unannotated, unscaled PNG viewport.");
+        }
+        const owner = String(state?.arguments?._mcp_owner_hash || "");
+        if (!/^[a-f0-9]{64}$/.test(owner)) {
+          throw codedError("screenshot_comparison_owner_required", "Pixel comparison requires an authenticated connector job.");
+        }
+        const target = await assertTargetBinding(tabId, step, state);
+        const frame = await chrome.webNavigation.getFrame({ tabId, frameId: 0 }).catch(() => null);
+        if (!target.record.ownershipNonce || !frame?.documentId || frame.url !== target.url) {
+          throw codedError("screenshot_comparison_document_unavailable", "The tab has no stable main document.");
+        }
+        const scope = JSON.stringify([owner, tabId, target.record.ownershipNonce, target.origin]);
+        comparisonBinding = { scope, documentId: frame.documentId, url: frame.url };
+        if (comparison.mode === "compare") {
+          const found = await readScreenshotComparison(comparison.reference, scope);
+          if (!found.available) throw codedError(found.code, "The screenshot comparison reference is unavailable.");
+          baseline = found.row;
+        }
+      }
       const marks = annotate ? await gatherScreenshotTargets(tabId, step.maxMarks) : null;
-      const image = await captureScreenshot(tabId, Boolean(step.fullPage), Boolean(step.lazyLoad), { region: step.region || null, scale: Number(step.scale || 0) || 0, format: annotate ? "png" : step.format, quality: step.quality, maxPixels: step.maxPixels || step.max_pixels, exactViewport: Boolean(step.exactViewport || step.expectedViewport), expectedViewport: step.expectedViewport || null, deadlineAt: captureDeadlineAt, visualStrict });
+      const image = await captureScreenshot(tabId, Boolean(step.fullPage), Boolean(step.lazyLoad), { region: step.region || null, scale: Number(step.scale || 0) || 0, format: annotate || comparison ? "png" : step.format, quality: step.quality, maxPixels: step.maxPixels || step.max_pixels, exactViewport: Boolean(comparison || step.exactViewport || step.expectedViewport), expectedViewport: step.expectedViewport || null, deadlineAt: captureDeadlineAt, visualStrict });
       const coordinateContext = await registerVisualCaptureContext(tabId, image);
+      let pixelComparison = null;
+      if (comparison) {
+        const frame = await chrome.webNavigation.getFrame({ tabId, frameId: 0 }).catch(() => null);
+        if (frame?.documentId !== comparisonBinding.documentId || frame.url !== comparisonBinding.url) {
+          releaseScreenshotBuffer(image);
+          throw codedError("screenshot_comparison_document_changed", "The tab navigated during pixel capture.");
+        }
+        pixelComparison = await screenshotComparison(image, coordinateContext, comparison, comparisonBinding.scope, baseline);
+      }
       const annotations = marks ? await annotateViewportScreenshot(tabId, image, coordinateContext, marks) : null;
       const viewport = step.expectedViewport ? await verifiedViewportEvidence(tabId, step.expectedViewport, { failClosed: true }) : null;
       return {
@@ -4203,6 +4304,7 @@ async function executeStep(state, step) {
         capture_id: coordinateContext.captureId, coordinate_space: "screenshot_pixel", coordinateContext,
         viewport, viewportVerified: viewport ? viewport.matched : undefined,
         ...(annotations ? { annotations } : {}),
+        ...(pixelComparison ? { pixelComparison } : {}),
         visualSession: visualSessionReceipt(visualLease)
       };
     }
@@ -4217,9 +4319,7 @@ async function executeStep(state, step) {
     }
     case "pdf": {
       const tabId = await resolveTabId(state, step);
-      await attachDebugger(tabId);
-      const printed = await cdp(tabId, "Page.printToPDF", { landscape: Boolean(step.landscape), printBackground: step.printBackground !== false });
-      return { tabId, available: true, format: "pdf", bytes: Math.floor((printed.data?.length || 0) * 0.75), sha256: await sha256Text(printed.data || ""), contentOmitted: true };
+      return printBrowserPdf(tabId, step, state);
     }
     case "network_report": {
       const tabId = await resolveTabId(state, step);
@@ -4283,6 +4383,7 @@ async function executeStep(state, step) {
     case "core_web_vitals": {
       const tabId = await resolveTabId(state, step);
       if (step.view === "runtime") return observePerformanceRuntime(tabId, step.sampleMs);
+      if (step.view === "memory") return observeHeapUsage(tabId, step.sampleMs);
       const rows = await chrome.scripting.executeScript({
         target: { tabId, frameIds: [0] },
         world: "MAIN",
@@ -4589,12 +4690,12 @@ async function cdpSearchNodeIds(tabId, query, sessionId = "", limit = 20) {
   }
 }
 
-async function locateSelectorInCdpSession(tabId, selector, sessionId = "") {
+async function locateSelectorInCdpSession(tabId, selector, sessionId = "", geometryRequired = true) {
   // The page may replace frontend DOM node IDs between read commands. Recover
   // only an invalidated-node read, once, on this exact tab/session/selector.
   // No input is replayed and no different semantic target is substituted.
   for (let attempt = 0; attempt < 2; attempt++) {
-    try { return await locateSelectorInCdpSessionOnce(tabId, selector, sessionId); }
+    try { return await locateSelectorInCdpSessionOnce(tabId, selector, sessionId, geometryRequired); }
     catch (error) {
       if (attempt || !/could not find node|no node with given id|node.*(?:detached|not found)|cannot find context|execution context was destroyed/i.test(String(error?.message || error))) return null;
       await sleep(75);
@@ -4603,7 +4704,7 @@ async function locateSelectorInCdpSession(tabId, selector, sessionId = "") {
   return null;
 }
 
-async function locateSelectorInCdpSessionOnce(tabId, selector, sessionId = "") {
+async function locateSelectorInCdpSessionOnce(tabId, selector, sessionId = "", geometryRequired = true) {
   const send = (method, params = {}, timeout = 5000) => sessionId
     ? debuggerSessionCommandWithTimeout(tabId, sessionId, method, params, timeout)
     : debuggerCommandWithTimeout(tabId, method, params, timeout, `cdp_selector_${method.replace(/[^a-z0-9]+/gi, "_").toLowerCase()}_timeout`);
@@ -4624,10 +4725,14 @@ async function locateSelectorInCdpSessionOnce(tabId, selector, sessionId = "") {
     }
     if (!nodeId) return null;
     const described = await send("DOM.describeNode", { nodeId }).catch(() => ({}));
+    const backendDOMNodeId = Number(described?.node?.backendNodeId || 0);
+    if (!geometryRequired) {
+      return backendDOMNodeId && described.node.nodeType === 1
+        ? { nodeId, backendDOMNodeId, cdpSessionId: String(sessionId || ""), strategy } : null;
+    }
     const model = await send("DOM.getBoxModel", { nodeId });
     const boundingBox = quadBox(model?.model || {});
     if (!boundingBox || boundingBox.width <= 0 || boundingBox.height <= 0) return null;
-    const backendDOMNodeId = Number(described?.node?.backendNodeId || 0);
     const topLayer = await cdpTopLayerBackendNodeIds(tabId, sessionId);
     return {
       nodeId, backendDOMNodeId, boundingBox, hitPoint: centerOfBox(boundingBox),
@@ -4778,7 +4883,7 @@ async function locateViaAccessibilityCdp(tabId, args = {}) {
   return { ok: true, matched: true, element: target, match: { strategy: "cdp_accessibility", score: best.score, semanticStrength: best.semanticStrength, reasons: best.reasons } };
 }
 
-async function locateViaCdp(tabId, args = {}) {
+async function locateViaCdp(tabId, args = {}, geometryRequired = true) {
   const id = Number(tabId || 0);
   if (!id) return null;
   const requestedRef = String(args.targetRef || args.target_ref || "");
@@ -4827,7 +4932,7 @@ async function locateViaCdp(tabId, args = {}) {
       await ensureFrameAutoAttach(id).catch(() => {});
       const sessions = ["", ...[...(cdpChildSessionsByTab.get(id) || new Map()).keys()].slice(0, 64)];
       for (const sessionId of sessions) {
-        const found = await locateSelectorInCdpSession(id, selector, sessionId);
+        const found = await locateSelectorInCdpSession(id, selector, sessionId, geometryRequired);
         if (!found) continue;
         return {
           ok: true, matched: true,
@@ -5133,10 +5238,17 @@ async function runCdpDomAction(tabId, action, step) {
   const needsTarget = !["page_snapshot", "dom_snapshot", "extract_text", "accessibility_scan"].includes(action)
     || Boolean(args.selector || requestedRef || args.name || args.role || args.label || args.text);
   if (needsTarget) {
-    located = await locateViaCdp(tabId, args);
+    located = await locateViaCdp(tabId, args, action !== "inspect_node");
     if (!located?.ok || !located?.element) throw codedError(located?.error || "element_not_found", located?.message || "Target CDP non trovato.");
   }
   if (action === "locate") return { tabId, ...located, runtimePath: "cdp_only" };
+  if (action === "inspect_node") {
+    const result = await callCdpDomPrimitive(tabId, action, args, located.element);
+    return redactObservation({
+      tabId, targetRef: located.element.targetRef || null, selector: located.element.selector || null,
+      scope: "exact_node", ...result,
+    }).value;
+  }
   if (action === "actionability") {
     const result = await ensureCdpElementActionable(tabId, located);
     if (!result.actionable) throw codedError("element_not_actionable", result.reason || "Target non azionabile.");
@@ -6891,7 +7003,7 @@ async function registerAdoptedTab(tabId, meta = {}) {
   if (current.laneId && requestedLane && current.laneId !== requestedLane) {
     throw codedError("tab_lane_conflict", `La scheda ${id} è già adottata da un'altra lane ChatGPT.`, { tabId: id, ownerLane: current.laneId, requestedLane });
   }
-  // No Local Agent, automatic selection, or RPC can turn a personal tab into
+  // Neither automatic selection nor RPC can turn a personal tab into
   // an owned tab merely by knowing its tab id or origin. The sole authority
   // for first adoption is the Chrome-generated native menu click.
   const actualOrigin = new URL(String(tab.url)).origin;
@@ -8272,6 +8384,9 @@ async function neutralizeTaskBrowserState(tabId) {
       await cdp(id, row.method, row.params || {});
       reset += 1;
     } catch (error) {
+      // Older workers recorded the override before Chromium rejected it.
+      if (["locale", "timezone"].includes(row.key) && error?.code === "CDP_COMMAND_FAILED"
+        && /^(Locale|Timezone) override is only available to trusted clients$/.test(chromiumErrorMessage(error.message))) continue;
       failures.push({ key: row.key, method: row.method, error: serializeError(error) });
     }
   }
@@ -8308,7 +8423,15 @@ const VISION_DEFICIENCIES = new Set([
   "none", "blurredVision", "reducedContrast", "achromatopsia", "deuteranopia", "protanopia", "tritanopia",
 ]);
 
+function chromiumErrorMessage(value) {
+  try { return JSON.parse(String(value))?.message ?? ""; }
+  catch { return String(value || ""); }
+}
+
 async function applyRenderEnvironment(tabId, value) {
+  if ([value.locale, value.timezone, value.timezone_id].some(option => option !== undefined)) {
+    throw codedError("emulation_internationalization_unavailable", "Chromium reserves locale and time zone overrides for trusted DevTools clients.", { preDispatch: true, executed: false });
+  }
   const { media, cpu_rate: rate, vision } = value;
   const features = [];
   let setMedia = media !== undefined;
@@ -8362,6 +8485,9 @@ async function applyRenderEnvironment(tabId, value) {
 
 async function applyEmulation(tabId, command, value) {
   await assertOwnedTab(tabId);
+  if (command === "locale" || command === "timezone") {
+    throw codedError("emulation_internationalization_unavailable", "Chromium reserves locale and time zone overrides for trusted DevTools clients.", { preDispatch: true, executed: false });
+  }
   await attachDebugger(tabId);
   if (command === "render_environment") return applyRenderEnvironment(tabId, value || {});
   if (command === "inspect_pseudo_state") {
@@ -8377,10 +8503,6 @@ async function applyEmulation(tabId, command, value) {
   switch (command) {
     case "geolocation":
       await cdp(tabId, "Emulation.setGeolocationOverride", value || {}); break;
-    case "locale":
-      await cdp(tabId, "Emulation.setLocaleOverride", { locale: String(value || "") }); break;
-    case "timezone":
-      await cdp(tabId, "Emulation.setTimezoneOverride", { timezoneId: String(value || "") }); break;
     case "user_agent":
       await cdp(tabId, "Emulation.setUserAgentOverride", { userAgent: String(value || "") }); break;
     case "viewport":
@@ -8512,6 +8634,35 @@ async function observeBrowserResources(tabId, step) {
   return extracted ? { tabId, origin, resource: extracted } : { tabId, origin, resources, truncated };
 }
 
+async function observeHeapUsage(tabId, sampleMs = 1000) {
+  if (!Number.isInteger(sampleMs) || sampleMs < 250 || sampleMs > 3000) {
+    throw codedError("heap_sample_invalid", "Choose a memory sample between 250 and 3000 ms.");
+  }
+  const identity = await currentCdpDocumentIdentity(tabId);
+  if (!identity.loaderId) throw codedError("heap_document_unverified", "The controlled document has no verified loader.");
+  await cdp(tabId, "Performance.enable", {});
+  const samples = [];
+  const started = performance.now();
+  for (let index = 0; index < 5; index++) {
+    if (index > 0) await abortableSleep(Math.max(0, started + (sampleMs * index / 4) - performance.now()));
+    const { metrics } = await cdp(tabId, "Performance.getMetrics", {});
+    const counters = readHeapUsage(metrics);
+    const elapsedMs = Math.round(performance.now() - started);
+    if ((await currentCdpDocumentIdentity(tabId)).documentKey !== identity.documentKey) {
+      throw codedError("heap_sample_interrupted", "The controlled document changed during memory sampling.");
+    }
+    if (counters.jsUsedBytes === null || counters.jsTotalBytes === null) {
+      throw codedError("heap_sample_unavailable", "The browser did not provide V8 heap usage counters.");
+    }
+    samples.push({ elapsedMs, ...counters });
+  }
+  return {
+    tabId, provider: "chrome_cdp_performance", scope: "target_v8_and_renderer", sampleMs,
+    samples, summary: summarizeHeapUsage(samples),
+    sharedExecutionContextsPossible: true, retainerPathsAvailable: false,
+  };
+}
+
 const PERFORMANCE_COUNT_METRICS = ["Documents", "Frames", "JSEventListeners", "Nodes", "LayoutCount", "RecalcStyleCount"];
 const PERFORMANCE_DURATION_METRICS = ["LayoutDuration", "RecalcStyleDuration", "ScriptDuration", "TaskDuration"];
 const PERFORMANCE_HEAP_METRICS = ["JSHeapUsedSize", "JSHeapTotalSize"];
@@ -8574,6 +8725,105 @@ async function observePerformanceRuntime(tabId, sampleMs = 600) {
   ]));
   return { tabId, provider: "chrome_cdp_and_performance_observer", sampleMs, ...rows[0].result,
     counters: observed(PERFORMANCE_COUNT_METRICS), heapBytes: observed(PERFORMANCE_HEAP_METRICS), durationDeltasMs };
+}
+
+async function reloadOrStopOwnedTab(tabId, { action = "reload", ignoreCache = false } = {}) {
+  if (!["reload", "stop"].includes(action) || (action === "stop" && ignoreCache)) {
+    throw codedError("browser_reload_options_invalid", "Choose reload with optional cache bypass, or stop.", { preDispatch: true, executed: false });
+  }
+  const initial = await chrome.tabs.get(tabId);
+  if (action === "stop") {
+    if (initial.status === "complete" && !initial.pendingUrl) {
+      return { tabId, action, alreadySettled: true, applicationAccepted: true, verificationStrength: "tab_load_state" };
+    }
+    await cdp(tabId, "Page.stopLoading", {});
+    await waitForTab(tabId, "complete", 10000);
+    const after = await chrome.tabs.get(tabId);
+    return { tabId, action, stopped: after.status === "complete" && !after.pendingUrl,
+      applicationAccepted: after.status === "complete" && !after.pendingUrl, verificationStrength: "tab_load_state" };
+  }
+
+  const before = await currentCdpDocumentIdentity(tabId);
+  if (!before.loaderId || !/^https?:/i.test(before.url) || initial.pendingUrl) {
+    throw codedError("browser_reload_document_unavailable", "Wait for an unambiguous active document before reloading.", { preDispatch: true, executed: false });
+  }
+  await cdp(tabId, "Page.reload", { loaderId: before.loaderId, ignoreCache });
+  const deadlineAt = Date.now() + 15000;
+  while (Date.now() < deadlineAt) {
+    throwIfTaskAborted();
+    const after = await currentCdpDocumentIdentity(tabId);
+    if (after.loaderId && after.loaderId !== before.loaderId) {
+      await waitForTab(tabId, "interactive", Math.max(1, deadlineAt - Date.now()));
+      const live = await currentCdpDocumentIdentity(tabId);
+      const verified = live.loaderId === after.loaderId && urlMatches(live.url, before.url);
+      return { tabId, action, reloaded: true, cacheBypassed: ignoreCache, url: live.url,
+        applicationAccepted: verified, verificationStrength: "committed_document_identity" };
+    }
+    await abortableSleep(100,taskAbortController?.signal);
+  }
+  throw codedError("browser_reload_effect_unverified", "The reload was sent and the replacement document was not observed.",
+    { readback_required_before_retry: true, do_not_repeat_mutation: true });
+}
+
+async function waitForObservedNetworkIdle(tabId, { timeoutMs = 30000, quietMs = 500 } = {}) {
+  if (!Number.isInteger(quietMs) || quietMs < 250 || quietMs > 3000 || timeoutMs <= quietMs) {
+    throw codedError("network_idle_budget_invalid", "Choose a quiet window from 250 to 3000 ms and a longer timeout.");
+  }
+  const { origin } = await currentTabOrigin(tabId);
+  const identity = await currentCdpDocumentIdentity(tabId);
+  if (networkIdleObservers.has(tabId)) throw codedError("network_idle_busy", "This owned tab already has a network idle observer.");
+  const requests = new Set();
+  let overflow = false;
+  let observedRequests = 0;
+  let lastActivity = performance.now();
+  const observer = {
+    interrupted: false,
+    record(method, params) {
+      const id = params?.requestId;
+      if (!id) return;
+      if (method === "Network.requestWillBeSent") {
+        let sameOrigin = false;
+        try { sameOrigin = new URL(params.request.url).origin === origin; } catch { /* Skip invalid and opaque URLs. */ }
+        if (!sameOrigin || ["WebSocket", "EventSource"].includes(params.type)) {
+          if (requests.delete(id)) lastActivity = performance.now();
+          return;
+        }
+        if (requests.size >= 500) { overflow = true; return; }
+        if (!requests.has(id)) observedRequests++;
+        requests.add(id);
+        lastActivity = performance.now();
+      } else if (method !== "Network.responseReceived" && requests.delete(id)) {
+        lastActivity = performance.now();
+      }
+    },
+  };
+  networkIdleObservers.set(tabId, observer);
+  const started = performance.now();
+  const signal = taskAbortController?.signal;
+  try {
+    await cdp(tabId, "Network.enable", {});
+    await waitForTab(tabId, "interactive", Math.max(1, timeoutMs - (performance.now() - started)), signal);
+    lastActivity = performance.now();
+    while (performance.now() - started < timeoutMs) {
+      throwIfTaskAborted();
+      if (observer.interrupted) throw codedError("network_idle_debugger_detached", "The debugger detached during the network wait.");
+      if (overflow) throw codedError("network_idle_observation_limit", "The observed request count exceeded the concurrency limit.");
+      if (!requests.size && performance.now() - lastActivity >= quietMs) {
+        if ((await currentCdpDocumentIdentity(tabId)).documentKey !== identity.documentKey || (await currentTabOrigin(tabId)).origin !== origin) {
+          throw codedError("network_idle_document_changed", "The controlled document changed during the network wait.");
+        }
+        if (performance.now() - started >= timeoutMs) break;
+        if (!requests.size && performance.now() - lastActivity >= quietMs && !overflow && !observer.interrupted) {
+          return { tabId, state: "network_idle", observedRequests, quietMs,
+            elapsedMs: Math.round(performance.now() - started), coverage: "same_origin_main_target_since_subscription", verified: true };
+        }
+      }
+      await abortableSleep(50,signal);
+    }
+    throw codedError("network_idle_timeout", "The observed requests did not settle within the timeout.", { pendingRequests: requests.size, observedRequests });
+  } finally {
+    networkIdleObservers.delete(tabId);
+  }
 }
 
 async function observeNetworkConnections(tabId, sampleMs) {
@@ -11912,6 +12162,62 @@ function screenshotPayloadBytes(dataUrl = "") {
 function releaseScreenshotBuffer(image) {
   if (!image || typeof image !== "object") return;
   if (typeof image.dataUrl === "string") image.dataUrl = "";
+}
+
+async function printBrowserPdf(tabId, step, state) {
+  const { scale = 1, maxPages = 20, margins = {}, header = "", footer = "" } = step;
+  const edges = { top: "marginTop", right: "marginRight", bottom: "marginBottom", left: "marginLeft" };
+  if (!Number.isFinite(scale) || scale < 0.1 || scale > 2 || !Number.isInteger(maxPages) || maxPages < 1 || maxPages > 50
+    || !margins || typeof margins !== "object" || Array.isArray(margins)
+    || Object.entries(margins).some(([edge, value]) => !Object.hasOwn(edges, edge) || !Number.isFinite(value) || value < 0 || value > 2)
+    || [header, footer].some(text => typeof text !== "string" || text.length > 200 || /[\u0000-\u001f\u007f]/.test(text))) {
+    throw codedError("browser_pdf_options_invalid", "Choose valid PDF scale, page limit, margins and plain text labels.");
+  }
+  const template = text => '<span style="font-size:9px;margin:0 0.4in">' + text.replace(/[<>&]/g, char => ({
+    "<": "&lt;", ">": "&gt;", "&": "&amp;",
+  })[char]) + "</span>";
+  await ensureHostPermissionForTab(tabId);
+  const identity = await currentCdpDocumentIdentity(tabId);
+  const { stream } = await cdp(tabId, "Page.printToPDF", {
+    landscape: step.landscape === true, printBackground: step.printBackground !== false,
+    scale, pageRanges: "1-" + maxPages, transferMode: "ReturnAsStream",
+    ...Object.fromEntries(Object.entries(margins).map(([edge, value]) => [edges[edge], value])),
+    ...(header || footer ? { displayHeaderFooter: true, headerTemplate: template(header), footerTemplate: template(footer) } : {}),
+  });
+  if (typeof stream !== "string" || !stream) throw codedError("browser_pdf_stream_unavailable", "Chromium did not return a bounded PDF stream.");
+  const limit = 6 * 1024 * 1024;
+  const chunks = [];
+  let length = 0;
+  try {
+    for (let reads = 0; ; reads++) {
+      if (reads > 48) throw codedError("browser_pdf_too_large", "PDF exceeds the read budget.");
+      throwIfTaskAborted();
+      const { data = "", base64Encoded, eof } = await cdp(tabId, "IO.read", { handle: stream, size: 128 * 1024 });
+      if ((data && base64Encoded !== true) || !data && !eof || data.length > 4 * Math.ceil(128 * 1024 / 3)) {
+        throw codedError("browser_pdf_stream_invalid", "Chromium returned an invalid PDF stream chunk.");
+      }
+      const bytes = Uint8Array.from(atob(data), char => char.charCodeAt(0));
+      length += bytes.length;
+      if (length > limit) throw codedError("browser_pdf_too_large", "PDF exceeds the 6 MiB evidence limit.");
+      chunks.push(bytes);
+      if (eof) break;
+    }
+  } finally {
+    await cdp(tabId, "IO.close", { handle: stream }).catch(() => {});
+  }
+  const pdf = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) { pdf.set(chunk, offset); offset += chunk.length; }
+  const decoder = new TextDecoder();
+  if (decoder.decode(pdf.subarray(0, 5)) !== "%PDF-" || !/%%EOF\s*$/.test(decoder.decode(pdf.subarray(-128)))) {
+    throw codedError("browser_pdf_stream_invalid", "Chromium did not return a complete PDF.");
+  }
+  if ((await currentCdpDocumentIdentity(tabId)).documentKey !== identity.documentKey) {
+    throw codedError("browser_pdf_document_changed", "The controlled document changed during PDF export.");
+  }
+  const pdfArtifact = await storeBrowserEvidence(pdf, "application/pdf", state);
+  return { tabId, available: pdfArtifact.verified, format: "pdf", maxPages,
+    bytes: pdfArtifact.bytes, sha256: pdfArtifact.sha256, pdfArtifact, verified: pdfArtifact.verified };
 }
 
 async function storeBrowserEvidence(bytes, mime, state) {

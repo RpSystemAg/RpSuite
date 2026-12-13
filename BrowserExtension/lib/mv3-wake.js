@@ -82,12 +82,7 @@ export async function ensureSilentPushSubscription({ registration, webPush, prev
   };
 }
 
-export function orderedRemoteHosts({ wordpress = null, localCore = null, preference = "auto", wordpressFirst = false, wordpressOnly = false } = {}) {
-  if (wordpressOnly) return wordpress?.deviceKey && wordpress?.apiBase && !wordpress?.authExpired ? [wordpress] : [];
-  const validWordPress = wordpress?.deviceKey && wordpress?.apiBase && !wordpress?.authExpired ? wordpress : null;
-  const validLocal = localCore?.deviceKey && localCore?.apiBase && !localCore?.authExpired ? localCore : null;
-  if (wordpressFirst) return [validWordPress, validLocal].filter(Boolean);
-  if (preference === "wordpress") return [validWordPress, validLocal].filter(Boolean);
-  if (preference === "local_core") return [validLocal, validWordPress].filter(Boolean);
-  return [validLocal, validWordPress].filter(Boolean);
+// A retired issuer may be retained in receipts, but never selected for new work.
+export function orderedRemoteHosts({ wordpress = null } = {}) {
+  return wordpress?.deviceKey && wordpress?.apiBase && !wordpress?.authExpired ? [wordpress] : [];
 }
