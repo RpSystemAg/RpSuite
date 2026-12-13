@@ -1,25 +1,40 @@
-"""Verify the public installation layout without executing the payload."""
+"""Verify the canonical browser, WordPress and ChatGPT distribution against exact sources."""
 import argparse
 from pathlib import Path
 from zipfile import ZipFile
 
-from release import CHATGPT_ARCHIVE, CHROME_STORE_PREFIX, chatgpt_files
+from check_retired_runtime import inspect_payload
+from release import ROOT, CHATGPT_ARCHIVE, CHROME_STORE_PREFIX, chatgpt_files, load_component
 
 
 ROOT_FILES = frozenset({
-    ".gitattributes", "LICENSE", "README.md", "RpSuite-Local.exe",
-    "RpSuite-WordPress.zip", CHATGPT_ARCHIVE, "Setup.exe",
+    ".gitattributes", "LICENSE", "README.md",
+    "RpSuite-WordPress.zip", CHATGPT_ARCHIVE,
 })
 ROOT_DIRECTORIES = frozenset({".github", "BrowserExtension", "Dipendenze"})
 REQUIRED_FILES = (
     "BrowserExtension/manifest.json",
-    "Dipendenze/Aggiorna-RpSuite-ProgramFiles.exe",
     "Dipendenze/INSTALLAZIONE.md",
     "Dipendenze/Configura-RpConnector-ChatGPT.cmd",
     "Dipendenze/configure_chatgpt.py",
     "Dipendenze/RELEASE-SOURCE.txt",
     "Dipendenze/SHA256SUMS.txt",
 )
+
+
+def verify_archive(path, expected):
+    if not path.is_file() or path.is_symlink():
+        raise ValueError(f"Missing regular archive: {path}")
+    findings = inspect_payload(path.name, path.read_bytes())
+    if findings:
+        raise ValueError(f"Retired runtime or invalid archive: {findings[:5]}")
+    with ZipFile(path) as archive:
+        names = archive.namelist()
+        if len(names) != len(expected) or set(names) != set(expected):
+            raise ValueError(f"Unexpected archive inventory: {path}")
+        for name, data in expected.items():
+            if archive.getinfo(name).file_size != len(data) or archive.read(name) != data:
+                raise ValueError(f"Archive differs from exact source: {path.name}!/{name}")
 
 
 def verify_layout(directory):
@@ -40,27 +55,33 @@ def verify_layout(directory):
         if not file.is_file() or file.is_symlink():
             raise ValueError(f"Distribution file missing: {name}")
     extension = root / "BrowserExtension"
-    store_archives = list((root / "Dipendenze").glob(f"{CHROME_STORE_PREFIX}*.zip"))
-    if len(store_archives) != 1:
-        raise ValueError("Expected one Chrome Web Store package in Dipendenze")
-    with ZipFile(store_archives[0]) as archive:
-        names = {path.relative_to(extension).as_posix() for path in extension.rglob("*") if path.is_file()}
-        if len(archive.namelist()) != len(names) or set(archive.namelist()) != names:
-            raise ValueError("The Chrome Web Store package must match BrowserExtension at archive root")
-        for name in names:
-            if archive.read(name) != (extension / name).read_bytes():
-                raise ValueError(f"The Chrome Web Store package differs from BrowserExtension: {name}")
-    expected = chatgpt_files()
-    with ZipFile(root / CHATGPT_ARCHIVE) as archive:
-        if len(archive.namelist()) != len(expected) or set(archive.namelist()) != expected.keys():
-            raise ValueError("Unexpected ChatGPT package contents")
-        for name, source in expected.items():
-            if len(source) != archive.getinfo(name).file_size or archive.read(name) != source:
-                raise ValueError(f"ChatGPT package differs from the verified source: {name}")
+    chrome, version = load_component(ROOT / "apps/chrome", "COMPONENT-MANIFEST.json", is_chrome=True)
+    wp, _ = load_component(ROOT / "apps/wordpress/rpsuite-unified-control", "MANIFEST.json")
+    actual = {}
+    for path in extension.rglob("*"):
+        if path.is_symlink():
+            raise ValueError(f"Unexpected symbolic link: {path}")
+        if path.is_file():
+            actual[path.relative_to(extension).as_posix()] = path.read_bytes()
+    if actual != chrome:
+        raise ValueError("BrowserExtension differs from exact source")
+    for name, data in actual.items():
+        findings = inspect_payload(name, data)
+        if findings:
+            raise ValueError(f"Retired runtime in BrowserExtension: {findings[:5]}")
+    dependencies = root / "Dipendenze"
+    store_archives = list(dependencies.glob(f"{CHROME_STORE_PREFIX}*.zip"))
+    expected_store = dependencies / f"{CHROME_STORE_PREFIX}{version}.zip"
+    if store_archives != [expected_store]:
+        raise ValueError("Expected one exact-version Chrome Web Store package")
+    verify_archive(expected_store, chrome)
+    verify_archive(root / "RpSuite-WordPress.zip",
+                   {"rpsuite-unified-control/" + name: data for name, data in wp.items()})
+    verify_archive(root / CHATGPT_ARCHIVE, chatgpt_files())
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     verify_layout(parser.parse_args().directory)
-    print("Distribution layout and ChatGPT package match the source.")
+    print("Distribution and component packages match the exact sources.")

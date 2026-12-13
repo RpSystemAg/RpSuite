@@ -41,12 +41,7 @@ jobs:
       - name: Source and contract checks
         run: |
           python3 -m venv "$RUNNER_TEMP/rpsuite-verify"
-          "$RUNNER_TEMP/rpsuite-verify/bin/python" -m pip --isolated install --only-binary=:all: --require-hashes -r apps/windows/install/requirements-document-readers.txt
-          mkdir -p "$RUNNER_TEMP/rpsuite-7zip"
-          curl --fail --location --silent --show-error https://github.com/ip7z/7zip/releases/download/26.06/7z2606-linux-x64.tar.xz -o "$RUNNER_TEMP/rpsuite-7zip/tool.tar.xz"
-          echo "2b539cf067b2ad48e1baa5093dbaa8818b73542d1222a0ffde9dc5f2922ea62e  $RUNNER_TEMP/rpsuite-7zip/tool.tar.xz" | sha256sum -c
-          tar -xJf "$RUNNER_TEMP/rpsuite-7zip/tool.tar.xz" -C "$RUNNER_TEMP/rpsuite-7zip"
-          RPSUITE_QA_STATE="$RUNNER_TEMP/rpsuite-source-receipts" RPSUITE_QA_REPORT="$RUNNER_TEMP/rpsuite-source-report.json" RPSUITE_7ZIP="$RUNNER_TEMP/rpsuite-7zip/7zz" "$RUNNER_TEMP/rpsuite-verify/bin/python" tools/check.py
+          RPSUITE_QA_STATE="$RUNNER_TEMP/rpsuite-source-receipts" RPSUITE_QA_REPORT="$RUNNER_TEMP/rpsuite-source-report.json" "$RUNNER_TEMP/rpsuite-verify/bin/python" tools/check.py
       - name: Preserve source QA receipts
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -75,52 +70,7 @@ jobs:
           SQL
           php -v | head -n 1
           php tests/integration/test-postgres-budget.php apps/wordpress/rpsuite-unified-control
-      - name: Audit production dependencies of the Playwright driver
-        run: npm audit --omit=dev --package-lock-only --ignore-scripts --prefix tools/playwright-driver --audit-level=high
+      - name: Verify the absence of the retired execution plane
+        working-directory: .
+        run: python3 -B Dipendenze/Sorgenti/tools/check_retired_runtime.py .
 
-  windows-program-files:
-    runs-on: windows-2025
-    timeout-minutes: 18
-    steps:
-      - working-directory: .
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Exercise Windows process containment in virtualenv
-        shell: pwsh
-        run: |
-          python -m venv "$env:RUNNER_TEMP/rpsuite-process-qa"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $py = Join-Path $env:RUNNER_TEMP 'rpsuite-process-qa/Scripts/python.exe'
-          & $py -B tools/qa_runner.py --state "$env:RUNNER_TEMP/rpsuite-process-receipts" --case process_output --case process_effect_evidence --workers 2 --report "$env:RUNNER_TEMP/rpsuite-process-report.json"
-          exit $LASTEXITCODE
-      - name: Preserve Windows process QA receipts
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: rpsuite-windows-process-qa
-          path: |
-            ${{ runner.temp }}/rpsuite-process-report.json
-            ${{ runner.temp }}/rpsuite-process-receipts/receipts.sqlite3
-            ${{ runner.temp }}/rpsuite-process-receipts/logs/
-          if-no-files-found: warn
-      - name: Check out the previously verified distribution fixture
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: 9bc7ecb0ae49d82e6ca8419aa292af9b8bdb33a3
-          path: delivery
-          persist-credentials: false
-      - name: Verify the upstream compiler package
-        shell: pwsh
-        run: |
-          $setup = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
-          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $setup
-          if ((Get-FileHash $setup).Hash.ToLowerInvariant() -ne 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c') { throw 'Inno Setup SHA-256 mismatch.' }
-          if ((Get-AuthenticodeSignature $setup).Status -ne 'Valid') { throw 'Inno Setup signature verification failed.' }
-          $dir = Join-Path $env:RUNNER_TEMP 'RpSuite-Inno-6.7.4'
-          $result = Start-Process $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',("/DIR=$dir")) -WindowStyle Hidden -Wait -PassThru
-          if ($result.ExitCode -ne 0) { throw "Inno Setup failed ($($result.ExitCode))." }
-          "RPSUITE_ISCC=$dir\ISCC.exe" >> $env:GITHUB_ENV
-      - name: Compile and exercise the Program Files upgrade
-        run: python -B tests/integration/test_program_files_upgrade.py "$env:GITHUB_WORKSPACE/delivery" "$env:RPSUITE_ISCC"

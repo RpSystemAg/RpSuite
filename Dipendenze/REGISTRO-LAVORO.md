@@ -85,3 +85,5 @@
 2026-12-13: eliminata la compilazione dei comandi dell esecutore ritirato; richieste incompatibili respinte prima della risoluzione. Agency rimane API residente WordPress. Lint PHP e regressione mirata eseguiti sul candidato. Cataloghi e QA integrale non ancora conclusi.
 
 2026-12-13: riallineato il gate CodeQL al sorgente JavaScript/TypeScript dell'estensione, eliminato il riferimento alla directory agente PC cancellata. Conservato il vincolo di zero segnalazioni e la verifica SARIF sul commit esatto; il gate di rilascio richiede sempre la scansione. QA e distribuzione ancora bloccati, esito nuova scansione da verificare.
+
+2026-12-13: eliminati i job di installazione PC dai controlli Suite e Distribution e le dipendenze di preparazione Windows/driver non piu esistenti. Il validatore distribuzione richiede ora confronto esatto dei contenuti WordPress, estensione e RpConnector, oltre all'audit dei residui e alle ricevute QA. Non certifica la distribuzione ritirata; restano da riallineare le fixture QA e i cataloghi. Test hosted da verificare.
