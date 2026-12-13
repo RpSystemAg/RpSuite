@@ -5,11 +5,11 @@
 ## Genera lo ZIP per il tuo sito
 
 1. Installa e attiva `RpSuite-WordPress.zip` sul tuo WordPress. Apri **Strumenti → PR STUDIO → Collegamenti** e scegli **Copia indirizzo** nella sezione ChatGPT.
-2. Nella distribuzione Windows già estratta apri `Dipendenze/Configura-RpConnector-ChatGPT.cmd`. Incolla l'indirizzo copiato e premi Invio. Il generatore interroga i metadati OAuth pubblici del tuo sito e crea `RpConnector-ChatGPT-Collegato.zip` accanto allo ZIP di partenza.
+2. Con Python 3 già installato, esegui `python Dipendenze/configure_chatgpt.py RpConnector-ChatGPT.zip` (su Windows puoi usare anche `Dipendenze/Configura-RpConnector-ChatGPT.cmd`). Incolla l'indirizzo copiato e premi Invio. Il generatore interroga i metadati OAuth pubblici del tuo sito e crea `RpConnector-ChatGPT-Collegato.zip` accanto allo ZIP di partenza.
 3. In [ChatGPT web → Plugin](https://chatgpt.com/plugins) scegli **Aggiungi → Carica l'archivio del plugin** e seleziona `RpConnector-ChatGPT-Collegato.zip`. Installa il plugin e completa il consenso WordPress quando ChatGPT lo richiede.
-4. In una nuova chat web seleziona il plugin con `@` e chiedi «Esegui `prstudio_health` e riportami il risultato del tool». Il collegamento è confermato quando ricevi la risposta del tool. Per verificare anche il PC, avvia Local, carica l'estensione e completa il pairing con lo stesso WordPress.
+4. In una nuova chat web seleziona il plugin con `@` e chiedi «Esegui `prstudio_health` e riportami il risultato del tool». Il collegamento è confermato quando ricevi la risposta del tool. Per verificare il browser, carica l'estensione e completa il pairing diretto con lo stesso WordPress.
 
-Lo ZIP configurato contiene l'indirizzo MCP e gli endpoint OAuth del tuo sito. Il generatore lavora con il runtime incluso e non inserisce credenziali o token. La registrazione del client e il consenso avvengono in ChatGPT e WordPress. [Formato documentato da OpenAI](https://developers.openai.com/plugins/build/plugins#configure-mcp-authentication)
+Lo ZIP configurato contiene l'indirizzo MCP e gli endpoint OAuth del tuo sito. Il generatore usa Python 3 già disponibile e non inserisce credenziali o token. La registrazione del client e il consenso avvengono in ChatGPT e WordPress. [Formato documentato da OpenAI](https://developers.openai.com/plugins/build/plugins#configure-mcp-authentication)
 
 ## Collegamento diretto dalla chat web
 

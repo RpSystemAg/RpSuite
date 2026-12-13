@@ -1,16 +1,13 @@
-"""Build matching WordPress, Chrome, ChatGPT and optional Windows archives."""
+"""Build matching WordPress, Chrome, ChatGPT archives."""
 import argparse
-import base64
 import json
 from pathlib import Path
 import re
-from zipfile import ZipFile
 
 from configure_chatgpt import CHATGPT_ARCHIVE, CONNECTED_ARCHIVE, check_names, digest, encode, mcp_connection, write_archive
 
 ROOT = Path(__file__).resolve().parents[1]
 CHROME_STORE_PREFIX = 'RpSuite-Chrome-WebStore-'
-WINDOWS_BASE_MANIFEST_SHA256 = '56385e69a0384a171c30853e3f3117753305ca997aa13fb1a6e6e2e3fde2c501'
 
 
 def manifest_payload(path, inventory):
@@ -58,7 +55,7 @@ def chatgpt_files(mcp_url=None):
     connector = root / 'rpconnector'
     files = {
         'plugin.json': (connector / 'plugin.json').read_bytes(),
-        'assets/logo.png': (ROOT / 'apps/windows/install/RpSuite-Wizard.png').read_bytes(),
+        'assets/logo.png': (root / 'assets/logo.png').read_bytes(),
         'README.md': (root / 'INSTALLAZIONE-WEB.md').read_bytes(),
     }
     if mcp_url is not None:
@@ -72,52 +69,9 @@ def chatgpt_files(mcp_url=None):
     return files
 
 
-def windows_files(base, chrome, wordpress_zip):
-    with ZipFile(base) as archive:
-        check_names(archive.namelist())
-        manifest = archive.read('FILE-INTEGRITY.json')
-        if digest(manifest) != WINDOWS_BASE_MANIFEST_SHA256:
-            raise ValueError('Windows base manifest is outside the approved release baseline')
-        metadata = json.loads(manifest)
-        if set(archive.namelist()) != set(metadata['files']) | {'FILE-INTEGRITY.json'}:
-            raise ValueError('Windows base archive differs from its manifest')
-        files = {name: archive.read(name) for name in metadata['files']}
-        if integrity_records(files) != metadata['files']:
-            raise ValueError('Windows base failed SHA-256 verification')
-
-    ext_names = {name for name in files if name.startswith('BrowserExtension/')}
-    if ext_names != {'BrowserExtension/' + name for name in chrome}:
-        raise ValueError('Chrome package inventory is inconsistent with this Windows base')
-    files.update({'BrowserExtension/' + name: content for name, content in chrome.items()})
-    windows = ROOT / 'apps/windows'
-    for name in files.copy():
-        if name.startswith('rp_local_agent/'):
-            files[name] = (windows / 'agent' / name).read_bytes()
-    for file in (windows / 'install').iterdir():
-        installed = 'agent-config.json' if file.name == 'agent-config.example.json' else file.name
-        if installed in files:
-            files[installed] = file.read_bytes()
-    native_name = 'native-host/com.rpsuite.browser_bridge.json'
-    files[native_name] = (windows / native_name).read_bytes()
-    extension_key = base64.b64decode(json.loads(chrome['manifest.json'])['key'], validate=True)
-    extension_id = digest(extension_key)[:32].translate(str.maketrans('0123456789abcdef', 'abcdefghijklmnop'))
-    native = json.loads(files[native_name])
-    if (native['allowed_origins'] != [f'chrome-extension://{extension_id}/']
-            or files['native-extension-id.txt'].decode('utf-8-sig').strip() != extension_id):
-        raise ValueError('Native Messaging and Chrome extension IDs differ')
-    files['Resources/RpSuite-WordPress.zip'] = wordpress_zip
-    build = json.loads(files['BUILD-INFO.json'])
-    build['wordpress_candidate_sha256'] = digest(wordpress_zip)
-    files['BUILD-INFO.json'] = encode(build)
-    metadata['files'] = integrity_records(files)
-    files['FILE-INTEGRITY.json'] = encode(metadata)
-    return files, build['installer_version']
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--windows-base', type=Path, help='Verified Windows payload archive')
     parser.add_argument('--chatgpt-mcp-url', help="Build a separate connector ZIP for this site's HTTPS MCP URL")
     options = parser.parse_args()
     if options.chatgpt_mcp_url is not None and (options.output / CONNECTED_ARCHIVE).exists():
@@ -146,11 +100,6 @@ def main():
         connected_archive = options.output / CONNECTED_ARCHIVE
         write_archive(connected_archive, connected, exclusive=True)
         output.append(connected_archive)
-    if options.windows_base:
-        files, version = windows_files(options.windows_base, chrome, wp_archive.read_bytes())
-        target = options.output / f'RpSuite-Local-{version}-Payload.zip'
-        write_archive(target, files)
-        output.append(target)
     checksums = ''.join(f'{digest(path.read_bytes())}  {path.name}\n' for path in output)
     (options.output / 'SHA256SUMS.txt').write_text(checksums, encoding='utf-8', newline='\n')
     print(checksums, end='')

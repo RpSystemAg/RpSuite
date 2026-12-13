@@ -1,17 +1,14 @@
 @echo off
 setlocal
-set "RPSUITE_CONFIG_EXIT=1"
-for /d %%D in ("%~dp0runtime\windows-x64-*") do (
-    if exist "%%~fD\python.exe" (
-        "%%~fD\python.exe" -B "%~dp0configure_chatgpt.py" "%~dp0..\RpConnector-ChatGPT.zip"
-        goto :result
-    )
+where py >nul 2>nul
+if %ERRORLEVEL% EQU 0 (
+    py -3 -B "%~dp0configure_chatgpt.py" "%~dp0..\RpConnector-ChatGPT.zip"
+    exit /b
 )
-echo Runtime RpSuite mancante. Estrai tutta la cartella scaricata da GitHub.
-goto :finish
-:result
-set "RPSUITE_CONFIG_EXIT=%ERRORLEVEL%"
-:finish
-echo.
-pause
-exit /b %RPSUITE_CONFIG_EXIT%
+where python >nul 2>nul
+if %ERRORLEVEL% EQU 0 (
+    python -B "%~dp0configure_chatgpt.py" "%~dp0..\RpConnector-ChatGPT.zip"
+    exit /b
+)
+echo Python 3 non disponibile. Configura il server MCP direttamente in ChatGPT oppure installa Python 3.
+exit /b 1

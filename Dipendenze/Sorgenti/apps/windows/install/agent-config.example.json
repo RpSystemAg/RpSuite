@@ -1,8 +1,0 @@
-{
-  "port": 19487,
-  "full_access": false,
-  "follow_symlinks": false,
-  "roots": [
-    "%USERPROFILE%"
-  ]
-}
