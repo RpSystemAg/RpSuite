@@ -39,11 +39,9 @@ test('build metadata names CDP as authoritative and Playwright as explicit compa
   assert.match(build.locator_semantics, /never selected automatically/i);
 });
 
-test('service worker gates the entire Playwright lane behind explicit compatibility mode', () => {
-  assert.match(sw, /function officialPlaywrightCompatibilityEnabled\(state = \{\}, step = \{\}\)/);
-  assert.match(sw, /const explicitOfficialCompatibility = Boolean\(plannedOfficialAction\)[\s\S]{0,240}officialPlaywrightCompatibilityEnabled\(state, step\)/);
-  assert.match(sw, /if \(explicitOfficialCompatibility\) \{/);
-  assert.match(sw, /if \(durableMutation && explicitOfficialCompatibility\) \{/);
-  assert.match(sw, /async function maybeExecuteOfficialPlaywrightStep[\s\S]{0,240}if \(!officialPlaywrightCompatibilityEnabled\(state, step\)\) return null;/);
-  assert.doesNotMatch(sw, /if \(plannedOfficialAction && !residentEvidenceStep\) \{/);
+test('service worker uses resident execution only and rejects unsupported engines', () => {
+  assert.match(sw, /function assertResidentExecutionEngine\(/);
+  assert.match(sw, /assertResidentExecutionEngine\(state, step\)/);
+  assert.doesNotMatch(sw, /maybeExecuteOfficialPlaywrightStep|executeOfficialCandidate|\/playwright\/(?:execute|verify|status)/);
+  assert.match(sw, /const result = await executeStepWithRetry\(state, step\)/);
 });

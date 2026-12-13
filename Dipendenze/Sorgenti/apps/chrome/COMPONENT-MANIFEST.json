@@ -1,7 +1,7 @@
 {
   "algorithm": "SHA-256",
   "component": "browser_agent",
-  "file_count": 411,
+  "file_count": 410,
   "files": [
     {
       "path": "BUILD-INFO.json",
@@ -1889,11 +1889,6 @@
       "sha256": "1871fc2671b713598d18ef1356d733dd1629870cfb6ccd28f5b7a3c149c57f86"
     },
     {
-      "path": "lib/playwright-official-lane.js",
-      "bytes": 15508,
-      "sha256": "7c8331c5b48ed954097d26ff94fcf18c0235495a9f3cc34c68a5e610d884dac1"
-    },
-    {
       "path": "lib/policy.js",
       "bytes": 11548,
       "sha256": "d950977b6b46cf94c4163a79047268ca4402eaf2e6cd751c7b255c0d4658c5bb"
@@ -1925,8 +1920,8 @@
     },
     {
       "path": "lib/resident-tab-consent.js",
-      "bytes": 4699,
-      "sha256": "dd74c4b0d6e4e80830127c3d48ec6aeb28167732ac15dc296f36dc8ecec34ca3"
+      "bytes": 4359,
+      "sha256": "1051e5ac2a30d3795074b467e807078f10d7f3b88d249c5299c7feddd1e03f42"
     },
     {
       "path": "lib/resilience.js",
@@ -1970,8 +1965,8 @@
     },
     {
       "path": "lib/storage-cleanup.js",
-      "bytes": 3876,
-      "sha256": "77dce2f6561be9186ea240b62c1777faa68e7914402d27ad1f823983d774e54f"
+      "bytes": 3813,
+      "sha256": "217caf950ab5bdf5cd1906530557c39a220abfd3783f914d99759e550b421139"
     },
     {
       "path": "lib/tab-ownership.js",
@@ -2040,8 +2035,8 @@
     },
     {
       "path": "service-worker.js",
-      "bytes": 787143,
-      "sha256": "b9a8e37d598280c5ae50b830aa8e99404402737ee903b529c67dd56f16172b3d"
+      "bytes": 755389,
+      "sha256": "fe1ce8b01d6164196f00e7d66152f6af6d98988c83571de358ab0f0623708bac"
     },
     {
       "path": "sidepanel.css",
@@ -2068,7 +2063,7 @@
   "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "22bf50031a07e07d19c9ebbba9ade41604ac98a1204f2fa88204b3f08142a24b",
+  "tree_digest": "b367996d52d25d6a3e07fe6145cd56495267689617b77a1f8ff66f3b4a607c5c",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.31",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

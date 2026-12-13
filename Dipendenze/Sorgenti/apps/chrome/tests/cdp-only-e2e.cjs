@@ -64,7 +64,7 @@ if (process.env.RPSUITE_TEST_OBSERVATION_RECOVERY === '1') {
       throw codedError(globalThis.testObservationFailure, globalThis.testObservationFailure, {method});
     }`));
 }
-fs.appendFileSync(path.join(fixture,'service-worker.js'),'\nexport { runDomAction, executeStep, executeStepWithRetry, serializeTerminalBrowserError, runAutonomousLinkCrawler, runAutonomousSitemapCrawler, readCrawlBoundary, recoverSavedTask, saveActiveTask, clearActiveTask, registerOwnedTab, findElementCandidates, resolveCdpElementRef, waitForCdpSelector, readDomElementValue, executeJavascriptSource, captureScreenshot, cdp, pageDimensions, ensureWorkerRuntimeReady, locateSelectorInCdpSession };\n');
+fs.appendFileSync(path.join(fixture,'service-worker.js'),'\nexport { runDomAction, executeStep, executeStepWithRetry, serializeTerminalBrowserError, runAutonomousLinkCrawler, runAutonomousSitemapCrawler, readCrawlBoundary, recoverSavedTask, saveActiveTask, clearActiveTask, registerOwnedTab, findElementCandidates, resolveCdpElementRef, waitForCdpSelector, readDomElementValue, executeJavascriptSource, captureScreenshot, cdp, pageDimensions, ensureWorkerRuntimeReady, locateSelectorInCdpSession, actionToSteps };\n');
 fs.appendFileSync(path.join(fixture,'service-worker.js'),'\nexport { encodeScreencastWebm, evidenceBase64 };\n');
 fs.appendFileSync(path.join(fixture,'service-worker-bootstrap.js'),'\nimport * as testEngine from "./service-worker.js"; globalThis.testEngine = testEngine;\n');
 const pageHtml=`<!doctype html><title>CDP fixture</title><style>body{font:16px sans-serif}input,button,select{margin:8px;padding:8px}#deep{margin-top:1200px}</style>
@@ -202,7 +202,7 @@ const call=(action,args={})=>worker.evaluate(async ({tabId,action,args})=>testEn
 
 
 const check=async(name,fn)=>{try {await fn();results.push({name,status:'passed'});console.log('PASS',name)}catch(e){results.push({name,status:'failed',error:String(e.stack||e)});console.error('FAIL',name,e.message)}};
-const profile=(family,operation,args={})=>worker.evaluate(async ({family,operation,args})=>globalThis.__RPSUITE_EXECUTE_ACTION__({action:'prstudio_command',arguments:{domain:'browser',operation:family,facet:operation,args}}),{family,operation,args});
+const profile=(family,operation,args={})=>worker.evaluate(async ({family,operation,args})=>{const arguments_={domain:'browser',operation:family,facet:operation,args};const [step]=testEngine.actionToSteps('prstudio_command',arguments_);return testEngine.executeStepWithRetry({action:'prstudio_command',arguments:arguments_,taskId:'profile-fixture',stepIndex:0},step)},{family,operation,args});
 if (chatOnly) await chatFixture.checkContinuation({check, worker, url, wait});
 if (pixelOnly) await check('offscreen region delivers exact visible pixels and dimensions', async () => {
   await call('dom_snapshot', {selector:'h1'});

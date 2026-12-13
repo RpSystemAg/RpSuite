@@ -5,8 +5,6 @@ export const STORAGE_CLEANUP_VERSION = "2.0.0";
 // local assets must survive extension updates and cleanup.
 export const PRESERVED_STORAGE_KEYS = Object.freeze([
   "prstudioConfig",
-  "prstudioLocalCoreConfig",
-  "prstudioRemoteHostPreference",
   "prstudioSuiteMigration",
   "prstudioLocalWorkflows",
   "prstudioLocalBaselines",

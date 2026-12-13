@@ -5,7 +5,6 @@ let tab={id:71,windowId:3,url:'https://example.test/a'}, nativeAttempts=0;
 globalThis.chrome={runtime:{onInstalled:new ResidentEvent(),connectNative(){nativeAttempts++;throw Error('native transport forbidden')}},contextMenus:{create(){},onClicked:clicked},tabs:{get:async()=>({...tab}),onUpdated:updated,onRemoved:removed,onDetached:detached},windows:{getAll:async()=>[{id:3,type:'normal'}]}};
 try {
  const resident=await import('../lib/resident-tab-consent.js');
- assert.equal((await resident.ensureRpBrowserBridge()).connected,false);
  assert.equal(nativeAttempts,0);
  assert.equal(await resident.hasBrowserWindows(),true);
  await assert.rejects(resident.consumeRpBrowserExistingTabConsent(tab),/consent_required/);
@@ -22,7 +21,7 @@ try {
  await grant(); const closed=await resident.consumeRpBrowserExistingTabConsent(tab);
  removed.fire(tab.id);
  assert.equal(resident.rpBrowserExistingTabScopeActive(tab.id,closed),false);
- assert.equal(resident.rpBridgeCreatedTabScope(tab.id),false);
+ resident.clearResidentTabConsents();
  assert.equal(nativeAttempts,0);
  console.log('Resident consent: no native transport, one-time grant, navigation, move and close revocation passed');
 } finally {delete globalThis.chrome}

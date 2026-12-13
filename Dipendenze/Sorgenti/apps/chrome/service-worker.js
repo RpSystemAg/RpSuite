@@ -84,7 +84,6 @@ import {
 import { hardenStepsForUntrustedPage, containmentDecision, containmentFallbackStep } from "./lib/trap-page-policy.js";
 import { createHorizonSession, planHorizonStep } from "./lib/horizon-stability.js";
 import { classifyStepEvidence } from "./lib/effect-verification.js";
-import { evaluateOfficialMutationReadback } from "./lib/official-mutation-verification.js";
 import "./lib/observation-budget.js";
 import { remoteCompatibilityTelemetry } from "./lib/pairing-compat.js";
 import { planStorageCleanup, STORAGE_CLEANUP_VERSION } from "./lib/storage-cleanup.js";
@@ -92,22 +91,18 @@ import { assessPollLiveness, ensureRuntimeAlarms, POLL_RECOVERY_COOLDOWN_MS, POL
 import { ensureSilentPushSubscription, mergeWakeRequest, shouldClaimRemoteTask, drainContinuationRequired, TASK_LEASE_HEARTBEAT_INTERVAL_MS, TASK_EXTENSION_KEEPALIVE_INTERVAL_MS, MAX_WAKE_TASKS_PER_HOST, MV3_WAKE_VERSION } from "./lib/mv3-wake.js";
 import { BROWSER_NEUTRALITY_VERSION, emulationMutationKey, mergeNeutralityLedger, neutralizationCommandsForLedger, neutralityLedgerPending } from "./lib/browser-neutrality.js";
 import { inspectLocalObstruction } from "./lib/local-overlay-recovery.js";
-import { executeOfficialCandidate, isOfficialPlaywrightCandidate, isMutatingOfficialAction, officialStepMatches, officialActionForStep, officialArgumentsForStep, hasExtensionTargetRef, buildOfficialRequest, officialEngineReady, officialStatusPeerKey } from "./lib/playwright-official-lane.js";
 import { createObservationStore } from "./lib/observation-store.js";
 import { isNetworkStreamEvent, startConnectionObservation } from "./lib/network-diagnostics.js";
 import { encodeScreencastWebm, traceEvidence, evidenceDigest, evidenceBase64 } from "./lib/browser-evidence.js";
-import { ensureRpBrowserBridge, rpBrowserBridgeStatus, hasBrowserWindows, disconnectRpBrowserBridge, consumeRpBrowserExistingTabConsent, rpBridgeCreatedTabScope, rpBrowserExistingTabScopeActive } from "./lib/resident-tab-consent.js";
+import { hasBrowserWindows, clearResidentTabConsents, consumeRpBrowserExistingTabConsent, rpBrowserExistingTabScopeActive } from "./lib/resident-tab-consent.js";
 import { authorizeAdoptedTabReplacement } from "./lib/tab-replacement-provenance.js";
 import { CDP_FIRST_ENGINE_VERSION, CDP_REGISTRY_SCHEMA_VERSION, CDP_REGISTRY_TTL_MS, isCdpElementRef, makeCdpElementRef, parseCdpElementRef, chooseUniqueRebindCandidate, normalizePersistentDescriptor, pruneRegistryState } from "./lib/cdp-first-engine.js";
 
 const BROWSER_ENGINE_ID = "cdp_first_v4_deterministic";
 const PAGE_RUNTIME_COMPAT_ENGINE = "page_runtime_compat";
-const OFFICIAL_PLAYWRIGHT_COMPAT_ENGINE = "official_playwright_compat";
 
 const STORAGE_KEYS = {
   CONFIG: "prstudioConfig",
-  LOCAL_CORE_CONFIG: "prstudioLocalCoreConfig",
-  REMOTE_HOST_PREFERENCE: "prstudioRemoteHostPreference",
   ACTIVE: "prstudioActiveTask",
   LOGS: "prstudioLogs",
   LOG_QUEUE: "prstudioLogQueue",
@@ -153,15 +148,6 @@ const PERCEPTION_MAX_PIXELS = 1_200_000;
 const PERCEPTION_MAX_DIMENSION = 1440;
 const PERCEPTION_CACHE_TTL_MS = 1_500;
 const PERCEPTION_ZOOM_MIN_TARGET_PX = 18;
-// Evidence capture and normal browser interaction remain on the resident
-// RpSuite CDP-first engine. Official Playwright is compatibility-only and is
-// never selected automatically for a normal browser action.
-const OFFICIAL_RESIDENT_EVIDENCE_ACTIONS = new Set([
-  // Screenshot bytes still use RpSuite's artifact/OCR persistence path. DOM,
-  // accessibility and locator grounding remain on the resident CDP-first engine.
-  "playwright_screenshot", "playwright_screenshot_page", "playwright_screenshot_element",
-  "playwright_observation_bundle",
-]);
 // The WordPress artifact store accepts at most 6 MiB. Prefer JPEG before a
 // high-resolution PNG becomes too large to persist and read back.
 const SCREENSHOT_LARGE_PIXEL_THRESHOLD = 2_000_000;
@@ -215,12 +201,8 @@ const screenshotCoordinateContexts = new Map();
 const displayGeometryCache = new Map();
 const webMcpToolsByTab = new Map();
 const webMcpRegistryMetadataByTab = new Map();
-const NATIVE_BRIDGE_HOST = "com.rpsuite.browser_bridge";
-let officialPlaywrightStatusCache = { at: 0, configured: false, available: false, running: false, error: "" };
-let officialPlaywrightStatusPeer = '';
 const javascriptObservationStore = createObservationStore();
 const semanticObservationLedger = createSemanticObservationLedger();
-const OFFICIAL_PLAYWRIGHT_STATUS_TTL_MS = 30_000;
 let pollGeneration = 0;
 let pollLoopDonePromise = Promise.resolve();
 let resolvePollLoopDone = null;
@@ -295,7 +277,7 @@ async function cleanupExtensionStorageHistory({ force = false } = {}) {
   const removeKeys = force
     ? plan.removeKeys.concat([STORAGE_KEYS.ACTIVE, STORAGE_KEYS.LOCAL_ACTIVE, STORAGE_KEYS.LOCAL_RECORDER, STORAGE_KEYS.LOCAL_INSPECTOR, STORAGE_KEYS.RUNTIME_SESSIONS])
     : plan.removeKeys;
-  const uniqueRemoveKeys = [...new Set(removeKeys)].filter((key) => ![STORAGE_KEYS.CONFIG, STORAGE_KEYS.LOCAL_CORE_CONFIG, STORAGE_KEYS.REMOTE_HOST_PREFERENCE, STORAGE_KEYS.LOCAL_WORKFLOWS, STORAGE_KEYS.LOCAL_BASELINES, STORAGE_KEYS.LOCAL_WORKSPACES, STORAGE_KEYS.LOCAL_SCHEDULES, STORAGE_KEYS.LOCAL_PROFILES, STORAGE_KEYS.BASELINES].includes(key));
+  const uniqueRemoveKeys = [...new Set(removeKeys)].filter((key) => ![STORAGE_KEYS.CONFIG, STORAGE_KEYS.LOCAL_WORKFLOWS, STORAGE_KEYS.LOCAL_BASELINES, STORAGE_KEYS.LOCAL_WORKSPACES, STORAGE_KEYS.LOCAL_SCHEDULES, STORAGE_KEYS.LOCAL_PROFILES, STORAGE_KEYS.BASELINES].includes(key));
   if (uniqueRemoveKeys.length) await chrome.storage.local.remove(uniqueRemoveKeys);
   const marker = {
     ...migration,
@@ -375,6 +357,8 @@ function ensureWorkerRuntimeReady() {
   // ownership/session reconciliation and cannot recover one task twice.
   runtimeReadyPromise = (async () => {
     await chrome.storage.local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" }).catch(logError);
+    // Remove obsolete credentials without contacting the previous issuer.
+    await chrome.storage.local.remove(["prstudioLocalCoreConfig", "prstudioRemoteHostPreference"]).catch(logError);
     await ensureRuntimeAlarms(chrome).catch(logError);
     await reconcileRuntimeSessionsAfterRestart().catch(logError);
     await reconcilePendingBrowserNeutrality().catch(logError);
@@ -389,7 +373,7 @@ function ensureWorkerRuntimeReady() {
 }
 
 async function startRuntime(reason = "worker_wake", options = {}) {
-  if (!await hasBrowserWindows()) { disconnectRpBrowserBridge(); return { ok: false, skipped: "browser_windows_closed", continuationRequired: false }; }
+  if (!await hasBrowserWindows()) { clearResidentTabConsents(); return { ok: false, skipped: "browser_windows_closed", continuationRequired: false }; }
   if (runtimeWakePromise) {
     pendingRuntimeWake = mergeWakeRequest(pendingRuntimeWake, { reason, options });
     return runtimeWakePromise;
@@ -736,7 +720,7 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
 
 chrome.windows.onRemoved.addListener(async (windowId) => {
   if (!await hasBrowserWindows()) {
-    disconnectRpBrowserBridge();
+    clearResidentTabConsents();
     stopPolling("browser_windows_closed");
     taskAbortController?.abort("browser_windows_closed");
   }
@@ -1776,7 +1760,7 @@ async function lastNonAgentWindowId() {
 }
 
 async function runLocalScheduledCheck(idInput) {
-  if (!await hasBrowserWindows()) { disconnectRpBrowserBridge(); return { ok: false, skipped: "browser_windows_closed", continuationRequired: false }; }
+  if (!await hasBrowserWindows()) { clearResidentTabConsents(); return { ok: false, skipped: "browser_windows_closed", continuationRequired: false }; }
   const schedule = (await getLocalSchedules()).find((item) => item.id === String(idInput || ""));
   if (!schedule?.enabled) return { ok: false, error: "local_schedule_missing" };
   const results = await getLocalScheduledResults();
@@ -1931,18 +1915,6 @@ async function pairDevice(siteUrl, code, name = "Chrome personale") {
 }
 
 
-async function ensureNativeBridge(reason = "runtime") {
-  // Browser Bridge 3.1.0 owns Native Messaging bootstrap. No second local
-  // pairing code or manually configured port is required. The legacy symbol is
-  // retained so existing runtime wake/recovery call sites do not fork a second
-  // lifecycle.
-  const result = await ensureRpBrowserBridge(reason);
-  return { ok: Boolean(result?.ok), available: false, connected: false, browserBridge: rpBrowserBridgeStatus(), error: result?.lastError || "" };
-}
-
-// Local Core identity is provisioned exclusively by trusted Native Messaging.
-// Manual local pairing/routing controls were removed in Browser Bridge 3.1.0.
-
 async function forgetPairing() {
   if (taskAbortController) taskAbortController.abort("unpaired");
   taskExecutionGeneration += 1;
@@ -2069,15 +2041,10 @@ function capabilities(serverCapabilities = null) {
     heartbeatQueueHintSelfHealing: true,
     heartbeatQueueHintNonClaiming: true,
     remoteAutoFreshRestartAfterAttempts: REMOTE_MAX_STEP_ATTEMPTS,
-    officialPlaywrightExtensionAttempts: 0,
-    officialPlaywrightRetryOwner: "explicit_compatibility_only",
-    officialPlaywrightAutomatic: false,
-    officialPlaywrightCompatibilityOnly: false,
     remotePollLivenessWatchdog: false,
     remotePollLivenessVersion: POLL_LIVENESS_VERSION,
     mv3EventDrivenWake: true,
     mv3WakeVersion: MV3_WAKE_VERSION,
-    nativeLocalCoreWake: { supported: false, fallback: "mv3_alarm_event_drain" },
     extensionOnly: true,
     documentIdentityCache: "cdp_target+root_frame+loader_epoch",
     browserEngine: {
@@ -2134,7 +2101,6 @@ function capabilities(serverCapabilities = null) {
     legacyBrowserAgentPromptPolicy: "fail_closed_browser_autonomous_agent_disabled",
     optionalMcpSidecarsAware: true,
     residentPlaywrightSemantics: true,
-    officialPlaywrightOffloadPolicy: "retired_no_native_executor",
   };
 }
 
@@ -2190,16 +2156,16 @@ async function heartbeatDevice(signal = undefined, configOverride = null, option
     pollRuntimeLiveness.lastHeartbeatSuccessAt = succeededAt;
     pollRuntimeLiveness.lastHeartbeatErrorAt = 0;
     pollRuntimeLiveness.lastHeartbeatError = "";
-    const key = config.hostType === "local_core" ? STORAGE_KEYS.LOCAL_CORE_CONFIG : STORAGE_KEYS.CONFIG;
+    const key = STORAGE_KEYS.CONFIG;
     const stored = await chrome.storage.local.get(key);
     const latestConfig = stored?.[key] || config;
     if (heartbeat?.server_capabilities) latestConfig.serverCapabilities = heartbeat.server_capabilities;
-    if (config.hostType !== "local_core" && heartbeat?.web_push) latestConfig.webPush = heartbeat.web_push;
+    if (heartbeat?.web_push) latestConfig.webPush = heartbeat.web_push;
     latestConfig.serverCapabilitiesAt = succeededAt;
     latestConfig.lastDeviceHeartbeatAt = succeededAt;
     latestConfig.lastDeviceHeartbeatError = "";
     await chrome.storage.local.set({ [key]: latestConfig });
-    if (config.hostType !== "local_core" && !options.skipPushEnsure && heartbeat?.web_push) {
+    if (!options.skipPushEnsure && heartbeat?.web_push) {
       ensureWordPressPushSubscription({ config: latestConfig, skipHeartbeat: true }).catch((error) => appendLog("push.subscription_heartbeat_error", serializeError(error)).catch(() => {}));
     }
     const queuePending = heartbeat?.queue_hint?.pending === true;
@@ -2237,7 +2203,7 @@ async function resumeSavedTaskAfterWake() {
   const saved = await getActiveTask();
   if (taskAbortController) return { ok: true, resumed: false, blocked: true, reason: "task_already_executing" };
   if (!saved?.taskId) return { ok: true, resumed: false, reason: "no_saved_task" };
-  if (saved.remoteHostType === "local_core") return { ok: false, resumed: false, blocked: true, reason: "legacy_local_task_requires_reconciliation" };
+  if (saved.remoteHostType && saved.remoteHostType !== "wordpress") return { ok: false, resumed: false, blocked: true, reason: "previous_task_issuer_requires_reconciliation" };
   const disposition = await recoverSavedTask();
   if (["preserve_cancel", "anti_crash_stopped", "lease_lost", "lookup_retry_deferred"].includes(String(disposition?.action || ""))) {
     return { ok: true, resumed: false, blocked: true, reason: disposition.action };
@@ -2287,7 +2253,7 @@ async function resumeSavedTaskAfterWake() {
 }
 
 async function drainRemoteQueues(reason = "worker_wake", options = {}) {
-  if (!await hasBrowserWindows()) { disconnectRpBrowserBridge(); return { ok: false, skipped: "browser_windows_closed", continuationRequired: false }; }
+  if (!await hasBrowserWindows()) { clearResidentTabConsents(); return { ok: false, skipped: "browser_windows_closed", continuationRequired: false }; }
   if (remoteDrainPromise) return remoteDrainPromise;
   remoteDrainPromise = (async () => {
     const alreadyActive = await getActiveTask().catch(() => null);
@@ -2300,14 +2266,14 @@ async function drainRemoteQueues(reason = "worker_wake", options = {}) {
     let globalBlocked = false;
     for (const config of configs) {
       if (globalBlocked) break;
-      const hostType = config.hostType === "local_core" ? "local_core" : "wordpress";
+      const hostType = "wordpress";
       let claimed = 0;
       let completed = 0;
       let queueExhausted = false;
       let error = null;
       try {
         await heartbeatDevice(undefined, config, { skipPushEnsure: true }).catch(() => null);
-        if (hostType === "wordpress") await ensureWordPressPushSubscription({ config, skipHeartbeat: true }).catch(() => {});
+        await ensureWordPressPushSubscription({ config, skipHeartbeat: true }).catch(() => {});
         for (let index = 0; index < MAX_WAKE_TASKS_PER_HOST; index += 1) {
           const activeBeforeClaim = await getActiveTask().catch(() => null);
           if (!shouldClaimRemoteTask(activeBeforeClaim)) { globalBlocked = true; break; }
@@ -2343,7 +2309,7 @@ async function drainRemoteQueues(reason = "worker_wake", options = {}) {
 }
 
 async function recoverStalledPolling(reason = "runtime_check") {
-  if (!await hasBrowserWindows()) { disconnectRpBrowserBridge(); return { ok: false, skipped: "browser_windows_closed", continuationRequired: false }; }
+  if (!await hasBrowserWindows()) { clearResidentTabConsents(); return { ok: false, skipped: "browser_windows_closed", continuationRequired: false }; }
   const config = await getActiveRemoteConfig().catch(() => null);
   const active = await getActiveTask().catch(() => null);
   const markerRow = await chrome.storage.local.get(STORAGE_KEYS.POLL_RECOVERY).catch(() => ({}));
@@ -2419,7 +2385,7 @@ async function stopPolling(reason = "runtime_stop", timeoutMs = 10_000) {
 }
 
 async function startPolling() {
-  if (!await hasBrowserWindows()) { disconnectRpBrowserBridge(); return { ok: false, skipped: "browser_windows_closed", continuationRequired: false }; }
+  if (!await hasBrowserWindows()) { clearResidentTabConsents(); return { ok: false, skipped: "browser_windows_closed", continuationRequired: false }; }
   if (pollLoopRunning) return;
   // Claim the one polling lane synchronously, before the first await. MV3 can
   // dispatch onStartup, alarms and messages in the same worker turn; none may
@@ -2513,6 +2479,7 @@ async function startPolling() {
 async function recoverSavedTask() {
   const saved = await getActiveTask();
   if (!saved?.taskId) return { action: "none" };
+  if (saved.remoteHostType && saved.remoteHostType !== "wordpress") return { action: "preserve_cancel", reason: "previous_task_issuer_requires_reconciliation" };
   const disposition = recoveryDisposition(saved);
   if (disposition.action === "uncertain_side_effect") {
     const crawl = await readCrawlBoundary(saved);
@@ -2520,25 +2487,11 @@ async function recoverSavedTask() {
       await saveActiveTask({ ...saved, crawlResumeAttempt: crawl.attempt });
       return { action: "resume_crawl_boundary", completedPages: crawl.pages.length };
     }
-    const officialRecovery = saved?.inFlight?.officialRecovery || null;
-    if (officialRecovery?.action && officialRecovery?.idempotencyKey) {
-      // A supervised Playwright mutation is recoverable without replay: the
-      // exact idempotency key reaches Durable Objective Supervisor first. If
-      // the prior attempt exists, /playwright/execute returns its receipt or a
-      // readback-required disposition without dispatching the browser command.
-      // Re-enter the same step so the normal B -> A verifier can reconcile it.
-      await appendLog("task.recover.supervisor_readback", {
-        taskId: saved.taskId, stepIndex: saved.stepIndex,
-        action: officialRecovery.action, idempotencyKey: officialRecovery.idempotencyKey,
-        reason: disposition.reason, nonReplayable: true,
-      }).catch(() => {});
-      return { action: "resume_supervisor_readback", reason: "official_mutation_requires_supervisor_readback", nonReplayable: true };
-    }
     const leaseToken = saved.leaseToken;
     const evidence = { taskId: saved.taskId, inFlight: saved.inFlight, tabId: saved.tabId || null, stepIndex: saved.stepIndex, reason: disposition.reason, nonReplayable: true };
     await appendLog("task.recover.anti_crash_nonreplayable", evidence).catch(() => {});
     if (leaseToken) {
-      await queueTerminalDelivery(saved, "fail", { code: "ANTI_CRASH_NONREPLAYABLE_MUTATION", message: "A durable non-Playwright mutation was interrupted by a process crash; it will not be replayed blindly.", evidence })
+      await queueTerminalDelivery(saved, "fail", { code: "ANTI_CRASH_NONREPLAYABLE_MUTATION", message: "A durable browser mutation was interrupted by a process crash; it will not be replayed blindly.", evidence })
         .then((entry) => flushTerminalOutbox({ onlyDeliveryId: entry.deliveryId }))
         .catch((error) => appendLog("task.recover.technical_terminal_deferred", serializeError(error)));
     }
@@ -2631,38 +2584,8 @@ async function executeTask(serverTask) {
       let step = steps[index];
 
       let tabId = null;
-      const plannedOfficialAction = officialActionForStep(String(state?.action || ""), step);
-      const residentEvidenceStep = ["screenshot", "screenshot_element"].includes(String(step?.type || ""));
-      const explicitOfficialCompatibility = Boolean(plannedOfficialAction) && !residentEvidenceStep && officialPlaywrightCompatibilityEnabled(state, step);
-      if (explicitOfficialCompatibility) {
-        // Explicit Playwright compatibility steps never bootstrap/select a target through the
-        // resident lane. Use an already deterministic tab when present; page
-        // creation/navigation without a tab is bound as mode=new by the bridge.
-        tabId = Number(step?.tabId || step?.tab_id || state?.arguments?.tab_id || state?.arguments?.tabId || state?.tabId || 0) || null;
-        const extensionTargetRef = String(step?.targetRef || step?.target_ref || state?.arguments?.targetRef || state?.arguments?.target_ref || "").trim();
-        if (extensionTargetRef && !tabId) {
-          throw codedError("playwright_exact_binding_required", "Un targetRef può essere eseguito solo sulla stessa tab deterministica che lo ha emesso.", { targetRef: extensionTargetRef, tabId: null, preDispatch: true, executed: false, mutated: false });
-        }
-        if (tabId && stepRequiresOwnedTab(step)) {
-          // A tab id supplied by the orchestrator is already deterministic. If
-          // it came from a fresh snapshot but belongs to a previous Browser task,
-          // adopt that exact live tab into the current lane/task instead of
-          // rejecting it or selecting a different foreground tab.
-          if (!(await ownedTab(tabId))) {
-            const live = await chrome.tabs.get(tabId).catch(() => null);
-            if (!live) throw codedError("target_tab_missing", "La tab esplicita del task Playwright non esiste più.", { tabId, preDispatch: true });
-            let expectedOrigin = "";
-            try { expectedOrigin = /^https?:/iu.test(String(live.url || "")) ? new URL(String(live.url)).origin : ""; } catch { expectedOrigin = ""; }
-            await registerAdoptedTab(tabId, {
-              laneId: String(state?.arguments?._prstudio_lane_id || state?.arguments?.lane_id || ""),
-              taskId: String(state?.taskId || ""),
-              expectedOrigin,
-            });
-            await bindTabAffinity(state, tabId, "explicit_official_tab_auto_adoption");
-          }
-          await assertTargetBinding(tabId, step, state, { allowNavigationTransition: ["navigate", "history"].includes(step.type) });
-        }
-      } else if (stepRequiresOwnedTab(step)) {
+      assertResidentExecutionEngine(state, step);
+      if (stepRequiresOwnedTab(step)) {
         tabId = await resolveTabId(state, step);
         if (tabId) state.tabId = tabId;
         await assertTargetBinding(tabId, step, state, { allowNavigationTransition: ["navigate", "history"].includes(step.type) });
@@ -2714,20 +2637,8 @@ async function executeTask(serverTask) {
         && ((!step.tabId && Boolean(step.payload?.url)) || (step.operation === "debug_capture" && step.payload?.reload === true));
       const durableMutation = studioNavigation || (isMutatingStep(step) && String(step.type || "") !== "scroll");
       state = beginInFlightState(state, step, index, stepHash, durableMutation);
-      if (durableMutation && explicitOfficialCompatibility) {
-        const officialIdempotencyKey = `${String(state?.idempotencyKey || state?.idempotency_key || state?.taskId || "")}:${Number(index || 0)}:${plannedOfficialAction}`;
-        state.inFlight = {
-          ...(state.inFlight || {}),
-          officialRecovery: {
-            action: plannedOfficialAction,
-            idempotencyKey: officialIdempotencyKey,
-            objectiveId: String(state?.objectiveId || state?.objective_id || state?.taskId || ""),
-          },
-        };
-      }
       await saveActiveTask(state);
-      const officialResult = await maybeExecuteOfficialPlaywrightStep(state, step, tabId);
-      const result = officialResult || await executeStepWithRetry(state, step);
+      const result = await executeStepWithRetry(state, step);
       throwIfTaskAborted(executionGeneration);
       // Record positive application-effect evidence at the exact committed step
       // index. A later read-only step cannot retroactively verify this mutation.
@@ -2902,95 +2813,6 @@ async function capturePostActionObservation(args = {}, state = {}) {
   }
 }
 
-let residentBridgeActionTail = Promise.resolve();
-
-async function executeResidentBridgeAction(payload = {}) {
-  const action = String(payload?.action || "").trim();
-  const args = payload?.arguments && typeof payload.arguments === "object" && !Array.isArray(payload.arguments)
-    ? { ...payload.arguments }
-    : {};
-  if (!action) throw codedError("resident_action_required", "rpsuite.executeAction richiede un action strutturato.");
-
-  // Serialize direct Local Agent calls inside the extension. This is not a
-  // retry queue: every request is executed at most once and retains the same
-  // structured action supplied by the orchestrator.
-  const run = async () => {
-    const steps = actionToSteps(action, args);
-    if (!Array.isArray(steps) || !steps.length) throw codedError("resident_action_unresolved", `Azione resident non risolta: ${action}.`);
-    if (steps.length > 32) throw codedError("resident_action_too_large", "La richiesta resident supera il limite di 32 step.");
-
-    const state = {
-      taskId: `bridge_${crypto.randomUUID?.() || Date.now().toString(36)}`,
-      hasMutation: steps.some((step) => isMutatingStep(step)),
-      mutationVerification: initializeMutationVerification(null,
-        steps.map(step => ({ __rpsuite_mutating_step: isMutatingStep(step) })),
-        await sha256Text(JSON.stringify(steps))),
-      action,
-      arguments: args,
-      tabId: Number(args.tab_id || args.tabId || 0) || null,
-      stepIndex: 0,
-      checkpoint: { last_completed_step: -1 },
-      phase: "resident_bridge_direct",
-    };
-    const results = [];
-
-    for (let index = 0; index < steps.length; index += 1) {
-      const step = steps[index];
-      state.stepIndex = index;
-      const explicitTabId = Number(step?.tabId || step?.tab_id || state.tabId || 0) || null;
-      if (explicitTabId && stepRequiresOwnedTab(step) && !(await ownedTab(explicitTabId))) {
-        const live = await chrome.tabs.get(explicitTabId).catch(() => null);
-        if (!live) throw codedError("target_tab_missing", "La tab richiesta dal resident bridge non esiste più.", { tabId: explicitTabId });
-        let expectedOrigin = "";
-        try { expectedOrigin = /^https?:/iu.test(String(live.url || "")) ? new URL(String(live.url)).origin : ""; } catch { expectedOrigin = ""; }
-        await registerAdoptedTab(explicitTabId, {
-          laneId: String(args._prstudio_lane_id || args.lane_id || ""),
-          taskId: state.taskId,
-          expectedOrigin,
-        });
-      }
-
-      const result = await executeStep(state, step);
-      const verified = await verifyStepResult(state, step, result);
-      if (isMutatingStep(step)) {
-        state.mutationVerification = recordMutationVerification(
-          state.mutationVerification, index,
-          verified?.modelFeedback?.action?.verified === true
-        );
-      }
-      // Preserve the direct action's result shape for Local Agent callers while
-      // applying the same observation redaction policy used by queued tasks.
-      const redacted = redactObservation(verified, { console: /console|page_errors|network|har/i.test(String(step?.type || "")) });
-      const secured = {
-        ...redacted.value,
-        observationSecurity: {
-          version: OBSERVATION_SECURITY_VERSION,
-          trust: "untrusted_web_content",
-          redactionCount: redacted.redactionCount,
-          truncated: redacted.truncated,
-          truncationCount: redacted.truncationCount,
-        },
-      };
-      if (verified?.tabId) state.tabId = Number(verified.tabId);
-      state.checkpoint = { last_completed_step: index, last_result: secured };
-      results.push({ index, result: secured });
-    }
-
-    const turnObservation = await capturePostActionObservation(args, state).catch(() => ({ status: "unavailable", reason: "post_observation_failed" }));
-    const last = results.at(-1)?.result || {};
-    const turnReceipt = createAgentTurnReceipt(args, state, last, turnObservation);
-    if (results.length === 1) return { ...last, turnReceipt, ...(turnObservation ? { turnObservation } : {}) };
-    return { ok: true, flow: true, stepCount: results.length, results,
-      turnReceipt, ...(turnObservation ? { turnObservation } : {}) };
-  };
-
-  const scheduled = residentBridgeActionTail.then(run, run);
-  residentBridgeActionTail = scheduled.catch(() => undefined);
-  return await scheduled;
-}
-
-globalThis.__RPSUITE_EXECUTE_ACTION__ = executeResidentBridgeAction;
-
 function requestedBrowserExecutionEngine(state = {}, step = {}) {
   return String(
     step.executionEngine
@@ -3007,11 +2829,11 @@ function pageRuntimeCompatibilityEnabled(state = {}, step = {}) {
     || step.compatibilityMode === PAGE_RUNTIME_COMPAT_ENGINE;
 }
 
-function officialPlaywrightCompatibilityEnabled(state = {}, step = {}) {
-  if (requestedBrowserExecutionEngine(state, step) === OFFICIAL_PLAYWRIGHT_COMPAT_ENGINE) {
-    throw codedError("native_executor_retired", "Use the resident CDP browser executor; the native compatibility lane has been retired.", { preDispatch: true, executed: false, mutated: false });
+function assertResidentExecutionEngine(state = {}, step = {}) {
+  const engine = requestedBrowserExecutionEngine(state, step);
+  if (![BROWSER_ENGINE_ID, PAGE_RUNTIME_COMPAT_ENGINE].includes(engine)) {
+    throw codedError("browser_execution_engine_unsupported", "Use the resident browser executor.", { preDispatch: true, executed: false, mutated: false });
   }
-  return false;
 }
 
 async function executeStepWithRetry(state, step) {
@@ -3020,8 +2842,8 @@ async function executeStepWithRetry(state, step) {
   // an executor, locator strategy or target.
   const sameOperationReadRetry = new Set(["wait_selector", "wait_url", "wait_load", "accessibility_snapshot", "find_elements", "page_snapshot", "dom_snapshot", "extract_text", "computed_styles", "network_report", "console_report"]);
   const mutatingStep = isMutatingStep(step) && String(step?.type || "") !== "scroll";
-  const supervisorOwned = officialPlaywrightCompatibilityEnabled(state, step);
-  const attempts = (!mutatingStep && !supervisorOwned && sameOperationReadRetry.has(step.type)) ? REMOTE_MAX_STEP_ATTEMPTS : 1;
+  assertResidentExecutionEngine(state, step);
+  const attempts = (!mutatingStep && sameOperationReadRetry.has(step.type)) ? REMOTE_MAX_STEP_ATTEMPTS : 1;
   let lastError;
   let attemptsUsed = 0;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
@@ -3074,7 +2896,7 @@ async function executeStepWithRetry(state, step) {
       await abortableSleep(500, taskAbortController?.signal);
     }
   }
-  if (!supervisorOwned && canFreshRestart(state, step, lastError, attemptsUsed)) {
+  if (canFreshRestart(state, step, lastError, attemptsUsed)) {
     throw codedError("FRESH_RESTART_REQUESTED", "Due tentativi tecnici non hanno prodotto progresso; richiesta ripartenza pulita del task.", {
       attempts: attemptsUsed,
       stepType: step.type,
@@ -3083,292 +2905,6 @@ async function executeStepWithRetry(state, step) {
     });
   }
   throw lastError;
-}
-
-/**
- * Explicit compatibility lane only. Normal RpSuite browser actions never enter
- * Playwright automatically: the Browser Engine is CDP-first and fail-closed.
- * A caller must opt in with execution_engine=official_playwright_compat.
- * Once a compatibility mutation may have reached Playwright, uncertainty is
- * terminal and the mutation is never replayed through CDP.
- */
-async function officialPlaywrightPreflight(localCoreConfig, { force = false } = {}) {
-  const now = Date.now();
-  const peerKey = officialStatusPeerKey(localCoreConfig);
-  if (!force && peerKey === officialPlaywrightStatusPeer && now - Number(officialPlaywrightStatusCache.at || 0) < OFFICIAL_PLAYWRIGHT_STATUS_TTL_MS) {
-    return { ...officialPlaywrightStatusCache, cached: true };
-  }
-  try {
-    const status = await apiWithConfig(localCoreConfig, "/playwright/status", { method: "GET", timeoutMs: 4_000 });
-    const configured = status?.configured === true;
-    const available = status?.available === true;
-    const running = status?.running === true;
-    officialPlaywrightStatusCache = {
-      at: now,
-      configured,
-      available,
-      running,
-      ready: officialEngineReady(status),
-      error: "",
-    };
-  } catch (error) {
-    officialPlaywrightStatusCache = { at: now, configured: false, available: false, running: false, ready: false, error: String(error?.message || error || "preflight_failed").slice(0, 500) };
-  }
-  officialPlaywrightStatusPeer = peerKey;
-  return { ...officialPlaywrightStatusCache, cached: false };
-}
-
-function compactOfficialVerificationReadback(action, step, result, response) {
-  const evidence = {};
-  for (const key of [
-    "url", "title", "before", "after", "applicationAccepted", "effectVerified", "verificationStrength",
-    "effectEvidence", "targetHitVerified", "checked", "selected", "files", "scroll_x", "scroll_y",
-    "viewport", "dpr", "coordinate_space", "created", "ownedBeforeNavigation", "domEvidence", "closed_url", "postcondition", "officialReadback",
-  ]) {
-    if (result?.[key] !== undefined) evidence[key] = result[key];
-  }
-  return {
-    action: String(action || ""),
-    step_type: String(step?.type || ""),
-    tab_id: result?.tabId ?? null,
-    window_id: result?.windowId ?? null,
-    application_accepted: result?.applicationAccepted ?? null,
-    effect_verified: result?.effectVerified ?? null,
-    verification_strength: String(result?.verificationStrength || ""),
-    evidence,
-    execution_receipt_sha256: String(response?.receipt?.sha256 || ""),
-    provider: "rp_local_agent_durable_supervisor",
-  };
-}
-
-async function maybeExecuteOfficialPlaywrightStep(state, step, tabId = null) {
-  if (!officialPlaywrightCompatibilityEnabled(state, step)) return null;
-  const taskAction = String(state?.action || "");
-  if (OFFICIAL_RESIDENT_EVIDENCE_ACTIONS.has(taskAction) || ["screenshot", "screenshot_element"].includes(String(step?.type || ""))) return null;
-  const action = officialActionForStep(taskAction, step);
-  if (!action || !isOfficialPlaywrightCandidate(action) || !officialStepMatches(action, String(step?.type || ""))) return null;
-  let officialArgs = officialArgumentsForStep(taskAction, state?.arguments || {}, step);
-  if (!officialArgs) return null;
-
-  // targetRef is an identity issued by this Browser Extension's DOM runtime.
-  // It is intentionally *not* a Playwright locator. Keep targetRef-bound
-  // interactions in the resident extension lane, where the immutable semantic
-  // registry can verify the same node on the exact tab. Selector/role/text
-  // operations continue through the official Playwright lane.
-  if (hasExtensionTargetRef(officialArgs)) return null;
-
-  const localCoreConfig = await getLocalCoreConfig();
-  if (!localCoreConfig?.apiBase || !localCoreConfig?.deviceKey || localCoreConfig?.authExpired) {
-    throw codedError("browser_extension_required", "Il task Playwright ufficiale richiede il Local Agent/bridge associato; nessun fallback resident viene eseguito.", { action, preDispatch: true });
-  }
-  // Compatibility-only lane. The default/authoritative interaction engine is
-  // resident CDP-first; this path exists only for an explicitly requested
-  // compatibility execution mode.
-  const officialStatus = await officialPlaywrightPreflight(localCoreConfig);
-  if (officialStatus?.ready !== true) {
-    await appendLog("playwright.bridge.required", { action, reason: "browser_extension_required", available: Boolean(officialStatus?.available), running: Boolean(officialStatus?.running), configured: Boolean(officialStatus?.configured) }).catch(() => {});
-    throw codedError("browser_extension_required", "Il bridge Playwright del browser reale non è disponibile; nessun fallback silenzioso viene eseguito.", { action, browser: "real_profile" });
-  }
-
-  let tab = null;
-  if (tabId) {
-    tab = await chrome.tabs.get(Number(tabId)).catch(() => null);
-    if (!tab) throw codedError("target_tab_missing", "La tab vincolata al task Playwright non esiste più.", { action, tabId, preDispatch: true });
-  }
-  if (!buildOfficialRequest(action, officialArgs, tab)) {
-    throw codedError("playwright_exact_binding_required", "Il task Playwright ufficiale non dispone di un binding tab deterministico.", { action, tabId, preDispatch: true, executed: false, mutated: false });
-  }
-  // Capture application state before the official Playwright mutation. The
-  // supervisor receipt proves dispatch identity, while this baseline lets the
-  // Extension verify the actual page effect afterwards without replaying the
-  // mutation through a second executor.
-  const officialMutationBaseline = tabId && isMutatingOfficialAction(action)
-    ? await readOfficialMutationPageState(tabId, step).catch(() => null)
-    : null;
-  if (tabId) {
-    // Deterministic handoff: release the resident debugger. The bridge binds the
-    // exact tab id; it must not change user focus merely to establish ownership.
-    await detachDebugger(tabId, "playwright_bridge_handoff");
-  }
-
-  const officialDispatchStartedAt = Date.now();
-  const officialResult = await executeOfficialCandidate({
-    action,
-    args: officialArgs,
-    tab,
-    localCoreConfig,
-    request: (config, path, options = {}) => apiWithConfig(config, path, {
-      ...options,
-      signal: taskAbortController?.signal,
-    }),
-    meta: {
-      objective_id: String(state?.objectiveId || state?.objective_id || state?.taskId || ""),
-      task_id: String(state?.taskId || ""),
-      idempotency_key: `${String(state?.idempotencyKey || state?.idempotency_key || state?.taskId || "")}:${Number(state?.stepIndex || 0)}:${action}`,
-    },
-  });
-
-  if (!officialResult || officialResult.disposition === "fallback") {
-    officialPlaywrightStatusCache.at = 0;
-    throw codedError("browser_extension_required", "Il Durable Supervisor/bridge Playwright non ha accettato l'operazione; nessun fallback resident viene eseguito.", { action, tabId, preDispatch: true, reason: officialResult?.reason || "official_unavailable" });
-  }
-  if (officialResult.disposition === "terminal_error") {
-    officialPlaywrightStatusCache.at = 0;
-    throw codedError(
-      "OFFICIAL_PLAYWRIGHT_UNCERTAIN",
-      "Il motore Playwright ufficiale non ha confermato l'esito dell'azione; per sicurezza l'azione non viene ripetuta via CDP.",
-      { action, tabId, official: officialResult.response || null, reason: officialResult.reason || "official_error" },
-    );
-  }
-
-  const response = officialResult.response || {};
-  const providerEnvelope = response?.result && typeof response.result === "object" && !Array.isArray(response.result) ? response.result : {};
-  const actionResult = providerEnvelope?.result && typeof providerEnvelope.result === "object" && !Array.isArray(providerEnvelope.result) ? providerEnvelope.result : {};
-  let resolvedTabId = Number(
-    providerEnvelope?.tab_id
-      || providerEnvelope?.tabId
-      || actionResult?.tab_id
-      || actionResult?.tabId
-      || actionResult?.chrome_tab_id
-      || actionResult?.chromeTabId
-      || tabId
-      || 0,
-  ) || null;
-
-  // Some protocol-v2 peers return the created page evidence (created/url/DOM)
-  // before they surface chrome_tab_id in the execution receipt. The tab is
-  // already registered in the resident ownership registry, so recover that
-  // exact tab by lane + fresh creation time + final URL/origin. This is a
-  // readback only; it never creates/replays a second page.
-  if (!resolvedTabId && action === "playwright_new_page" && actionResult?.created === true) {
-    const requestedLaneId = String(state?.arguments?._prstudio_lane_id || "");
-    const finalUrl = String(actionResult?.url || officialArgs?.url || step?.url || "");
-    let finalOrigin = "";
-    try { finalOrigin = /^https?:/iu.test(finalUrl) ? new URL(finalUrl).origin : ""; } catch { finalOrigin = ""; }
-    const createdFloor = Number(officialDispatchStartedAt || Date.now()) - 2000;
-    for (let attempt = 0; attempt < 12 && !resolvedTabId; attempt += 1) {
-      const owned = await listOwnedTabs().catch(() => []);
-      const candidates = owned.filter((record) => {
-        const candidateUrl = String(record?.url || "");
-        let candidateOrigin = "";
-        try { candidateOrigin = /^https?:/iu.test(candidateUrl) ? new URL(candidateUrl).origin : ""; } catch { candidateOrigin = ""; }
-        const laneMatches = !requestedLaneId || String(record?.laneId || "") === requestedLaneId;
-        const recent = Number(record?.createdAt || 0) >= createdFloor;
-        const urlMatches = !finalUrl || candidateUrl === finalUrl || (finalOrigin && candidateOrigin === finalOrigin);
-        return laneMatches && recent && urlMatches;
-      }).sort((a, b) => Number(b?.updatedAt || b?.createdAt || 0) - Number(a?.updatedAt || a?.createdAt || 0));
-      if (candidates[0]?.tabId) {
-        resolvedTabId = Number(candidates[0].tabId) || null;
-        break;
-      }
-      if (attempt < 11) await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-  }
-
-  const liveTab = resolvedTabId ? await chrome.tabs.get(resolvedTabId).catch(() => null) : null;
-
-  // The protocol-v2 bridge owns tabs in its exact-id model. Mirror a newly
-  // created bridge tab into the resident registry so the rest of RpSuite uses
-  // the same tab identity instead of inventing a second ownership namespace.
-  if (resolvedTabId && liveTab && !(await ownedTab(resolvedTabId).catch(() => null))) {
-    if (!rpBridgeCreatedTabScope(resolvedTabId)) {
-      throw codedError("playwright_mirror_tab_not_owned",
-        "La scheda restituita dal provider non risulta creata e posseduta dal bridge autorizzato.", {
-          tabId: resolvedTabId, preDispatch: true, executed: false, mutated: false
-        });
-    }
-    const liveUrl = String(liveTab.url || actionResult?.url || "");
-    let expectedOrigin = "";
-    try { expectedOrigin = /^https?:/iu.test(liveUrl) ? new URL(liveUrl).origin : ""; } catch { expectedOrigin = ""; }
-    await registerOwnedTab(resolvedTabId, {
-      taskId: String(state?.taskId || ""),
-      laneId: String(state?.arguments?._prstudio_lane_id || ""),
-      expectedOrigin,
-      url: liveUrl,
-      title: String(liveTab.title || ""),
-    });
-  }
-
-  let normalizedResult = {
-    ...actionResult,
-    executed: true,
-    ok: true,
-    officialPlaywright: true,
-    officialAction: action,
-    engine: providerEnvelope?.engine || response?.engine || "microsoft/playwright-python",
-    tool: response?.tool || null,
-    operationId: String(response?.operation_id || ""),
-    mutationClass: String(response?.mutation_class || ""),
-    browserSessionId: String(providerEnvelope?.browser_session_id || ""),
-    tabId: resolvedTabId,
-    windowId: providerEnvelope?.window_id ?? liveTab?.windowId ?? tab?.windowId ?? null,
-    url: String(actionResult?.url || liveTab?.url || tab?.url || ""),
-    title: String(actionResult?.title || liveTab?.title || tab?.title || ""),
-    official: response,
-  };
-  if (["screenshot", "screenshot_element"].includes(String(step?.type || "")) && actionResult?.sha256) {
-    normalizedResult.artifact = { path: actionResult.path || "", sha256: actionResult.sha256, bytes: actionResult.bytes ?? null };
-  }
-  if (resolvedTabId && isMutatingOfficialAction(action)) {
-    normalizedResult = await enrichOfficialMutationResultWithReadback(
-      resolvedTabId,
-      step,
-      normalizedResult,
-      officialMutationBaseline,
-      actionResult,
-    );
-  }
-
-  // Application verification belongs to the same chain as execution. This is
-  // the B -> A return path: the Extension observes the real tab after Playwright
-  // acts, then reconciles that readback against the exact supervisor operation.
-  const verifiedResult = await verifyStepResult(state, step, normalizedResult);
-  const mutationRequiresReconciliation = String(response?.mutation_class || "") === "mutation"
-    || (!response?.mutation_class && isMutatingOfficialAction(action));
-  if (mutationRequiresReconciliation) {
-    const operationId = String(response?.operation_id || "");
-    if (!operationId) {
-      throw codedError("OFFICIAL_PLAYWRIGHT_OPERATION_ID_MISSING", "La mutation Playwright non ha restituito l'operation_id del Durable Supervisor; la task viene fermata senza replay.", { action, tabId: resolvedTabId, doNotReplay: true });
-    }
-    const postconditionVerified = verifiedResult?.verified === true
-      && verifiedResult?.effectVerified === true
-      && verifiedResult?.applicationAccepted === true;
-    const readback = compactOfficialVerificationReadback(action, step, verifiedResult, response);
-    let reconciliation;
-    try {
-      reconciliation = await apiWithConfig(localCoreConfig, "/playwright/verify", {
-        method: "POST",
-        timeoutMs: 10_000,
-        signal: taskAbortController?.signal,
-        body: {
-          operation_id: operationId,
-          objective_id: String(state?.objectiveId || state?.objective_id || state?.taskId || ""),
-          task_id: String(state?.taskId || ""),
-          postcondition_verified: postconditionVerified,
-          readback,
-        },
-      });
-    } catch (error) {
-      throw codedError("OFFICIAL_PLAYWRIGHT_VERIFICATION_TRANSPORT_UNCERTAIN", "Il readback è stato osservato ma non è stato possibile riconciliarlo col Durable Supervisor; la mutation non viene ripetuta.", { action, tabId: resolvedTabId, operationId, doNotReplay: true, cause: serializeError(error) });
-    }
-    if (reconciliation?.ok !== true || reconciliation?.status !== "completed") {
-      throw codedError("OFFICIAL_PLAYWRIGHT_POSTCONDITION_UNVERIFIED", "La postcondizione della mutation Playwright non è stata verificata; il Durable Supervisor ha bloccato il replay.", { action, tabId: resolvedTabId, operationId, doNotReplay: true, reconciliation: reconciliation || null, readback });
-    }
-    verifiedResult.supervisorVerification = reconciliation;
-    verifiedResult.operationId = operationId;
-  }
-
-  await appendLog("playwright.official.executed", {
-    taskId: state?.taskId || "",
-    action,
-    tabId: resolvedTabId,
-    operationId: String(response?.operation_id || ""),
-    mutationClass: String(response?.mutation_class || ""),
-    verificationState: verifiedResult?.supervisorVerification?.verification_state || (mutationRequiresReconciliation ? "verified" : "read_only"),
-    engine: providerEnvelope?.engine || response?.engine || "microsoft/playwright-python",
-    tool: response?.tool || null,
-  }).catch(() => {});
-  return verifiedResult;
 }
 
 async function verifyPostcondition(tabId, condition = {}) {
@@ -6346,84 +5882,6 @@ async function readDomElementValue(tabId, selector, targetRef = "", frameId = 0)
   return callCdpDomPrimitive(tabId, "read_value", args, located.element);
 }
 
-
-async function readOfficialMutationTargetState(tabId, step = {}) {
-  const selector = String(step?.selector || "");
-  const targetRef = String(step?.targetRef || step?.target_ref || "");
-  const frameId = Number(step?.frameId || step?.frame_id || 0);
-  if (!selector && !targetRef) return null;
-  return readDomElementValue(Number(tabId), selector, targetRef, frameId).catch(() => null);
-}
-
-async function readOfficialMutationPageState(tabId, step = {}) {
-  const id = Number(tabId || 0);
-  if (!id) return { tabId: null, url: "", domVersion: 0, documentFingerprint: "", target: null, scrollX: null, scrollY: null };
-  const tab = await chrome.tabs.get(id).catch(() => null);
-  const rows = await chrome.scripting.executeScript({
-    target: { tabId: id, allFrames: false },
-    func: () => ({ scrollX: Number(globalThis.scrollX || 0), scrollY: Number(globalThis.scrollY || 0), readyState: String(document.readyState || "") }),
-  }).catch(() => []);
-  return {
-    tabId: id,
-    url: String(tab?.url || ""),
-    title: String(tab?.title || ""),
-    domVersion: aggregateRuntimeDomVersion(id),
-    documentFingerprint: runtimeDocumentFingerprint(id),
-    target: await readOfficialMutationTargetState(id, step),
-    scrollX: rows?.[0]?.result?.scrollX ?? null,
-    scrollY: rows?.[0]?.result?.scrollY ?? null,
-    readyState: String(rows?.[0]?.result?.readyState || ""),
-  };
-}
-
-async function enrichOfficialMutationResultWithReadback(tabId, step = {}, result = {}, baseline = null, providerResult = {}) {
-  const id = Number(tabId || result?.tabId || 0);
-  if (!id || !isMutatingStep(step)) return result;
-  const before = baseline || await readOfficialMutationPageState(id, step);
-  const deadline = Date.now() + Math.max(600, Math.min(3500, Number(step?.effectTimeoutMs || step?.effect_timeout_ms || 2500)));
-  let after = await readOfficialMutationPageState(id, step);
-  let verdict = evaluateOfficialMutationReadback(step, before || {}, after || {}, providerResult || {});
-  while (verdict.applicationAccepted === null && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 120));
-    after = await readOfficialMutationPageState(id, step);
-    verdict = evaluateOfficialMutationReadback(step, before || {}, after || {}, providerResult || {});
-  }
-  const accepted = verdict.applicationAccepted;
-  const observed = accepted === true;
-  return {
-    ...result,
-    before: result?.before ?? before?.target ?? result?.before,
-    after: result?.after ?? after?.target ?? result?.after,
-    applicationAccepted: accepted,
-    application_accepted: accepted,
-    effectVerified: accepted,
-    effect_verified: accepted,
-    applicationEffectVerified: accepted,
-    application_effect_verified: accepted,
-    verificationStrength: String(verdict.verificationStrength || result?.verificationStrength || "application_readback"),
-    verification_strength: String(verdict.verificationStrength || result?.verification_strength || "application_readback"),
-    effectEvidence: {
-      observed,
-      strength: String(verdict.verificationStrength || "application_readback"),
-      kind: String(verdict.reason || (observed ? "application_effect_observed" : "application_effect_unverified")),
-      before: {
-        url: before?.url || "",
-        domVersion: before?.domVersion ?? null,
-        documentFingerprint: before?.documentFingerprint || "",
-      },
-      after: {
-        url: after?.url || "",
-        domVersion: after?.domVersion ?? null,
-        documentFingerprint: after?.documentFingerprint || "",
-      },
-    },
-    officialReadback: {
-      reason: String(verdict.reason || ""),
-      before,
-      after,
-    },
-  };
-}
 
 async function runNativeElementAction(tabId, action, step = {}) {
   return withOwnedTabForeground(
@@ -13389,7 +12847,7 @@ async function restoreDynamicMasks(tabId) {
 
 async function apiWithConfig(config, path, options = {}) {
   if (!config?.apiBase || !config?.deviceKey) throw new Error("Estensione non associata");
-  if (config.hostType === "local_core") throw codedError("native_executor_retired", "Local Core transport is disabled.");
+  if (config.hostType && config.hostType !== "wordpress") throw codedError("task_issuer_unsupported", "Only the paired WordPress control plane is supported.");
   const siteOrigin = normalizeSiteUrl(config.siteUrl || config.apiBase);
   const apiBase = new URL(String(config.apiBase));
   if (apiBase.origin !== new URL(siteOrigin).origin) throw codedError("api_origin_mismatch", "L'endpoint API memorizzato non appartiene all'origine associata.");
@@ -13472,14 +12930,13 @@ async function manualCleanupRuntime() {
 }
 
 async function statusPayload() {
-  const [wordpress, localCore, preference, active, logs, agentWindowId, tabs, pollRecoveryRow] = await Promise.all([
-    getConfig(), getLocalCoreConfig(), getRemoteHostPreference(), getActiveTask(), getLogs(), getAgentWindowId(), listOwnedTabs(), chrome.storage.local.get(STORAGE_KEYS.POLL_RECOVERY).catch(() => ({}))
+  const [wordpress, active, logs, agentWindowId, tabs, pollRecoveryRow] = await Promise.all([
+    getConfig(), getActiveTask(), getLogs(), getAgentWindowId(), listOwnedTabs(), chrome.storage.local.get(STORAGE_KEYS.POLL_RECOVERY).catch(() => ({}))
   ]);
   const config = wordpress?.deviceKey ? wordpress : null;
   const completeRegistryStatus = globalThis.__RPSUITE_COMPLETE_RUNTIME_REGISTRY__?.status
     ? await globalThis.__RPSUITE_COMPLETE_RUNTIME_REGISTRY__.status().catch((error) => ({ loaded:false, inventory_complete:false, degraded:true, error:String(error?.message||error) }))
     : { loaded:false, inventory_complete:false, degraded:true, error:'registry_reader_unavailable' };
-  const officialPlaywrightStatus = { configured: false, available: false, running: false };
   const safeActive = redactObservation(active, { console: true, limits: { maxStringLength: 8192, maxArrayLength: 100, maxObjectKeys: 100 } }).value;
   const safeTabs = redactObservation(tabs, { limits: { maxStringLength: 4096, maxArrayLength: 100, maxObjectKeys: 100 } }).value;
   const now = Date.now();
@@ -13495,33 +12952,13 @@ async function statusPayload() {
     lastHeartbeatSuccessAt,
     lastRecoveryAt: pollRecoveryRow?.[STORAGE_KEYS.POLL_RECOVERY]?.at || 0,
   }, now);
-  const nativeBridge = rpBrowserBridgeStatus();
   return {
     paired: Boolean(config?.deviceKey),
     wordpressPaired: Boolean(wordpress?.deviceKey),
-    localCorePaired: false,
-    legacyLocalCredentialsPresent: Boolean(localCore?.deviceKey),
-    nativeBridge: {
-      connected: nativeBridge.connected,
-      nativeConnected: nativeBridge.nativeConnected,
-      socketConnected: nativeBridge.socketConnected,
-      handshake: nativeBridge.handshake,
-    },
-    remoteHostPreference: "wordpress_control_plane",
     activeRemoteHost: active?.remoteHostType || (config ? "wordpress" : null),
-    localCorePort: null,
-    localCoreDeviceId: null,
     wordpressDeviceId: wordpress?.deviceId || null,
     controlPlane: { mode: 'wordpress_root_identity', taskIssuer: 'wordpress', executionPlane: 'browser_extension', registry: completeRegistryStatus },
     browserEngines: {
-      officialPlaywright: {
-        available: Boolean(officialPlaywrightStatus?.available),
-        configured: Boolean(officialPlaywrightStatus?.configured),
-        running: Boolean(officialPlaywrightStatus?.running),
-        lane: "microsoft_playwright_mcp_extension",
-        automatic: Boolean(officialPlaywrightStatus?.ready),
-        zeroConfigRequired: false,
-      },
       resident_cdp: {
         available: true,
         lane: "chrome_debugger_cdp",
@@ -13574,7 +13011,7 @@ async function markAuthExpiredForConfig(config, message) {
   requestPollingStop("auth_expired");
   if (config) {
     const next = { ...config, authExpired: true, lastAuthError: String(message || "Chiave dispositivo non valida") };
-    const key = next.hostType === "local_core" ? STORAGE_KEYS.LOCAL_CORE_CONFIG : STORAGE_KEYS.CONFIG;
+    const key = STORAGE_KEYS.CONFIG;
     await chrome.storage.local.set({ [key]: next });
   }
   await setBadge("KEY", "#a32020");
@@ -13587,27 +13024,16 @@ async function markAuthExpired(message) {
 async function getConfig() {
   return (await chrome.storage.local.get(STORAGE_KEYS.CONFIG))[STORAGE_KEYS.CONFIG] || null;
 }
-async function getLocalCoreConfig() {
-  return (await chrome.storage.local.get(STORAGE_KEYS.LOCAL_CORE_CONFIG))[STORAGE_KEYS.LOCAL_CORE_CONFIG] || null;
-}
-async function getRemoteHostPreference() {
-  // Kept as a compatibility status field only. Routing is not user-selectable:
-  // WordPress is the control plane; the extension is the execution plane.
-  return "wordpress_control_plane";
-}
 async function getControlPlaneConfig() {
   return await getConfig();
 }
 async function getActiveRemoteConfig() {
-  const stored = await chrome.storage.local.get([STORAGE_KEYS.CONFIG, STORAGE_KEYS.LOCAL_CORE_CONFIG, STORAGE_KEYS.ACTIVE]);
+  const stored = await chrome.storage.local.get([STORAGE_KEYS.CONFIG, STORAGE_KEYS.ACTIVE]);
   const wordpress = stored[STORAGE_KEYS.CONFIG] || null;
-  const localCore = stored[STORAGE_KEYS.LOCAL_CORE_CONFIG] || null;
   const active = stored[STORAGE_KEYS.ACTIVE] || null;
-  // Compatibility only: a task already leased by an older build stays bound to
-  // the issuer that owns that lease until it terminalizes. No new task may be
-  // claimed from Local Core.
-  if (active?.remoteHostType === "local_core") return null;
-  return wordpress?.deviceKey ? wordpress : null;
+  // Do not reassign the lease of an interrupted task from a different issuer.
+  if (active?.remoteHostType && active.remoteHostType !== "wordpress") return null;
+  return wordpress?.deviceKey && (!wordpress.hostType || wordpress.hostType === "wordpress") ? wordpress : null;
 }
 
 async function getOrderedRemoteConfigs() {
@@ -13643,9 +13069,8 @@ async function queueTerminalDelivery(state, kind, payload = {}) {
 }
 
 async function terminalDeliveryConfig(hostType = "") {
-  const stored = await chrome.storage.local.get([STORAGE_KEYS.CONFIG, STORAGE_KEYS.LOCAL_CORE_CONFIG]);
-  if (hostType === "local_core") return null; // Preserve historical receipts; never send to a retired issuer.
-  return stored[STORAGE_KEYS.CONFIG] || null;
+  if (hostType && hostType !== "wordpress") return null;
+  return getConfig();
 }
 
 async function deliverTerminalEntry(entry) {
@@ -13675,6 +13100,7 @@ async function flushTerminalOutbox({ onlyTaskId = "", onlyDeliveryId = "" } = {}
       const entryDeliveryId = String(entry?.deliveryId || `${entry?.remoteHostType || ""}:${entry?.taskId || ""}`);
       if (onlyDeliveryId && entryDeliveryId !== String(onlyDeliveryId)) { retained.push(entry); continue; }
       if (!onlyDeliveryId && onlyTaskId && String(entry?.taskId || "") !== String(onlyTaskId)) { retained.push(entry); continue; }
+      if (entry?.remoteHostType && entry.remoteHostType !== "wordpress") { retained.push(entry); continue; }
       try {
         await deliverTerminalEntry(entry);
         deliveredTaskIds.push(String(entry.taskId || ""));

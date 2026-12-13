@@ -49,7 +49,7 @@ export async function consumeRpBrowserExistingTabConsent(tab) {
       || grant.windowId !== normalized.windowId
       || grant.origin !== browserOrigin(normalized.url))
     throw new Error("browser_existing_tab_consent_required");
-  // Resident adoption and Playwright bind must share an ephemeral scope,
+  // Resident adoption must use an ephemeral scope,
   // rather than relying on a durable self-asserted Chrome storage record.
   approvedExistingTabScopes.set(id, {origin:grant.origin,windowId:grant.windowId});
   return {
@@ -69,10 +69,7 @@ export async function hasBrowserWindows() {
   const windows = await chrome.windows.getAll({populate:false});
   return windows.some(window => ["normal","popup"].includes(String(window.type || "")));
 }
-export function disconnectRpBrowserBridge() { manualExistingTabConsents.clear(); approvedExistingTabScopes.clear(); }
-export async function ensureRpBrowserBridge() { return {ok:false, connected:false, lastError:"native_executor_retired"}; }
-export function rpBrowserBridgeStatus() { return {connected:false,nativeConnected:false,socketConnected:false,handshake:"retired"}; }
-export function rpBridgeCreatedTabScope() { return false; }
+export function clearResidentTabConsents() { manualExistingTabConsents.clear(); approvedExistingTabScopes.clear(); }
 // Only Chrome's native context-menu click can grant an existing tab.
 chrome.runtime?.onInstalled?.addListener?.(() => {
   chrome.contextMenus.create({

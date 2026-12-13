@@ -11,8 +11,8 @@
       "sha256": "b706bbff70d26345fcec52bc2ea69000560764d0eb686e0435514c8b9df008ba"
     },
     "COMPONENT-MANIFEST.json": {
-      "size": 77508,
-      "sha256": "d6445b0d206a3b08c626ae216257ceff7c5135ffe1fa9a0e33d74cac4f68e34e"
+      "size": 77341,
+      "sha256": "fc5d6c4f72793b20aa80c1fc55c08adc861b606af87a7749831ebde66ec48d5b"
     },
     "LICENSE": {
       "size": 1077,
@@ -1514,10 +1514,6 @@
       "size": 2073,
       "sha256": "1871fc2671b713598d18ef1356d733dd1629870cfb6ccd28f5b7a3c149c57f86"
     },
-    "lib/playwright-official-lane.js": {
-      "size": 15508,
-      "sha256": "7c8331c5b48ed954097d26ff94fcf18c0235495a9f3cc34c68a5e610d884dac1"
-    },
     "lib/policy.js": {
       "size": 11548,
       "sha256": "d950977b6b46cf94c4163a79047268ca4402eaf2e6cd751c7b255c0d4658c5bb"
@@ -1543,8 +1539,8 @@
       "sha256": "10b20d65d70b6c520333c31ee1bb223afbdfce96d841784b59819b673ad4f1b0"
     },
     "lib/resident-tab-consent.js": {
-      "size": 4699,
-      "sha256": "dd74c4b0d6e4e80830127c3d48ec6aeb28167732ac15dc296f36dc8ecec34ca3"
+      "size": 4359,
+      "sha256": "1051e5ac2a30d3795074b467e807078f10d7f3b88d249c5299c7feddd1e03f42"
     },
     "lib/resilience.js": {
       "size": 17794,
@@ -1579,8 +1575,8 @@
       "sha256": "7fc6de158c5e1679fc88bbe63b3ea3fd8531e465283fb8d55996ab48a2118914"
     },
     "lib/storage-cleanup.js": {
-      "size": 3876,
-      "sha256": "77dce2f6561be9186ea240b62c1777faa68e7914402d27ad1f823983d774e54f"
+      "size": 3813,
+      "sha256": "217caf950ab5bdf5cd1906530557c39a220abfd3783f914d99759e550b421139"
     },
     "lib/tab-ownership.js": {
       "size": 5383,
@@ -1635,8 +1631,8 @@
       "sha256": "5cf0fac76e0d5e7dbafddd826af0c7d44ae60232aedc32e766f660b208be2f0a"
     },
     "service-worker.js": {
-      "size": 787143,
-      "sha256": "b9a8e37d598280c5ae50b830aa8e99404402737ee903b529c67dd56f16172b3d"
+      "size": 755389,
+      "sha256": "fe1ce8b01d6164196f00e7d66152f6af6d98988c83571de358ab0f0623708bac"
     },
     "sidepanel.css": {
       "size": 3583,
