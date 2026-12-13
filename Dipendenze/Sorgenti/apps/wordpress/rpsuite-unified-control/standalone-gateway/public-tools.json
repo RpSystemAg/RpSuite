@@ -2,7 +2,7 @@
   "prstudio_command": {
     "name": "prstudio_command",
     "title": "RpSuite exact structured execution",
-    "description": "Execute exact structured operations. Isolated browser: local.playwright.launch/navigate/observe/click/fill/press/close; keep local_browser_ref and local_agent_device_id.",
+    "description": "Execute exact structured operations in the authorized paired browser extension or WordPress.",
     "inputSchema": {
       "type": "object",
       "properties": {

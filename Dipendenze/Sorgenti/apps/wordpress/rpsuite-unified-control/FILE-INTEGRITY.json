@@ -11090,8 +11090,8 @@
     },
     {
       "path": "standalone-gateway/public-tools.json",
-      "bytes": 83301,
-      "sha256": "ad1228702687a41eb0be0c6540c2aad50528a82fb3c5141af59a9377e3b9a069"
+      "bytes": 83224,
+      "sha256": "e21f2d35bb33dc919eeec678f88d51958b660c302716683501b6ab5b7c5656d0"
     },
     {
       "path": "uninstall.php",
@@ -11108,7 +11108,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "9b9fd210e3faf68e89a982f08cf94b265408d7698532758a4f16dad058bea8b4",
+  "tree_digest": "c0c56ece587f643008327871822ed72f508fb9de84d2b47d97c5aa9827ca2afe",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.66",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
