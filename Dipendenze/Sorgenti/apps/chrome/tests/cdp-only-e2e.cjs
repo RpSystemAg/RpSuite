@@ -42,7 +42,7 @@ function serveBaselineArtifact(req, res) {
     const width = bytes.readUInt32BE(16);
     const height = bytes.readUInt32BE(20);
     const sha256 = require('node:crypto').createHash('sha256').update(bytes).digest('hex');
-    baselineUploads.push({width,height,sha256});
+    baselineUploads.push({width,height,sha256,...(inspectionOnly ? {image:body.image} : {})});
     if (width === rejectBaselineWidth) res.statusCode = 503;
     res.end(JSON.stringify({artifact_id:sha256.slice(0,32), width, height, sha256, bytes:bytes.length}));
   });
@@ -492,6 +492,36 @@ if (inspectionOnly) await check('browser asset inventory verifies same-origin by
   const fonts = await worker.evaluate(tabId => testEngine.executeStep({tabId,arguments:{}},
     {type:'computed_styles',tabId,selector:'#closed-inspection-button',view:'fonts'}),tabId);
   assert.ok(fonts.fonts.some(font => font.glyphCount > 0 && font.family),JSON.stringify(fonts));
+});
+if (inspectionOnly) await check('annotated screenshot contains live target marks and independently verified PNG pixels', async () => {
+  await worker.evaluate(async origin => {
+    await chrome.storage.local.set({prstudioConfig:{apiBase:origin, siteUrl:origin, deviceKey:'fixture'}});
+  },new URL(url).origin);
+  const screenshot = step => worker.evaluate(({tabId,step}) => testEngine.executeStep({tabId,arguments:{}},
+    {type:'screenshot',tabId,annotate:true,maxMarks:20,format:'png',...step}),{tabId,step});
+  try {
+    await assert.rejects(screenshot({fullPage:true}), /requires a viewport screenshot/);
+    const out = await screenshot({});
+    assert.equal(out.artifact?.verified,true,JSON.stringify(out.artifact));
+    assert.equal(out.artifact.sha256,baselineUploads.at(-1)?.sha256);
+    const mark = out.annotations.marks.find(row => row.role === 'button');
+    assert.match(mark?.target_ref || '',/^cdp_/);
+    assert.ok(mark.number > 0 && mark.box.width > 0);
+    const located = await worker.evaluate(({tabId,reference}) => testEngine.resolveCdpElementRef(tabId,reference),
+      {tabId,reference:mark.target_ref});
+    assert.equal(located.ok,true,JSON.stringify(located));
+    const pixel = await worker.evaluate(async ({data,label}) => {
+      const bitmap = await createImageBitmap(await(await fetch(data)).blob());
+      const canvas = new OffscreenCanvas(bitmap.width,bitmap.height);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(bitmap,0,0);
+      bitmap.close();
+      return [...ctx.getImageData(label.x+1,label.y+1,1,1).data];
+    },{data:baselineUploads.at(-1).image,label:mark.label});
+    assert.deepEqual(pixel,[32,228,172,255]);
+  } finally {
+    await worker.evaluate(() => chrome.storage.local.remove('prstudioConfig'));
+  }
 });
 if (!chatOnly && !pixelOnly && !transferOnly && !screencastOnly && !environmentOnly && !connectionsOnly && !inspectionOnly && process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
 await check('a slow ensure_page emits a navigation timeout and removes the provisional tab', async () => {

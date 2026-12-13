@@ -4650,8 +4650,14 @@ async function executeStep(state, step) {
       const visualLease = visualStrict ? await ensureVisualSessionLease(state, tabId) : null;
       const deadlineAt = Date.now() + SCREENSHOT_STEP_TIMEOUT_MS;
       const captureDeadlineAt = Math.min(deadlineAt - SCREENSHOT_UPLOAD_TIMEOUT_MS, Date.now() + SCREENSHOT_CAPTURE_TIMEOUT_MS);
+      const annotate = step.annotate === true;
+      if (annotate && (step.fullPage || step.lazyLoad || step.region)) {
+        throw codedError("screenshot_annotation_viewport_only", "Interactive annotation requires a viewport screenshot.");
+      }
+      const marks = annotate ? await gatherScreenshotTargets(tabId, step.maxMarks) : null;
       const image = await captureScreenshot(tabId, Boolean(step.fullPage), Boolean(step.lazyLoad), { region: step.region || null, scale: Number(step.scale || 0) || 0, format: step.format, quality: step.quality, maxPixels: step.maxPixels || step.max_pixels, exactViewport: Boolean(step.exactViewport || step.expectedViewport), expectedViewport: step.expectedViewport || null, deadlineAt: captureDeadlineAt, visualStrict });
       const coordinateContext = await registerVisualCaptureContext(tabId, image);
+      const annotations = marks ? await annotateViewportScreenshot(tabId, image, coordinateContext, marks) : null;
       const viewport = step.expectedViewport ? await verifiedViewportEvidence(tabId, step.expectedViewport, { failClosed: true }) : null;
       return {
         tabId, artifact: await storeScreenshotArtifact(image, state, null, { deadlineAt }), width: image.width, height: image.height,
@@ -4660,6 +4666,7 @@ async function executeStep(state, step) {
         captureMode: image.captureMode, downgradeLevel: image.downgradeLevel, scroll: image.scroll || null,
         capture_id: coordinateContext.captureId, coordinate_space: "screenshot_pixel", coordinateContext,
         viewport, viewportVerified: viewport ? viewport.matched : undefined,
+        ...(annotations ? { annotations } : {}),
         visualSession: visualSessionReceipt(visualLease)
       };
     }
@@ -5925,6 +5932,72 @@ function mapCssBoxToScreenshot(box = null, context = null) {
   const sx = Number(context.cssToScreenshot.scaleX || 1), sy = Number(context.cssToScreenshot.scaleY || 1);
   const ox = Number(context.cssToScreenshot.offsetX || 0), oy = Number(context.cssToScreenshot.offsetY || 0);
   return { x: Number(box.x || 0) * sx + ox, y: Number(box.y || 0) * sy + oy, width: Number(box.width || 0) * sx, height: Number(box.height || 0) * sy };
+}
+
+async function gatherScreenshotTargets(tabId, maxMarks) {
+  const max = maxMarks ?? 30;
+  if (!Number.isInteger(max) || max < 1 || max > 80) {
+    throw codedError("screenshot_annotation_limit_invalid", "Choose from 1 to 80 screenshot annotations.");
+  }
+  const identity = await currentCdpDocumentIdentity(tabId);
+  const scope = { documentKey: identity.documentKey, domVersion: aggregateRuntimeDomVersion(tabId), max };
+  const dims = await pageDimensions(tabId);
+  const page = await runDomAction(tabId, "page_snapshot", { includeInteractive: true, maxItems: 120, maxBytes: 64000, maxChars: 256 });
+  return { ...scope, identity: page.cdpEngine?.documentKey,
+    viewport: { width: dims.viewportWidth, height: dims.viewportHeight },
+    scroll: { x: dims.pageX, y: dims.pageY }, candidates: page.interactive || [] };
+}
+
+async function annotateViewportScreenshot(tabId, image, context, sample) {
+  const current = await currentCdpDocumentIdentity(tabId);
+  if (sample.documentKey !== current.documentKey || sample.identity !== current.documentKey || aggregateRuntimeDomVersion(tabId) !== sample.domVersion
+    || !sample.scroll || !sample.viewport || Math.abs(sample.scroll.x - context.scroll.x) > 1 || Math.abs(sample.scroll.y - context.scroll.y) > 1
+    || Math.abs(sample.viewport.width - context.viewport.width) > 1 || Math.abs(sample.viewport.height - context.viewport.height) > 1) {
+    throw codedError("screenshot_annotation_stale", "Page layout changed between inspection and capture.");
+  }
+  const rgba = "#20e4ac";
+  const bitmap = await createImageBitmap(await (await fetch(image.dataUrl)).blob());
+  try {
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = canvas.getContext("2d", { alpha: false });
+    ctx.drawImage(bitmap, 0, 0);
+    ctx.font = "bold 13px sans-serif";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 2;
+    const marks = [];
+    for (const candidate of sample.candidates) {
+      if (!candidate.targetRef || candidate.cdpSessionId) continue;
+      const box = mapCssBoxToScreenshot(candidate.boundingBox, context);
+      if (!box) continue;
+      const x = Math.max(0, Math.round(box.x)), y = Math.max(0, Math.round(box.y));
+      const width = Math.min(bitmap.width, Math.round(box.x + box.width)) - x;
+      const height = Math.min(bitmap.height, Math.round(box.y + box.height)) - y;
+      if (width < 2 || height < 2) continue;
+      const number = marks.length + 1;
+      const badgeWidth = Math.ceil(ctx.measureText(String(number)).width) + 10;
+      const labelX = Math.max(0, Math.min(x, bitmap.width - badgeWidth));
+      const labelY = Math.max(0, Math.min(y - 18, bitmap.height - 18));
+      ctx.strokeStyle = rgba;
+      ctx.strokeRect(x, y, width, height);
+      ctx.fillStyle = rgba;
+      ctx.fillRect(labelX, labelY, badgeWidth, 18);
+      ctx.fillStyle = "#06231a";
+      ctx.fillText(String(number), labelX + 5, labelY + 9);
+      marks.push({ number, target_ref: candidate.targetRef, role: String(candidate.role || "").slice(0, 60),
+        box: { x, y, width, height }, label: { x: labelX, y: labelY, width: badgeWidth, height: 18 } });
+      if (marks.length >= sample.max) break;
+    }
+    const blob = await canvas.convertToBlob({ type: "image/png" });
+    if (blob.size > SCREENSHOT_MAX_OUTPUT_BYTES) {
+      throw codedError("screenshot_annotation_size_limit", "Annotated screenshot exceeds the artifact budget; lower max_pixels.");
+    }
+    image.dataUrl = "data:image/png;base64," + evidenceBase64(new Uint8Array(await blob.arrayBuffer()));
+    image.format = "png";
+    image.mimeType = "image/png";
+    return { marks, coordinates: "screenshot_pixel", maxMarks: sample.max, source: "visible_same_target_cdp_nodes" };
+  } finally {
+    bitmap.close();
+  }
 }
 
 function mapCssPointToScreenshot(point = null, context = null) {
