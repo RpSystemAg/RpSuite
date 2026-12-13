@@ -1,7 +1,7 @@
 ## 2.0.31
 
 - Page through visit and bookmark lists with offset and next_offset. Require a new visit ID, the requested bookmark parent, and a matching non-interrupted download for positive readback.
-- Report the current bridge connection on every capability read, including automatic reconnects and Native Messaging disconnects before the socket close event.
+- Report the current bridge connection on every capability read, including automatic reconnects and former native transport disconnects before the socket close event.
 
 ## 2.0.25
 
@@ -10,7 +10,7 @@
 
 ## 2.0.9
 
-- Negotiate and confirm the Local bridge identity before sending browser commands. Show compatibility mode when the host predates this confirmation.
+- Negotiate and confirm the former external bridge identity before sending browser commands. Show compatibility mode when the host predates this confirmation.
 - Scope receipts and tab bindings to the active connection so delayed messages from a replaced connection cannot affect the replacement.
 - Limit manifest host access and page runtime injection to HTTP(S). Protect pairing storage on service worker wake.
 - Revalidate the snapshot target after the pointer moves and before the button press. Start effect observation after hover. Require readback when the press may have been delivered and Chrome interrupts the gesture.
@@ -18,7 +18,7 @@
 
 ## 2.0.7 (R82 corrective packaging)
 
-- Aligns installed unpacked extension release metadata with the R80 Local/Native Host refresh.
+- Aligns installed unpacked extension release metadata with the R80 former external transport refresh.
 - Browser agent business logic remains byte-identical to 2.0.6; this release requires runtime reload and bridge E2E validation.
 
 ## 2026-10-03 — Session 04 targetRef MV3/SPA rebind follow-up
@@ -62,7 +62,7 @@
 - Durable Supervisor reconciliation remains fail-closed when no concrete creation evidence exists.
 # 2.0.0 + bridge/GSC hotfix — 2026-10-02
 
-- Added `rpsuite.executeAction` to the protocol-v2 bridge and delegated it to the resident exact-action runtime, fixing Local Agent direct browser calls such as `playwright_list_pages`.
+- Added `rpsuite.executeAction` to the protocol-v2 bridge and delegated it to the resident exact-action runtime, fixing former workstation executor direct browser calls such as `playwright_list_pages`.
 - Serialized direct resident bridge actions without adding a replay queue.
 - Increased only the Search Console composite deadline from the generic 60 s guard to a bounded 120 s default / 150 s maximum.
 - Reduced Search Console navigation waits to 25 s so property selection and one deterministic URL-inspection recovery remain inside the composite budget.
@@ -73,16 +73,16 @@
 
 - Fixed false `OFFICIAL_PLAYWRIGHT_POSTCONDITION_UNVERIFIED` failures after successful Playwright mutations.
 - Official Playwright mutations now capture a browser-side baseline before dispatch and perform bounded resident readback afterwards. Fill/type/check/select/focus/blur are verified against the exact target state; click/tap/press are verified by URL/document/DOM/target-state changes, with focused form controls accepted as concrete activation evidence.
-- Legacy Local Agent receipts that expose `application_effect_verified=false` merely because provider-side verification was not performed no longer override stronger browser-side readback. Explicit observed provider rejection still fails closed.
+- Legacy former workstation executor receipts that expose `application_effect_verified=false` merely because provider-side verification was not performed no longer override stronger browser-side readback. Explicit observed provider rejection still fails closed.
 - The protocol-v2 compatibility bridge now supports the upstream tab/window read methods used by Playwright (`chrome.tabs.query/get`, `chrome.windows.get/getCurrent/getAll`) and safe owned-tab `chrome.tabs.update`, plus tab update/activation events. This removes `unknown_browser_bridge_method` failures during page/session enumeration.
 - Durable Supervisor semantics remain fail-closed: transport success alone is never treated as application success, uncertain mutations are never replayed, and `/playwright/verify` still receives the exact operation id plus application readback.
 - Added regression tests for mutation readback classification and bridge method coverage.
 
 # RP Browser Bridge 3.1.0 — 2026-09-29
 
-- Browser execution is based on the RP Playwright protocol-v2 bridge supervised by RP Local Agent.
+- Browser execution is based on the RP Playwright protocol-v2 bridge supervised by the former workstation executor.
 - The legacy autonomous BrowserKing planner/runtime and options UI were removed. Legacy agent-prompt action names now fail closed with `browser_autonomous_agent_disabled`.
-- Native Messaging is the zero-configuration control/auth plane; authenticated loopback WebSocket is the browser data plane.
+- former native transport is the zero-configuration control/auth plane; authenticated loopback WebSocket is the browser data plane.
 - Explicit Chrome/Edge requests fail closed when the real-profile extension bridge is unavailable.
 
 ## RpSuite Browser 2.0.0 build 2026-09-23 — Batched visual QA
@@ -96,7 +96,7 @@
 # RpSuite Browser 2.0.0 — 2026-09-18
 
 - Aligns deterministic command routing, viewport/readback verification, baseline sequencing, federated task identity and telemetry replay protection with the RpSuite 2.0.0 contract.
-- Keeps resident Chrome Debugger/CDP as the live signed-in browser authority; official Playwright remains an optional Local Core provider selected only for declared compatible actions.
+- Keeps resident Chrome Debugger/CDP as the live signed-in browser authority; official Playwright remains an optional former workstation executor provider selected only for declared compatible actions.
 - Preserves the existing extension installation, pairing storage and wire protocol while regenerating 2.0.0 self-knowledge metadata from current sources.
 
 # RpSuite Browser 1.5.7 — 2026-09-09
@@ -134,9 +134,9 @@
 
 ## 2026-09-29 — RP Browser Bridge 3.1.0
 
-- Browser execution is based on the RP Playwright protocol-v2 bridge supervised by RP Local Agent.
+- Browser execution is based on the RP Playwright protocol-v2 bridge supervised by the former workstation executor.
 - The legacy autonomous BrowserKing planner/runtime and options UI were removed. Legacy agent-prompt action names now fail closed with `browser_autonomous_agent_disabled`.
-- Native Messaging is the zero-configuration control/auth plane; authenticated loopback WebSocket is the browser data plane.
+- former native transport is the zero-configuration control/auth plane; authenticated loopback WebSocket is the browser data plane.
 - Explicit Chrome/Edge requests fail closed when the real-profile extension bridge is unavailable.
 
 ## 1.2.0 — 2026-09-05 MV3 event-driven wake hotfix R3
@@ -145,7 +145,7 @@
 - Added silent Web Push wake (historically available from Chrome 121); RpSuite 1.5.6 as a whole requires Chrome 125+ because child debugger-session routing is part of the current runtime; the push carries no task payload and only wakes the worker, which then claims the already-persisted task through the authenticated queue API.
 - `startRuntime()` is event-driven and performs a bounded queue drain; the legacy idle long-poll routine is no longer invoked. `chrome.alarms` remains a recovery/fallback wake source, not proof of liveness.
 - Added task-scoped lease heartbeat every 10 seconds and an Extension API keep-alive every 25 seconds only while a task is executing; both stop when the task settles.
-- Durable task state records the remote host that leased it, preventing a WordPress wake from checkpointing a task to Local Core when both pairings exist.
+- Durable task state records the remote host that leased it, preventing a WordPress wake from checkpointing a task to former workstation executor when both pairings exist.
 - Push subscriptions use server-generated P-256 VAPID credentials, accept only Chrome/FCM endpoints, self-repair after invalidation, and never expose the private key to the extension.
 - Historical note: silent extension Push (`userVisibleOnly:false`) was available from Chrome 121 in this 1.2.0 hotfix. Current RpSuite 1.5.6 minimum Chrome is 125 because the runtime also uses child debugger-session routing.
 
@@ -155,7 +155,7 @@
 - Added a five-minute hard-recovery cooldown to prevent reload loops and exposed heartbeat/poll freshness in the Side Panel status payload.
 - Reconciles reconnect, task-heartbeat and device-heartbeat alarms on every MV3 service-worker incarnation without resetting alarms that already exist.
 - The Side Panel no longer equates the in-memory `pollLoopRunning` flag with a healthy connection; stale heartbeat/poll state is shown as degraded/reconnecting.
-- `browser_batch` is now a first-class direct alias of the resident `playwright_flow` executor, including Local Core direct browser enqueue paths.
+- `browser_batch` is now a first-class direct alias of the resident `playwright_flow` executor, including former workstation executor direct browser enqueue paths.
 - Repetitive form/media work is explicitly routed as one resident deterministic batch per item with one final checkpoint/readback instead of model round-trips between known field fills.
 
 ## 1.0.0
@@ -181,7 +181,7 @@
   read-only work can resume safely.
 - Search Console collection now binds verification to the exact requested surface
   and data contract instead of treating transport completion as data verification.
-- Local Studio mutating restart state remains `failed_nonreplayable` until explicitly
+- Browser Studio mutating restart state remains `failed_nonreplayable` until explicitly
   acknowledged; install, pairing and account/API requirements are unchanged.
 
 ### Long-poll dispatch
@@ -205,7 +205,7 @@
 - Added one-time Suite 15 cleanup for obsolete ephemeral sessions, queues, takeover/recorder state and stale tab affinity while preserving `prstudioConfig`, pairing, user workflows, schedules, workspaces, profiles and visual baselines.
 - Added build identity (`componentVersion`, suite version, timestamp, build ID and capability SHA-256) to the existing capability/heartbeat contract without changing pairing or protocol 3.0.0.
 - Added end-to-end opaque correlation IDs to Browser checkpoints, completion/failure evidence and bounded logs.
-- Fixed `verify_url`, the retry/debugger-detach takeover race, expired takeover reconciliation, adopted-tab Sentinel cleanup, remote-vs-scheduled lane races and Local Studio context leakage between concurrent side-panel calls.
+- Fixed `verify_url`, the retry/debugger-detach takeover race, expired takeover reconciliation, adopted-tab Sentinel cleanup, remote-vs-scheduled lane races and Browser Studio context leakage between concurrent side-panel calls.
 - Screenshot acquisition now performs preflight, applies a bounded API timeout, reports fallback completeness/dimensions truthfully and releases large buffers after persistence.
 - GSC evidence is generation-bound so stale network/DOM payloads cannot be mixed into a current result.
 - The Side Panel now shows all active takeovers and uses plain-language status/actions instead of a single technical takeover view.
@@ -220,15 +220,15 @@
 - Added step watchdogs for scroll/native input, heartbeat `ok:false` lease-loss handling, and internal scroll-container fallback for applications that do not scroll the document root.
 - Native pointer aliases (`pointerDown`, `pointerUp`, `pointerMove`, `tap`, mouse variants) are normalized before exact CDP dispatch, preventing pre-dispatch `pointer_event_invalid` failures.
 
-### Local Studio hardening (same 16.0.0 build)
+### Browser Studio hardening (same 16.0.0 build)
 - Added zero-account/no-API-key Standalone Mode, semantic recorder/workflows, inspector, page health/debug, responsive matrix, bounded site scan, visual+semantic baselines, local diagnostic reports, workspaces, scheduler, command palette, flight recorder and fail-closed local recovery.
 - Local and remote lanes share ownership/emergency-stop policy without sharing tabs. Active local executions yield remote task acquisition; active remote work blocks local mutation starts.
-- Extension capabilities are advertised through the existing pairing/heartbeat contract; WordPress and the existing `browser_status` MCP output can discover them, while the existing lane-bound connector can invoke only the explicitly allowlisted Local Studio operations; page-bound calls still require an owned/adopted tab and local recovery acknowledgement remains non-remote.
+- Extension capabilities are advertised through the existing pairing/heartbeat contract; WordPress and the existing `browser_status` MCP output can discover them, while the existing lane-bound connector can invoke only the explicitly allowlisted Browser Studio operations; page-bound calls still require an owned/adopted tab and local recovery acknowledgement remains non-remote.
 - No Chrome permission, install folder, pairing route, endpoint, tool count or executor protocol was added/changed; Suite 15 runtime storage was extended only with versioned ephemeral session state.
 - Bounded all remote API/CDP/body reads, extended watchdog coverage to screenshots/baselines/observation, and serialized poll stop/start so a stale MV3 loop cannot overlap a replacement loop.
 - Canonicalized legacy numeric device aliases to UUIDs, redacted internal DB identifiers/device token hashes, and normalized legacy lane credentials to the authenticated public lane handle before persistence.
 - Made human takeover durable local-first and detector-fail-closed, inherited popup ownership from owned opener tabs, and kept cross-origin transitions fail-closed unless explicitly allowlisted.
-- Made Local Studio baselines exact-tab, byte-bounded and hash/semantic-first; observation, CDP, GSC, trace and screencast buffers now have explicit memory budgets and no duplicate Network/Console storage.
+- Made Browser Studio baselines exact-tab, byte-bounded and hash/semantic-first; observation, CDP, GSC, trace and screencast buffers now have explicit memory budgets and no duplicate Network/Console storage.
 - Converted trace/video/HAR/route/coverage start-stop operations to explicit expiring runtime sessions and made close-context/browser perform real owned-Agent cleanup while preserving adopted user tabs.
 - Scheduled local checks now hold the shared execution lane for the full run and create an ephemeral non-Agent worker window when no normal user window exists.
 - Search Console request-indexing is classified as a critical mutation; read-only Search Console operations remain non-critical.
@@ -267,7 +267,7 @@
 
 - Osservazioni DOM/testo/AX mirate e paginabili, readback JavaScript effimero senza riesecuzione, nessuna anteprima troncata presentata come completa.
 - Task/screenshot leggibili per TTL; BrowserKing dichiara key necessaria e assenza di pixel nel modello, blocca mutazioni in richieste read-only e richiede postcondizione per attestare una modifica.
-- Local Core associato preferito in auto; Playwright richiede disponibilità effettiva e tab binding; invio mutante incerto resta terminale senza replay.
+- former workstation executor associato preferito in auto; Playwright richiede disponibilità effettiva e tab binding; invio mutante incerto resta terminale senza replay.
 
 ## Session 04 — Browser Engine v3 CDP-first (2026-10-03)
 
