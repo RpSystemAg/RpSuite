@@ -18,3 +18,16 @@ jobs:
         run: python3 -B -m unittest -v test_retired_runtime_audit
       - name: Require no retired workstation runtime in tracked code and packages
         run: python3 -B Dipendenze/Sorgenti/tools/check_retired_runtime.py .
+      - name: Preserve exact-source diagnostic snapshot for migration inspection
+        if: failure()
+        run: |
+          git archive --format=zip --output="$RUNNER_TEMP/rpsuite-source-diagnostic.zip" HEAD README.md LICENSE .gitattributes .github Dipendenze/Sorgenti Dipendenze/AGENTS.md Dipendenze/INSTALLAZIONE.md Dipendenze/REGISTRO-LAVORO.md Dipendenze/RELEASE-SOURCE.txt Dipendenze/SHA256SUMS.txt Dipendenze/Configura-RpConnector-ChatGPT.cmd Dipendenze/configure_chatgpt.py
+          sha256sum "$RUNNER_TEMP/rpsuite-source-diagnostic.zip"
+      - name: Upload source diagnostic only (not an installable release)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: rpsuite-source-diagnostic
+          path: ${{ runner.temp }}/rpsuite-source-diagnostic.zip
+          retention-days: 1
+          if-no-files-found: error
