@@ -24,6 +24,14 @@ foreach (['capability-registry', 'agency-capabilities'] as $name) {
     foreach ($doc['capabilities'] as $cap) { $expected[$cap['id']] = $cap; }
 }
 demand(count($expected) > 0, 'Empty capability inventory');
+// Do not silently filter obsolete catalog entries: they are release defects.
+foreach ($expected as $id=>$contract) {
+    demand(!str_starts_with(strtolower($id), 'local.')
+        && !str_starts_with(strtolower($id), 'desktop.')
+        && ($contract['executor'] ?? '') !== 'PRSTUDIO_UC_Local_Capabilities::execute'
+        && !in_array(strtolower((string)($contract['domain'] ?? '')), ['local','local_core','desktop'], true),
+        "Retired workstation capability remains advertised: $id");
+}
 $executors = array_unique(array_column($expected, 'executor'));
 foreach ($executors as $executor) {
     [$class, $method] = explode('::', $executor);
@@ -43,8 +51,8 @@ $search = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'call_tool_unguarded')
 $find = static fn(array $args): array => $search->invoke(null, 'prstudio_capability_search', $args, []);
 
 $peak = memory_get_peak_usage(true);
-$cold = $find(['query'=>'local.skill.list', 'limit'=>1]);
-demand(($cold['items'][0]['id'] ?? null) === 'local.skill.list', 'Cold exact lookup must include overlay capabilities');
+$cold = $find(['query'=>'agency.status', 'limit'=>1]);
+demand(($cold['items'][0]['id'] ?? null) === 'agency.status', 'Cold exact lookup must include resident overlay capabilities');
 demand(memory_get_peak_usage(true) - $peak <= 8 * 1024 * 1024, 'Cold exact lookup exceeded its 8 MiB memory budget');
 demand($cold['total_capabilities'] === count($expected), 'Incorrect source count in cold exact lookup');
 demand($cold['registry_hash'] === hash_file('sha256', $root . '/capabilities/lookup-records.jsonl'),
@@ -134,9 +142,9 @@ foreach (['prstudio_cancel'=>['job_id'=>'job_fixture'], 'prstudio_recover'=>['op
         "Required alternatives must be enforced for $name");
 }
 $commandSchema = $tools['prstudio_command']['inputSchema'];
-demand($validate->invoke(null, ['commands'=>[['operation'=>'local.status']]], $commandSchema) === true
+demand($validate->invoke(null, ['commands'=>[['operation'=>'prstudio_health']]], $commandSchema) === true
     && is_wp_error($validate->invoke(null, ['commands'=>[]], $commandSchema))
-    && is_wp_error($validate->invoke(null, ['operation'=>'local.status','unrecognized'=>true], $commandSchema)),
+    && is_wp_error($validate->invoke(null, ['operation'=>'prstudio_health','unrecognized'=>true], $commandSchema)),
     'Shorter descriptors must preserve selectors and strict argument validation');
 
 // Keep pagination covered for future catalogs that do not fit in one page.
@@ -241,19 +249,6 @@ $fixtures = ['id'=>1,'path'=>'fixture.txt','search'=>'fixture','replace'=>'updat
     'content'=>'fixture content','plugin'=>'fixture/plugin.php','stylesheet'=>'fixture-theme'];
 foreach ($expected as $id=>$contract) {
     $route = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$id,'operation_kind'=>'capability']);
-    $localRegistry = ($contract['executor'] ?? '') === 'PRSTUDIO_UC_Local_Capabilities::execute';
-    if ($localRegistry) {
-        demand(!empty($route['compiled']) && $route['executor_lane'] === 'local_core'
-            && $route['action'] === substr($id, strlen('local.')) && $route['read_only'] === $contract['read_only'],
-            "Advertised Local capability must resolve to the original action: $id");
-        $inDomain = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$id,'operation_kind'=>'capability','domain'=>'local']);
-        $wrongDomain = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$id,'operation_kind'=>'capability','domain'=>'browser']);
-        $readRequest = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$id,'operation_kind'=>'capability','read_only'=>true]);
-        demand(($inDomain['action'] ?? null) === $route['action'] && empty($wrongDomain['compiled'])
-            && !empty($readRequest['compiled']) === $contract['read_only'],
-            "Local domain and read-only protections must remain in force for $id");
-        continue;
-    }
     if (empty($route['compiled'])) {
         demand(in_array($route['error'] ?? null, ['mutation_target_required','filesystem_arguments_required'], true),
             "Advertised capability is not routable: $id");
@@ -331,9 +326,9 @@ foreach ($expected as $id => $cap) {
     demand($native['count'] === (($cap['source']['kind'] ?? '') === 'native' ? 1 : 0), "Search native filter differs for $id");
     demand($native['total_capabilities'] === count($expected), "Wrong search count for $id");
 }
-$normalized = $find(['query'=>'  LOCAL.SKILL.LIST  ', 'limit'=>1]);
-demand(($normalized['items'][0]['id'] ?? null) === 'local.skill.list', 'Exact search lost case or whitespace normalization');
+$normalized = $find(['query'=>'  AGENCY.STATUS  ', 'limit'=>1]);
+demand(($normalized['items'][0]['id'] ?? null) === 'agency.status', 'Exact search lost case or whitespace normalization');
 require_once $root . '/includes/class-prstudio-uc-complete-runtime-registry.php';
-$semantic = $find(['query'=>'local filesystem read', 'limit'=>5]);
+$semantic = $find(['query'=>'browser screenshot capture', 'limit'=>5]);
 demand(!empty($semantic['items']) && $semantic['source'] === 'unified-operation-index-v1', 'Semantic query lost the operation index');
 printf("PASS exact discovery for %d capability IDs, filters, annotations and semantic search\n", count($expected));

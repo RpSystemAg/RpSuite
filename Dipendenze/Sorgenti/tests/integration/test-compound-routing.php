@@ -29,40 +29,30 @@ $root = $argv[1];
 require $root . '/includes/class-prstudio-uc-command-compiler.php';
 require $root . '/includes/class-prstudio-uc-mcp-v5.php';
 
-$local_path = 'C:/fixture/benvenuto-è.csv';
-$local_args = ['path'=>$local_path, 'offset'=>17, 'max_bytes'=>128, 'encoding'=>'base64'];
+// The retired workstation plane must fail before compilation or any side effect.
+$legacy_args = ['path'=>'fixture.csv', 'offset'=>17, 'max_bytes'=>128, 'encoding'=>'base64'];
+$rejected_requests = [];
 foreach (['', 'tool'] as $operation_kind) {
-    $read = PRSTUDIO_UC_Command_Compiler::compile([
-        'operation'=>'local.fs.read', 'operation_kind'=>$operation_kind, 'args'=>$local_args,
-    ]);
-    check_compound(($read['kind'] ?? '') === 'local_core' && ($read['action'] ?? '') === 'local.fs.read'
-        && ($read['read_only'] ?? false) && ($read['arguments'] ?? null) === $local_args,
-        'public Local read preserves owner, path, byte cursor and encoding (' . ($operation_kind ?: 'inferred') . ')');
+    $rejected_requests[] = ['operation'=>'local.fs.read', 'operation_kind'=>$operation_kind, 'args'=>$legacy_args];
 }
 foreach (['local.status','local.fs.stat','local.fs.hash','local.fs.list','local.fs.find',
     'local.fs.watch.list','local.fs.watch.poll','local.archive.inspect','local.analysis.file'] as $operation) {
-    $route = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>$operation]);
-    check_compound(($route['action'] ?? '') === $operation && ($route['read_only'] ?? false),
-        $operation . ' resolves to the native read even during bridge classification');
+    $rejected_requests[] = ['operation'=>$operation];
 }
-$wrong_domain = PRSTUDIO_UC_Command_Compiler::compile(['domain'=>'wordpress', 'operation'=>'local.fs.read', 'args'=>$local_args]);
-check_compound(empty($wrong_domain['compiled']), 'an explicit WordPress owner cannot dispatch a Local read');
-$unknown = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>'local.fs.unknown', 'operation_kind'=>'tool']);
-check_compound(empty($unknown['compiled']), 'the exact Local tool route does not accept arbitrary opcodes');
-$write = PRSTUDIO_UC_Command_Compiler::compile(['operation'=>'local.fs.write', 'operation_kind'=>'tool', 'read_only'=>true]);
-check_compound(empty($write['compiled']), 'the exact Local read route cannot classify a write as a read');
-
-$batch = PRSTUDIO_UC_Command_Compiler::compile([
-    'domain'=>'local', 'entity'=>'filesystem', 'operation'=>'local.fs.read_many',
-    'args'=>['paths'=>['C:/fixture/a.txt','C:/fixture/b.txt'], 'start_index'=>1],
-]);
-check_compound(($batch['action'] ?? '') === 'local.fs.read_many' && ($batch['read_only'] ?? false)
-    && ($batch['arguments']['start_index'] ?? null) === 1 && count($batch['arguments']['paths']) === 2,
-    'Local batch file read keeps the exact owner, page and ordered paths');
+$rejected_requests[] = ['domain'=>'wordpress', 'operation'=>'local.fs.read', 'args'=>$legacy_args];
+$rejected_requests[] = ['operation'=>'local.fs.unknown', 'operation_kind'=>'tool'];
+$rejected_requests[] = ['operation'=>'local.fs.write', 'operation_kind'=>'tool', 'read_only'=>true];
+$rejected_requests[] = ['domain'=>'local', 'entity'=>'filesystem', 'operation'=>'local.fs.read_many',
+    'args'=>['paths'=>['a.txt','b.txt'], 'start_index'=>1]];
 foreach (['start','results','list','cancel'] as $step) {
-    $operation = "local.fs.search.{$step}";
-    $local = PRSTUDIO_UC_Command_Compiler::compile(['domain'=>'local', 'entity'=>'filesystem', 'operation'=>$operation]);
-    check_compound(($local['action'] ?? '') === $operation && ($local['read_only'] ?? false), 'Local search route ' . $step . ' keeps the exact action');
+    $rejected_requests[] = ['domain'=>'local', 'entity'=>'filesystem', 'operation'=>"local.fs.search.{$step}"];
+}
+foreach ($rejected_requests as $request) {
+    $route = PRSTUDIO_UC_Command_Compiler::compile($request);
+    check_compound(empty($route['compiled']) && ($route['error'] ?? '') === 'unsupported_execution_domain'
+        && ($route['executed'] ?? null) === false && ($route['mutated'] ?? null) === false
+        && PRSTUDIO_UC_Execution_Gateway::$calls === [],
+        'retired operation rejected without effects: ' . $request['operation']);
 }
 
 $run = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'execute_compiled_command');
