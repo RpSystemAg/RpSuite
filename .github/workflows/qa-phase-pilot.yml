@@ -1,0 +1,48 @@
+name: Real QA phase pilot
+on:
+  workflow_dispatch:
+  push:
+    branches: [RpConnectorSystem]
+    paths:
+      - '.github/workflows/qa-phase-pilot.yml'
+      - 'Dipendenze/QA/control/phase_pilot.*'
+permissions:
+  contents: read
+jobs:
+  pilot:
+    if: github.ref == 'refs/heads/RpConnectorSystem'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    services:
+      mariadb:
+        image: mariadb:11.8.8@sha256:24e76fcec8c003a0362d0dd53f4806e7e79458d7fdeaf47437760e19496f5a9c
+        env:
+          MARIADB_ROOT_PASSWORD: qa-disposable-root
+          MARIADB_DATABASE: rpsuite_fixture
+          MARIADB_USER: rpsuite_fixture
+          MARIADB_PASSWORD: qa-disposable-fixture
+        ports:
+          - 39473:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify PHP dependencies
+        run: |
+          if ! /usr/bin/php8.3 -r 'foreach(["mysqli","curl","dom","mbstring","zip","gd","intl","pdo_mysql"] as $e)if(!extension_loaded($e))exit(1);'; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends php8.3-cli php8.3-mysql php8.3-curl php8.3-xml php8.3-mbstring php8.3-zip php8.3-gd php8.3-intl
+          fi
+          /usr/bin/php8.3 -l Dipendenze/QA/control/phase_pilot.php
+      - name: Actual compiled phase execution and filesystem readback
+        run: python3 -B Dipendenze/QA/control/phase_pilot.py --work "$RUNNER_TEMP/qa-phase-work" --out "$RUNNER_TEMP/qa-phase-pilot" --per-family 16
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: real-phase-pilot
+          path: ${{ runner.temp }}/qa-phase-pilot/
+          retention-days: 30
+          if-no-files-found: error

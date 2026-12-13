@@ -1,0 +1,107 @@
+<?php
+declare(strict_types=1);
+// Real packaged WordPress. No stubs or replacement of production classes.
+if(PHP_SAPI!=='cli'||$argc!==3)exit(2);
+require $argv[1];
+if(wp_get_environment_type()!=='local'||DB_NAME!=='rpsuite_fixture'||DB_HOST!=='127.0.0.1:39473'||!in_array(wp_parse_url(home_url(),PHP_URL_HOST),['localhost','127.0.0.1'],true))throw new RuntimeException('fixture fence');
+wp_set_current_user((int)get_user_by('login','qaadmin')->ID);
+$plan=json_decode(file_get_contents($argv[2]),true,512,JSON_THROW_ON_ERROR);
+$flow=new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class,'execute_flow');
+$auth=['client_id'=>'phase-pilot-'.wp_generate_uuid4(),'scope'=>'prstudio.read prstudio.write','scopes'=>['wp_ai_bridge.read','wp_ai_bridge.write']];
+$root='wp-content/qa-phase-pilot-'.wp_generate_uuid4();
+$abs=ABSPATH.$root;
+if(!mkdir($abs,0700))throw new RuntimeException('fixture directory');
+$failed=0;
+function canonicalize($x){
+    if(is_array($x)){
+        if(!array_is_list($x))ksort($x,SORT_STRING);
+        foreach($x as &$v)$v=canonicalize($v);
+        unset($v);
+    }elseif(is_object($x)){
+        $v=get_object_vars($x);ksort($v,SORT_STRING);
+        foreach($v as &$y)$y=canonicalize($y);unset($y);
+        return (object)$v;
+    }
+    return $x;
+}
+function phase_hash(array $raw):string{
+    // PHP's associative decoder loses empty-object identity. The source
+    // workflow schema explicitly defines these fields as objects.
+    foreach(['arguments','failure','success','retry','timeout'] as $k){
+        if(array_key_exists($k,$raw)&&$raw[$k]===[])$raw[$k]=(object)[];
+    }
+    return hash('sha256',json_encode(canonicalize($raw),JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR));
+}
+function payloads($node,$fields,&$out):void{
+    if(!is_array($node))return;
+    if(!array_diff($fields,array_keys($node)))$out[]=$node;
+    foreach($node as $child)if(is_array($child))payloads($child,$fields,$out);
+}
+function payload($node,$fields):?array{
+    $hits=[];payloads($node,$fields,$hits);
+    return count($hits)===1?$hits[0]:null;
+}
+function error_code($x):?string{
+    if(is_wp_error($x))return $x->get_error_code();
+    if(!is_array($x))return null;
+    return $x['results'][0]['error']['code']??$x['results'][0]['outcome']['reason']??$x['error']['code']??null;
+}
+try{
+    foreach($plan['phases'] as $entry){
+        $cap=$entry['name'];$key=$entry['key'];$id=$entry['workflow'];$ord=$entry['ordinal'];$pid=$entry['phase_id'];
+        $token=substr(hash('sha256',$key),0,24);
+        $rel=$root.'/'.$token.'.txt';$file=ABSPATH.$rel;
+        $content="line-one\nneedle-".$token."\nline-three\n";
+        if(file_put_contents($file,$content)!==strlen($content))throw new RuntimeException('fixture write');
+        $before=hash_file('sha256',$file);
+        $execution=false;$oracle=false;$err=null;$definition=null;$args=[];
+        $start=microtime(true);
+        try{
+            $workflow=PRSTUDIO_UC_Enterprise_Workflows::get($id);
+            $raw=$workflow['phases'][$ord]??null;
+            if(!is_array($raw)||$raw['id']!==$pid||$raw['capability']!==$cap||$raw['read_only']!==true||!empty($raw['mutation'])||!empty($raw['destructive']))throw new RuntimeException('phase identity or unsafe classification');
+            $definition=phase_hash($raw);
+            if($definition!==$entry['definition_sha256'])throw new RuntimeException('phase definition differs');
+            if($cap==='legacy.content-seo.global-search.search-files'){
+                $args=['path'=>$rel,'search'=>'needle-'.$token,'extensions'=>['txt'],'limit'=>5];
+            }elseif($cap==='legacy.data-storage.files-manage.read'){
+                $args=['path'=>$rel,'offset'=>0,'length'=>strlen($content)];
+            }elseif($cap==='legacy.data-storage.files-manage.audit-verify'){
+                // The prerequisite is an actual audit_start, not a forged audit.
+                $created=PRSTUDIO_UC_Execution_Gateway::execute(['capability'=>'legacy.data-storage.files-manage.audit-start','arguments'=>['path'=>$rel],'execution_mode'=>'sync','_owner_client_id'=>$auth['client_id']]);
+                $audit=payload($created,['audit_id','root','files']);
+                if(!$audit||!is_string($audit['audit_id'])||$audit['audit_id']===''||($created['ok']??false)!==true)throw new RuntimeException('audit_start failed');
+                $args=['audit_id'=>$audit['audit_id']];
+            }else throw new RuntimeException('unreviewed capability');
+            $compiled=PRSTUDIO_UC_Enterprise_Workflows::compile($id,[],[$pid=>$args]);
+            $step=$compiled['phases'][$ord]??null;
+            if(!is_array($step)||$step['execution_contract_id']!==$id.':'.$pid||$step['capability']!==$cap||$step['arguments']!==$args)throw new RuntimeException('selected phase compile mismatch');
+            PRSTUDIO_UC_Execution_Guard::enter(['read_only'=>true]);
+            try{$result=$flow->invoke(null,['steps'=>[$step],'idempotency_key'=>'qa-phase-'.$token,'_r89_phase_offset'=>$ord],$auth);}
+            finally{PRSTUDIO_UC_Execution_Guard::leave();}
+            $row=is_array($result)?($result['results'][0]??[]):[];
+            $execution=($result['ok']??false)===true&&($result['terminal']??false)===true&&($row['ok']??false)===true&&($row['execution_contract_id']??null)===$id.':'.$pid&&($row['phase_id']??null)===$pid&&($row['name']??null)===$cap;
+            $value=$row['result']??[];
+            if($cap==='legacy.content-seo.global-search.search-files'){
+                $v=payload($value,['query','matches','next_cursor']);
+                $oracle=is_array($v)&&$v['query']==='needle-'.$token&&$v['next_cursor']===null&&$v['matches']===[['path'=>$rel,'line'=>2,'excerpt'=>'needle-'.$token]];
+            }elseif($cap==='legacy.data-storage.files-manage.read'){
+                $v=payload($value,['content','sha256','page_sha256','complete']);
+                $oracle=is_array($v)&&$v['content']===$content&&$v['sha256']===$before&&$v['page_sha256']===$before&&$v['complete']===true&&$v['path']===$rel;
+            }else{
+                $v=payload($value,['audit_id','added','removed','changed','verified']);
+                $oracle=is_array($v)&&$v['audit_id']===$args['audit_id']&&$v['added']===[]&&$v['removed']===[]&&$v['changed']===[]&&$v['verified']===true;
+            }
+            $err=$execution?null:error_code($result);
+        }catch(Throwable $e){$err=get_class($e).': '.$e->getMessage();}
+        $unchanged=is_file($file)&&hash_file('sha256',$file)===$before;
+        $pass=$execution&&$oracle&&$unchanged;
+        if(!$pass)$failed++;
+        echo 'QA_PHASE_PILOT ',json_encode(['key'=>$key,'phase_id'=>$pid,'capability'=>$cap,'definition_sha256'=>$definition,'execution_ok'=>$execution,'independent_oracle_ok'=>$oracle,'no_file_mutation'=>$unchanged,'error'=>$err,'input_sha256'=>hash('sha256',json_encode($args,JSON_THROW_ON_ERROR)),'fixture_sha256'=>$before,'elapsed_ms'=>round(1000*(microtime(true)-$start),3)],JSON_THROW_ON_ERROR),PHP_EOL;
+        if(is_file($file))unlink($file);
+    }
+}finally{
+    foreach(glob($abs.'/*.txt')?:[] as $file)unlink($file);
+    rmdir($abs);
+}
+exit($failed?1:0);
