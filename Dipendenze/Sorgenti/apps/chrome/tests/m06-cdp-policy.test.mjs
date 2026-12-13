@@ -27,6 +27,8 @@ const reads = [
 const unsafe = [
   'Runtime.evaluate',
   'Runtime.callFunctionOn',
+  'Runtime.getHeapUsage',
+  'HeapProfiler.takeHeapSnapshot',
   'Page.navigate',
   'Page.captureScreenshot',
   'Page.addScriptToEvaluateOnNewDocument',
@@ -65,6 +67,8 @@ test('M06 specialized internal lane remains functional', () => {
   for (const method of ['Input.dispatchMouseEvent','Runtime.evaluate','Page.captureScreenshot','Fetch.enable','Emulation.setDeviceMetricsOverride']) {
     assert.equal(validateCdpCommand(method, {}, 'internal').ok, true, 'internal regression '+method);
   }
+  assert.equal(validateCdpCommand('Runtime.getHeapUsage', {}, 'internal').ok, false);
+  assert.equal(validateCdpCommand('HeapProfiler.takeHeapSnapshot', {}, 'internal').ok, false);
 });
 
 test('raw text insertion is rejected with an exact typed route and cannot be retried as raw CDP', () => {

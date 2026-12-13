@@ -24,7 +24,7 @@
   "locator_semantics": "CDP-first Browser Engine is authoritative for browser registry actions; official Playwright is compatibility-only and never selected automatically.",
   "extension_version": "2.0.31",
   "wordpress_companion_version": "2.0.35",
-  "native_session_contract": "Verify the loopback endpoint and exact native session. When hello_ack_version=1 is negotiated, confirm the profile, session, extension and connection epoch before accepting commands.",
+  "browser_session_contract": "Verify the paired WordPress executor, authorized tab binding and current job lease.",
   "executor_source_scope": [
     "manifest.json",
     "service-worker-bootstrap.js",
@@ -33,7 +33,13 @@
     "chat-continuation-watch.js",
     "lib/chat-continuation.js",
     "lib/chat-continuation-page.js",
-    "lib/rp-playwright-extension-bridge.js",
+    "lib/browser-evidence.js",
+    "lib/cdp-dom-primitives.js",
+    "lib/heap-usage.js",
+    "lib/network-diagnostics.js",
+    "lib/policy.js",
+    "lib/protocol.js",
+    "lib/screenshot-comparison.js",
     "lib/bridge-cdp-policy.js",
     "sidepanel.js"
   ],
@@ -44,7 +50,6 @@
     "test_scope": "local candidate; 9 targeted, 186 regression, 52 Chrome 157 and 52 Chrome 158 isolated E2E passed; live pairing and browser smoke pending"
   },
   "worker_instance_id": "Optional per-worker UUIDv4, independent of the socket connection epoch.",
-  "worker_bridge_module_sha256": "5d0e96fd63ae476b86b6d4fc176762b2a4f7ea5fabc4ca73cd2fad568532f454",
   "gsc_access_fix": {
     "worker_sha256": "414d221b81170efd9fc98b3eaf423164a8c61ecced3e20357076550734e17ed7",
     "preserves_existing_tab_consent": true

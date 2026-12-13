@@ -45,15 +45,23 @@ Use these operations with prstudio_command.
 | operation | args |
 | --- | --- |
 | browser_dom | view=structure, tab_id, optional properties and pagination |
-| browser_computed_styles | view=matched, listeners or fonts, with tab_id and target_ref or selector |
+| browser_computed_styles | view=node for layout fragments, ARIA and control state, or matched, listeners or fonts. Pass tab_id and target_ref or selector. |
 | browser_network | view=connections or resources, tab_id and sample_ms or resource_id |
-| browser_core_web_vitals | view=runtime, tab_id and sample_ms |
-| browser_screenshot | tab_id, annotate=true for numbered PNG evidence or format=webp for ordinary capture |
+| browser_core_web_vitals | view=runtime for main-thread and timing data, or view=memory for aggregate heap trends. Pass tab_id and optional sample_ms between 250 and 3000. |
+| browser_screenshot | tab_id, annotate=true for numbered PNG evidence, format=webp for ordinary capture, or comparison for a two-capture viewport PNG comparison |
 | browser_render_environment | tab_id, temporary overrides and optional capture=true |
 | browser_inspect_pseudo_state | tab_id, target_ref or selector, and pseudo_states |
 | browser_video / browser_trace | tab_id and action=start or stop. On stop, retain the original session_id when supplied. |
 
 Read video and trace resources using the URI returned in browser_evidence_delivery from the original completed job and the same authenticated MCP binding. Confirm the declared size and SHA-256 against the bytes read.
+
+When several paired executors are eligible, use the device ID from browser discovery and retain it with the tab ID across all jobs. Tab IDs are specific to one browser. If a browser action opens a second tab, record its device ID, tab ID and purpose. Resume the original tab using its saved pair of IDs.
+
+For visual comparison, call `browser_screenshot` with `comparison:{"mode":"baseline"}`. Read `pixelComparison.reference` on the completed job. After the authorized interaction, call the same operation on the same tab and origin with `comparison:{"mode":"compare","reference":"<baseline UUID>"}`. Keep the viewport, scale and device pixel ratio fixed. Inspect `pixelComparison.available` and `changedFraction` alongside the original image blocks. The baseline expires after five minutes. A pixel change can come from animation or unrelated rendering, so require a separate check of the effect requested by the user.
+
+For an authorized click, double-click, fill, key press or scroll, add `profile_interaction:true` to that action's args. Read `interactionPerformance.elapsedMs` and `metricDeltas` from the same completed action. The scope includes the action and available effect readback. A changed document or unavailable sample leaves the original action receipt authoritative. For structural before/after comparison, take separate `browser_dom` or `browser_accessibility` observations using the same scope. Use `observe_after:true` for one bounded post-action DOM readback when the lane allows it. Aggregate memory trends include normal garbage collection and activity in the isolate. Use repeated controlled measurements before attributing growth to a particular interaction.
+
+If repeated observations show the same target, state and error, check the last action receipt for dispatch and effect. For an obscured control, inspect or dismiss the specific overlay using an authorized action. For a changing page, wait for the relevant state or navigation. If dispatch occurred or may have occurred, inspect the effect before issuing another mutation. Escalate when the next valid step depends on user input or authentication.
 
 For a browser interaction, first bind a suite-owned tab and its lane. Use `browser_observation_bundle` with `include_screenshot:true` for rendered evidence and visible controls. If the page has a loading view, overlay or closed search control, wait for the relevant readiness signal or open the observed control, then observe again before typing. For sensitive or authenticated pages, keep operations in the existing authorized browser lane.
 

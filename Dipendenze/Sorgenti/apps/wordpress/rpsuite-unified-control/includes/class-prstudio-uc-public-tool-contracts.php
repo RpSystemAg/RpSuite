@@ -113,7 +113,7 @@ final class PRSTUDIO_UC_Public_Tool_Contracts {
 
             case 'browser_screenshot':
                 self::merge_property( $input, 'format', array(
-                    'enum' => array( 'auto', 'png', 'jpeg' ),
+                    'enum' => array( 'auto', 'png', 'jpeg', 'webp' ),
                     'default' => 'auto',
                     'description' => 'Image encoding. auto chooses a safe format; quality applies only when JPEG is used.',
                 ) );

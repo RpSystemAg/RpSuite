@@ -3,16 +3,16 @@
   "delivery": "chat-handoff-predispatch-recovery",
   "files": {
     "BUILD-INFO.json": {
-      "size": 2664,
-      "sha256": "a32fa6cbe9090142109325914b2cc9f07a5425562fdd34a36b94237e864f15d4"
+      "size": 2623,
+      "sha256": "b2e35f5cfbf9265a9b22a6331c7fef6c56f29e5fb75cccbed9ef58336db8d801"
     },
     "CHANGELOG.md": {
       "size": 28114,
       "sha256": "b706bbff70d26345fcec52bc2ea69000560764d0eb686e0435514c8b9df008ba"
     },
     "COMPONENT-MANIFEST.json": {
-      "size": 77341,
-      "sha256": "fc5d6c4f72793b20aa80c1fc55c08adc861b606af87a7749831ebde66ec48d5b"
+      "size": 77656,
+      "sha256": "332355cfbcdccd0220d7cf58255bbb4daf01a9acc3615230510629b798a381a6"
     },
     "LICENSE": {
       "size": 1077,
@@ -1395,8 +1395,8 @@
       "sha256": "6e179948300e899279f5c722c2d85a030e9d60773b8076e78a693e3d979a4c08"
     },
     "lib/cdp-dom-primitives.js": {
-      "size": 12619,
-      "sha256": "5c2f7db94a61cef2bceb3e2760686240cc73c77bbbf2d126b2e2a359677e76e5"
+      "size": 16501,
+      "sha256": "39c35bb647aadd376c896fdb0a4075a47efec76694fb544e975f23cf4f2bdaa9"
     },
     "lib/cdp-first-engine.js": {
       "size": 8711,
@@ -1445,6 +1445,10 @@
     "lib/gsc-session.js": {
       "size": 7771,
       "sha256": "5200a1684e45a7bfedc18af666d96c583727fbf083aa37ed738265e79563c709"
+    },
+    "lib/heap-usage.js": {
+      "size": 1096,
+      "sha256": "a393420e20f6ffd52f10a2fd82622ca0c2ec7b568b69b1c051fe1531cb8d32df"
     },
     "lib/horizon-stability.js": {
       "size": 4766,
@@ -1523,8 +1527,8 @@
       "sha256": "efc400d092cdbbcda58088468d18f93c0db7c4828eefa16cec68651217ab546d"
     },
     "lib/protocol.js": {
-      "size": 45691,
-      "sha256": "ab0e3e759a8f894fcb4d2cf718c8bd10b2c420aae395980f3783699646fe30c4"
+      "size": 45720,
+      "sha256": "5a874f2becafc5897bcf1ebce9e3e0cdd1514d7c51e59007c35a83e3c0d0a7c7"
     },
     "lib/reconnect-backoff.js": {
       "size": 2666,
@@ -1565,6 +1569,10 @@
     "lib/screenshot-candidates.js": {
       "size": 3522,
       "sha256": "3c47fde03652014c114cf01c3ec2b5c07d0df98e7c9c91af2659df78a7a73c2a"
+    },
+    "lib/screenshot-comparison.js": {
+      "size": 5827,
+      "sha256": "cbbfc4a736f9881ce98deb000db474c21b74ee0f7f2fa3507c8494979957ab3e"
     },
     "lib/semantic-observations.js": {
       "size": 3870,
@@ -1631,8 +1639,8 @@
       "sha256": "5cf0fac76e0d5e7dbafddd826af0c7d44ae60232aedc32e766f660b208be2f0a"
     },
     "service-worker.js": {
-      "size": 755389,
-      "sha256": "fe1ce8b01d6164196f00e7d66152f6af6d98988c83571de358ab0f0623708bac"
+      "size": 762812,
+      "sha256": "47c501b2a7a297d2c9a1730f8037ec24c527c572ff0f9b446bc4df9319533835"
     },
     "sidepanel.css": {
       "size": 3583,

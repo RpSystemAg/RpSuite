@@ -51,6 +51,10 @@ function serveBaselineArtifact(req, res) {
 const ext=process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(__dirname,'..');
 const scratch=path.resolve(process.env.RPSUITE_TEST_WORK || 'work/e2e');fs.mkdirSync(scratch,{recursive:true});
 const fixture=path.join(scratch,'extension');fs.cpSync(ext,fixture,{recursive:true});
+const sourceScope = JSON.parse(fs.readFileSync(path.join(fixture,'BUILD-INFO.json'),'utf8')).executor_source_scope;
+const runtimeSha256 = Object.fromEntries(sourceScope.map(file => [
+  file, require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(fixture,file))).digest('hex'),
+]));
 fs.writeFileSync(path.join(fixture, 'worker-lifecycle-fixture.html'), '<!doctype html><title>Fixture</title>');
 const manifest=JSON.parse(fs.readFileSync(path.join(fixture,'manifest.json'),'utf8'));delete manifest.content_scripts;fs.writeFileSync(path.join(fixture,'manifest.json'),JSON.stringify(manifest));
 if(process.env.RPSUITE_TEST_NO_SELECTOR_RECOVERY==='1'){const p=path.join(fixture,'service-worker.js');fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace('attempt < 2','attempt < 1'))}
@@ -226,6 +230,36 @@ if (pixelOnly) await check('offscreen region delivers exact visible pixels and d
   assert.deepEqual(observed.colors, [[19,81,143,255],[181,57,23,255]]);
   fs.writeFileSync(path.join(scratch,'pixel-grid.png'), Buffer.from(observed.screenshot.dataUrl.split(',')[1], 'base64'));
 });
+if (pixelOnly) await check('screenshot comparison measures real viewport changes and rejects another MCP owner', async () => {
+  const origin=new URL(url).origin;
+  const runComparison=(comparison, owner='a'.repeat(64), extra={})=>worker.evaluate(async ({tabId,origin,comparison,owner,extra})=>{
+    await chrome.storage.local.set({prstudioConfig:{apiBase:origin, siteUrl:origin, deviceKey:'fixture'}});
+    const args={tab_id:tabId,comparison,...extra};
+    const [step]=testEngine.actionToSteps('playwright_screenshot_page',args);
+    try {
+      return await testEngine.executeStep({tabId,arguments:{_mcp_owner_hash:owner,read_only:true}},step);
+    } catch (error) {
+      return {code:error.code};
+    }
+  },{tabId,origin,comparison,owner,extra});
+  await page.evaluate(()=>{
+    document.body.innerHTML='<div id="comparison-color" style="position:fixed;inset:0;background:#184982"></div>';
+  });
+  const baseline=await runComparison({mode:'baseline'});
+  assert.equal(baseline.pixelComparison?.available,true,JSON.stringify(baseline));
+  assert.equal(baseline.artifact?.verified,true,JSON.stringify(baseline.artifact));
+  const args={mode:'compare',reference:baseline.pixelComparison.reference};
+  const same=await runComparison(args);
+  assert.equal(same.pixelComparison?.changedFraction,0,JSON.stringify(same));
+  const foreign=await runComparison(args,'b'.repeat(64));
+  assert.equal(foreign.code,'screenshot_comparison_reference_unavailable',JSON.stringify(foreign));
+  assert.equal((await runComparison(args,undefined,{full_page:true})).code,'screenshot_comparison_viewport_only');
+  await page.evaluate(()=>{document.querySelector('#comparison-color').style.background='#c47c21';});
+  const changed=await runComparison(args);
+  assert.equal(changed.pixelComparison?.available,true,JSON.stringify(changed));
+  assert.ok(changed.pixelComparison.changedFraction > 0.99,JSON.stringify(changed.pixelComparison));
+  assert.equal(changed.pixelComparison.actionEffectVerified,false);
+});
 if (transferOnly) await check('pause and resume preserve complete binary download and its original handle',async()=>{
   const r=await profile('downloads','start',{url:url+'transfer-artifact',filename:'risultato-è-β.bin'});
   const id=r.result.download_id;
@@ -386,8 +420,8 @@ if (environmentOnly) await check('runtime sample observes a real main-thread lon
   const performance = sampleMs => worker.evaluate(({tabId,sampleMs}) => testEngine.executeStep({tabId,arguments:{}},
     {type:'core_web_vitals',tabId,view:'runtime',sampleMs}), {tabId,sampleMs});
   await assert.rejects(performance(249), /runtime sample between 250 and 3000/);
-  const sampling = performance(1200);
-  await wait(300);
+  const sampling = performance(2200);
+  await wait(650);
   await page.evaluate(() => {
     setTimeout(() => {
       const until = performance.now() + 110;
@@ -401,6 +435,61 @@ if (environmentOnly) await check('runtime sample observes a real main-thread lon
   assert.ok(result.durationDeltasMs.TaskDuration >= 70, JSON.stringify(result.durationDeltasMs));
   assert.equal(result.mainThread.supported,true);
   assert.ok(result.mainThread.tasks.some(task => task.durationMs >= 75), JSON.stringify(result.mainThread));
+});
+if (environmentOnly) await check('interaction profiling measures the native action without dispatching it twice', async () => {
+  await page.evaluate(() => {
+    const button = document.createElement('button');
+    button.id = 'interaction-profile';
+    button.textContent = 'Measure interaction';
+    document.body.prepend(button);
+    button.addEventListener('click', () => {
+      button.dataset.clicks = String(Number(button.dataset.clicks || 0) + 1);
+      const deadline = performance.now() + 85;
+      while (performance.now() < deadline) { /* Synthetic event workload. */ }
+    });
+  });
+  const result = await worker.evaluate(async tabId => {
+    const args = {tab_id:tabId,selector:'#interaction-profile',profile_interaction:true};
+    const [step] = testEngine.actionToSteps('playwright_click', args);
+    return testEngine.executeStepWithRetry({tabId,arguments:args,taskId:'interaction-performance-fixture'},step);
+  }, tabId);
+  const measurement = result.interactionPerformance;
+  assert.equal(measurement.status,'available',JSON.stringify(result));
+  assert.equal(measurement.scope,'action_and_effect_readback');
+  assert.ok(measurement.elapsedMs >= 75,JSON.stringify(measurement));
+  assert.ok(measurement.metricDeltas.ScriptDurationMs >= 70,JSON.stringify(measurement));
+  assert.equal(await page.evaluate(() => document.getElementById('interaction-profile').dataset.clicks),'1');
+});
+if (environmentOnly) await check('heap diagnostics observe real retained allocation as aggregate bytes and reject navigation', async () => {
+  const memory = sampleMs => worker.evaluate(({tabId,sampleMs}) => testEngine.executeStep({tabId,arguments:{}},
+    {type:'core_web_vitals',tabId,view:'memory',sampleMs}), {tabId,sampleMs});
+  await assert.rejects(memory(249), /memory sample between 250 and 3000/);
+  const baseline = await memory(250);
+  await page.evaluate(() => {
+    // Dense JavaScript arrays allocate inside the V8 heap, not ArrayBuffer backing storage.
+    globalThis.fixtureHeapRetention = Array.from({length:8}, () => Array(1 << 20).fill('FIXTURE_RETAINED_TEXT'));
+  });
+  try {
+    const result = await memory(250);
+    assert.equal(result.scope,'target_v8_and_renderer');
+    assert.equal(result.samples.length,5);
+    assert.equal(result.summary.jsUsedBytes.readings,5);
+    assert.ok(result.summary.nodes.minimum > 0);
+    assert.ok(result.samples.at(-1).elapsedMs >= 225, JSON.stringify(result));
+    assert.ok(result.summary.jsUsedBytes.minimum > baseline.summary.jsUsedBytes.peak + 16 * 1024 * 1024);
+    assert.equal(result.retainerPathsAvailable,false);
+    assert.doesNotMatch(JSON.stringify(result),/FIXTURE_RETAINED_TEXT/);
+  } finally {
+    await page.evaluate(() => delete globalThis.fixtureHeapRetention);
+  }
+  const interrupted = assert.rejects(memory(1200), /document changed during memory sampling/);
+  await wait(300);
+  try {
+    await page.goto(url + '?heap-diagnostic-new-document=1');
+    await interrupted;
+  } finally {
+    await page.goto(url);
+  }
 });
 if (connectionsOnly) await check('connection diagnostics count WebSocket and SSE while suppressing payloads', async () => {
   await call('dom_snapshot', {selector:'h1'});
@@ -468,6 +557,56 @@ if (inspectionOnly) await check('live CDP inspection reports exact closed-shadow
   assert.equal(hovered.forcedPseudoRestored, true);
   assert.equal(hasHoverRule(hovered), true, JSON.stringify(hovered));
   assert.equal(hasHoverRule(await inspect('matched', ['--probe-state'])), false);
+});
+if (inspectionOnly) await check('node inspection bounds inline fragments and reads closed-shadow ARIA and native control state', async () => {
+  const expected = await page.evaluate(() => {
+    const external = document.createElement('span');
+    external.id = 'external-inspection-label';
+    const host = document.createElement('div');
+    host.style.width = '200px';
+    document.body.append(external, host);
+    const root = host.attachShadow({mode:'closed'});
+    root.innerHTML = '<span id="internal-inspection-label">Local label</span>' +
+      '<span id="inspection-node-fragments" role="checkbox" aria-checked="mixed" aria-expanded="false" ' +
+      'aria-label="api_key=syntheticAriaSecret" aria-labelledby="internal-inspection-label external-inspection-label" ' +
+      'style="font-size:12px; opacity:0.75"></span>' +
+      '<input id="inspection-node-checked" type="checkbox" value="sensitive-control-value" checked hidden>' +
+      '<select><option id="inspection-node-option" selected>Option</option></select>';
+    const span = root.querySelector('#inspection-node-fragments');
+    for (let index = 0; index < 40; index++) span.append('Text', document.createElement('br'));
+    root.querySelector('#inspection-node-checked').indeterminate = true;
+    const rect = span.getBoundingClientRect();
+    return {fragmentCount:span.getClientRects().length, bounds:[rect.x,rect.y,rect.width,rect.height]};
+  });
+  const inspect = (selector, properties = []) => worker.evaluate(({tabId,selector,properties}) => testEngine.executeStep(
+    {tabId,arguments:{read_only:true}}, {type:'computed_styles',selector,view:'node',properties}
+  ), {tabId,selector,properties});
+  const result = await inspect('#inspection-node-fragments', ['opacity','font-size']);
+  assert.equal(result.scope, 'exact_node');
+  assert.equal(result.layout.coordinateSpace, 'frame_css_viewport');
+  const {x,y,width,height} = result.layout.bounds;
+  assert.deepEqual([x,y,width,height], expected.bounds);
+  assert.equal(result.layout.fragmentCount, expected.fragmentCount);
+  assert.equal(result.layout.fragments.length, 32);
+  assert.equal(result.layout.truncated, true);
+  assert.deepEqual(result.styles, {opacity:'0.75','font-size':'12px'});
+  assert.equal(result.aria.role, 'checkbox');
+  assert.equal(result.aria.states['aria-checked'], 'mixed');
+  assert.equal(result.aria.states['aria-expanded'], 'false');
+  assert.deepEqual(result.aria.relationships['aria-labelledby'].references, [
+    {id:'internal-inspection-label',resolvedInTreeScope:true},
+    {id:'external-inspection-label',resolvedInTreeScope:false}
+  ]);
+  assert.doesNotMatch(JSON.stringify(result), /syntheticAriaSecret/);
+  assert.equal(result.controlState.checked, null);
+  const hidden = await inspect('#inspection-node-checked');
+  assert.equal(hidden.layout.fragmentCount, 0);
+  assert.deepEqual(hidden.layout.fragments, []);
+  assert.equal(hidden.controlState.checked, true);
+  assert.equal(hidden.controlState.indeterminate, true);
+  assert.doesNotMatch(JSON.stringify(hidden), /sensitive-control-value/);
+  assert.equal((await inspect('#inspection-node-option')).controlState.selected, true);
+  await assert.rejects(inspect('#inspection-node-fragments', ['background-image']), /supported node inspection style property/);
 });
 if (inspectionOnly) await check('DOM structure reports layout and closed roots, and rejects stale pagination', async () => {
   const snapshot = options => worker.evaluate(({tabId,options}) => testEngine.executeStep({tabId,arguments:{}},
@@ -560,6 +699,31 @@ if (inspectionOnly) await check('CDP emits decodable WebP and supports JPEG qual
   assert.equal(jpeg.quality,0);
   assert.match(jpeg.data,/^data:image\/jpeg;base64,/);
   assert.deepEqual([jpeg.width,jpeg.height],[96,72]);
+});
+if (inspectionOnly) await check('node inspection reports frame-local CSS coordinates for an out-of-process iframe', async () => {
+  const source = url.replace('127.0.0.1','localhost') + 'oopif';
+  await page.evaluate(src => {
+    const frame = document.createElement('iframe');
+    frame.style.cssText = 'position:fixed;left:160px;top:80px;';
+    frame.src = src;
+    document.body.append(frame);
+  }, source);
+  const selector = '#oopif-button';
+  const found = await worker.evaluate(({tabId,selector}) => testEngine.waitForCdpSelector(tabId,{selector,timeoutMs:5000}), {tabId,selector});
+  assert.ok(found.element.cdpSessionId);
+  const expected = await worker.evaluate(async ({tabId,sessionId}) => {
+    const reply = await chrome.debugger.sendCommand({tabId,sessionId},'Runtime.evaluate',{
+      expression:'document.querySelector("#oopif-button").getBoundingClientRect().toJSON()', returnByValue:true
+    });
+    const {x,y,width,height} = reply.result.value;
+    return {x,y,width,height};
+  }, {tabId,sessionId:found.element.cdpSessionId});
+  const result = await worker.evaluate(({tabId,selector}) => testEngine.executeStep(
+    {tabId,arguments:{read_only:true}}, {type:'computed_styles',selector,view:'node'}
+  ), {tabId,selector});
+  assert.ok(expected.x < 160 && expected.y < 80);
+  assert.deepEqual(result.layout.bounds, expected);
+  assert.equal(result.layout.coordinateSpace, 'frame_css_viewport');
 });
 if (!chatOnly && !pixelOnly && !transferOnly && !screencastOnly && !environmentOnly && !connectionsOnly && !inspectionOnly && process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
 await check('a slow ensure_page emits a navigation timeout and removes the provisional tab', async () => {
@@ -913,7 +1077,7 @@ if(process.env.RPSUITE_TEST_SERVICES==='1') {
 }
 if (['1','only'].includes(process.env.RPSUITE_TEST_CRAWL_RESTART)) await crawlFixture.checkRecovery({check, worker, url, target, send, wait, detachWorker: () => send('Target.detachFromTarget',{sessionId}), setSession: id => { sessionId = id; }});
 console.log(JSON.stringify({browser:ctx.browser().version(),passed:results.filter(r=>r.status==='passed').length,failed:results.filter(r=>r.status==='failed').length}));
-fs.writeFileSync(path.join(scratch,'results.json'),JSON.stringify({browser:ctx.browser().version(),content_scripts_enabled:chatOnly,test_harness:chatOnly?'real_MV3_chat_continuation_fixture':process.env.RPSUITE_TEST_GOOGLE_ONLY==='1'?'real_MV3_Google_sequential':'real_MV3_with_content_scripts_disabled',production_native_host_disabled:true,runtime_sha256:Object.fromEntries(JSON.parse(fs.readFileSync(path.join(ext,'BUILD-INFO.json'),'utf8')).executor_source_scope.map(f=>[f,require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(ext,f))).digest('hex')])),results},null,2));
+fs.writeFileSync(path.join(scratch,'results.json'),JSON.stringify({browser:ctx.browser().version(),content_scripts_enabled:chatOnly,test_harness:chatOnly?'real_MV3_chat_continuation_fixture':process.env.RPSUITE_TEST_GOOGLE_ONLY==='1'?'real_MV3_Google_sequential':'real_MV3_with_content_scripts_disabled',production_native_host_disabled:true,runtime_sha256:runtimeSha256,results},null,2));
 if(results.some(r=>r.status==='failed'))process.exitCode=1;
 }finally{await ctx.close();server.close();}
 })().catch(async e=>{console.error(e);await cleanupTestBrowser();server.close();process.exitCode=1});

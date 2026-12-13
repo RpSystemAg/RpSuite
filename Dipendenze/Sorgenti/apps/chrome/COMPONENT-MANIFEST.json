@@ -1,12 +1,12 @@
 {
   "algorithm": "SHA-256",
   "component": "browser_agent",
-  "file_count": 410,
+  "file_count": 412,
   "files": [
     {
       "path": "BUILD-INFO.json",
-      "bytes": 2664,
-      "sha256": "a32fa6cbe9090142109325914b2cc9f07a5425562fdd34a36b94237e864f15d4"
+      "bytes": 2623,
+      "sha256": "b2e35f5cfbf9265a9b22a6331c7fef6c56f29e5fb75cccbed9ef58336db8d801"
     },
     {
       "path": "CHANGELOG.md",
@@ -1740,8 +1740,8 @@
     },
     {
       "path": "lib/cdp-dom-primitives.js",
-      "bytes": 12619,
-      "sha256": "5c2f7db94a61cef2bceb3e2760686240cc73c77bbbf2d126b2e2a359677e76e5"
+      "bytes": 16501,
+      "sha256": "39c35bb647aadd376c896fdb0a4075a47efec76694fb544e975f23cf4f2bdaa9"
     },
     {
       "path": "lib/cdp-first-engine.js",
@@ -1802,6 +1802,11 @@
       "path": "lib/gsc-session.js",
       "bytes": 7771,
       "sha256": "5200a1684e45a7bfedc18af666d96c583727fbf083aa37ed738265e79563c709"
+    },
+    {
+      "path": "lib/heap-usage.js",
+      "bytes": 1096,
+      "sha256": "a393420e20f6ffd52f10a2fd82622ca0c2ec7b568b69b1c051fe1531cb8d32df"
     },
     {
       "path": "lib/horizon-stability.js",
@@ -1900,8 +1905,8 @@
     },
     {
       "path": "lib/protocol.js",
-      "bytes": 45691,
-      "sha256": "ab0e3e759a8f894fcb4d2cf718c8bd10b2c420aae395980f3783699646fe30c4"
+      "bytes": 45720,
+      "sha256": "5a874f2becafc5897bcf1ebce9e3e0cdd1514d7c51e59007c35a83e3c0d0a7c7"
     },
     {
       "path": "lib/reconnect-backoff.js",
@@ -1952,6 +1957,11 @@
       "path": "lib/screenshot-candidates.js",
       "bytes": 3522,
       "sha256": "3c47fde03652014c114cf01c3ec2b5c07d0df98e7c9c91af2659df78a7a73c2a"
+    },
+    {
+      "path": "lib/screenshot-comparison.js",
+      "bytes": 5827,
+      "sha256": "cbbfc4a736f9881ce98deb000db474c21b74ee0f7f2fa3507c8494979957ab3e"
     },
     {
       "path": "lib/semantic-observations.js",
@@ -2035,8 +2045,8 @@
     },
     {
       "path": "service-worker.js",
-      "bytes": 755389,
-      "sha256": "fe1ce8b01d6164196f00e7d66152f6af6d98988c83571de358ab0f0623708bac"
+      "bytes": 762812,
+      "sha256": "47c501b2a7a297d2c9a1730f8037ec24c527c572ff0f9b446bc4df9319533835"
     },
     {
       "path": "sidepanel.css",
@@ -2063,7 +2073,7 @@
   "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "b367996d52d25d6a3e07fe6145cd56495267689617b77a1f8ff66f3b4a607c5c",
+  "tree_digest": "70c0ea748b5c449127922ce7b5bbe55d26f48666e5b555d3dff9cc5c800a883f",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.31",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

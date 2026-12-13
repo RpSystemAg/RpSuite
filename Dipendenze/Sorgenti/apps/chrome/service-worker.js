@@ -53,7 +53,9 @@ import { migrateOneGuardLegacyState } from "./lib/legacy-one-guard-migration.js"
 import { parseUserUrl, describeUrlInput, resolveWordPressPairingEndpoint } from "./lib/url-input.js";
 import { agentCursorPainter, isDrawablePoint, cursorModeForEvent, CURSOR_ELEMENT_ID } from "./lib/agent-cursor.js";
 import { buildScreenshotCandidates, captureMatchesExactViewport, chooseStrictViewportClip } from "./lib/screenshot-candidates.js";
+import { readScreenshotComparison, screenshotComparison, screenshotComparisonOptions } from "./lib/screenshot-comparison.js";
 import { findFreshBufferedEvent } from "./lib/event-waits.js";
+import { readHeapUsage, summarizeHeapUsage } from "./lib/heap-usage.js";
 import { VISUAL_STRICT_MODE, assertVisualStrictOperation, visualStrictCapabilityDescriptor } from "./lib/visual-strict.js";
 import { createVisualSessionLease, validateVisualSessionLease } from "./lib/visual-session-lease.js";
 import { normalizeBrowserFailure } from "./lib/browser-failure-taxonomy.js";
@@ -2870,6 +2872,13 @@ async function executeStepWithRetry(state, step) {
       const stepInput = ["ensure_page", "open_tab", "navigate"].includes(step.type)
         ? { ...step, navigationDeadlineAt: Date.now() + deadlineMs - 350 }
         : step;
+      const profileInteraction = state.arguments?.profile_interaction === true && tabId
+        && ["click", "fill", "press", "scroll"].includes(step.type);
+      const baseline = profileInteraction
+        ? await readInteractionPerformance(tabId, true).catch(() => null)
+        : null;
+      throwIfTaskAborted();
+      const startedAt = profileInteraction ? performance.now() : 0;
       const verified = await promiseWithTimeout(
         (async () => {
           const result = await executeStep(state, stepInput);
@@ -2887,7 +2896,10 @@ async function executeStepWithRetry(state, step) {
         }),
         () => cleanupTaskRuntime({ tabId }).catch(() => {}),
       );
-      return verified;
+      if (!profileInteraction) return verified;
+      const elapsedMs = Math.round(performance.now() - startedAt);
+      const measurement = await finishInteractionPerformance(tabId, baseline, elapsedMs);
+      return { ...verified, interactionPerformance: measurement };
     } catch (error) {
       lastError = error;
       await appendLog("step.attempt.failed", { type: step.type, attempt, error: serializeError(error), tabId, retrySafe: isRetrySafeFailure(step, error) });
@@ -2905,6 +2917,35 @@ async function executeStepWithRetry(state, step) {
     });
   }
   throw lastError;
+}
+
+async function readInteractionPerformance(tabId, first = false) {
+  return promiseWithTimeout((async () => {
+    const identity = await currentCdpDocumentIdentity(tabId);
+    if (first) await cdp(tabId, "Performance.enable", {});
+    const { metrics } = await cdp(tabId, "Performance.getMetrics", {});
+    const after = await currentCdpDocumentIdentity(tabId);
+    if (after.documentKey !== identity.documentKey || !Array.isArray(metrics) || !metrics.length) return null;
+    return { documentKey: identity.documentKey,
+      metrics: new Map(metrics.filter(row => Number.isFinite(row.value)).map(row => [row.name, row.value])) };
+  })(), 1200, () => codedError("interaction_profile_unavailable", "The interaction timing sample exceeded its budget."));
+}
+
+async function finishInteractionPerformance(tabId, before, elapsedMs) {
+  const measurement = { scope: "action_and_effect_readback", elapsedMs };
+  if (!before) return { ...measurement, status: "unavailable", reason: "baseline_unavailable" };
+  const after = await readInteractionPerformance(tabId).catch(() => null);
+  if (!after) return { ...measurement, status: "unavailable", reason: "readback_unavailable" };
+  if (before.documentKey !== after.documentKey) return { ...measurement, status: "unavailable", reason: "document_changed" };
+  const metricDeltas = {};
+  for (const name of ["LayoutCount", "RecalcStyleCount", "ScriptDuration", "LayoutDuration", "RecalcStyleDuration", "TaskDuration"]) {
+    const start = before.metrics.get(name);
+    const end = after.metrics.get(name);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) continue;
+    const duration = name.endsWith("Duration");
+    metricDeltas[duration ? `${name}Ms` : name] = Math.round((end - start) * (duration ? 1000 : 1));
+  }
+  return { ...measurement, status: Object.keys(metricDeltas).length ? "available" : "unavailable", metricDeltas };
 }
 
 async function verifyPostcondition(tabId, condition = {}) {
@@ -4097,6 +4138,7 @@ async function executeStep(state, step) {
     case "computed_styles": {
       const tabId = await resolveTabId(state, step);
       if (step.type === "dom_snapshot" && step.view === "structure") return observeDomStructure(tabId, step);
+      if (step.type === "computed_styles" && step.view === "node") return runDomAction(tabId, "inspect_node", step);
       if (step.type === "computed_styles" && ["matched", "listeners", "fonts"].includes(step.view)) {
         return inspectLiveDomNode(tabId, step);
       }
@@ -4187,12 +4229,46 @@ async function executeStep(state, step) {
       const deadlineAt = Date.now() + SCREENSHOT_STEP_TIMEOUT_MS;
       const captureDeadlineAt = Math.min(deadlineAt - SCREENSHOT_UPLOAD_TIMEOUT_MS, Date.now() + SCREENSHOT_CAPTURE_TIMEOUT_MS);
       const annotate = step.annotate === true;
+      const comparison = screenshotComparisonOptions(step.comparison);
       if (annotate && (step.fullPage || step.lazyLoad || step.region)) {
         throw codedError("screenshot_annotation_viewport_only", "Interactive annotation requires a viewport screenshot.");
       }
+      if (comparison?.error) throw codedError(comparison.error, "Invalid screenshot comparison parameters.");
+      let comparisonBinding = null;
+      let baseline = null;
+      if (comparison) {
+        if (annotate || step.fullPage || step.lazyLoad || step.region || step.scale || !["auto", "png"].includes(step.format || "auto")) {
+          throw codedError("screenshot_comparison_viewport_only", "Pixel comparison requires an unannotated, unscaled PNG viewport.");
+        }
+        const owner = String(state?.arguments?._mcp_owner_hash || "");
+        if (!/^[a-f0-9]{64}$/.test(owner)) {
+          throw codedError("screenshot_comparison_owner_required", "Pixel comparison requires an authenticated connector job.");
+        }
+        const target = await assertTargetBinding(tabId, step, state);
+        const frame = await chrome.webNavigation.getFrame({ tabId, frameId: 0 }).catch(() => null);
+        if (!target.record.ownershipNonce || !frame?.documentId || frame.url !== target.url) {
+          throw codedError("screenshot_comparison_document_unavailable", "The tab has no stable main document.");
+        }
+        const scope = JSON.stringify([owner, tabId, target.record.ownershipNonce, target.origin]);
+        comparisonBinding = { scope, documentId: frame.documentId, url: frame.url };
+        if (comparison.mode === "compare") {
+          const found = await readScreenshotComparison(comparison.reference, scope);
+          if (!found.available) throw codedError(found.code, "The screenshot comparison reference is unavailable.");
+          baseline = found.row;
+        }
+      }
       const marks = annotate ? await gatherScreenshotTargets(tabId, step.maxMarks) : null;
-      const image = await captureScreenshot(tabId, Boolean(step.fullPage), Boolean(step.lazyLoad), { region: step.region || null, scale: Number(step.scale || 0) || 0, format: annotate ? "png" : step.format, quality: step.quality, maxPixels: step.maxPixels || step.max_pixels, exactViewport: Boolean(step.exactViewport || step.expectedViewport), expectedViewport: step.expectedViewport || null, deadlineAt: captureDeadlineAt, visualStrict });
+      const image = await captureScreenshot(tabId, Boolean(step.fullPage), Boolean(step.lazyLoad), { region: step.region || null, scale: Number(step.scale || 0) || 0, format: annotate || comparison ? "png" : step.format, quality: step.quality, maxPixels: step.maxPixels || step.max_pixels, exactViewport: Boolean(comparison || step.exactViewport || step.expectedViewport), expectedViewport: step.expectedViewport || null, deadlineAt: captureDeadlineAt, visualStrict });
       const coordinateContext = await registerVisualCaptureContext(tabId, image);
+      let pixelComparison = null;
+      if (comparison) {
+        const frame = await chrome.webNavigation.getFrame({ tabId, frameId: 0 }).catch(() => null);
+        if (frame?.documentId !== comparisonBinding.documentId || frame.url !== comparisonBinding.url) {
+          releaseScreenshotBuffer(image);
+          throw codedError("screenshot_comparison_document_changed", "The tab navigated during pixel capture.");
+        }
+        pixelComparison = await screenshotComparison(image, coordinateContext, comparison, comparisonBinding.scope, baseline);
+      }
       const annotations = marks ? await annotateViewportScreenshot(tabId, image, coordinateContext, marks) : null;
       const viewport = step.expectedViewport ? await verifiedViewportEvidence(tabId, step.expectedViewport, { failClosed: true }) : null;
       return {
@@ -4203,6 +4279,7 @@ async function executeStep(state, step) {
         capture_id: coordinateContext.captureId, coordinate_space: "screenshot_pixel", coordinateContext,
         viewport, viewportVerified: viewport ? viewport.matched : undefined,
         ...(annotations ? { annotations } : {}),
+        ...(pixelComparison ? { pixelComparison } : {}),
         visualSession: visualSessionReceipt(visualLease)
       };
     }
@@ -4283,6 +4360,7 @@ async function executeStep(state, step) {
     case "core_web_vitals": {
       const tabId = await resolveTabId(state, step);
       if (step.view === "runtime") return observePerformanceRuntime(tabId, step.sampleMs);
+      if (step.view === "memory") return observeHeapUsage(tabId, step.sampleMs);
       const rows = await chrome.scripting.executeScript({
         target: { tabId, frameIds: [0] },
         world: "MAIN",
@@ -4589,12 +4667,12 @@ async function cdpSearchNodeIds(tabId, query, sessionId = "", limit = 20) {
   }
 }
 
-async function locateSelectorInCdpSession(tabId, selector, sessionId = "") {
+async function locateSelectorInCdpSession(tabId, selector, sessionId = "", geometryRequired = true) {
   // The page may replace frontend DOM node IDs between read commands. Recover
   // only an invalidated-node read, once, on this exact tab/session/selector.
   // No input is replayed and no different semantic target is substituted.
   for (let attempt = 0; attempt < 2; attempt++) {
-    try { return await locateSelectorInCdpSessionOnce(tabId, selector, sessionId); }
+    try { return await locateSelectorInCdpSessionOnce(tabId, selector, sessionId, geometryRequired); }
     catch (error) {
       if (attempt || !/could not find node|no node with given id|node.*(?:detached|not found)|cannot find context|execution context was destroyed/i.test(String(error?.message || error))) return null;
       await sleep(75);
@@ -4603,7 +4681,7 @@ async function locateSelectorInCdpSession(tabId, selector, sessionId = "") {
   return null;
 }
 
-async function locateSelectorInCdpSessionOnce(tabId, selector, sessionId = "") {
+async function locateSelectorInCdpSessionOnce(tabId, selector, sessionId = "", geometryRequired = true) {
   const send = (method, params = {}, timeout = 5000) => sessionId
     ? debuggerSessionCommandWithTimeout(tabId, sessionId, method, params, timeout)
     : debuggerCommandWithTimeout(tabId, method, params, timeout, `cdp_selector_${method.replace(/[^a-z0-9]+/gi, "_").toLowerCase()}_timeout`);
@@ -4624,10 +4702,14 @@ async function locateSelectorInCdpSessionOnce(tabId, selector, sessionId = "") {
     }
     if (!nodeId) return null;
     const described = await send("DOM.describeNode", { nodeId }).catch(() => ({}));
+    const backendDOMNodeId = Number(described?.node?.backendNodeId || 0);
+    if (!geometryRequired) {
+      return backendDOMNodeId && described.node.nodeType === 1
+        ? { nodeId, backendDOMNodeId, cdpSessionId: String(sessionId || ""), strategy } : null;
+    }
     const model = await send("DOM.getBoxModel", { nodeId });
     const boundingBox = quadBox(model?.model || {});
     if (!boundingBox || boundingBox.width <= 0 || boundingBox.height <= 0) return null;
-    const backendDOMNodeId = Number(described?.node?.backendNodeId || 0);
     const topLayer = await cdpTopLayerBackendNodeIds(tabId, sessionId);
     return {
       nodeId, backendDOMNodeId, boundingBox, hitPoint: centerOfBox(boundingBox),
@@ -4778,7 +4860,7 @@ async function locateViaAccessibilityCdp(tabId, args = {}) {
   return { ok: true, matched: true, element: target, match: { strategy: "cdp_accessibility", score: best.score, semanticStrength: best.semanticStrength, reasons: best.reasons } };
 }
 
-async function locateViaCdp(tabId, args = {}) {
+async function locateViaCdp(tabId, args = {}, geometryRequired = true) {
   const id = Number(tabId || 0);
   if (!id) return null;
   const requestedRef = String(args.targetRef || args.target_ref || "");
@@ -4827,7 +4909,7 @@ async function locateViaCdp(tabId, args = {}) {
       await ensureFrameAutoAttach(id).catch(() => {});
       const sessions = ["", ...[...(cdpChildSessionsByTab.get(id) || new Map()).keys()].slice(0, 64)];
       for (const sessionId of sessions) {
-        const found = await locateSelectorInCdpSession(id, selector, sessionId);
+        const found = await locateSelectorInCdpSession(id, selector, sessionId, geometryRequired);
         if (!found) continue;
         return {
           ok: true, matched: true,
@@ -5133,10 +5215,17 @@ async function runCdpDomAction(tabId, action, step) {
   const needsTarget = !["page_snapshot", "dom_snapshot", "extract_text", "accessibility_scan"].includes(action)
     || Boolean(args.selector || requestedRef || args.name || args.role || args.label || args.text);
   if (needsTarget) {
-    located = await locateViaCdp(tabId, args);
+    located = await locateViaCdp(tabId, args, action !== "inspect_node");
     if (!located?.ok || !located?.element) throw codedError(located?.error || "element_not_found", located?.message || "Target CDP non trovato.");
   }
   if (action === "locate") return { tabId, ...located, runtimePath: "cdp_only" };
+  if (action === "inspect_node") {
+    const result = await callCdpDomPrimitive(tabId, action, args, located.element);
+    return redactObservation({
+      tabId, targetRef: located.element.targetRef || null, selector: located.element.selector || null,
+      scope: "exact_node", ...result,
+    }).value;
+  }
   if (action === "actionability") {
     const result = await ensureCdpElementActionable(tabId, located);
     if (!result.actionable) throw codedError("element_not_actionable", result.reason || "Target non azionabile.");
@@ -8510,6 +8599,35 @@ async function observeBrowserResources(tabId, step) {
     throw codedError("browser_resource_document_changed", "The controlled document changed during resource observation.");
   }
   return extracted ? { tabId, origin, resource: extracted } : { tabId, origin, resources, truncated };
+}
+
+async function observeHeapUsage(tabId, sampleMs = 1000) {
+  if (!Number.isInteger(sampleMs) || sampleMs < 250 || sampleMs > 3000) {
+    throw codedError("heap_sample_invalid", "Choose a memory sample between 250 and 3000 ms.");
+  }
+  const identity = await currentCdpDocumentIdentity(tabId);
+  if (!identity.loaderId) throw codedError("heap_document_unverified", "The controlled document has no verified loader.");
+  await cdp(tabId, "Performance.enable", {});
+  const samples = [];
+  const started = performance.now();
+  for (let index = 0; index < 5; index++) {
+    if (index > 0) await abortableSleep(Math.max(0, started + (sampleMs * index / 4) - performance.now()));
+    const { metrics } = await cdp(tabId, "Performance.getMetrics", {});
+    const counters = readHeapUsage(metrics);
+    const elapsedMs = Math.round(performance.now() - started);
+    if ((await currentCdpDocumentIdentity(tabId)).documentKey !== identity.documentKey) {
+      throw codedError("heap_sample_interrupted", "The controlled document changed during memory sampling.");
+    }
+    if (counters.jsUsedBytes === null || counters.jsTotalBytes === null) {
+      throw codedError("heap_sample_unavailable", "The browser did not provide V8 heap usage counters.");
+    }
+    samples.push({ elapsedMs, ...counters });
+  }
+  return {
+    tabId, provider: "chrome_cdp_performance", scope: "target_v8_and_renderer", sampleMs,
+    samples, summary: summarizeHeapUsage(samples),
+    sharedExecutionContextsPossible: true, retainerPathsAvailable: false,
+  };
 }
 
 const PERFORMANCE_COUNT_METRICS = ["Documents", "Frames", "JSEventListeners", "Nodes", "LayoutCount", "RecalcStyleCount"];

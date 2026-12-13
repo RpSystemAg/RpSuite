@@ -27,6 +27,74 @@ export function cdpBoundDomPrimitive(action, args = {}) {
       ariaSelected: element.getAttribute?.('aria-selected') };
   };
   if (!root.isConnected && root.nodeType !== 9) return { ok: false, error: 'semantic_target_stale' };
+  if (action === 'inspect_node') {
+    if (root.nodeType !== 1) return { ok: false, error: 'inspection_element_required' };
+    const properties = ['display', 'visibility', 'opacity', 'z-index', 'pointer-events', 'position', 'color', 'font-size'];
+    const requested = args.properties?.length ? args.properties : properties;
+    if (requested.length > properties.length || requested.some(property => !properties.includes(property))) {
+      return { ok: false, error: 'node_inspection_style_property_invalid', message: 'Select a supported node inspection style property.' };
+    }
+
+    const rectData = rect => ({ x: rect.x, y: rect.y, width: rect.width, height: rect.height });
+    const clientRects = win.Element.prototype.getClientRects.call(root);
+    const maxFragments = 32;
+    const style = win.getComputedStyle(root);
+    const getAttribute = name => win.Element.prototype.getAttribute.call(root, name);
+    const states = {};
+    for (const name of ['aria-expanded', 'aria-disabled', 'aria-hidden', 'aria-checked', 'aria-selected', 'aria-pressed', 'aria-current', 'aria-invalid', 'aria-required', 'aria-readonly', 'aria-busy']) {
+      const value = getAttribute(name);
+      if (value !== null) states[name] = value.slice(0, 64);
+    }
+    const relationships = {};
+    const referenceLimit = 12;
+    const sourceRoot = win.Node.prototype.getRootNode.call(root);
+    for (const name of ['aria-labelledby', 'aria-describedby', 'aria-controls', 'aria-owns', 'aria-activedescendant', 'aria-details', 'aria-errormessage', 'aria-flowto']) {
+      const raw = getAttribute(name);
+      if (raw === null) continue;
+      const bounded = raw.slice(0, 2048);
+      const tokens = bounded.matchAll(/[^\t\n\f\r ]+/g);
+      const ids = [];
+      for (const token of tokens) {
+        const end = token.index + token[0].length;
+        if (end === bounded.length && raw.length > end && !/[\t\n\f\r ]/.test(raw[end])) break;
+        ids.push(token[0]);
+        if (ids.length > referenceLimit) break;
+      }
+      relationships[name] = {
+        references: ids.slice(0, referenceLimit).map(id => ({
+          id: id.slice(0, 128),
+          resolvedInTreeScope: Boolean(sourceRoot.getElementById?.(id)),
+          ...(id.length > 128 ? { idTruncated: true } : {}),
+        })),
+        truncated: raw.length > 2048 || ids.length > referenceLimit,
+      };
+    }
+
+    const checkable = root instanceof win.HTMLInputElement && ['checkbox', 'radio'].includes(root.type);
+    const option = root instanceof win.HTMLOptionElement;
+    const select = root instanceof win.HTMLSelectElement;
+    const label = getAttribute('aria-label');
+    return {
+      ok: true, matched: true,
+      layout: {
+        coordinateSpace: 'frame_css_viewport',
+        bounds: rectData(win.Element.prototype.getBoundingClientRect.call(root)),
+        fragments: Array.from({ length: Math.min(clientRects.length, maxFragments) }, (_, index) => rectData(clientRects[index])),
+        fragmentCount: clientRects.length, truncated: clientRects.length > maxFragments,
+      },
+      aria: { role: getAttribute('role')?.slice(0, 128) ?? null, label: label?.slice(0, 256) ?? null,
+        labelTruncated: (label?.length ?? 0) > 256, states, relationships },
+      styles: Object.fromEntries(requested.map(name => [name, style.getPropertyValue(name)])),
+      controlState: {
+        checked: checkable ? root.checked : null,
+        indeterminate: checkable && root.type === 'checkbox' ? root.indeterminate : null,
+        selected: option ? root.selected : null,
+        selectedIndex: select ? root.selectedIndex : null,
+        disabled: win.Element.prototype.matches.call(root, ':is(button, input, select, textarea, option, optgroup, fieldset)')
+          ? win.Element.prototype.matches.call(root, ':disabled') : null,
+      },
+    };
+  }
   const metadata = { ok: true, url: doc.location.href, title: doc.title };
   if (action === 'file_state') {
     if (String(root.tagName).toLowerCase() !== 'input' || root.type !== 'file') return { ok: false, error: 'file_input_required' };

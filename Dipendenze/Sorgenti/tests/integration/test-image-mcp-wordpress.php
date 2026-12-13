@@ -32,6 +32,23 @@ $browserRequest=static function(string $method,string $route,string $key,array $
     $request->set_body_params($body);
     return rest_do_request($request);
 };
+foreach ([
+    ['browser_computed_styles',['view'=>'node','selector'=>'#fixture']],
+    ['browser_core_web_vitals',['view'=>'memory','sample_ms'=>250]],
+    ['browser_screenshot',['comparison'=>['mode'=>'baseline']]],
+] as [$operation,$options]) {
+    $job=$invoke('prstudio_command',['operation'=>$operation,'read_only'=>true,
+        'args'=>array_merge(['device_id'=>$device,'tab_id'=>81],$options)],$auth);
+    $jobId=(string)($job['structuredContent']['task_id']??'');
+    $jobClaim=$browserRequest('GET','/tasks/next',$paired['device_key'])->get_data()['task']??[];
+    verify_image_wire(wp_is_uuid($jobId)&&($jobClaim['task_uuid']??'')===$jobId
+        &&array_intersect_key($jobClaim['arguments'],$options)==$options,
+        $operation.' carries its diagnostic arguments through the connector and original browser job');
+    $jobRunning=$browserRequest('POST',"/tasks/$jobId/running",$paired['device_key'],['lease_token'=>$jobClaim['lease_token']]);
+    $closed=$browserRequest('POST',"/tasks/$jobId/complete",$paired['device_key'],
+        ['lease_token'=>$jobClaim['lease_token'],'result'=>['verified'=>true,'ok'=>true,'tabId'=>81]]);
+    verify_image_wire($jobRunning->get_status()===200&&$closed->get_status()===200,$operation.' accepts the result on the leased job');
+}
 $ambiguous=$invoke('prstudio_command',['operation'=>'browser_screenshot','read_only'=>true,
     'args'=>['tab_id'=>81,'format'=>'jpeg']],$auth);
 verify_image_wire(($ambiguous['isError']??false)&&($ambiguous['structuredContent']['error']['code']??'')==='prstudio_browser_executor_ambiguous',
