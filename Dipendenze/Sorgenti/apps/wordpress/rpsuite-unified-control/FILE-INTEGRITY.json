@@ -10005,8 +10005,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-mcp-v5.php",
-      "bytes": 413864,
-      "sha256": "08344cca97f785c68211475cec2b4f418ef7aa357382a54cd8e18f217849ab83"
+      "bytes": 419206,
+      "sha256": "81ca0668d0c25ba9aadee670d003635d9f52ee2c2a26feb86fa0873976e95efb"
     },
     {
       "path": "includes/class-prstudio-uc-memory.php",
@@ -10998,7 +10998,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "d099bf6f3a5096206c67274a99596df05fd4e31c1f8a9476963f5a275f353001",
+  "tree_digest": "25138fb468fed72cdb66db5f601b9ab28fd3884cb2a1c035f0fe6f9fd6f5581c",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.66",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
