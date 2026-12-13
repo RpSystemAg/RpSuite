@@ -217,6 +217,7 @@ let taskLeaseHeartbeatTimer = null;
 let taskExtensionKeepaliveTimer = null;
 const networkBuffers = new Map();
 const connectionObservations = new Map();
+const networkIdleObservers = new Map();
 const consoleBuffers = new Map();
 const cdpEventBuffers = new Map();
 const traceBuffers = new Map();
@@ -892,6 +893,7 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   }
   const at = Date.now();
   const isNetworkEvent = ["Network.requestWillBeSent", "Network.responseReceived", "Network.loadingFinished", "Network.loadingFailed"].includes(method);
+  if (!source.sessionId && isNetworkEvent) networkIdleObservers.get(tabId)?.record(method, params);
   const isConsoleEvent = method === "Log.entryAdded" || method === "Runtime.consoleAPICalled" || method === "Runtime.exceptionThrown";
   const isDownloadEvent = ["Page.downloadWillBegin", "Page.downloadProgress"].includes(method);
   // High-volume domains have dedicated bounded buffers; do not duplicate them in the generic CDP buffer.
@@ -4068,12 +4070,17 @@ async function executeStep(state, step) {
     case "wait_load": {
       const tabId = await resolveTabId(state, step);
       const requestedState = String(step.state || "complete").toLowerCase();
-      const effectiveState = ["networkidle", "network_idle", "interactive", "domcontentloaded"].includes(requestedState) ? "interactive" : requestedState;
+      if (["networkidle", "network_idle"].includes(requestedState)) {
+        if (executionMode === VISUAL_STRICT_MODE) throw codedError("VISUAL_STRICT_BLOCKED", "Network observation requires the normal browser lane.");
+        if (step.selector) throw codedError("network_idle_selector_conflict", "Wait for a selector in a separate browser step.");
+        return waitForObservedNetworkIdle(tabId, step);
+      }
+      const effectiveState = ["interactive", "domcontentloaded"].includes(requestedState) ? "interactive" : requestedState;
       await waitForTab(tabId, effectiveState, step.timeoutMs || 30000);
       const tab = await chrome.tabs.get(tabId);
       const host = (() => { try { return new URL(tab.url || "").hostname; } catch { return ""; } })();
       const visualStrict = executionMode === VISUAL_STRICT_MODE;
-      const spaStrategy = !visualStrict && (["networkidle", "network_idle", "interactive", "domcontentloaded"].includes(requestedState) || /(^|\.)search\.google\.com$/.test(host));
+      const spaStrategy = !visualStrict && (["interactive", "domcontentloaded"].includes(requestedState) || /(^|\.)search\.google\.com$/.test(host));
       let readiness = null;
       if (spaStrategy) readiness = await waitForSpaReady(tabId, step.timeoutMs || 30000, step.selector || "");
       if (visualStrict) await ensureVisualSessionLease(state, tabId);
@@ -8720,6 +8727,65 @@ async function observePerformanceRuntime(tabId, sampleMs = 600) {
   ]));
   return { tabId, provider: "chrome_cdp_and_performance_observer", sampleMs, ...rows[0].result,
     counters: observed(PERFORMANCE_COUNT_METRICS), heapBytes: observed(PERFORMANCE_HEAP_METRICS), durationDeltasMs };
+}
+
+async function waitForObservedNetworkIdle(tabId, { timeoutMs = 30000, quietMs = 500 } = {}) {
+  if (!Number.isInteger(quietMs) || quietMs < 250 || quietMs > 3000 || timeoutMs <= quietMs) {
+    throw codedError("network_idle_budget_invalid", "Choose a quiet window from 250 to 3000 ms and a longer timeout.");
+  }
+  const { origin } = await currentTabOrigin(tabId);
+  const identity = await currentCdpDocumentIdentity(tabId);
+  if (networkIdleObservers.has(tabId)) throw codedError("network_idle_busy", "This owned tab already has a network idle observer.");
+  const requests = new Set();
+  let overflow = false;
+  let observedRequests = 0;
+  let lastActivity = performance.now();
+  const observer = {
+    record(method, params) {
+      const id = params?.requestId;
+      if (!id) return;
+      if (method === "Network.requestWillBeSent") {
+        let sameOrigin = false;
+        try { sameOrigin = new URL(params.request.url).origin === origin; } catch { /* Skip invalid and opaque URLs. */ }
+        if (!sameOrigin || ["WebSocket", "EventSource"].includes(params.type)) {
+          if (requests.delete(id)) lastActivity = performance.now();
+          return;
+        }
+        if (requests.size >= 500) { overflow = true; return; }
+        if (!requests.has(id)) observedRequests++;
+        requests.add(id);
+        lastActivity = performance.now();
+      } else if (method !== "Network.responseReceived" && requests.delete(id)) {
+        lastActivity = performance.now();
+      }
+    },
+  };
+  networkIdleObservers.set(tabId, observer);
+  const started = performance.now();
+  const signal = taskAbortController?.signal;
+  try {
+    await cdp(tabId, "Network.enable", {});
+    await waitForTab(tabId, "interactive", Math.max(1, timeoutMs - (performance.now() - started)), signal);
+    lastActivity = performance.now();
+    while (performance.now() - started < timeoutMs) {
+      throwIfTaskAborted();
+      if (overflow) throw codedError("network_idle_observation_limit", "The observed request count exceeded the concurrency limit.");
+      if (!requests.size && performance.now() - lastActivity >= quietMs) {
+        if ((await currentCdpDocumentIdentity(tabId)).documentKey !== identity.documentKey || (await currentTabOrigin(tabId)).origin !== origin) {
+          throw codedError("network_idle_document_changed", "The controlled document changed during the network wait.");
+        }
+        if (performance.now() - started >= timeoutMs) break;
+        if (!requests.size && performance.now() - lastActivity >= quietMs && !overflow) {
+          return { tabId, state: "network_idle", observedRequests, quietMs,
+            elapsedMs: Math.round(performance.now() - started), coverage: "same_origin_main_target_since_subscription", verified: true };
+        }
+      }
+      await abortableSleep(50,signal);
+    }
+    throw codedError("network_idle_timeout", "The observed requests did not settle within the timeout.", { pendingRequests: requests.size, observedRequests });
+  } finally {
+    networkIdleObservers.delete(tabId);
+  }
 }
 
 async function observeNetworkConnections(tabId, sampleMs) {

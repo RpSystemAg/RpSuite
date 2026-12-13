@@ -421,6 +421,26 @@ if (environmentOnly) await check('trusted-only overrides leave the tab unchanged
   assert.equal((await reset()).reset,0);
   assert.equal(await media(),before);
 });
+if (environmentOnly) await check('network idle waits for a new request to finish and times out while it is pending', async () => {
+  const idle = (timeout,quietMs=500) => worker.evaluate(({tabId,timeout,quietMs}) => {
+    const [step] = testEngine.actionToSteps('playwright_wait_for_load_state',
+      {tab_id:tabId,state:'network_idle',quiet_ms:quietMs,timeout_ms:timeout});
+    return testEngine.executeStep({tabId,arguments:{}},step);
+  },{tabId,timeout,quietMs});
+  await assert.rejects(idle(300,500), /longer timeout/);
+  const request = (path,delay) => page.evaluate(({path,delay}) => {
+    setTimeout(() => { fetch(path,{cache:'no-store'}).catch(() => {}); },delay);
+  },{path,delay});
+  const queued = idle(6000);
+  await request('/slow-next',180);
+  const result = await queued;
+  assert.equal(result.coverage,'same_origin_main_target_since_subscription');
+  assert.equal(result.verified,true);
+  assert.ok(result.observedRequests >= 1 && result.elapsedMs >= 1000,JSON.stringify(result));
+  const limited = idle(950);
+  await request('/fixture-slow-deadline',180);
+  await assert.rejects(limited, /requests did not settle/);
+});
 if (environmentOnly) await check('browser PDF streams bounded bytes and returns the verified evidence receipt', async () => {
   const origin = new URL(url).origin;
   await worker.evaluate(origin => chrome.storage.local.set({prstudioConfig:{apiBase:origin,siteUrl:origin,deviceKey:'fixture'}}),origin);

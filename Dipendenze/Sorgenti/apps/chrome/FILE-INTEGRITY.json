@@ -12,7 +12,7 @@
     },
     "COMPONENT-MANIFEST.json": {
       "size": 77656,
-      "sha256": "b6623deee3514e19460c7a337225ea463e327d54b5ed6f3b16dcf05980fe30ce"
+      "sha256": "8a24529c60a1c71f72dbfe51adb775ca5c83cd5f1c3dc7cbc9f00cd6ce0caa02"
     },
     "LICENSE": {
       "size": 1077,
@@ -1527,8 +1527,8 @@
       "sha256": "efc400d092cdbbcda58088468d18f93c0db7c4828eefa16cec68651217ab546d"
     },
     "lib/protocol.js": {
-      "size": 45929,
-      "sha256": "30a9004c845306b75410be6a7534ab2c4b52e7bf733c9f8d1ccf8e82dd0022e0"
+      "size": 45965,
+      "sha256": "8ed5bd5484228367afa7df0d4188b1fe1bc6b972af8575fa1c6ad9503f4faff1"
     },
     "lib/reconnect-backoff.js": {
       "size": 2666,
@@ -1639,8 +1639,8 @@
       "sha256": "5cf0fac76e0d5e7dbafddd826af0c7d44ae60232aedc32e766f660b208be2f0a"
     },
     "service-worker.js": {
-      "size": 768500,
-      "sha256": "eee1c9873ac7a190ebd183af63994d4e7b0e3ed92e567d9bbaf2c87a2bac10ab"
+      "size": 772034,
+      "sha256": "6a2a161326bfe349d31b709f0680fcfb0ac722ad4e2d4c3ea31c0ff50a4e6553"
     },
     "sidepanel.css": {
       "size": 3583,

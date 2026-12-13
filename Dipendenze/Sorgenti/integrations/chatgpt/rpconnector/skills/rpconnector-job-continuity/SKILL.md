@@ -51,6 +51,7 @@ Use these operations with prstudio_command.
 | browser_screenshot | tab_id, annotate=true for numbered PNG evidence, format=webp for ordinary capture, or comparison for a two-capture viewport PNG comparison |
 | browser_render_environment | tab_id, temporary overrides and optional capture=true |
 | browser_scroll | mode=container, exact CSS selector in the main document, and scroll_top and/or scroll_left in CSS pixels |
+| browser_wait | mode=load, state=network_idle, optional quiet_ms from 250 to 3000 and a longer timeout_ms |
 | browser_inspect_pseudo_state | tab_id, target_ref or selector, and pseudo_states |
 | browser_video / browser_trace | tab_id and action=start or stop. On stop, retain the original session_id when supplied. |
 | browser_pdf | tab_id, optional landscape, scale, margins in inches, plain text header/footer and max_pages from 1 to 50. Default prints up to 20 pages. |
@@ -66,6 +67,8 @@ For visual comparison, call `browser_screenshot` with `comparison:{"mode":"basel
 For an authorized click, double-click, fill, key press or scroll, add `profile_interaction:true` to that action's args. Read `interactionPerformance.elapsedMs` and `metricDeltas` from the same completed action. The scope includes the action and available effect readback. A changed document or unavailable sample leaves the original action receipt authoritative. For structural before/after comparison, take separate `browser_dom` or `browser_accessibility` observations using the same scope. Use `observe_after:true` for one bounded post-action DOM readback when the lane allows it. Aggregate memory trends include normal garbage collection and activity in the isolate. Use repeated controlled measurements before attributing growth to a particular interaction.
 
 For container scrolling, read `before`, `requested`, `after`, `offsetsMatched` and `viewportUnchanged` from the original job. The browser may clamp an offset to the available range. If the requested offset was not reached, use the actual value and inspect the container before the next action.
+
+A network idle wait reports a quiet window for same-origin requests seen on the main target since subscription. It excludes long-lived EventSource and WebSocket traffic. Verify expected UI or data separately when completion depends on it.
 
 If repeated observations show the same target, state and error, check the last action receipt for dispatch and effect. For an obscured control, inspect or dismiss the specific overlay using an authorized action. For a changing page, wait for the relevant state or navigation. If dispatch occurred or may have occurred, inspect the effect before issuing another mutation. Escalate when the next valid step depends on user input or authentication.
 
