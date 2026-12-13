@@ -4561,7 +4561,7 @@ async function executeStep(state, step) {
     case "computed_styles": {
       const tabId = await resolveTabId(state, step);
       if (step.type === "dom_snapshot" && step.view === "structure") return observeDomStructure(tabId, step);
-      if (step.type === "computed_styles" && ["matched", "listeners"].includes(step.view)) {
+      if (step.type === "computed_styles" && ["matched", "listeners", "fonts"].includes(step.view)) {
         return inspectLiveDomNode(tabId, step);
       }
       let result = await runDomAction(tabId, step.type, step);
@@ -4681,6 +4681,7 @@ async function executeStep(state, step) {
     case "network_report": {
       const tabId = await resolveTabId(state, step);
       if (step.view === "connections") return observeNetworkConnections(tabId, step.sampleMs);
+      if (step.view === "resources") return observeBrowserResources(tabId, step);
       await attachDebugger(tabId);
       return { tabId, events: networkBuffers.get(tabId) || [] };
     }
@@ -5434,6 +5435,15 @@ async function inspectLiveDomNode(tabId, step, pseudoStates = []) {
   const { nodeIds } = await send("DOM.pushNodesByBackendIdsToFrontend", { backendNodeIds: [backendNodeId] });
   const nodeId = nodeIds?.[0];
   if (!nodeId) throw codedError("semantic_target_stale", "The CSS target is no longer attached.");
+  if (step.view === "fonts") {
+    const { fonts = [] } = await send("CSS.getPlatformFontsForNode", { nodeId });
+    return { tabId, targetRef, selector, scope: "exact_node", count: fonts.length,
+      fonts: fonts.slice(0, 100).map(row => ({
+        family: String(row.familyName || "").slice(0, 128),
+        postScriptName: String(row.postScriptName || "").slice(0, 128),
+        glyphCount: row.glyphCount, custom: row.isCustomFont === true,
+      })), truncated: fonts.length > 100 };
+  }
   let styles;
   let forcedPseudoRestored = null;
   if (pseudoStates.length) {
@@ -8874,6 +8884,86 @@ async function applyEmulation(tabId, command, value) {
       throw codedError("emulation_command_invalid", `Comando di emulazione non riconosciuto: ${command}`);
   }
   return { command, applied: true, value };
+}
+
+const BROWSER_RESOURCE_TYPES = new Set(["Image", "Font", "Media"]);
+const BROWSER_RESOURCE_BYTES = 6 * 1024 * 1024;
+const BROWSER_RESOURCE_INLINE_BYTES = 32 * 1024;
+
+async function observeBrowserResources(tabId, step) {
+  const { origin } = await currentTabOrigin(tabId);
+  const identity = await currentCdpDocumentIdentity(tabId);
+  const resourceId = String(step.resourceId || "");
+  if (resourceId && !/^[a-f0-9]{64}$/.test(resourceId)) {
+    throw codedError("browser_resource_id_invalid", "Use an identifier from the current resource inventory.");
+  }
+  await attachDebuggerIfNeeded(tabId);
+  const send = (method, params) => debuggerCommandWithTimeout(tabId, method, params, 8000, "browser_resource_read_timeout");
+  const { frameTree } = await send("Page.getResourceTree", {});
+  const trees = [frameTree];
+  const identifiers = new Set();
+  const resources = [];
+  let chosen = null;
+  let truncated = false;
+  let framesInspected = 0;
+  let resourcesInspected = 0;
+  while (trees.length && !chosen) {
+    if (++framesInspected > 64) {
+      truncated = true;
+      break;
+    }
+    const tree = trees.shift();
+    const frame = tree?.frame;
+    if (!frame?.id || originBindingDecision({ currentUrl: frame.url, requiredUrl: origin, owned: true }).action !== "reuse_owned_tab") continue;
+    trees.push(...(tree.childFrames || []));
+    for (const resource of tree.resources || []) {
+      if (++resourcesInspected > 5000) {
+        truncated = true;
+        break;
+      }
+      if (!BROWSER_RESOURCE_TYPES.has(resource.type) || resource.failed || resource.canceled) continue;
+      if (originBindingDecision({ currentUrl: resource.url, requiredUrl: origin, owned: true }).action !== "reuse_owned_tab") continue;
+      const url = new URL(resource.url);
+      if (!["http:", "https:"].includes(url.protocol)) continue;
+      const id = await sha256Text(JSON.stringify([identity.documentKey, frame.id, resource.type, url.href]));
+      if (identifiers.has(id)) continue;
+      identifiers.add(id);
+      const item = { id, type: resource.type, path: url.pathname.slice(0, 500), mime: resource.mimeType,
+        bytes: Number.isFinite(resource.contentSize) ? resource.contentSize : null };
+      if (resourceId === id) {
+        chosen = { item, url: resource.url, frameId: frame.id };
+        break;
+      }
+      if (!resourceId && resources.length < 100) resources.push(item);
+      else if (!resourceId) {
+        truncated = true;
+        break;
+      }
+    }
+    if (truncated) break;
+  }
+  let extracted = null;
+  if (resourceId) {
+    if (!chosen) throw codedError("browser_resource_missing", "The identified resource is no longer present in the authorized document.");
+    if (chosen.item.bytes !== null && chosen.item.bytes > BROWSER_RESOURCE_BYTES) {
+      throw codedError("browser_resource_too_large", "Resource exceeds the 6 MiB evidence limit.");
+    }
+    const result = await send("Page.getResourceContent", { frameId: chosen.frameId, url: chosen.url });
+    const data = String(result.content || "");
+    if (data.length > 4 * Math.ceil(BROWSER_RESOURCE_BYTES / 3)) {
+      throw codedError("browser_resource_too_large", "Resource exceeds the 6 MiB evidence limit.");
+    }
+    const bytes = result.base64Encoded ? Uint8Array.from(atob(data), c => c.charCodeAt(0)) : new TextEncoder().encode(data);
+    if (bytes.byteLength > BROWSER_RESOURCE_BYTES) throw codedError("browser_resource_too_large", "Resource exceeds the 6 MiB evidence limit.");
+    const includeBytes = step.includeBytes === true && bytes.byteLength <= BROWSER_RESOURCE_INLINE_BYTES;
+    extracted = { ...chosen.item, bytes: bytes.byteLength, sha256: await evidenceDigest(bytes), contentIncluded: includeBytes,
+      ...(includeBytes ? { encoding: "base64", data: evidenceBase64(bytes) } : {}) };
+  }
+  const current = await currentCdpDocumentIdentity(tabId);
+  if (identity.documentKey !== current.documentKey || (await currentTabOrigin(tabId)).origin !== origin) {
+    throw codedError("browser_resource_document_changed", "The controlled document changed during resource observation.");
+  }
+  return extracted ? { tabId, origin, resource: extracted } : { tabId, origin, resources, truncated };
 }
 
 async function observeNetworkConnections(tabId, sampleMs) {

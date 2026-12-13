@@ -98,7 +98,7 @@ function sendTransfer(req,res) {
   res.on('close',()=>clearInterval(timer));
   send();
 }
-const server=chatOnly ? http.createServer(chatFixture.respond) : http.createServer((req,res)=>{if(serveBaselineArtifact(req,res))return;if(connectionsOnly&&req.url==='/fixture-sse'){res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'});res.write('data: SSE_PAYLOAD_MUST_STAY_LOCAL\n\n');setTimeout(()=>res.end(),900);return}if(req.url==='/transfer-artifact')return sendTransfer(req,res);if(crawlFixture.respond(req,res))return;if(req.url==='/fixture-slow-deadline'){setTimeout(()=>{if(!res.destroyed){res.setHeader('Content-Type','text/html');res.end(pageHtml)}},2200);return}if(req.url==='/slow-next'){setTimeout(()=>{res.setHeader('Content-Type','text/html');res.end(pageHtml)},600);return}if(req.url==='/redirect'){res.writeHead(302,{Location:'/redirected'});res.end();return}if(req.url==='/slow-download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=slow.txt','Content-Length':1048576,'Accept-Ranges':'bytes'});res.write(Buffer.alloc(1024));const timer=setInterval(()=>res.write(Buffer.alloc(1024)),100);res.on('close',()=>clearInterval(timer));return}if(req.url==='/download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=fixture.txt','Content-Length':13});return res.end('fixture bytes')}res.setHeader('Content-Type','text/html');res.end(req.url==='/oopif'?'<button id="oopif-button" onclick="this.textContent=\'OOPIF done\'">OOPIF control</button>':req.url==='/frame'?'<button id="frame-button">Frame control</button>':pageHtml)});
+const server=chatOnly ? http.createServer(chatFixture.respond) : http.createServer((req,res)=>{if(serveBaselineArtifact(req,res))return;if(inspectionOnly&&req.url.startsWith('/fixture-image.svg')){res.writeHead(200,{'Content-Type':'image/svg+xml'});res.end('<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><rect width="12" height="12" fill="red"/></svg>');return;}if(connectionsOnly&&req.url==='/fixture-sse'){res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'});res.write('data: SSE_PAYLOAD_MUST_STAY_LOCAL\n\n');setTimeout(()=>res.end(),900);return}if(req.url==='/transfer-artifact')return sendTransfer(req,res);if(crawlFixture.respond(req,res))return;if(req.url==='/fixture-slow-deadline'){setTimeout(()=>{if(!res.destroyed){res.setHeader('Content-Type','text/html');res.end(pageHtml)}},2200);return}if(req.url==='/slow-next'){setTimeout(()=>{res.setHeader('Content-Type','text/html');res.end(pageHtml)},600);return}if(req.url==='/redirect'){res.writeHead(302,{Location:'/redirected'});res.end();return}if(req.url==='/slow-download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=slow.txt','Content-Length':1048576,'Accept-Ranges':'bytes'});res.write(Buffer.alloc(1024));const timer=setInterval(()=>res.write(Buffer.alloc(1024)),100);res.on('close',()=>clearInterval(timer));return}if(req.url==='/download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=fixture.txt','Content-Length':13});return res.end('fixture bytes')}res.setHeader('Content-Type','text/html');res.end(req.url==='/oopif'?'<button id="oopif-button" onclick="this.textContent=\'OOPIF done\'">OOPIF control</button>':req.url==='/frame'?'<button id="frame-button">Frame control</button>':pageHtml)});
 if (connectionsOnly) server.on('upgrade', (request, socket) => {
   const {createHash} = require('node:crypto');
   const accept = createHash('sha1').update(request.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
@@ -447,6 +447,33 @@ if (inspectionOnly) await check('DOM structure reports layout and closed roots, 
   assert.equal(button.styles[0], 'rgb(128, 0, 128)');
   await page.evaluate(() => { document.body.append(document.createElement('article')); });
   await assert.rejects(snapshot({offset:4,expectedFingerprint:first.source_fingerprint}), /structure changed/);
+});
+if (inspectionOnly) await check('browser asset inventory verifies same-origin bytes and rendered font usage', async () => {
+  await page.evaluate(async () => {
+    const image = new Image();
+    image.src = '/fixture-image.svg?secret=private';
+    document.body.append(image);
+    const foreign = new Image();
+    foreign.src = location.origin.replace('127.0.0.1','localhost') + '/fixture-image.svg?foreign=private';
+    document.body.append(foreign);
+    await Promise.all([image.decode(), foreign.decode()]);
+  });
+  const inventory = (resourceId,includeBytes) => worker.evaluate(({tabId,resourceId,includeBytes}) => testEngine.executeStep(
+    {tabId,arguments:{}}, {type:'network_report',tabId,view:'resources',resourceId,includeBytes}
+  ),{tabId,resourceId,includeBytes});
+  const found = await inventory();
+  const images = found.resources.filter(row => row.path === '/fixture-image.svg');
+  assert.equal(images.length,1,JSON.stringify(found));
+  assert.doesNotMatch(JSON.stringify(found), /secret=|foreign=|private/);
+  const bytes = (await inventory(images[0].id,true)).resource;
+  assert.equal(bytes.contentIncluded,true);
+  const decoded = Buffer.from(bytes.data,'base64');
+  assert.match(decoded.toString(), /width="12"/);
+  assert.equal(bytes.sha256,require('node:crypto').createHash('sha256').update(decoded).digest('hex'));
+  await assert.rejects(inventory('a'.repeat(64),true), /no longer present/);
+  const fonts = await worker.evaluate(tabId => testEngine.executeStep({tabId,arguments:{}},
+    {type:'computed_styles',tabId,selector:'#closed-inspection-button',view:'fonts'}),tabId);
+  assert.ok(fonts.fonts.some(font => font.glyphCount > 0 && font.family),JSON.stringify(fonts));
 });
 if (!chatOnly && !pixelOnly && !transferOnly && !screencastOnly && !environmentOnly && !connectionsOnly && !inspectionOnly && process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
 await check('a slow ensure_page emits a navigation timeout and removes the provisional tab', async () => {

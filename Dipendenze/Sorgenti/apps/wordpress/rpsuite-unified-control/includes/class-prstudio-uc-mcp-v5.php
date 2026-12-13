@@ -1835,7 +1835,9 @@ final class PRSTUDIO_UC_MCP_V5 {
         $tools[]=self::tool('browser_screenshot','Browser screenshot','Photograph the tab. Returns a capture_id and explicit coordinate transform that must be reused for any coordinate-based mutation; stale/cross-tab captures are rejected. Storage is preflighted, oversized full-page captures are bounded instead of retried, and large ones may use JPEG.',self::obj(array_merge($tab,array('region'=>self::obj(array('x'=>array('type'=>'number'),'y'=>array('type'=>'number'),'width'=>array('type'=>'number'),'height'=>array('type'=>'number')),array('width','height'),false),'scale'=>self::number('Magnify the region, 0.1 to 4. Use with region to inspect fine detail.'),'full_page'=>self::bool('Capture full page when safely bounded.'),'format'=>self::str('auto, png or jpeg.',array('enum'=>array('auto','png','jpeg'))),'quality'=>self::integer('JPEG quality when used.',35,92),'max_pixels'=>self::integer('Hard output pixel budget.',1000000,28000000),'ocr'=>self::bool('Extract visible pixel text only when needed.'),'ocr_language'=>self::str('OCR languages.'))),array(),false),self::annotations(true,false,true,true));
         $tools[]=self::tool('browser_extract','Browser extract text','Read text from the narrowest target in bounded pages; follow next_arguments until complete.',self::obj(array_merge($selector,$observation)),self::annotations(true,false,true,true));
         $tools[]=self::tool('browser_network','Browser network','Inspect live network activity or sample same-origin TLS, WebSocket and SSE metadata in the selected tab.',self::obj(array_merge($tab,array(
-            'view'=>self::str('connections for a bounded metadata sample; omit for the standard network log.'),
+            'view'=>self::str('connections for a bounded metadata sample; resources for loaded same-origin assets; omit for the standard network log.'),
+            'resource_id'=>self::str('An exact ID from the current resource inventory.'),
+            'include_bytes'=>self::bool('Return up to 32 KiB of the selected resource as base64 alongside its SHA-256.'),
             'sample_ms'=>self::number('Connection observation window from 250 to 5000 ms.')
         ))),self::annotations(true,false,true,true));
         $tools[]=self::tool('browser_console','Browser console','Use this to inspect console output from the live tab.',self::obj($tab),self::annotations(true,false,true,true));
@@ -1847,7 +1849,7 @@ final class PRSTUDIO_UC_MCP_V5 {
         $tools[]=self::tool('browser_screenshot_element','Browser element screenshot','Use this to capture visual evidence of one element/control instead of the whole page.',self::obj($selector),self::annotations(true,false,true,true));
         $tools[]=self::tool('browser_computed_styles','Browser computed styles','Inspect computed CSS, matched rules and pseudo-elements, or event listener metadata for one live DOM node.',self::obj(array_merge($selector,array(
             'properties'=>array('type'=>'array','items'=>self::str('CSS property name.'),'maxItems'=>100),
-            'view'=>self::str('matched for matched CSS and pseudo-elements; listeners for event registrations; omit for computed values.')
+            'view'=>self::str('matched for matched CSS and pseudo-elements; listeners for event registrations; fonts for rendered font usage; omit for computed values.')
         )),array(),false),self::annotations(true,false,true,true));
         $tools[]=self::tool('browser_headers','Browser document headers','Use this to inspect response/document headers observed from the live browser tab.',self::obj($tab),self::annotations(true,false,true,true));
         $tools[]=self::tool('browser_accessibility_scan','Browser accessibility scan','Use this for a deterministic live accessibility scan of the rendered page.',self::obj($tab),self::annotations(true,false,true,true));
