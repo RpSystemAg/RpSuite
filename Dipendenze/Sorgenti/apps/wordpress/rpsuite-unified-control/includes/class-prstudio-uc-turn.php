@@ -344,7 +344,7 @@ final class PRSTUDIO_UC_Turn {
                 return array(
                     'tool'      => 'prstudio_command',
                     'arguments' => array(
-                        'entity' => ('rp_local_agent'===($value['provider']??'')?'local':'browser'), 'operation' => ('rp_local_agent'===($value['provider']??'')?'task_status':'status'),
+                        'entity' => 'browser', 'operation' => 'status',
                         'read_only'=>true,
                         'args' => array( 'task_id' => (string) $value[ $key ], 'wait_seconds' => 5 ),
                     ),

@@ -3,7 +3,7 @@
  * Plugin Name: RpSuite Unified Control Plane
  * Plugin URI:  https://prstudio.ai/
  * Update URI: false
- * Description: RpSuite execution agency: lightweight event-driven jobs, durable missions, bounded private storage, OAuth MCP, Local Core integration and an owned-tab Browser Agent.
+ * Description: RpSuite execution agency: lightweight event-driven jobs, durable missions, bounded private storage, OAuth MCP and an owned-tab Browser Agent.
  * Version:     2.0.66
  * Author:      PR STUDIO
  * License:     GPL-2.0-or-later

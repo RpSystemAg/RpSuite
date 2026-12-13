@@ -457,18 +457,16 @@ final class PRSTUDIO_UC_Store {
 		) );
 	}
 
-	public static function is_local_agent_device( array $device ): bool {
+	/** Explicit incompatible device roles and retired capability flags are never browser credentials. */
+	public static function is_browser_device( array $device ): bool {
 		$caps = is_array( $device['capabilities'] ?? null ) ? (array) $device['capabilities'] : array();
-		return ! empty( $caps['rpLocalAgent'] ) || 'local_agent' === (string) ( $caps['deviceRole'] ?? $caps['device_role'] ?? '' );
+		$role = sanitize_key( (string) ( $caps['deviceRole'] ?? $caps['device_role'] ?? '' ) );
+		return in_array( $role, array('', 'browser_executor'), true )
+			&& empty( $caps['rpLocalAgent'] ) && empty( $caps['localTaskExecutor'] );
 	}
 
 	public static function device_executor_role( array $device ): string {
-		$caps = is_array( $device['capabilities'] ?? null ) ? (array) $device['capabilities'] : array();
-		$role = sanitize_key( (string) ( $caps['deviceRole'] ?? $caps['device_role'] ?? '' ) );
-		if ( self::is_local_agent_device( $device ) || 'local_agent' === $role ) { return 'local_agent'; }
-		if ( 'browser_executor' === $role || ! empty( $caps['browserTaskExecutor'] ) ) { return 'browser_executor'; }
-		// Compatibility: pre-role Browser Agents were every non-local paired device.
-		return 'browser_executor';
+		return self::is_browser_device( $device ) ? 'browser_executor' : 'unsupported';
 	}
 
 	private static function browser_task_sql_predicate(): string {
@@ -483,13 +481,6 @@ final class PRSTUDIO_UC_Store {
 		return implode( '.', $parts );
 	}
 
-	public static function dispatchable_local_agents(): array {
-		return array_values( array_filter(
-			self::dispatchable_devices(),
-			static fn( $device ) => self::is_local_agent_device( (array) $device ) && false !== ( $device['capabilities']['localTaskExecutor'] ?? true )
-		) );
-	}
-
 	public static function browser_devices(): array {
 		return array_values( array_filter(
 			self::list_devices(),
@@ -497,7 +488,7 @@ final class PRSTUDIO_UC_Store {
 				$device = (array) $device;
 				$caps = is_array( $device['capabilities'] ?? null ) ? (array) $device['capabilities'] : array();
 				// A native agent may advertise browser capabilities, but is not a resident extension.
-				return ! self::is_local_agent_device( $device );
+				return self::is_browser_device( $device );
 			}
 		) );
 	}
@@ -614,8 +605,8 @@ final class PRSTUDIO_UC_Store {
 		}
 		if ( null !== $device_uuid ) {
 			$destination = self::device_by_uuid( $device_uuid );
-			if ( is_array( $destination ) && self::is_local_agent_device( $destination ) ) {
-				return array( 'ok'=>false, 'error'=>array( 'code'=>'prstudio_native_executor_retired', 'message'=>'New Local Agent tasks are disabled.' ), 'executed'=>false, 'mutated'=>false, 'retryable'=>false );
+			if ( is_array( $destination ) && ! self::is_browser_device( $destination ) ) {
+				return array( 'ok'=>false, 'error'=>array( 'code'=>'prstudio_native_executor_retired', 'message'=>'Unsupported executor; use a paired browser.' ), 'executed'=>false, 'mutated'=>false, 'retryable'=>false );
 			}
 		}
 		$encoded_arguments = self::encode_active_payload( $arguments );
@@ -816,13 +807,9 @@ final class PRSTUDIO_UC_Store {
 		$table = self::tasks_table();
 		$device = self::device_by_uuid( $device_uuid );
 		if ( ! is_array( $device ) ) { return false; }
-		$role = self::device_executor_role( $device );
-		if ( 'local_agent' === $role ) {
-			$sql = "SELECT task_uuid FROM $table WHERE status = %s AND device_uuid = %s ORDER BY id ASC LIMIT 1";
-		} else {
-			$pred = self::browser_task_sql_predicate();
-			$sql = "SELECT task_uuid FROM $table WHERE status = %s AND (device_uuid IS NULL OR device_uuid = %s) AND $pred ORDER BY id ASC LIMIT 1";
-		}
+		if ( ! self::is_browser_device( $device ) ) { return false; }
+		$pred = self::browser_task_sql_predicate();
+		$sql = "SELECT task_uuid FROM $table WHERE status = %s AND (device_uuid IS NULL OR device_uuid = %s) AND $pred ORDER BY id ASC LIMIT 1";
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- fixed internal table/predicate; values parameterized.
 		$row = $wpdb->get_var( $wpdb->prepare( $sql, PRSTUDIO_UC_State_Machine::QUEUED, $device_uuid ) );
 		return is_string( $row ) && '' !== $row;
@@ -836,8 +823,7 @@ final class PRSTUDIO_UC_Store {
 		$table = self::tasks_table();
 		$device = self::device_by_uuid( $device_uuid );
 		if ( ! is_array( $device ) || 'active' !== (string) ( $device['status'] ?? '' ) ) { return null; }
-		$executor_role = self::device_executor_role( $device );
-		if ( 'local_agent' === $executor_role ) { return null; }
+		if ( ! self::is_browser_device( $device ) ) { return null; }
 
 		$wpdb->query( 'START TRANSACTION' );
 		try {
@@ -845,11 +831,7 @@ final class PRSTUDIO_UC_Store {
             if ( ! is_array( $owner ) || 'active' !== (string) $owner['status'] ) { $wpdb->query( 'ROLLBACK' ); return null; }
 
 			// phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter -- table/column identifier only, from a fixed helper or the identifier() allowlist + SHOW TABLES check -- never external input; values are parameterized via $wpdb->prepare()
-			$role_predicate = 'local_agent' === $executor_role
-				? 'device_uuid = %s'
-				: '(device_uuid IS NULL OR device_uuid = %s) AND ' . self::browser_task_sql_predicate();
-			// Role is enforced in the row lock itself: a Local Agent can never claim
-			// an unbound browser task, and a Browser Executor cannot claim filesystem/process work.
+			$role_predicate = '(device_uuid IS NULL OR device_uuid = %s) AND ' . self::browser_task_sql_predicate();
 			$sql = "SELECT * FROM $table WHERE status = %s AND $role_predicate ORDER BY id ASC LIMIT 1 FOR UPDATE";
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- fixed internal table/predicate; values parameterized.
 			$row = $wpdb->get_row( $wpdb->prepare( $sql, PRSTUDIO_UC_State_Machine::QUEUED, $device_uuid ), ARRAY_A );

@@ -8,7 +8,7 @@ final class PRSTUDIO_UC_Job_Engine {
 
 	public static function create_browser_task( string $action, array $arguments, ?string $device_uuid = null, string $job_uuid = '' ): array {
 		$explicit = PRSTUDIO_UC_Idempotency::explicit_key( $arguments );
-		$scope = 'browser:' . (string)($arguments['_mcp_owner_hash']??$arguments['_prstudio_owner_hash']??'server') . ':' . sanitize_key( $action ) . ':' . (string) $device_uuid . ':' . $job_uuid;
+		$scope = 'browser:' . (string)($arguments['_mcp_owner_hash']??'server') . ':' . sanitize_key( $action ) . ':' . (string) $device_uuid . ':' . $job_uuid;
 		$idempotency = PRSTUDIO_UC_Idempotency::storage_key( $scope, $explicit );
 		$plan_hash = PRSTUDIO_UC_Idempotency::plan_hash( $action, $arguments );
 		$task = PRSTUDIO_UC_Store::create_task( $action, $arguments, $device_uuid, $idempotency, $plan_hash, $job_uuid );
@@ -99,6 +99,7 @@ final class PRSTUDIO_UC_Job_Engine {
 	public static function complete_browser_task( string $task_uuid, string $lease_token, array $result, string $device_uuid = '', ?array $receipt = null ) {
 		$task = PRSTUDIO_UC_Store::get_task( $task_uuid );
 		if ( ! $task ) { return null; }
+		if ( null !== $receipt || !empty($task['arguments']['_prstudio_owner_hash']) ) { return null; }
 		if ( '' !== $device_uuid && ! hash_equals( (string) ( $task['device_uuid'] ?? '' ), $device_uuid ) ) { return null; }
 		if ( PRSTUDIO_UC_State_Machine::COMPLETED === (string) $task['status'] ) {
 			if ( '' === $device_uuid || ! hash_equals( (string) ( $task['device_uuid'] ?? '' ), $device_uuid ) ) { return null; }
@@ -106,40 +107,7 @@ final class PRSTUDIO_UC_Job_Engine {
 			$task['idempotent_replay'] = true;
 			return $task;
 		}
-		$action = (string) ( $task['action'] ?? '' );
-		$local_write = 'localfswrite' === str_replace( array( '.', '-', '_' ), '', strtolower( $action ) );
-		$process_start = 'local.process.start' === $action;
-		$browser_lifecycle = PRSTUDIO_UC_Verifier::is_standalone_lifecycle( $action );
-		$registry_effect = PRSTUDIO_UC_Verifier::is_local_registry_effect( $action );
-		$workflow_plan = 'workflow.plan' === $action;
-		$exact_effect = PRSTUDIO_UC_Verifier::is_local_exact_effect($action);
-        $requires_receipt = $local_write || $process_start || $browser_lifecycle || $registry_effect || $workflow_plan || $exact_effect;
-		if ( $requires_receipt || null !== $receipt ) {
-			$verification = match ( true ) {
-				$browser_lifecycle => PRSTUDIO_UC_Verifier::standalone_lifecycle_receipt( $task, $result, $receipt ?? array() ),
-				$registry_effect => PRSTUDIO_UC_Verifier::local_registry_effect_receipt( $task, $result, $receipt ?? array() ),
-				$workflow_plan => PRSTUDIO_UC_Verifier::workflow_plan_receipt( $task, $result, $receipt ?? array() ),
-                $exact_effect => PRSTUDIO_UC_Verifier::local_exact_effect_receipt($task,$result,$receipt??array()),
-				$process_start => PRSTUDIO_UC_Verifier::local_process_start_receipt( $task, $result, $receipt ?? array() ),
-				default => PRSTUDIO_UC_Verifier::local_write_receipt( $task, $result, $receipt ?? array() ),
-			};
-			if ( ! $requires_receipt || empty( $verification['ok'] ) ) {
-				return self::fail_browser_task( $task_uuid, $lease_token, array(
-					'code'=>'local_effect_unverified', 'message'=>'L’effetto del task richiede una rilettura separata.',
-					'mutation_effect'=>'unknown', 'retryable'=>false, 'do_not_replay'=>true,
-					'readback_required'=>true, 'receipt'=>$receipt ?? array(),
-				), $device_uuid );
-			}
-			if ( $registry_effect || $workflow_plan ) $result['verified'] = true;
-		} else {
-			$verification = PRSTUDIO_UC_Verifier::browser_result( $task, $result );
-		}
-		if ( 'local.playwright.observe' === $action && is_array( $result['screenshot'] ?? null ) ) {
-			$result['screenshot']['delivery'] = $verification['screenshot_delivery'];
-			if ( 'wordpress_artifact' !== $verification['screenshot_delivery'] ) {
-				unset( $result['screenshot']['artifact_id'] );
-			}
-		}
+		$verification = PRSTUDIO_UC_Verifier::browser_result( $task, $result );
 		if ( empty( $verification['ok'] ) ) {
 			$result['verification']=$verification; $result['degraded']=true; $result['blocking']=false;
 		}

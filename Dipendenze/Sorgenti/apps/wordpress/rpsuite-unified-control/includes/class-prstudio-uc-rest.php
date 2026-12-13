@@ -37,17 +37,6 @@ final class PRSTUDIO_UC_REST {
 
 		register_rest_route(
 			self::NS,
-			'/device/browser-executor/delegate',
-			array(
-				'methods' => 'POST',
-				'callback' => array( __CLASS__, 'delegate_browser_executor' ),
-				'permission_callback' => array( 'PRSTUDIO_UC_Auth', 'device_permission' ),
-			)
-		);
-
-
-		register_rest_route(
-			self::NS,
 			'/device/push-subscription',
 			array(
 				array(
@@ -198,14 +187,11 @@ final class PRSTUDIO_UC_REST {
 		$declared_role = sanitize_key( (string) ( $capabilities['deviceRole'] ?? $capabilities['device_role'] ?? '' ) );
 		// Device identity is assigned by the pairing flow; never persist a
 		// self-reported role, delegation relationship or executor privilege.
-		if ( 'rp_local_agent' === $client_type ) {
-			return new WP_Error( 'prstudio_native_executor_retired', 'RP Local Agent is retired. Use the paired browser extension or an authorized WordPress operation.', array( 'status'=>410, 'retryable'=>false, 'executed'=>false, 'mutated'=>false ) );
-		} elseif ( in_array( $client_type, array( '', 'browser_extension', 'browser_executor' ), true ) ) {
+		if ( in_array( $client_type, array( '', 'browser_extension', 'browser_executor' ), true ) ) {
 			if ( ( '' !== $declared_role && 'browser_executor' !== $declared_role )
-				|| ! empty( $capabilities['rpLocalAgent'] )
-				|| ! empty( $capabilities['localTaskExecutor'] )
+				|| ! empty( $capabilities['rpLocalAgent'] ) || ! empty( $capabilities['localTaskExecutor'] )
 				|| ! empty( $capabilities['delegatedByLocalAgent'] ) ) {
-				return new WP_Error( 'prstudio_uc_pair_role_conflict', 'Browser pairing cannot self-assign Local/delegated privileges.', array( 'status'=>400 ) );
+				return new WP_Error( 'prstudio_uc_pair_role_conflict', 'Unsupported browser pairing role.', array( 'status'=>400 ) );
 			}
 			$role = 'browser_executor';
 		} else {
@@ -217,8 +203,6 @@ final class PRSTUDIO_UC_REST {
 			unset( $capabilities[ $identity_key ] );
 		}
 		$capabilities['deviceRole'] = $role;
-		$capabilities['rpLocalAgent'] = 'local_agent' === $role;
-		$capabilities['localTaskExecutor'] = 'local_agent' === $role;
 		$capabilities['browserTaskExecutor'] = 'browser_executor' === $role;
 		$capabilities['rpBrowserExtension'] = 'browser_executor' === $role;
 		$compatibility = PRSTUDIO_UC_Browser_Protocol::compatibility( $capabilities ); // telemetry only; never blocks pairing
@@ -281,11 +265,6 @@ final class PRSTUDIO_UC_REST {
 			'server_capabilities' => self::integration_capabilities(),
 			'web_push' => PRSTUDIO_UC_Web_Push::public_config( (string) $device['device_id'] ),
 		);
-	}
-
-	public static function delegate_browser_executor( WP_REST_Request $request ) {
-		// Existing direct browser credentials are unaffected. No native parent may mint credentials.
-		return new WP_Error( 'prstudio_native_executor_retired', 'RP Local Agent is retired. Use the paired browser extension or an authorized WordPress operation.', array( 'status'=>410, 'retryable'=>false, 'executed'=>false, 'mutated'=>false ) );
 	}
 
 	/**
@@ -367,7 +346,7 @@ final class PRSTUDIO_UC_REST {
 	 */
 	public static function next_task( WP_REST_Request $request ) {
 		$device = (array) $request->get_param( '_prstudio_device' );
-		if ( PRSTUDIO_UC_Store::is_local_agent_device( $device ) ) { return new WP_Error( 'prstudio_native_executor_retired', 'RP Local Agent is retired. Use the paired browser extension or an authorized WordPress operation.', array( 'status'=>410, 'retryable'=>false, 'executed'=>false, 'mutated'=>false ) ); }
+		if ( ! PRSTUDIO_UC_Store::is_browser_device( $device ) ) { return new WP_Error( 'prstudio_native_executor_retired', 'Unsupported executor; use the paired browser extension.', array( 'status'=>410, 'retryable'=>false, 'executed'=>false, 'mutated'=>false ) ); }
 		$device_uuid = (string) $device['device_uuid'];
 		// Presence needs minute resolution, not millisecond. Writing last_seen
 		// on every poll bought nothing and cost one UPDATE each time.
@@ -547,16 +526,6 @@ final class PRSTUDIO_UC_REST {
 		$device = (array) $request->get_param( '_prstudio_device' );
 		$mode = sanitize_key( (string) $request->get_param( 'capture_mode' ) );
 		$task_id = (string) $request->get_param( 'task_id' );
-		if ( 'local_playwright_observe' === $mode ) {
-			$task = PRSTUDIO_UC_Store::get_task( $task_id );
-			$lease = (string) $request->get_param( 'lease_token' );
-			if ( ! $task || 'local.playwright.observe' !== $task['action']
-				|| ! hash_equals( (string) $task['device_uuid'], (string) $device['device_uuid'] )
-				|| '' === $lease || ! hash_equals( (string) $task['lease_token'], $lease )
-				|| ! in_array( $task['status'], array( PRSTUDIO_UC_State_Machine::LEASED, PRSTUDIO_UC_State_Machine::RUNNING ), true ) ) {
-				return new WP_Error( 'prstudio_observation_artifact_lease', 'Lo screenshot richiede il task attivo assegnato a Local.', array( 'status'=>409 ) );
-			}
-		}
 		return PRSTUDIO_UC_Artifacts::store(
 			(string) $device['device_uuid'],
 			(string) $request->get_param( 'image' ),
@@ -573,7 +542,7 @@ final class PRSTUDIO_UC_REST {
 	public static function browser_evidence_store( WP_REST_Request $request ) {
 		$device=(array)$request->get_param('_prstudio_device');$task_id=(string)$request->get_param('task_id');$lease=(string)$request->get_param('lease_token');
 		$task=PRSTUDIO_UC_Store::get_task($task_id);
-		if (!$task||PRSTUDIO_UC_Store::is_local_agent_device($device)||empty($device['device_uuid'])||!hash_equals((string)$task['device_uuid'],(string)$device['device_uuid'])||''===$lease||!hash_equals((string)$task['lease_token'],$lease)||!in_array($task['status'],array(PRSTUDIO_UC_State_Machine::LEASED,PRSTUDIO_UC_State_Machine::RUNNING),true)) {
+		if (!$task||!PRSTUDIO_UC_Store::is_browser_device($device)||empty($device['device_uuid'])||!hash_equals((string)$task['device_uuid'],(string)$device['device_uuid'])||''===$lease||!hash_equals((string)$task['lease_token'],$lease)||!in_array($task['status'],array(PRSTUDIO_UC_State_Machine::LEASED,PRSTUDIO_UC_State_Machine::RUNNING),true)) {
 			return new WP_Error('prstudio_evidence_lease','Evidence requires an active task leased to this browser extension.',array('status'=>409));
 		}
 		return PRSTUDIO_UC_Artifacts::store_browser_evidence((string)$device['device_uuid'],(string)$request->get_param('mime_type'),(string)$request->get_param('data'),(string)$request->get_param('sha256'),array('task_id'=>$task_id,'step_index'=>absint($request->get_param('step_index')),'owner_hash'=>(string)($task['arguments']['_mcp_owner_hash']??'')));

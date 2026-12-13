@@ -60,7 +60,7 @@ final class PRSTUDIO_UC_Auth {
 
 	public static function device_permission( WP_REST_Request $request ) {
 		$device = PRSTUDIO_UC_Store::device_by_key( self::device_key_from_request( $request ) );
-		if ( ! $device ) {
+		if ( ! $device || ! PRSTUDIO_UC_Store::is_browser_device( $device ) ) {
 			return new WP_Error( 'prstudio_uc_unauthorized', 'Device key non valida.', array( 'status' => 401 ) );
 		}
 		if ( PRSTUDIO_UC_Wait_Channel::should_touch_device( (string) $device['device_uuid'] ) ) {
@@ -75,6 +75,7 @@ final class PRSTUDIO_UC_Auth {
 		if ( '' !== $key ) {
 			$device = PRSTUDIO_UC_Store::device_by_key( $key );
 			if ( $device ) {
+				if ( ! PRSTUDIO_UC_Store::is_browser_device( $device ) ) { return new WP_Error('prstudio_uc_unauthorized', 'Unsupported device.', array('status'=>401)); }
 				if ( PRSTUDIO_UC_Wait_Channel::should_touch_device( (string) $device['device_uuid'] ) ) { PRSTUDIO_UC_Store::touch_device( (string) $device['device_uuid'] ); }
 				$request->set_param( '_prstudio_device', $device );
 				return true;

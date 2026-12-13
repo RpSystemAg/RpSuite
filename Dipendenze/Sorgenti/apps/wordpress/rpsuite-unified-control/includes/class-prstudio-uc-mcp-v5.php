@@ -1738,7 +1738,7 @@ final class PRSTUDIO_UC_MCP_V5 {
         $tools[]=self::tool('procedural_skill_curate','Curate learned procedures','Analyze stale, failed-only and overlapping learned procedures; optionally archive them without deleting history or automatically merging variants.',self::obj(array('apply'=>self::bool('Apply conservative archival state changes.'),'force'=>self::bool('Run even if the weekly curator is not due.')),array(),false),self::annotations(false,false,true));
 
         $tools[]=self::tool('prstudio_seo_autopilot_status','SEO Autopilot compatibility status','Read-only stateless compatibility status. WordPress does not retain campaign progress; Local Core/caller owns scope, cursor and completion state.',self::obj(array('campaign_id'=>self::str('Optional. Defaults to the active campaign.')),array(),false),self::annotations(true));
-        $tools[]=self::tool('prstudio_seo_autopilot_next','Select next SEO campaign entity','Stateless selector. Persist cursor/scope in Local Core or caller state; WordPress keeps no SEO campaign ledger. If the user supplied a report containing multiple product URLs/IDs, initialize an explicit campaign scope first and then claim one entity at a time; the server will not declare campaign_complete until the entire denominator is closed.',self::obj(array('campaign_id'=>self::str('Optional caller-owned campaign identifier.'),'cursor'=>self::integer('Caller-owned zero-based cursor.',0,1000000),'entity_ids'=>array('type'=>'array','items'=>array('type'=>'integer','minimum'=>1),'maxItems'=>5000),'worker_id'=>self::str('Optional caller identity; not persisted on WordPress.'),'skip_reconcile'=>self::bool('Compatibility field; no durable WordPress reconcile state exists.')),array(),false),self::annotations(false,false,false));
+        $tools[]=self::tool('prstudio_seo_autopilot_next','Select next SEO campaign entity','Stateless selector. Persist cursor/scope in caller state; WordPress keeps no SEO campaign ledger. If the user supplied a report containing multiple product URLs/IDs, initialize an explicit campaign scope first and then claim one entity at a time; the server will not declare campaign_complete until the entire denominator is closed.',self::obj(array('campaign_id'=>self::str('Optional caller-owned campaign identifier.'),'cursor'=>self::integer('Caller-owned zero-based cursor.',0,1000000),'entity_ids'=>array('type'=>'array','items'=>array('type'=>'integer','minimum'=>1),'maxItems'=>5000),'worker_id'=>self::str('Optional caller identity; not persisted on WordPress.'),'skip_reconcile'=>self::bool('Compatibility field; no durable WordPress reconcile state exists.')),array(),false),self::annotations(false,false,false));
         $tools[]=self::tool('prstudio_seo_autopilot_control','Control SEO campaign entity','Stateless compatibility acknowledgement. Campaign state and acceptance progress must be retained by Local Core/caller, not WordPress. For "intero report", pass every report product ID/URL on init. complete is rejected while strict report issues remain, required focus-keyword count is unmet, Rank Math score is below target/not live-observed, media review is missing, or verification is required but absent.',self::obj(array('action'=>self::str('init, reconcile, converge, mark_applied_unverified, complete, block or release.',array('enum'=>array('init','reconcile','converge','mark_applied_unverified','complete','block','release'))),'campaign_id'=>self::str('Optional caller-owned campaign identifier; not persisted on WordPress.'),'scope_mode'=>self::str('For init: catalog or explicit.',array('enum'=>array('catalog','explicit'))),'entity_ids'=>array('type'=>'array','items'=>array('type'=>'integer','minimum'=>1),'maxItems'=>5000),'entity_urls'=>array('type'=>'array','items'=>array('type'=>'string'),'maxItems'=>5000),'source_report_id'=>self::str('Optional stable report/file identifier.'),'source_report_hash'=>self::str('Optional hexadecimal fingerprint of the source report.'),'rank_math_target_score'=>self::integer('Optional per-product Rank Math editor score target, 0 disables the gate.',0,100),'min_focus_keywords'=>self::integer('Optional minimum number of relevant focus keywords per product.',0,20),'media_policy'=>self::str('preserve, review_if_available, or require_image.',array('enum'=>array('preserve','review_if_available','require_image'))),'strict_scope'=>self::bool('If true, complete is rejected while remaining_issues is non-empty.'),'require_verified'=>self::bool('If true, complete requires verified=true.'),'require_live_rank_math_score'=>self::bool('If true, complete requires rank_math_score_observed from the live Rank Math editor in addition to the stored score.'),'rotation_cooldown_days'=>self::integer('Cross-session cooldown for historical/manual SEO reviews before they become eligible again. Default 120 days.',1,3650),'entity_type'=>self::str('Defaults to product.'),'entity_id'=>self::str('Required for entity-level actions.'),'claim_token'=>self::str('Required for entity-level actions; returned by prstudio_seo_autopilot_next.'),'resolved_issues'=>array('type'=>'array','items'=>array('type'=>'string'),'maxItems'=>50),'remaining_issues'=>array('type'=>'array','items'=>array('type'=>'string'),'maxItems'=>50),'rank_math_score_observed'=>array('type'=>'number','minimum'=>0,'maximum'=>100),'media_decision'=>self::str('For per-product media review: updated, kept_relevant, or none_available.',array('enum'=>array('updated','kept_relevant','none_available'))),'media_search_performed'=>self::bool('Required by review_if_available: confirms that available product/media-library candidates were actually reviewed.'),'media_candidates_found'=>self::integer('Number of relevant media candidates found during the product-specific review.',0,1000),'media_changed'=>self::bool('Set true only when the product media/ALT/gallery was actually changed; required when media_decision=updated.'),'verified'=>self::bool('Whether the applied change was verified.'),'degraded'=>self::bool('Explicit degraded flag; defaults to !verified.'),'reason'=>self::str('Required for block: the genuine technical/business impossibility.')),array('action'),false),self::annotations(false,false,false));
 
         $tools[]=self::tool('engineering_status','Engineering workbench status','Inspect the bounded no-arbitrary-shell engineering workbench and its anti-crash operation catalogue.',self::obj(),self::annotations(true));
@@ -2727,17 +2727,8 @@ final class PRSTUDIO_UC_MCP_V5 {
     private static function needs_wordpress_work(array $compiled, array $args): bool {
         if (self::compiled_route_read_only($compiled)) return false;
         if (!empty($args['work_id'])) return true;
-        // Browser UI and Local Playwright operations retain their independent
-        // authenticated lane, target and task receipts. They must not acquire
-        // the global WordPress change-verification work lock.
+        // Browser tasks retain their independently authenticated lane and receipts.
         if (self::exact_browser_tool($compiled)) return false;
-        if ('local_core' === ($compiled['kind'] ?? '') && 'structured_local_playwright' === ($compiled['route_match'] ?? '')) return false;
-        // These authorized PC operations carry their own durable effect receipt.
-        // An explicit work ID still binds them to the caller's site work.
-        if ('local_core' === ($compiled['executor_lane'] ?? '')
-            && in_array($compiled['action'] ?? '', array('local.fs.write','local.process.start'), true)) return false;
-        if ('structured_local_registry_owner' === ($compiled['route_match'] ?? '')
-            && PRSTUDIO_UC_Verifier::is_reusable_procedure((string)($compiled['action'] ?? ''),(array)($compiled['arguments'] ?? array()))) return false;
         return true;
     }
 
@@ -2970,7 +2961,6 @@ final class PRSTUDIO_UC_MCP_V5 {
     /** Derive the isolation domain for ephemeral work locking. */
     private static function work_scope_for_args(array $args, array $compiled = array()): array {
         if (self::exact_browser_tool($compiled)) return array('browser');
-        if ('local_core' === ($compiled['executor_lane'] ?? '')) return array('local_core');
         if ('wordpress_native' === ($compiled['executor_lane'] ?? '')) return array('wordpress');
         $domain=sanitize_key((string)($args['domain']??''));
         $operation=strtolower(trim((string)($args['operation']??'')));
@@ -2980,7 +2970,6 @@ final class PRSTUDIO_UC_MCP_V5 {
         // An exact browser route is authoritative even when the page happens to
         // be WordPress: it mutates/observes browser-session state, not WP state.
         if('browser'===$domain||str_starts_with($operation,'browser.'))return array('browser');
-        if(in_array($domain,array('local','local_core','local-core','local_process_state'),true)||in_array($entity,array('local','local_core','local-core','process','shell','terminal'),true))return array('local_core');
         $has_browser=(bool)preg_match('/\b(browser|tab|tabs|viewport|screenshot|playwright|cdp|scheda|finestra)\b/u',$haystack);
         $has_commerce=in_array($domain,array('woocommerce','commerce','ecommerce'),true)||(bool)preg_match('/\b(woocommerce|commerce|product|order|checkout|shipping|coupon|cart|prodotto|ordine|carrello)\b/u',$haystack);
         $has_wordpress=in_array($domain,array('wordpress','filesystem','content','theme','plugin','database','seo','site'),true)||(bool)preg_match('/\b(wordpress|filesystem|theme|plugin|wp_|content|database|seo|tema)\b/u',$haystack);
@@ -3454,26 +3443,6 @@ final class PRSTUDIO_UC_MCP_V5 {
         if('builtin'===$kind){
             return PRSTUDIO_UC_Command_Compiler::execute_builtin((string)($route['handler']??''),$routed_args);
         }
-        if('local_core'===$kind){
-            if(!class_exists('PRSTUDIO_UC_Bridge')||!method_exists('PRSTUDIO_UC_Bridge','dispatch_local'))return new WP_Error('prstudio_local_bridge_unavailable','RP Local Agent bridge unavailable.',array('status'=>503,'retryable'=>true));
-            $action=(string)($route['action']??$route['intent']??'');
-            if(''===$action)return new WP_Error('prstudio_local_action_missing','Compiled local route has no action.',array('status'=>500));
-            $client=(string)($auth['client_id']??'');
-            if(''!==$client){$routed_args['_prstudio_owner_hash']=hash('sha256',$client);$routed_args['_mcp_owner_hash']=self::owner_hash($auth);}
-            if(!empty($source_args['idempotency_key']))$routed_args['_prstudio_idempotency_key']=(string)$source_args['idempotency_key'];
-            if(!empty($source_args['local_agent_device_id']))$routed_args['local_agent_device_id']=(string)$source_args['local_agent_device_id'];
-            return PRSTUDIO_UC_Bridge::dispatch_local($action,$routed_args);
-        }
-        if('local_task_status'===$kind){
-            $task_id=sanitize_text_field((string)($routed_args['task_id']??''));
-            if(''===$task_id)return new WP_Error('prstudio_local_task_id_required','RP Local Agent task_id is required.',array('status'=>400));
-            $task=PRSTUDIO_UC_Store::get_task($task_id);
-            if(!is_array($task))return new WP_Error('prstudio_local_task_missing','RP Local Agent task not found.',array('status'=>404));
-            $owner_hash=(string)($task['arguments']['_prstudio_owner_hash']??'');
-            $client=(string)($auth['client_id']??'');
-            if(''===$owner_hash||''===$client||!hash_equals($owner_hash,hash('sha256',$client)))return new WP_Error('prstudio_local_task_forbidden','RP Local Agent task belongs to another OAuth client.',array('status'=>403));
-            return class_exists('PRSTUDIO_UC_Bridge')&&method_exists('PRSTUDIO_UC_Bridge','local_task_response')?PRSTUDIO_UC_Bridge::local_task_response($task):array('ok'=>true,'task_id'=>$task_id,'status'=>(string)($task['status']??''),'result'=>(array)($task['result']??array()));
-        }
         if('capability'===$kind){
             $capability=(string)($route['capability']??($route['id']??''));
             if(''===$capability)return new WP_Error('prstudio_command_capability_missing','Compiled command has no capability.',array('status'=>500));
@@ -3529,8 +3498,8 @@ final class PRSTUDIO_UC_MCP_V5 {
             $resident_status = ($planned['kind'] ?? '') === 'tool'
                 && ($planned['tool'] ?? '') === 'engineering_status'
                 && self::compiled_route_read_only($planned);
-            if (in_array($lane, array('browser','local_core'), true) && !$resident_status
-                && !in_array($intent, array('browser.task.status','local.task.status'), true)) {
+            if ('browser' === $lane && !$resident_status
+                && 'browser.task.status' !== $intent) {
                 return new WP_Error('compound_async_requires_orchestrator_sequence',
                     'Execute asynchronous steps one at a time. Poll the original handle and bind its verified output before continuing.',
                     array('status'=>400,'executed'=>false,'mutated'=>false,'plan'=>$compiled,'next_step_index'=>0));
@@ -3577,7 +3546,7 @@ final class PRSTUDIO_UC_MCP_V5 {
     /** Public control helpers share the same resident registries and primary router. */
     private static function public_control_introspect(array $args): array {
         $query=trim((string)($args['query']??''));
-        if(''===$query)$query='RpSuite capabilities workflows skills executors browser local core wordpress recovery';
+        if(''===$query)$query='RpSuite capabilities workflows skills executors browser wordpress recovery';
         $snapshot=self::resident_preflight_snapshot($query);
         return array(
             'ok'=>true,'site_calls'=>0,'source'=>'wordpress_resident_registry','query'=>$query,
@@ -3640,10 +3609,6 @@ final class PRSTUDIO_UC_MCP_V5 {
         // Poll that same identity using the saved owner binding, even after completion.
         $task = self::browser_task_for_auth($job_id,$auth);
         if (!$task) return $job;
-        $device = PRSTUDIO_UC_Store::device_by_uuid((string)($task['device_uuid'] ?? ''));
-        if (is_array($device) && PRSTUDIO_UC_Store::is_local_agent_device($device)) {
-            return PRSTUDIO_UC_Bridge::local_task_response($task);
-        }
         return PRSTUDIO_UC_Bridge::task_response($task);
     }
 
@@ -3689,7 +3654,6 @@ final class PRSTUDIO_UC_MCP_V5 {
         if(!empty($args['job_id']))return self::public_control_job($args,$auth);
         if(!empty($args['task_id'])){
             $task=self::browser_task_for_auth((string)$args['task_id'],$auth);if(!$task)return new WP_Error('task_not_found','Task not found for this OAuth client.',array('status'=>404));
-            if(!empty($task['arguments']['_prstudio_owner_hash']))return PRSTUDIO_UC_Bridge::local_task_response($task);
             return self::call_tool('browser_status',array_replace($args,array('read_only'=>true)),$auth);
         }
         // A handle-free recovery request is inspection only. Submit a new write explicitly through prstudio_command.
@@ -4205,8 +4169,8 @@ final class PRSTUDIO_UC_MCP_V5 {
         if(!is_array($task))return null;
         $record_owned=$record&&'browser_task'===(string)($record['type']??'')&&hash_equals((string)($record['owner']??''),$owner);
         $task_owned=!empty($task['arguments']['_mcp_owner_hash'])&&hash_equals((string)$task['arguments']['_mcp_owner_hash'],$owner);
-        $local_owned=!empty($task['arguments']['_prstudio_owner_hash'])&&hash_equals((string)$task['arguments']['_prstudio_owner_hash'],hash('sha256',$client));
-        return $record_owned||$task_owned||$local_owned?$task:null;
+        if (!empty($task['arguments']['_prstudio_owner_hash'])) return null; // Reject receipts from unsupported historical executors.
+        return $record_owned||$task_owned?$task:null;
     }
     /**
      * Reads an active execution job, optionally holding the request until it settles.
@@ -4407,7 +4371,6 @@ final class PRSTUDIO_UC_MCP_V5 {
         }
 
         if('requeue'===$action){
-            if(!empty($task['arguments']['_prstudio_owner_hash']))return new WP_Error('local_mutation_requeue_unsafe','Read the original Local Agent task and target; recovery never redispatches it.',array('status'=>409,'task_id'=>$task_id,'do_not_repeat_mutation'=>true,'retryable'=>false));
             if((int)($task['attempt_count']??0)>0){$action_id=(string)($task['action']??'');$contract=self::browser_contract($action_id);if(!is_array($contract)||empty($contract['read_only']))return new WP_Error('browser_mutation_requeue_unsafe','A claimed mutation may already have effects. Read its original task and target before submitting any new operation.',array('status'=>409,'task_id'=>$task_id,'do_not_repeat_mutation'=>true,'readback_required_before_retry'=>true));}
 
             // Clear the lease so the next poll can claim it again. Attempt count is
