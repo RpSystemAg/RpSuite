@@ -277,6 +277,15 @@ if (!class_exists('WP_Error')) {
         public function __construct(public string $code, public string $message, public array $data = []) {}
     }
 }
+$dispatchBrowser = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'browser_dispatch');
+foreach (['lab','local','playwright','isolated'] as $retiredTarget) {
+    $blocked = $dispatchBrowser->invoke(null, 'playwright_screenshot_page', ['browser_target'=>$retiredTarget]);
+    check_playwright($blocked instanceof WP_Error && $blocked->code === 'prstudio_browser_local_retired'
+        && $blocked->data['allowed_target'] === 'live', 'public browser dispatch rejects retired provider ' . $retiredTarget);
+}
+$blocked = $dispatchBrowser->invoke(null, 'local_studio_run', ['operation'=>'filesystem']);
+check_playwright($blocked instanceof WP_Error && $blocked->code === 'prstudio_browser_local_retired',
+    'Studio browser dispatch rejects operations that require the retired native executor');
 $pickLocal = new ReflectionMethod(PRSTUDIO_UC_Bridge::class, 'select_local_agent');
 $stale = ['device_uuid'=>'registered-stale','online'=>false];
 $online = ['device_uuid'=>'current-local','online'=>true];

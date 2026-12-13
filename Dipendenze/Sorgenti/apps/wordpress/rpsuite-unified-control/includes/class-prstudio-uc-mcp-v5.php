@@ -1975,25 +1975,10 @@ final class PRSTUDIO_UC_MCP_V5 {
         if(!empty($args['_client_id']))$args['_mcp_owner_hash']=self::owner_hash(array('client_id'=>$args['_client_id']));
         if($requested_action!==$action)$args['_prstudio_action_alias']=$requested_action;
 
-        // Provider selection is explicit and stable.  Previously this method
-        // overwrote every request with browser_target=live, making the resident
-        // isolated Playwright worker unreachable from the only public command
-        // plane.  That forced the model to discover local_studio/terminal
-        // workarounds and let the Chrome extension intercept baseline actions.
         $target=sanitize_key((string)($args['browser_target']??($args['target']??'')));
         $studio_page = 'local_studio_run' === $action && PRSTUDIO_UC_Command_Compiler::is_browser_studio_page_operation((string)($args['operation'] ?? ''));
-        if ('local_studio_run' === $action && '' === $target) $target = $studio_page ? 'live' : 'local';
-        if(in_array($target,array('lab','local','playwright','isolated'),true)){
-            if(!class_exists('PRSTUDIO_Browser_Runtime'))return new WP_Error('prstudio_browser_runtime_unavailable','Local Playwright runtime unavailable.',array('status'=>503,'action'=>$action));
-            unset($args['browser_target'],$args['target'],$args['sync_wait_seconds']);
-            $local_action=$action;
-            if('local_studio_run'===$action){
-                $local_action=sanitize_key((string)($args['operation']??($args['action']??'status')));
-                $payload=is_array($args['payload']??null)?(array)$args['payload']:array();
-                unset($args['operation'],$args['payload']);
-                $args=array_replace($payload,$args);
-            }
-            return PRSTUDIO_Browser_Runtime::instance()->dispatch_adapter(null,$args,array('action'=>$local_action));
+        if (in_array($target,array('lab','local','playwright','isolated'),true) || ('local_studio_run' === $action && !$studio_page)) {
+            return new WP_Error('prstudio_browser_local_retired','Use the paired RpSuite browser extension for browser actions.',array('status'=>409,'action'=>$action,'allowed_target'=>'live'));
         }
 
         if(!class_exists('PRSTUDIO_UC_Bridge'))return new WP_Error('browser_unavailable','Browser bridge unavailable.',array('status'=>503));
