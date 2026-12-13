@@ -184,19 +184,6 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 24
-      - name: Isolated document readers and 7-Zip
-        if: matrix.group == 'windows'
-        shell: pwsh
-        run: |
-          python -m pip --isolated install --only-binary=:all: --require-hashes -r apps/windows/install/requirements-document-readers.txt
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $tool = Join-Path $env:ProgramFiles '7-Zip/7z.exe'
-          if (!(Test-Path $tool)) { throw '7-Zip is unavailable on the hosted Windows runner.' }
-          "RPSUITE_7ZIP=$tool" >> $env:GITHUB_ENV
-      - name: Pinned generative testing engine
-        if: matrix.group == 'resilience'
-        run: |
-          python -m pip --isolated install --only-binary=:all: --require-hashes -r tools/qa-stateful-requirements.txt
       - name: Pinned Playwright and actual Chromium
         if: matrix.group == 'browser-real'
         run: |

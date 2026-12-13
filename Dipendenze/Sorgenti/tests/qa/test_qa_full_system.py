@@ -11,9 +11,6 @@ import qa_full_system as q
 class FullSystemTests(unittest.TestCase):
     def test_components_and_every_file_in_denominator(self):
         for path,component in [('apps/chrome/service-worker.js','chrome'),
-            ('apps/windows/native-host/Program.cs','native-host'),
-            ('apps/windows/agent/rp_local_agent/api.py','local-core'),
-            ('apps/windows/install/Start-RpSuite-M11.ps1','windows-install'),
             ('integrations/chatgpt/rpconnector/skills/rpconnector-setup/SKILL.md','rpconnector'),
             ('tools/configure_chatgpt.py','rpconnector'),
             ('apps/wordpress/rpsuite-unified-control/example.php','wordpress')]:
@@ -31,7 +28,9 @@ class FullSystemTests(unittest.TestCase):
         self.assertEqual(keys['contract-boundary:contract-x'],('root-validator-boundaries',))
         self.assertIn('independent-oracle',keys['phase:wf:0'])
         self.assertIn('interface:acceptance-chatgpt',keys)
-        self.assertIn('interface:chrome-native',keys)
+        for retired in ('local-native-auth','wp-local','local-filesystem','local-recovery','chrome-native'):
+            self.assertNotIn('interface:'+retired,keys)
+        self.assertIn('interface:release-installation',keys)
         self.assertIn('interface:connector-skills',keys)
     def test_lcov_union_keeps_missed_lines_branches_and_functions(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -29,7 +29,7 @@ class IterationTests(unittest.TestCase):
     def test_all_other_refs_rejected(self):
         for ref in ("main", "rpsuite-build-abc", "rpsuite-iteration-invalid", "refs/tags/example", ""):
             with self.subTest(ref=ref), self.assertRaises(ValueError):
-                self.q.plan(ref, self.head, [self.parent], ["tests/windows/test_archive_effect.py"])
+                self.q.plan(ref, self.head, [self.parent], ["tests/integration/test-shadow-routing-wave9.php"])
 
     def test_scope_and_job_states_cannot_be_forged_by_empty_or_duplicate_list(self):
         for value in ("[]", '["routing", "routing"]', '["unknown"]', '"routing"'):

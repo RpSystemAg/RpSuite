@@ -26,7 +26,6 @@ TERMINAL_ERRORS = {"FAIL", "TIMEOUT", "BLOCKED", "ERROR"}
 SUCCESS_STATES = {"PASS", "PASS_WITH_SKIPS"}
 SCOPE_PATHS = {
     "wordpress": ("apps/wordpress", "tests/integration", "tools"),
-    "windows": ("apps/windows", "tests/windows", "tools"),
     "chrome": ("apps/chrome", "tools"),
     "distribution": ("apps", "integrations", "tests/integration", "tools", "README.md"),
 }
@@ -36,11 +35,10 @@ ENV_INPUTS = (
     "TEMP", "TMP", "TMPDIR", "USERPROFILE", "HOME", "LOCALAPPDATA", "APPDATA",
     "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432", "PROGRAMDATA",
     "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "LANG", "LC_ALL",
-    "VIRTUAL_ENV", "PYTHONHOME", "RPSUITE_PHP", "RPSUITE_7ZIP",
+    "VIRTUAL_ENV", "PYTHONHOME", "RPSUITE_PHP",
     "PLAYWRIGHT_BROWSERS_PATH", "NODE_PATH",
 )
 COMMON_INPUTS = (
-    "apps/windows/agent/rp_local_agent/windows_exec_job.py",
     "tests/qa", ".github/workflows/check.yml",
 )
 
@@ -66,21 +64,12 @@ DEFERRED = {
     "test-work-recovery-wordpress.php": "isolated WordPress wp-load.php",
     "test-admin-work-recovery-wordpress.php": "disposable WordPress/WooCommerce/MariaDB and concurrent PHP processes; tools/system_acceptance/admin_recovery.py",
     "test-admin-nonfile-recovery-wordpress.php": "disposable WordPress/WooCommerce, actual native dispatch interruption and independent readback; tools/system_acceptance/admin_recovery.py",
-    "test_embedded_powershell.py": "isolated installed package",
-    "test_job_engine.php": "isolated WordPress job fixture inputs",
-    "test_program_files_upgrade.py": "disposable Windows VM and exact installer",
-    "test_rebuilt_native_host.py": "isolated installed package and browser profile",
-    "test_source_native_bridge.py": "real Chromium source bridge with native port fixture, run by QA Factory",
-    "test_runtime.py": "isolated Playwright runtime and browser dependencies",
-    "test_windows_setup.py": "disposable Windows VM and exact installer",
-    "test_playwright_ini.cjs": "separate Playwright integration fixture",
-    "verify-local-effect-wire.php": "called by test_local_effect_wire.py",
 }
 
 def fixture_env():
     allowed = set(ENV_INPUTS)
     env = {key: value for key, value in os.environ.items() if key.upper() in allowed}
-    env.update(PYTHONPATH=str(ROOT / "apps/windows/agent"), PYTHONDONTWRITEBYTECODE="1")
+    env.update(PYTHONDONTWRITEBYTECODE="1")
     if os.environ.get("GITHUB_ACTIONS")=="true":
         for key in ("GITHUB_ACTIONS","COVERAGE_PROCESS_START","COVERAGE_FILE","RPSUITE_LCOV_DIR"):
             if key in os.environ:env[key]=os.environ[key]
@@ -252,13 +241,9 @@ def run_fixture(case, child_env, stream):
         argv=(argv[0],"--experimental-test-coverage","--test-reporter=tap","--test-reporter-destination=stdout",
               "--test-reporter=lcov","--test-reporter-destination="+str(report),*argv[1:])
     if os.name == "nt":
-        sys.path.insert(0, str(ROOT / "apps/windows/agent"))
-        try:
-            from rp_local_agent.windows_exec_job import execute
-            _, code, timed_out = execute(argv, timeout=case.timeout, **kwargs)
-            return code, timed_out
-        finally:
-            sys.path.pop(0)
+        # The retired supervisor is no longer available. Do not run without
+        # process-tree containment; use a Linux QA host.
+        raise OSError(95, "Isolated fixture execution requires a POSIX QA host")
     process = subprocess.Popen(argv, start_new_session=True, **kwargs)
     try:
         return process.wait(timeout=case.timeout), False
@@ -310,15 +295,6 @@ def execute_case(state, fingerprint, case, retry_failed):
                 except Exception as exc:
                     stream.write(f"\nFixture supervision error: {type(exc).__name__}\n".encode())
                     status = "ERROR"
-            if os.name == "nt":
-                sys.path.insert(0, str(ROOT / "apps/windows/agent"))
-                try:
-                    from rp_local_agent.windows_exec_job import wait_logs_released
-                    wait_logs_released((log,))
-                except Exception:
-                    status = "ERROR"
-                finally:
-                    sys.path.pop(0)
             skips, todos = skip_counts(log)
             if status == "PASS" and (skips or todos):
                 status = "PASS_WITH_SKIPS"
@@ -340,8 +316,6 @@ def catalog():
              (python, "-B", "tests/integration/test_chatgpt_distribution.py")),
         Case("oauth-refresh", "wordpress",
              (python, "-B", "tests/integration/test-oauth-refresh.py"), 180),
-        Case("local-effect-wire", "distribution",
-             (python, "-B", "tests/integration/test_local_effect_wire.py", php, WP), 180),
         Case("qa-self", "distribution",
              (python, "-B", "-m", "unittest", "discover", "-s", "tests/qa", "-v"), 180),
     ]
@@ -356,18 +330,10 @@ def catalog():
                           (php, "-n", f"tests/integration/test-{name}.php", *args)))
     cases.append(Case("term-meta", "wordpress",
                       (php, "-n", "tests/integration/test_term_meta.php", WP)))
-    for path in sorted((ROOT / "tests/windows").glob("test_*.py")):
-        name = path.stem.removeprefix("test_")
-        cases.append(Case(name, "windows", (python, "-B", "-m", "unittest", "discover",
-                          "-s", "tests/windows", "-p", path.name, "-v"), 180))
     for path in sorted((ROOT / "apps/chrome/tests").glob("*.test.mjs")):
         name = path.name.removesuffix(".test.mjs")
         cases.append(Case(name, "chrome", ("node", "--test",
                           path.relative_to(ROOT).as_posix()), 180))
-    from qa_campaign import SCENARIOS, PREFIX
-    for name in SCENARIOS:
-        cases.append(Case(PREFIX + name, "distribution",
-                          (python, "-B", "tests/integration/test_reliability_scenarios.py", name), 60))
     names = [case.name for case in cases]
     if len(set(names)) != len(names):
         raise ValueError("duplicate QA case name")
@@ -423,14 +389,11 @@ def fingerprints(cases):
     base = Path(sys._base_executable)
     runtime = (sys.version, platform.platform(), sys.prefix, sys.base_prefix,
                digest(base) if base.is_file() else None)
-    seven_zip = os.environ.get("RPSUITE_7ZIP")
-    archive_tool = digest(Path(seven_zip)) if seven_zip and Path(seven_zip).is_file() else None
     return {
         case.name: sha256(json.dumps([
             scope_inputs[case.scope], executables[case.argv[0]], env, runtime,
             executables.get(os.environ.get("RPSUITE_PHP", "php")) if case.scope in ("wordpress", "distribution") else None,
             packages if case.argv[0] == sys.executable else [],
-            archive_tool if case.name == "archive_effect" else None,
             case.argv, case.timeout,
         ], sort_keys=True).encode()).hexdigest()
         for case in cases

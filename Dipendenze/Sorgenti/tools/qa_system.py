@@ -20,32 +20,26 @@ ROOT=runner.ROOT
 BASE_GROUPS={
     "catalog": ("capability-inventory","compiler-aliases","compound-routing","qa-self"),
     "security": ("admission","oauth-refresh"),
-    "workflow": ("workflow-index","workflow-catalog","workflow-continuity","workflow-dry-run","workflow_receipts"),
-    "resilience": ("admin-work-recovery","gateway-continuity","gateway-worker","frontend-native-idempotency","reliability-write-read","reliability-stale-write","reliability-outside-root","reliability-append-recovery"),
-    "windows": ("archive_effect","build_paths","document_reader","fs_read_integrity","fs_path_confinement","fs_watch","path_policy","process_effect_evidence","process_output","wordpress_worker"),
-    "browser-bridge": ("browser-status-page","playwright-route","browser_bridge"),
+    "workflow": ("workflow-index","workflow-catalog","workflow-continuity","workflow-dry-run"),
+    "resilience": ("admin-work-recovery","gateway-continuity","gateway-worker","frontend-native-idempotency"),
+    "browser-bridge": ("browser-status-page","playwright-route"),
     "release": ("chatgpt-distribution",),
-    "acceptance-wire": ("local-effect-wire","core-maintenance","term-meta"),
+    "acceptance-wire": ("core-maintenance","term-meta"),
 }
 EXTRAS={
     "catalog": ("inventory","discovery","contract-boundaries"),
-    "resilience": ("stateful-worker","process-crash"),
-    "windows": ("process-crash",),
-    "browser-real": ("browser-runtime","php-receipt-verifier","chrome-packaged-runtime","chrome-extended","source-native-bridge"),
-    "browser-bridge": ("native-http-auth",),
+    "browser-real": ("chrome-packaged-runtime","chrome-extended"),
     "release": ("component-packages",),
 }
-OS_GROUPS={"windows","browser-bridge"}
 GROUPS=tuple(BASE_GROUPS)+tuple("chrome-"+str(i) for i in range(4))+("browser-real",)
 GAPS={
     "shadow": "Every one of 95 effects must be independently tested; external provider modes remain distinct.",
     "wordpress": "Full capability families, real checkout, and provider-specific fixtures beyond current tests.",
-    "browser": "All declared CDP/Playwright operations, actual Chrome extension and native host, not only JS fixtures.",
-    "windows": "Exact distributed installer, full Windows reboot and actual user-machine environment.",
+    "browser": "All declared CDP/Playwright operations and actual Chrome extension, including independent resident task receipt verification; not only JS fixtures.",
     "security": "Full OAuth/HTTP admission with real installed plugin and cross-client negative cases.",
     "resilience": "Real process crash, reboot, concurrent leases, timeout and retry coverage for each effect class.",
     "workflow": "Real execution of independent workflow families; dry-run is not effect verification.",
-    "release": "Exact source-linked installer/attestations and distribution preflight; never substitute source package checks.",
+    "release": "Exact source-linked component packages/attestations and distribution preflight; never substitute source package checks.",
     "acceptance": "Actual ChatGPT through authorized isolated RpConnector and live provider integrations where authorized.",
 }
 SCOPE="system source and isolated runtime fixtures; not full operational acceptance"
@@ -82,16 +76,6 @@ def check_report(out, group):
         packages=r.get("packages",{})
         actual={x.name:factory.sha(x) for x in (out/"packages").glob("*.zip")}
         factory.require(packages==actual and len(actual)==4,"package inventory or hash mismatch")
-    if group=="browser-real":
-        proof_row=r["extras"]["browser-runtime"]
-        stderr=out/"browser-runtime.stderr.log"
-        factory.require(stderr.is_file() and factory.sha(stderr)==proof_row["stderr_sha256"],"browser diagnostics hash mismatch")
-        lines=(out/"browser-runtime.log").read_text(encoding="utf-8").splitlines()
-        proofs=[json.loads(line) for line in lines if line.strip()]
-        factory.require(len(proofs)>=8 and all("task" in x and "receipt" in x for x in proofs),"browser runtime produced no complete proofs")
-        actions=Counter(x["task"]["action"] for x in proofs)
-        factory.require({"local.playwright."+x for x in ("launch","navigate","observe","fill","click","press","close")}.issubset(actions)
-                        and actions["workflow.execute"]>=2 and actions["workflow.resume"]>=2,"browser input or mutating workflow proof absent")
     factory.require(r["status"]=="SCOPED_PASS","system group failed")
     return r
 def run(group,out):
@@ -132,19 +116,9 @@ def run(group,out):
             cmd("inventory",[py,"-B","tools/qa_campaign.py","inventory","--database",str(out/"inventory.sqlite3")])
             cmd("contract-boundaries",[py,"-B","tools/qa_contract_boundaries.py","--database",str(out/"inventory.sqlite3"),"--php",php],180)
             cmd("discovery",[py,"-B","tools/qa_discovery.py","--output",str(out/"discovery"),"--workers","4"],900)
-        elif group=="resilience":
-            cmd("stateful-worker",[py,"-B","tests/integration/test_qa_stateful_worker.py"],600)
-            cmd("process-crash",[py,"-B","tests/integration/test_qa_process_recovery.py"],100)
-        elif group=="windows":
-            cmd("process-crash",[py,"-B","tests/integration/test_qa_process_recovery.py"],100)
-        elif group=="browser-bridge":
-            cmd("native-http-auth",[py,"-B","tests/integration/test_native_bridge_http.py"],120)
         elif group=="browser-real":
             cmd("chrome-packaged-runtime",[py,"-B","tests/integration/test_chrome_packaged_runtime.py"],180)
             cmd("chrome-extended",[py,"-B","tools/qa_chrome_extended.py"],1500)
-            cmd("source-native-bridge",[py,"-B","tests/integration/test_source_native_bridge.py"],180)
-            cmd("browser-runtime",[py,"-B","tests/integration/test_runtime.py",str(ROOT/"apps/windows/agent")],420,separate_stderr=True)
-            cmd("php-receipt-verifier",[php,"-n","tests/integration/test_job_engine.php",wp,wp,str(out/"browser-runtime.log")],180)
         elif group=="release":
             cmd("component-packages",[py,"-B","tools/release.py","--output",str(out/"packages")],300)
             r["packages"]={x.name:factory.sha(x) for x in (out/"packages").glob("*.zip")}

@@ -4,8 +4,13 @@ from tempfile import TemporaryDirectory
 import subprocess
 import sys
 import unittest
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "integration"))
-from test_windows_setup import verify_official_metadata
+
+def verify_official_metadata(delivery, name):
+    """Verify administrative bytes against the exact checked-out Git object."""
+    prefix = ["git", "-C", str(delivery)]
+    head_blob = subprocess.check_output(prefix + ["rev-parse", "HEAD:" + name], text=True).strip()
+    actual_blob = subprocess.check_output(prefix + ["hash-object", "--no-filters", str(delivery / name)], text=True).strip()
+    assert actual_blob == head_blob, name
 
 class OfficialMetadataTest(unittest.TestCase):
     def test_committed_workflow_and_tamper(self):

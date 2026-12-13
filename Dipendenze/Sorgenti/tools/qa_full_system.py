@@ -20,7 +20,6 @@ import tempfile
 ROOT=Path(__file__).resolve().parents[1]
 WP='apps/wordpress/rpsuite-unified-control/'
 INTERFACES={
-    'local-native-auth': 'actual Local Core native HTTP identity, denial, rotation and process restart',
     'gateway-registration': 'standalone gateway HTTP registration, denial and durable registry restart',
     'gateway-code-exchange': 'standalone gateway actual token endpoint, synthetic approved code, PKCE and single-use',
     'gateway-refresh': 'standalone gateway actual refresh, retry, owner isolation, restart and revocation',
@@ -33,18 +32,14 @@ INTERFACES={
     'connector-skills': 'all shipped skill instructions exercised through actual ChatGPT/Codex client',
     'connector-continuity': 'actual client interruption, resume, receipt and no duplicate effect',
     'chrome-runtime': 'packaged MV3 extension in Chromium; worker, content runtime, sidepanel and effects',
-    'chrome-native': 'installed Native Messaging handshake, rotation, reconnect, invalid origins, ownership',
     'chrome-cdp': 'all declared browser/CDP/Playwright operations, negative scope and independent postconditions',
     'wp-woocommerce': 'catalog, stock, price, order, checkout and local provider boundaries',
-    'wp-local': 'installed WP to Local Core transport, pairing, job lease, receipt and independent effect',
-    'local-filesystem': 'filesystem, archive, documents, process, desktop and analysis providers',
-    'local-recovery': 'actual process death, timeout, retry, concurrency, restart and Windows reboot',
     'workflow-runtime': 'compiled workflows executed with independent postconditions and crash recovery',
     'security': 'cross-client ownership, scopes, denial, token and secret isolation',
     'release-integrity': 'exact built and distributed packages, source identity, hashes and attestations',
-    'release-installation': 'exact installed upgrade, rollback, native host and uninstall in disposable Windows',
+    'release-installation': 'exact installed upgrade and rollback of retained components',
     'providers': 'real authorized provider integrations and explicit unavailable-provider denials',
-    'acceptance-chatgpt': 'actual ChatGPT -> RpConnector -> WP/Local/Chrome -> independent effect -> receipt',
+    'acceptance-chatgpt': 'actual ChatGPT -> RpConnector -> WP/Chrome -> independent effect -> receipt',
 }
 # The reviewed rules bind a requirement to exact successful test logs and
 # independently named assertions. Adding an assertion requires source review.
@@ -94,11 +89,7 @@ def classify(path):
     if path.startswith('apps/chrome/'):
         component='chrome'
     elif path.startswith(WP):component='wordpress'
-    elif path.startswith('apps/windows/agent/'):component='local-core'
-    elif path.startswith('apps/windows/native-host/'):component='native-host'
-    elif path.startswith(('apps/windows/install/','apps/windows/launcher/')):component='windows-install'
     elif path.startswith('integrations/chatgpt/') or path in ('tools/configure_chatgpt.py','tools/Configura-RpConnector-ChatGPT.cmd'):component='rpconnector'
-    elif path.startswith('tools/playwright-driver/'):component='playwright-driver'
     elif path.startswith(('tests/','tools/','.github/')):component='qa-release'
     else:component='repository-support'
     suffix=PurePosixPath(path).suffix.lower()
@@ -255,7 +246,6 @@ def required_obligations(db,files):
     for name in sorted(INTERFACES):
         checks={
             'chrome-runtime':('dom-effects','worker-and-sidepanel'),
-            'local-native-auth':('denial-no-mutation','profile-identity-rotation','foreign-profile-no-mutation','concurrent-identity','restart'),
             'gateway-registration':('registered-and-denied','restart-persistence'),
             'gateway-code-exchange':('pkce-client-resource-denial','single-use'),
             'gateway-refresh':('rotation-retry-isolation-restart','revocation'),

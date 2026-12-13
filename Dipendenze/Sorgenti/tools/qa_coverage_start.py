@@ -6,7 +6,7 @@ def main():
     raw=Path(os.environ['RUNNER_TEMP'])/'full-coverage-raw'
     raw.mkdir(exist_ok=False)
     config=raw/'coverage.ini'
-    config.write_text('[run]\nbranch = True\nparallel = True\nrelative_files = True\nsource =\n    apps/windows/agent\n    apps/windows/install\n    tools\n',encoding='utf-8')
+    config.write_text('[run]\nbranch = True\nparallel = True\nrelative_files = True\nsource =\n    tools\n',encoding='utf-8')
     # On Windows getsitepackages()[0] can be the interpreter directory,
     # processed before Lib/site-packages. Use the actual installed package
     # location; unrelated child interpreters must remain silent.

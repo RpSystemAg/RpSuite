@@ -8,7 +8,7 @@ import subprocess as sp
 OFFICIAL_REF = "RpConnectorSystem"
 WP_GROUPS = ("commerce", "data", "persistence", "records", "native-rest", "lease-recovery", "routing", "contacts",
              "http-effects", "http-reports")
-SYSTEM_GROUPS = ("catalog", "security", "workflow", "resilience", "windows", "browser-bridge",
+SYSTEM_GROUPS = ("catalog", "security", "workflow", "resilience", "browser-bridge",
                  "release", "acceptance-wire", "chrome-0", "chrome-1", "chrome-2", "chrome-3", "browser-real")
 # Exact fixture paths only. Product, contract and shared changes retain full coverage.
 WP_PREFIX = "tests/integration/"
@@ -29,12 +29,10 @@ LEAF = {WP_PREFIX + name: ("wordpress", group) for name, group in {
     "test-shadow-http-wave5.php": "http-effects",
     "test-shadow-report-http-wave7.php": "http-reports",
 }.items()}
-LEAF.update({"tests/windows/test_archive_effect.py": ("system", "windows"),
-             "tests/integration/test_runtime.py": ("system", "browser-real")})
 
 
 def os_for(group):
-    return "windows-2025" if group == "windows" else "ubuntu-24.04"
+    return "ubuntu-24.04"
 
 
 def plan(ref, head, parents=(), paths=()):

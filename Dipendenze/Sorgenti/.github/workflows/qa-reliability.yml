@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-2025]
+        os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:
@@ -28,9 +28,6 @@ jobs:
       - name: Build inventory (source only)
         shell: pwsh
         run: python -B tools/qa_campaign.py inventory --database "$env:RUNNER_TEMP/rpsuite-inventory.sqlite3"
-      - name: Run isolated worker scenarios
-        shell: pwsh
-        run: python -B tools/qa_campaign.py run --state "$env:RUNNER_TEMP/rpsuite-reliability" --report "$env:RUNNER_TEMP/rpsuite-reliability-report.json"
       - name: Actual PHP discovery and overlay resolution
         if: runner.os == 'Linux'
         run: python -B tools/qa_discovery.py --output "$RUNNER_TEMP/rpsuite-discovery"
@@ -43,8 +40,6 @@ jobs:
         with:
           name: rpsuite-reliability-${{ matrix.os }}
           path: |
-            ${{ runner.temp }}/rpsuite-reliability-report.json
-            ${{ runner.temp }}/rpsuite-reliability/receipts.sqlite3
-            ${{ runner.temp }}/rpsuite-reliability/logs/
+            ${{ runner.temp }}/rpsuite-inventory.sqlite3
             ${{ runner.temp }}/rpsuite-discovery/
           if-no-files-found: warn

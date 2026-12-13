@@ -101,8 +101,15 @@ class RunnerTest(unittest.TestCase):
         for case in cases:
             scripts = [arg for arg in case.argv if arg.endswith((".php", ".py", ".mjs"))]
             for script in scripts:
-                root = qa_runner.ROOT / "tests/windows" if "-p" in case.argv else qa_runner.ROOT
-                self.assertTrue((root / script).is_file(), (case.name, script))
+                self.assertTrue((qa_runner.ROOT / script).is_file(), (case.name, script))
+
+    def test_retired_supervisor_is_not_required(self):
+        from unittest.mock import patch
+        self.assertNotIn("PYTHONPATH", qa_runner.fixture_env())
+        self.assertNotIn("windows", qa_runner.SCOPE_PATHS)
+        with patch.object(qa_runner.os, "name", "nt"), open(self.state / "fixture.log", "wb") as stream:
+            with self.assertRaisesRegex(OSError, "POSIX QA host"):
+                qa_runner.run_fixture(self.task, {}, stream)
 
 
 if __name__ == "__main__":
