@@ -43,6 +43,8 @@ jobs:
         run: |
           if [ -d source/Dipendenze/Sorgenti ]; then src=source/Dipendenze/Sorgenti; else src=source; fi
           python3 -B "$src/tools/check_delivery_layout.py" delivery
+          if [ -d delivery/Dipendenze/Sorgenti ]; then current=delivery/Dipendenze/Sorgenti; else current=delivery; fi
+          python3 -B "$current/tools/check_delivery_layout.py" delivery
       - name: Audit the complete tracked distribution for retired runtime
         run: python3 -B delivery/Dipendenze/Sorgenti/tools/check_retired_runtime.py delivery
       - name: Verify the distributed SHA-256 manifest
@@ -65,6 +67,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ needs.distribution-layout.outputs.source_sha }}
+          RUN_SOURCE_SHA: ${{ github.sha }}
         run: |
           if [ -d source/Dipendenze/Sorgenti ]; then src=source/Dipendenze/Sorgenti; else src=source; fi
-          python3 -B "$src/tools/qa_factory_gate.py" --repo "$GITHUB_REPOSITORY" --source "$SOURCE_SHA"
+          python3 -B "$src/tools/qa_factory_gate.py" --repo "$GITHUB_REPOSITORY" --source "$SOURCE_SHA" --run-source "$RUN_SOURCE_SHA"

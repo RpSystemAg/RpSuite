@@ -5,6 +5,13 @@ on:
     branches: [RpConnectorSystem]
     paths:
       - "Dipendenze/Sorgenti/**"
+      - "BrowserExtension/**"
+      - "RpSuite-WordPress.zip"
+      - "RpConnector-ChatGPT.zip"
+      - "Dipendenze/RpSuite-Chrome-*.zip"
+      - "Dipendenze/RpSuite-Chrome-WebStore-*.zip"
+      - "Dipendenze/RELEASE-SOURCE.txt"
+      - "Dipendenze/SHA256SUMS.txt"
       - ".github/workflows/qa-factory.yml"
 
 permissions:

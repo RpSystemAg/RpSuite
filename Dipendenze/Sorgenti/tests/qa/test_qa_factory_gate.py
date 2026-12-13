@@ -48,6 +48,17 @@ class GateTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 g.check_coverage(Path("."), self.sha)
 
+    def test_summary_binds_canonical_package_to_release_source_and_qa_run(self):
+        run_sha="b"*40
+        summary={"source":run_sha,"package_source_sha":self.sha,"package_sha256":"c"*64,
+                 "status":"SCOPED_PASS","groups_passed":26,"groups_required":26,"errors":[]}
+        g.verify_package_identity(summary,self.sha,run_sha)
+        for field,value in (("source",self.sha),("package_source_sha","d"*40),
+                            ("package_sha256","invalid"),("groups_passed",25),("status","FAIL")):
+            broken=dict(summary,**{field:value})
+            with self.assertRaises(ValueError):
+                g.verify_package_identity(broken,self.sha,run_sha)
+
     def test_all_nonofficial_refs_rejected(self):
         for ref in ("main", "rpsuite-build-test", "rpsuite-qa-factory-test", "rpsuite-iteration-test"):
             with self.assertRaises(ValueError):

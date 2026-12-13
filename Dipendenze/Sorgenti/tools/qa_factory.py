@@ -29,7 +29,7 @@ import qa_phase_batch
 from release import load_component
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE_ARCHIVE = ROOT.parent / "RpSuite-WordPress.zip"
+PACKAGE_ARCHIVE = ROOT.parents[1] / "RpSuite-WordPress.zip"
 RELEASE_SOURCE = ROOT.parent / "RELEASE-SOURCE.txt"
 PLUGIN_SOURCE = ROOT / "apps/wordpress/rpsuite-unified-control"
 GROUPS = {
@@ -79,7 +79,7 @@ def canonical_package_record():
         "rpsuite-unified-control/" + name: data for name, data in plugin.items()
     })
     return {
-        "path": "Dipendenze/RpSuite-WordPress.zip",
+        "path": "RpSuite-WordPress.zip",
         "source": source,
         "sha256": sha(PACKAGE_ARCHIVE),
     }
@@ -266,7 +266,9 @@ def campaign(source, work, out, group, php):
     work.mkdir(parents=True)
     out.mkdir(parents=True)
     receipt = verified_inputs(source)
-    result = {"source": head(), "group": group, "scope": SCOPE, "input_sha256": sha(source / "inputs.json"), "package_sha256": receipt["inputs"]["rpsuite"]["sha256"], "phases": {}, "status": "BLOCKED"}
+    result = {"source": head(), "group": group, "scope": SCOPE, "input_sha256": sha(source / "inputs.json"),
+              "package_source_sha": receipt["inputs"]["rpsuite"]["source"],
+              "package_sha256": receipt["inputs"]["rpsuite"]["sha256"], "phases": {}, "status": "BLOCKED"}
     def record(label, log, code):
         marks, failed, subjects = observations(log)
         result["phases"][label] = {"exit": code, "log": log.name, "sha256": sha(log), "markers": marks, "failed_observations": failed, "subjects": subjects}
@@ -409,7 +411,7 @@ def merge(artifacts, output, groups=None):
         try:
             r = json.loads((path/"report.json").read_text(encoding="utf-8"))
             require(r["source"]==head() and r["group"]==group and r["scope"]==SCOPE,"report identity")
-            identities.add((r["input_sha256"],r["package_sha256"]))
+            identities.add((r["input_sha256"],r["package_source_sha"],r["package_sha256"]))
             for label,row in r["phases"].items():
                 require(row["log"]==label+".log","log identity")
                 log = path / row["log"]
@@ -421,7 +423,12 @@ def merge(artifacts, output, groups=None):
         except Exception as exc:
             errors.append({"group":group,"error":str(exc)})
     if len(identities)!=1: errors.append({"group":"all","error":"inconsistent or missing exact input identity"})
-    summary={"source":head(),"scope":SCOPE,"product_gate":"BLOCKED","status":"FAIL" if errors else "SCOPED_PASS","groups_passed":len(results),"groups_required":len(groups),"phases_passed":sum(len(r["phases"]) for r in results.values()),"markers":dict(sum((Counter(v["markers"]) for r in results.values() for v in r["phases"].values()),Counter())),"errors":errors,"results":results}
+    identity=next(iter(identities)) if len(identities)==1 else None
+    summary={"source":head(),"scope":SCOPE,"product_gate":"BLOCKED","status":"FAIL" if errors else "SCOPED_PASS",
+             "package_source_sha":identity[1] if identity else None,"package_sha256":identity[2] if identity else None,
+             "groups_passed":len(results),"groups_required":len(groups),"phases_passed":sum(len(r["phases"]) for r in results.values()),
+             "markers":dict(sum((Counter(v["markers"]) for r in results.values() for v in r["phases"].values()),Counter())),
+             "errors":errors,"results":results}
     output.parent.mkdir(parents=True,exist_ok=True)
     save(output,summary)
     print(json.dumps({k:v for k,v in summary.items() if k!="results"}),flush=True)

@@ -51,7 +51,7 @@ class FactoryTests(unittest.TestCase):
                  patch.object(q,"PLUGIN_SOURCE",plugin),patch.object(q,"load_component",return_value=(files,"1")),\
                  patch.object(q,"verify_archive") as verify,patch.object(q,"sha",return_value="b"*64):
                 record=q.canonical_package_record()
-            self.assertEqual(record,{"path":"Dipendenze/RpSuite-WordPress.zip","source":"a"*40,"sha256":"b"*64})
+            self.assertEqual(record,{"path":"RpSuite-WordPress.zip","source":"a"*40,"sha256":"b"*64})
             verify.assert_called_once_with(package,{"rpsuite-unified-control/main.php":files["main.php"]})
     def test_merge_requires_every_group_and_exact_phase(self):
         with tempfile.TemporaryDirectory() as d,patch.object(q,"head",return_value="test-commit"):
@@ -65,8 +65,11 @@ class FactoryTests(unittest.TestCase):
                     log=p/(label+".log");log.write_text("PASS oracle\n")
                     counts,failed,subjects=q.observations(log)
                     phases[label]={"exit":0,"log":log.name,"sha256":q.sha(log),"markers":counts,"failed_observations":failed,"subjects":subjects}
-                q.save(p/"report.json",{"source":"test-commit","scope":q.SCOPE,"group":group,"input_sha256":"a","package_sha256":"b","phases":phases,"http_ports_closed":True,"status":"SCOPED_PASS"})
+                q.save(p/"report.json",{"source":"test-commit","scope":q.SCOPE,"group":group,"input_sha256":"a","package_source_sha":"c","package_sha256":"b","phases":phases,"http_ports_closed":True,"status":"SCOPED_PASS"})
             self.assertEqual(q.merge(art,base/"good.json"),0)
+            summary=json.loads((base/"good.json").read_text())
+            self.assertEqual(summary["package_source_sha"],"c")
+            self.assertEqual(summary["package_sha256"],"b")
             p=art/"factory-contacts"/"guard.log"
             p.write_text("PASS altered log\n")
             self.assertEqual(q.merge(art,base/"bad.json"),1)
