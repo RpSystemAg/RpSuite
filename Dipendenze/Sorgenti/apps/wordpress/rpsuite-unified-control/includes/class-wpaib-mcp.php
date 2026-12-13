@@ -51,7 +51,7 @@ final class WPAIB_MCP {
 				'ttl' => array( 'type' => 'integer', 'minimum' => 30, 'maximum' => 3600, 'default' => 600 ),
 				'token' => array( 'type' => 'string' ),
 			), array( 'action' ) ), false, false, false ),
-			self::tool( 'work_state', 'Stato operativo request-scoped', 'Legge o aggiorna stato temporaneo della richiesta; la continuità durevole appartiene a Local Core.', $object( array(
+			self::tool( 'work_state', 'Stato operativo request-scoped', 'Legge o aggiorna stato temporaneo della richiesta; la continuità durevole deve essere conservata dal chiamante.', $object( array(
 				'action' => array( 'type' => 'string', 'enum' => array( 'get', 'set', 'merge', 'append' ), 'default' => 'get' ),
 				'key' => array( 'type' => 'string' ),
 				'data' => $any,

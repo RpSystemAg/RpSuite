@@ -6,23 +6,23 @@ Tested up to: 7.2
 Stable tag: 2.0.66
 License: GPLv2 or later
 
-PR STUDIO Unified Control 2.0.0 is the WordPress/WooCommerce control plane for RpSuite. Browser tasks are leased only to the `browser_executor` pool; RP Local Agent is the durable local supervisor/execution plane and the Browser Extension is the executor for the user's real Chrome/Edge profile.
+PR STUDIO Unified Control is the WordPress/WooCommerce control plane for RpSuite. Browser tasks are leased only to the browser_executor pool for the paired real Chrome/Edge profile.
 Current browser-bridge alignment (2026-09-30): work finalization remains no-blind-replay; browser mutation verification returns the same `operation_id` to the Durable Objective Supervisor; WordPress is the only terminal ledger for remote browser tasks; the legacy BrowserKing autonomous planner is disabled. Compilation of 10,020 workflows is not proof of 10,020 live executions.
 
 == Installation ==
 1. Install or update the ZIP as a normal WordPress plugin. Keep the `prstudio-unified-control` folder and `prstudio-unified-control.php` bootstrap.
 2. Activation is lightweight; migrations are deferred, locked, checkpointed and fail-safe.
-3. Install/update RP Local Agent and configure only the WordPress URL plus WordPress pairing code. It registers as `local_agent`.
-4. Install/reload RP Browser Extension. Through Native Messaging it reuses the already-paired RP Local Agent to obtain a distinct `browser_executor` identity rooted in the same WordPress URL + pairing model; no second localhost pairing, port, API key, `.env`, Node/Python manual install or remote-debugging flag is part of the normal setup.
+3. Install/reload RP Browser Extension and pair directly with the WordPress URL and pairing code.
+4. Verify the browser_executor registration and browser profile before dispatching browser work.
 5. In ChatGPT web, where custom MCP servers are available for your account, connect `RpConnector` using the single HTTPS address shown in Tools > PR STUDIO > Collegamenti. It points to the bundled gateway and uses OAuth.
 6. For persistent ChatGPT OAuth connectivity, allow/request `offline_access`; RpSuite advertises the scope and issues refresh tokens when it is granted. Existing registered clients and refresh grants survive a normal update.
-7. Optional: Tools > PR STUDIO > "Esecuzione e manutenzione" sets WordPress-side scheduling/retention policy. Browser retry/recovery strategy remains owned by the RP Local Agent Durable Objective Supervisor.
+7. Optional: Tools > PR STUDIO > Esecuzione e manutenzione sets WordPress-side scheduling and retention policy.
 
 == Execution agency ==
-WordPress persists owned jobs, leases, checkpoints, Browser-task correlation and terminal state in SQL. RP Local Agent owns local durable objective state, browser operation IDs, idempotency, fencing, mutation safety, recovery and readback reconciliation. The Browser Extension does not become a second planner.
+WordPress persists owned jobs, leases, checkpoints, browser-task correlation and terminal state in SQL. The caller retains independent verification evidence and does not replay uncertain mutations. The Browser Extension does not become a second planner.
 
 == Browser execution ==
-For explicit Chrome/Edge/real-browser requests, the Browser Extension controls only deterministically owned tabs in the user's existing browser/profile through the RP Playwright compatibility bridge. Supported Playwright actions are handed once to RP Local Agent; resident/raw CDP paths remain only for explicitly retained specialized semantics. If the required real-browser bridge/profile is unavailable, execution fails closed rather than silently substituting a managed Chromium.
+For explicit Chrome/Edge/real-browser requests, the Browser Extension controls deterministically owned tabs through resident CDP. Unsupported engines and unavailable profiles fail closed.
 
 == Changelog ==
 

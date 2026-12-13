@@ -26,7 +26,7 @@ final class PRSTUDIO_UC_Enterprise_Engine { public const VERSION='2.0.0'; privat
  public static function graph_merge(array $nodes,array $edges):array{
     $node_count=min(self::MAX_GRAPH_NODES,count(array_filter(array_slice($nodes,0,10000),'is_array')));
     $edge_count=min(self::MAX_GRAPH_EDGES,count(array_filter(array_slice($edges,0,50000),'is_array')));
-    return ['ok'=>true,'persisted'=>false,'storage'=>'request_scope','nodes'=>$node_count,'edges'=>$edge_count,'reason'=>'Durable site graph persistence is disabled on WordPress; Local Core is the durable authority.'];
+    return ['ok'=>true,'persisted'=>false,'storage'=>'request_scope','nodes'=>$node_count,'edges'=>$edge_count,'reason'=>'Durable site graph persistence is disabled on WordPress; the caller or authorized external storage must retain durable state.'];
  }
  public static function kpi(string $id,string $phase,array $metrics):array{
     return ['ok'=>true,'persisted'=>false,'storage'=>'request_scope','gmt'=>gmdate('c'),'intervention_id'=>substr(sanitize_text_field($id),0,96),'phase'=>sanitize_key($phase),'metrics'=>$metrics,'interpretation'=>'correlation_not_causal_proof'];

@@ -1,4 +1,4 @@
-// GENERATED from RpSuite-Local-Authority-2.0.0/unified/browser-action-canonical-map.json. Do not edit by hand.
+// GENERATED from RpSuite/RpConnectorSystem:contract/browser-action-canonical-map.json. Do not edit by hand.
 export const BROWSER_ACTION_CANONICAL_MAP = Object.freeze({
   "ab_test_create": "ab_test_create",
   "accounting_software_sync": "accounting_software_sync",

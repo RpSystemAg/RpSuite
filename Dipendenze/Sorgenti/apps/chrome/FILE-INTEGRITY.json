@@ -3,16 +3,16 @@
   "delivery": "chat-handoff-predispatch-recovery",
   "files": {
     "BUILD-INFO.json": {
-      "size": 2623,
-      "sha256": "b2e35f5cfbf9265a9b22a6331c7fef6c56f29e5fb75cccbed9ef58336db8d801"
+      "size": 2273,
+      "sha256": "d422456d734aa275ff398fddd3503510058171f8e1a84304a5ae5f5e373c7d28"
     },
     "CHANGELOG.md": {
       "size": 28114,
       "sha256": "b706bbff70d26345fcec52bc2ea69000560764d0eb686e0435514c8b9df008ba"
     },
     "COMPONENT-MANIFEST.json": {
-      "size": 77656,
-      "sha256": "62ddc1e671703f26f675a3be42e1929c47d1a9d07c9df12f169e5133911d76a5"
+      "size": 74032,
+      "sha256": "2ba6e7194e688214d1495b501c80f17912cee6992ec9a55a3069e5f4b447e6bd"
     },
     "LICENSE": {
       "size": 1077,
@@ -42,33 +42,33 @@
       "size": 1472,
       "sha256": "48a1d3c726ff9a3624f1a21d1dd03783e7e36466911342f03de070e0dd0f73c9"
     },
-    "generated/LOCAL-AUTHORITY-REPLICA.json": {
-      "size": 333,
-      "sha256": "706fba53a5ff3cc2b3eb9658ae8171c28c1c67af60621d1c7cf1f8a331bfeb20"
+    "generated/REGISTRY-AUTHORITY-REPLICA.json": {
+      "size": 337,
+      "sha256": "e14aca9c317f0600cfc6609de3ec8081764468f9d2827ee01548735bb3804930"
     },
     "generated/browser-action-canonical-map.js": {
-      "size": 20906,
-      "sha256": "154cda0f6088b84049abb6d78e5e49973902ba0859e83ed9956b128072bf1ba0"
+      "size": 20903,
+      "sha256": "9e976d5b3630bb434cb1c861a1f9c9afddb7541df3733b3e06561e51dd6ecb00"
     },
     "generated/browser-action-executability.json": {
       "size": 42115,
       "sha256": "71a145e2248ae3e7116363928b4dbc490871fd77ce3396dc7aadcabc22636eb8"
     },
     "generated/rpsuite-complete-runtime-boot-map.json": {
-      "size": 120643,
-      "sha256": "161eef650bb995c1cfe0f632cf6c9d4e50b9a6469b94f8607a4304aaae67bcc1"
+      "size": 109336,
+      "sha256": "29510e9517ced0802a6c0f6f05851664a8ecbffa39a6edddca53315fa8b8a7b5"
     },
     "generated/rpsuite-complete-runtime-registry.json": {
-      "size": 361737,
-      "sha256": "5b7a71573b7ebef7699769e9f6b9897f917f5bbc8e8eeca57811b8102b53ded0"
+      "size": 281514,
+      "sha256": "528dd336a7fa4e43a60cd7cbca4e43de0bd5d198d7885efdfc9956c5aeba6fc7"
     },
     "generated/rpsuite-contract-index.js": {
       "size": 379,
       "sha256": "f52bd61928a3440dfb2c3780c8008d489f812f22de9b40d383cc20f350b34863"
     },
     "generated/rpsuite-contract-index.json": {
-      "size": 110871,
-      "sha256": "fd8ced623af2752adfac6142db1d913f9084ab12b06f455f0aa851aa961c7fe7"
+      "size": 110859,
+      "sha256": "9a97a7af3d9bd547f5a13c7852660c62cf1cd41548a34857bdd188347e018d91"
     },
     "generated/runtime-registry-v3/catalog/dependency_catalog/00.json.gz": {
       "size": 1574,
@@ -111,12 +111,12 @@
       "sha256": "0d49e993d55a4449f14b6eab7afb66a5503ad0d2af2a625eb44e3c7bc51f9da3"
     },
     "generated/runtime-registry-v3/catalog/precondition_catalog/00.json.gz": {
-      "size": 759,
-      "sha256": "d5f6a58a4eb5ee191ee0459beca121afec07a4260b1ee5c1902f0dccc99b5076"
+      "size": 706,
+      "sha256": "b283935560c39a1a1242544a1af768b427dc38147828efb3c28ba6a4032d71fb"
     },
     "generated/runtime-registry-v3/catalog/precondition_catalog/01.json.gz": {
-      "size": 448,
-      "sha256": "55d90a30c20d2e3e1b8a360e91960ce1c5a944c9d040a10248d4cf1364c541fd"
+      "size": 379,
+      "sha256": "0d734c702ede92b7aaa58773f74a38beedcd12749ce653ae2a71c1e0d1c9e60e"
     },
     "generated/runtime-registry-v3/catalog/schema_catalog/00.json.gz": {
       "size": 8920,
@@ -183,248 +183,212 @@
       "sha256": "cf1967d8f6baf45731983e9337db797d92459caaea0a57ede6c6f5b478aba4af"
     },
     "generated/runtime-registry-v3/detail/capabilities/00.json.gz": {
-      "size": 8678,
-      "sha256": "c71cd6ed6d06975d64d65c6499446d9cd7af8d27b57b7e52e30d509c7b921c59"
+      "size": 8632,
+      "sha256": "67c4cdabbde75fc4b3183e9840f6ea84e3618604227a1207d4d98e28ebfb0f1d"
     },
     "generated/runtime-registry-v3/detail/capabilities/01.json.gz": {
-      "size": 8272,
-      "sha256": "6c485e00c61b259c2a555044f088d25dab58b951e890ed7e90e9f60c9308d11e"
+      "size": 8194,
+      "sha256": "2b8138fa8f0019184309485428381e77fb50bad315342fa1f80868ea020fcc1a"
     },
     "generated/runtime-registry-v3/detail/capabilities/02.json.gz": {
-      "size": 9400,
-      "sha256": "a5603c78bfa0bd4f5b3c2cd73ba0e15e0ff220741411a351a0590827ada9cea2"
+      "size": 9367,
+      "sha256": "1a73f3b153ce2ddb6f0f639f199c647ed11b64e7ba6a3bc595ab5f47c7a2f7d3"
     },
     "generated/runtime-registry-v3/detail/capabilities/03.json.gz": {
-      "size": 9579,
-      "sha256": "d1985a5244d8bf39dfed87fee6429cb256cd40f163fa5a3276b420ebb75f6486"
+      "size": 9531,
+      "sha256": "12105d20ba17ff7364551dd1ca22fb169d52226cd87c947a46f675b8d1bd2aa6"
     },
     "generated/runtime-registry-v3/detail/capabilities/04.json.gz": {
-      "size": 8386,
-      "sha256": "4be9617ae3e7153556f8752672e1158b4f18af599fac7f4a0c1aa700fc06cba0"
+      "size": 8339,
+      "sha256": "10b2dbf13a3a2b62007118e7b13faaa30bbfbfa704b2f0fb19c4a1d76f035fbb"
     },
     "generated/runtime-registry-v3/detail/capabilities/05.json.gz": {
-      "size": 8415,
-      "sha256": "e9e29f70199c45d7c57d13e0cc0de23e2d579544cec115f379a0bc04c181a811"
+      "size": 8353,
+      "sha256": "7ea101bb31724be13cea551c0ec1c6328e2524f1e279c37d393605c1ff18ee06"
     },
     "generated/runtime-registry-v3/detail/capabilities/06.json.gz": {
-      "size": 10399,
-      "sha256": "1d98f7c2ef5cfe5efeea27db7a389368977fec45bee004b2006dbce09de75c93"
+      "size": 10361,
+      "sha256": "1f02016d6229090a387060e8b6e3d419d66805d57d4184ea41674a7018fc719a"
     },
     "generated/runtime-registry-v3/detail/capabilities/07.json.gz": {
-      "size": 8465,
-      "sha256": "0b5b6feb0dab5cca474a1f74f42fa19276ca51709eb85924c32df003d41eab2d"
+      "size": 8404,
+      "sha256": "59618b32528a2d69c2bd2dce673436d077d4248cd1ff42ae7a3f8f500432c6e8"
     },
     "generated/runtime-registry-v3/detail/capabilities/08.json.gz": {
-      "size": 9312,
-      "sha256": "c09e5b7d2fc2401ce548a9312468a484dcd0535c3e570ff78aecf4df9f30f9a0"
+      "size": 9260,
+      "sha256": "b7e5190821dd1d1d4b1336f16ff15f53b9fa971abd9b6791861c20d7cd1f3d8b"
     },
     "generated/runtime-registry-v3/detail/capabilities/09.json.gz": {
-      "size": 8504,
-      "sha256": "d4d91e8488c1d3e463b5ec734fa4a21f886f1082b306d71ccd6606accaa06e34"
+      "size": 8448,
+      "sha256": "0eb2e81748f7f863d3e0f6950cfd94d203720e0a9f5c4ae47a6db645bba9157a"
     },
     "generated/runtime-registry-v3/detail/capabilities/10.json.gz": {
-      "size": 8809,
-      "sha256": "8b2547f7e5ef635cacdff03c9aedc24986b6b26d3936a88ddf0e4502a63f0959"
+      "size": 8780,
+      "sha256": "3af4a62ad56440b5c303bcab7984488de2db77efe2ad7f1d31c3ef3972fd7868"
     },
     "generated/runtime-registry-v3/detail/capabilities/11.json.gz": {
-      "size": 9896,
-      "sha256": "e9754d96630ca7350f7b0b3bbd3d5a4ec73c5c05dc1029488a16e22a5b25792d"
+      "size": 9870,
+      "sha256": "b97cfafa3a06c68430a69a523f7bff17c3857e003544de2c49fcca04db18c150"
     },
     "generated/runtime-registry-v3/detail/capabilities/12.json.gz": {
-      "size": 9200,
-      "sha256": "3bdd81d3aff370478ca4200a0d738210a69a046377fc274bd2f12686b66728e3"
+      "size": 9157,
+      "sha256": "19e89b93f3185c6cfa9f565a52e9839461a13f8fce1e2654c70bfdc1c9762bde"
     },
     "generated/runtime-registry-v3/detail/capabilities/13.json.gz": {
-      "size": 8079,
-      "sha256": "3021267e70058d8c5ecc98b51e975ee1922b41373b8b7e45f922e02c291714fa"
+      "size": 8048,
+      "sha256": "3a83193046d354daf09a9c3fb56b96653720e0b8d9f180a55a071e95121b9f28"
     },
     "generated/runtime-registry-v3/detail/capabilities/14.json.gz": {
-      "size": 9426,
-      "sha256": "8524b84295bfe1ef1500aa9c6972840817a593b13fe55212960a545508ee63ec"
+      "size": 9378,
+      "sha256": "0ca55a11e739c0e87d2965a23a337abb9c62b66cc755deae3f933fce690fc952"
     },
     "generated/runtime-registry-v3/detail/capabilities/15.json.gz": {
-      "size": 8468,
-      "sha256": "731b62374edffae26822fd8d88260207e76f20a1aa6f7ab6f49fc3a102e93382"
+      "size": 8363,
+      "sha256": "b866736f293f3e9016864803eb9d7ab992011392755d7718130b2ccf2bf060a7"
     },
     "generated/runtime-registry-v3/detail/commands/00.json.gz": {
-      "size": 11545,
-      "sha256": "66a21342ad336cc017e87b050810abbb7928872f31ad20553af326e6ce1c7ba2"
+      "size": 11467,
+      "sha256": "43c5983ead24ba409cfc9e07859ca9796a04e0686960ed976b98d5973c326561"
     },
     "generated/runtime-registry-v3/detail/commands/01.json.gz": {
-      "size": 11632,
-      "sha256": "9c9abbed55b0b27360b5f375a19a5ebb6d5f42761a7f2ce00bfe31d1528569b4"
+      "size": 11558,
+      "sha256": "582777ad41a292c2868fcf84d5c528b459a820cc37135124a29635f035db7f24"
     },
     "generated/runtime-registry-v3/detail/commands/02.json.gz": {
-      "size": 11221,
-      "sha256": "5e570ca751a041dae3a94cb1394cd3c61d3c075dc106a4c0d96dc6155f8fb9e1"
+      "size": 11153,
+      "sha256": "9bef60bb5b262b901a057397125e85e821ae94160b0e80cd21647fbe01156487"
     },
     "generated/runtime-registry-v3/detail/commands/03.json.gz": {
-      "size": 12076,
-      "sha256": "54f874e1206f5fc49e9f9ff568e9b11733c35e5bae6c3fb2acabbb18c508dd44"
+      "size": 11962,
+      "sha256": "6672a57e6b26df6ce9577381207d8d79f679d4870a544e2864e9a1fa6930555c"
     },
     "generated/runtime-registry-v3/detail/commands/04.json.gz": {
-      "size": 12225,
-      "sha256": "f720c3c24d940cde89163d718cd88a2baa2944769874f8c5277ddcdb7e9bb5c8"
+      "size": 12154,
+      "sha256": "9d720d87db3e18ba3eae2490749de29ac8e37e3a15458c688941cf66d141f271"
     },
     "generated/runtime-registry-v3/detail/commands/05.json.gz": {
-      "size": 12226,
-      "sha256": "460bc76933a0f95259bbea937d863c94734851c5b5f1f6b9aceb3e7eb4c3e71c"
+      "size": 12142,
+      "sha256": "1d2b5213a6b307115c2a39e7a0f157c961ce7a861ae7e2fc3970af2edeaeb557"
     },
     "generated/runtime-registry-v3/detail/commands/06.json.gz": {
-      "size": 10080,
-      "sha256": "36916b5bcc367253dfa86ded3c6643d8463fb522cacff1bde32ffbc1b67b0fef"
+      "size": 10027,
+      "sha256": "4099f19544e9cf5a152acb36e3049b686b9cdc42cf4f83e493080132a9e9e570"
     },
     "generated/runtime-registry-v3/detail/commands/07.json.gz": {
-      "size": 12194,
-      "sha256": "b8eaf8cad7f0b3b8853ac689004415601f4540c80fbe4ad8215c3d11f9b3c279"
+      "size": 12130,
+      "sha256": "52ea16475114350fea86c0f53a5c6573100293ab3deba7ee67c5d2197837cb1a"
     },
     "generated/runtime-registry-v3/detail/commands/08.json.gz": {
-      "size": 11701,
-      "sha256": "5f8b005cf042e7c1b11e56e09227322831226375cc561b8b131cdee85f0efb7e"
+      "size": 11636,
+      "sha256": "7ffd0e5540bdc99db3a338178b6f673528f9422ac4c3cd6cee5d8a1e00453362"
     },
     "generated/runtime-registry-v3/detail/commands/09.json.gz": {
-      "size": 10973,
-      "sha256": "03de9cf7a1f5393b102abd58942f08396843ecee10f12610def4efef1ffba521"
+      "size": 10902,
+      "sha256": "8668c512eae22ba8f09c3d3ae3099692f837e1d76e39a1c73c8d9c9c9258eaa2"
     },
     "generated/runtime-registry-v3/detail/commands/10.json.gz": {
-      "size": 11060,
-      "sha256": "d252454b64928fc795b0f1c491a889f9adc652ec99013e12c8112b6d2feff7bd"
+      "size": 11014,
+      "sha256": "54b11f376e170b4bd77e8db5ae46c52fb8af2ac315a326e3deac03e36e9f5869"
     },
     "generated/runtime-registry-v3/detail/commands/11.json.gz": {
-      "size": 11121,
-      "sha256": "fbb840173d2ea645e79b9c9cfcb9547cc299412f5bd61e5356eb544a87071990"
+      "size": 11072,
+      "sha256": "6914d9c16cfef2c61c02ffda8d2625dd4365337426a9ad72d59f90bfa6cea14e"
     },
     "generated/runtime-registry-v3/detail/commands/12.json.gz": {
-      "size": 11151,
-      "sha256": "882bee44386bf5632bfe6b47aa6720d6d172d66d343af0e7048db670a24db22b"
+      "size": 11093,
+      "sha256": "8675247c9b1870d1b926a9cb7add914bc18d24b433d065a61342d00a9ce61bb1"
     },
     "generated/runtime-registry-v3/detail/commands/13.json.gz": {
-      "size": 11345,
-      "sha256": "d6a6c07c49ed0c74fd9a349ff03cfb9558beb6b5861de1ae72e9fc875fa32aad"
+      "size": 11293,
+      "sha256": "44295f52eb30137cb7cbdaa777bb0e39282bfeeffa78daa1247fb7eb91d7c1e4"
     },
     "generated/runtime-registry-v3/detail/commands/14.json.gz": {
-      "size": 11097,
-      "sha256": "465ab36b0f08bb05650d892204c2184b2fcaca402ad388ed20c573ac86b387fc"
+      "size": 11036,
+      "sha256": "91277d2cbfae7f5292b43ac018f854134e6495663fad8b02e28af7d8023c5a4a"
     },
     "generated/runtime-registry-v3/detail/commands/15.json.gz": {
-      "size": 11872,
-      "sha256": "d3f2318cbd6d5bdc59efa398fe402a8118867bbe22f3e24ab37f16ac2a0170e0"
+      "size": 11820,
+      "sha256": "a877f71acac148b43e291ac9c99668dfbe6e104d5a1223dccaf03d3764508248"
     },
     "generated/runtime-registry-v3/detail/commands/16.json.gz": {
-      "size": 11332,
-      "sha256": "fb55c06bd9d50e19e85ff8dd36914472a83ad7947d835c88c62a5e06205551f5"
+      "size": 11269,
+      "sha256": "661c23a01a02c863f685a945a3c7ba8e8fd2fb3c90c3e36284aa158e6ebe307e"
     },
     "generated/runtime-registry-v3/detail/commands/17.json.gz": {
-      "size": 11664,
-      "sha256": "8368faca64d60f90229a33a71d8e7bcd8550b7a4f80bede36215a3895770a81d"
+      "size": 11614,
+      "sha256": "e7ae66621fcd190d0902b7644f1fdfb6c52abfd6a129edd817840946424ed39a"
     },
     "generated/runtime-registry-v3/detail/commands/18.json.gz": {
-      "size": 11885,
-      "sha256": "e282c8d0522ac3f4f52b5cc0d926f6db4eab486ef6a001f3a3762656dc975308"
+      "size": 11820,
+      "sha256": "c8b4c44d2e18c9b56b16f5b14e696e250d915a83986234e68fe8bd5d0859ba74"
     },
     "generated/runtime-registry-v3/detail/commands/19.json.gz": {
-      "size": 11363,
-      "sha256": "b2eae3373480ced1d1d439407c1bc79860a6ef290f7a56bde202b2612cb48298"
+      "size": 11301,
+      "sha256": "4d684d6f4ffd4c66f49b9831df0de54f89da84d546cb41a0b416a10213b83f5e"
     },
     "generated/runtime-registry-v3/detail/commands/20.json.gz": {
-      "size": 10811,
-      "sha256": "78c544a399ca04c012539b352a165e2256b03ec58f8d676241755b95da889a93"
+      "size": 10761,
+      "sha256": "9d5fd727ea200c8ee11c390bd8b34e4fe229cf842ccf21f58a38d9da24154ce8"
     },
     "generated/runtime-registry-v3/detail/commands/21.json.gz": {
-      "size": 11223,
-      "sha256": "cdbf0ba763f088014be258d928567cd055234a1ad86cd25167f5aaef5ca8b93c"
+      "size": 11157,
+      "sha256": "bc5e90435a8e6df78f9cb26a18dccba76faba0af580d34c6a9952bfb7b36ec50"
     },
     "generated/runtime-registry-v3/detail/commands/22.json.gz": {
-      "size": 10533,
-      "sha256": "bb67c2bd119f2a8fd71fba39be3aeda27f9b1af3f0558f109350da1c3d27a83b"
+      "size": 10475,
+      "sha256": "2c87da22421e9cc8567490f629146f860b50e0abb4b67d177500745433d59bc8"
     },
     "generated/runtime-registry-v3/detail/commands/23.json.gz": {
-      "size": 11639,
-      "sha256": "b3ca3ac02cc44bb4a3342f41b9a75e6e5494dce4baebdc4bafee1c86e0b8d25f"
+      "size": 11578,
+      "sha256": "2f4ea4241b6c9284672d32d976884e4a25257cd1ed92809311fd61536f386719"
     },
     "generated/runtime-registry-v3/detail/commands/24.json.gz": {
-      "size": 11088,
-      "sha256": "b105cd296d692807368eb7bf781f821b680e2456e2d47298a103a94df4a1d442"
+      "size": 11043,
+      "sha256": "75448e9b3ad640b3a467a4f4b740318276acb31a926d23d1f60b6b26f4b62c40"
     },
     "generated/runtime-registry-v3/detail/commands/25.json.gz": {
-      "size": 11758,
-      "sha256": "83f4d9480f086af790dbff27c269f3cc534dcc1bab86b4d3b456bbc639ceeb8e"
+      "size": 11708,
+      "sha256": "daa1457f89e5d4e8c22d71cb2416af1dcc91642bacda366c46e289b4f34c812f"
     },
     "generated/runtime-registry-v3/detail/commands/26.json.gz": {
-      "size": 11515,
-      "sha256": "7a2ad4113b4846dca2fcf83e66c38a1773543434df30bd227b1901ce6ecaf287"
+      "size": 11451,
+      "sha256": "f72469e69ea33e0dd7b7881d9edb2f76035015e5aa37403a5f93964536046169"
     },
     "generated/runtime-registry-v3/detail/commands/27.json.gz": {
-      "size": 12366,
-      "sha256": "66b83bfa893a1f7b459da9c36039a1120e67a49ab07e8cbd3f567547fc915458"
+      "size": 12286,
+      "sha256": "9b81473ef7967d25c9dc33005a334cb930bb56477573f04f9f102701087814a5"
     },
     "generated/runtime-registry-v3/detail/commands/28.json.gz": {
-      "size": 12021,
-      "sha256": "76130c841cf716779ecb81a48100d7081972d9f7c039498f78a138db30beb71f"
+      "size": 11965,
+      "sha256": "66e4a289a53d9c324a339967190b71e093ab751659a5b9bd5cac400204dbed56"
     },
     "generated/runtime-registry-v3/detail/commands/29.json.gz": {
-      "size": 12245,
-      "sha256": "e46afba6533132f897c3f76516463b79f1bebeee47e97010f304d03edcede67d"
+      "size": 12187,
+      "sha256": "083685f19f294339a8bf4c8dd501a5bf3ed1a9931187df08e2c7e4637b3fe17b"
     },
     "generated/runtime-registry-v3/detail/commands/30.json.gz": {
-      "size": 11699,
-      "sha256": "2c5143a35f703358013581f17258406a92d306a141dd41e4871974671db5fb05"
+      "size": 11645,
+      "sha256": "7906f7f4cd5dc56fa8f17ee5f7fd7c1ecbb74ac2c0c7385aeb8003ed8d105249"
     },
     "generated/runtime-registry-v3/detail/commands/31.json.gz": {
-      "size": 12407,
-      "sha256": "d922d1feef4661300bb2a64ee3cf7a103e0d8a7cd8077a69ccc73fd142ba8844"
+      "size": 12349,
+      "sha256": "4b95cfe8f4e76908288ab90ec03a6049298e737d69e74db558acfcacbc8cb1b3"
     },
     "generated/runtime-registry-v3/detail/executors/00.json.gz": {
-      "size": 750,
-      "sha256": "1df34176da37ff6c5a218a37c9f25d2c9fd6820c50ecc705b14bda0fa16f7cfd"
+      "size": 707,
+      "sha256": "2162c8e14b37a783bf68f5b7bfb15c4ea865adf69ce2238e94c56c8c2d2332f7"
     },
     "generated/runtime-registry-v3/detail/executors/01.json.gz": {
-      "size": 690,
-      "sha256": "74ad7d9c6f47cccaaf581ca81aff1dd7767c2ed66ba9efde24b785ae9e3de934"
+      "size": 661,
+      "sha256": "78bb3db473e780130db449299e3500f4b25038a2955c94f5bdb75dd4ae5ed765"
     },
     "generated/runtime-registry-v3/detail/executors/02.json.gz": {
-      "size": 639,
-      "sha256": "24e69c2172cc10e025276b60020d3e8d19e611d1e6fe77481c606cdf41ad0806"
+      "size": 630,
+      "sha256": "d3d4fd7434541908615086fbf409a723b5526fefd620240499533ce9c2f66066"
     },
     "generated/runtime-registry-v3/detail/executors/03.json.gz": {
-      "size": 874,
-      "sha256": "50386ee24d96029786c127df5b86a9349d98a8339a46d4e203e45bc9842bf8c6"
-    },
-    "generated/runtime-registry-v3/detail/local_core_commands/00.json.gz": {
-      "size": 1226,
-      "sha256": "704a68e02f5c04f8c3b9ccc7b77082b79f2fbdcd1e4655001de2f59ab87b8219"
-    },
-    "generated/runtime-registry-v3/detail/local_core_commands/01.json.gz": {
-      "size": 1014,
-      "sha256": "52f5302c9122c896e07c23b1226f3a089f66a642c22d8c05abbcdee2c5eb669a"
-    },
-    "generated/runtime-registry-v3/detail/local_core_commands/02.json.gz": {
-      "size": 975,
-      "sha256": "2872f7e1b01923e5b699dcc01ae7f2c77f7ff698e10769f13578598c20bd9b05"
-    },
-    "generated/runtime-registry-v3/detail/local_core_commands/03.json.gz": {
-      "size": 1128,
-      "sha256": "011bf42e75a08eeaeaf0369aa37a3081a52f7fa04583309a611e25b1e98a386f"
-    },
-    "generated/runtime-registry-v3/detail/local_core_services/00.json.gz": {
-      "size": 436,
-      "sha256": "3555bc51fad0a0d309a0d09c3d9c0a4852c3184aa62149a629900f02b8b6df49"
-    },
-    "generated/runtime-registry-v3/detail/mcp_tools_local_core/00.json.gz": {
-      "size": 1765,
-      "sha256": "407df790cbf9643e4180fd712d61178f5b44acec3e4496da5bf380610d40290a"
-    },
-    "generated/runtime-registry-v3/detail/mcp_tools_local_core/01.json.gz": {
-      "size": 2427,
-      "sha256": "cb8fdb2b2f80020c279610eef3b88a61ffcaacc587bf199355db8a028df77a3c"
-    },
-    "generated/runtime-registry-v3/detail/mcp_tools_local_core/02.json.gz": {
-      "size": 2174,
-      "sha256": "523fa24aee1543159e433b08bc588f4aeb829db935ca8c63cbf1255d0870cb4c"
-    },
-    "generated/runtime-registry-v3/detail/mcp_tools_local_core/03.json.gz": {
-      "size": 1949,
-      "sha256": "cb28aa1999674f954444358feca0b054635aa6ed32d822b42a179cfcddd54d3c"
+      "size": 823,
+      "sha256": "25b98a05a18d3064206b512b019ffd8c97da12965c9bf0054a608909054c5d09"
     },
     "generated/runtime-registry-v3/detail/mcp_tools_wordpress/00.json.gz": {
       "size": 2013,
@@ -435,8 +399,8 @@
       "sha256": "63aeb5f560dca04ee112a72ca74bce0da0155227a8c62aec3c8f3289dbe431a0"
     },
     "generated/runtime-registry-v3/detail/mcp_tools_wordpress/02.json.gz": {
-      "size": 2286,
-      "sha256": "9f73a0e78252a5fec57657333b494d3a0a4c1211aa7859212791e0e1eabcf5fb"
+      "size": 2272,
+      "sha256": "5195f5141fd28edbe4fa3361aae1a3c229de2b9190c41634b0458bd94f03264d"
     },
     "generated/runtime-registry-v3/detail/mcp_tools_wordpress/03.json.gz": {
       "size": 1970,
@@ -491,68 +455,68 @@
       "sha256": "75b42f15b6f83ee65f13398c832c156060cabd08391fa2308136d4d13bd660bd"
     },
     "generated/runtime-registry-v3/detail/wordpress_woocommerce_operations/00.json.gz": {
-      "size": 5115,
-      "sha256": "4e9b486c92aea2df2434a9baff917da13efa9d40921db94b2655649aa9cb2dbc"
+      "size": 5081,
+      "sha256": "156407565810c961929b4185eb801743066723481e0d3db4b5779d46493d63b7"
     },
     "generated/runtime-registry-v3/detail/wordpress_woocommerce_operations/01.json.gz": {
-      "size": 5751,
-      "sha256": "6b3811acd368195689c76ea4ffbf10b4929507bfd2e3e09fa018a186ec75deba"
+      "size": 5697,
+      "sha256": "e817d66a920b14e753eaa81a25a57cd77b8e1d8cab66684358ed0e45f0999f95"
     },
     "generated/runtime-registry-v3/detail/wordpress_woocommerce_operations/02.json.gz": {
-      "size": 6117,
-      "sha256": "1400cbe34f5e54b995ffa3d24ada9e2c787d6fb748db9ef8a70d012ba0ddc8c6"
+      "size": 6065,
+      "sha256": "c333fdfebad2a63ec8a7c9f7b35c0631e2b4183db360db5e851e434b5237e385"
     },
     "generated/runtime-registry-v3/detail/wordpress_woocommerce_operations/03.json.gz": {
-      "size": 5962,
-      "sha256": "61ad9c196f82211328d8c5f9d1ffccc586373191783ac6596e22cdefac54b8cf"
+      "size": 5915,
+      "sha256": "1dc6f054c46f3d39c2c7b45551272cb049644999b0373f05eb5cd078b5efaa80"
     },
     "generated/runtime-registry-v3/detail/wordpress_woocommerce_operations/04.json.gz": {
-      "size": 5304,
-      "sha256": "d3c38da27298e1cb3226f9e071d523b987eb20efaf8423f526a0358fed678c10"
+      "size": 5253,
+      "sha256": "0a054a33d82e28335c3a7b6829e2ef67914fb92e512d789cad506ee31487e01a"
     },
     "generated/runtime-registry-v3/detail/wordpress_woocommerce_operations/05.json.gz": {
-      "size": 5734,
-      "sha256": "0ec0cdbd5fd11bc11289125f3d3eb452641ac11c5dac79f5747f3439b03e5ffb"
+      "size": 5688,
+      "sha256": "81b73e6e7c17957f1abae5a9b8c643a9ffb03ddceaa283b969d6a11f2f241c69"
     },
     "generated/runtime-registry-v3/detail/wordpress_woocommerce_operations/06.json.gz": {
-      "size": 5433,
-      "sha256": "42f05e632c41f0eead05bb3ab6fae1f7d2e685ce76c7c28eb39eb8e969e863c8"
+      "size": 5391,
+      "sha256": "ac79624be7701442cdd9468f0593406ad6d04e23bd118e4650f7e74e0cd40443"
     },
     "generated/runtime-registry-v3/detail/wordpress_woocommerce_operations/07.json.gz": {
-      "size": 6432,
-      "sha256": "b0f6ce19a0fc2f9afcf78ef1072c513664a1fa3bb07fd8776f4fd85345c8699e"
+      "size": 6369,
+      "sha256": "e33ee73a95664dc866f98fffaf2c3cd4316f61242b3cf74851e9573ce3c6da56"
     },
     "generated/runtime-registry-v3/detail/wordpress_woocommerce_operations/08.json.gz": {
-      "size": 5660,
-      "sha256": "08af13aac705fb75f213d0d59075c648686a1de8d0e1edad5f41adcadd882490"
+      "size": 5621,
+      "sha256": "d2b7fa725baf6f42247967541563ef89737a186e0ae3d4f40d48c210c3627f69"
     },
     "generated/runtime-registry-v3/detail/wordpress_woocommerce_operations/09.json.gz": {
-      "size": 5721,
-      "sha256": "d756266066f27dac0068c6d5d7161883d2d8f8284bc5cb98db2e00d942bb8d6f"
+      "size": 5662,
+      "sha256": "489627270214a7daf628ed792d112234a76ce66c2e6545209ef7ab999e291b98"
     },
     "generated/runtime-registry-v3/detail/wordpress_woocommerce_operations/10.json.gz": {
-      "size": 5982,
-      "sha256": "c7eb2819891991cbbf337d62425ffae3014d91a79ec1d91ec25af1ff50bfffaf"
+      "size": 5848,
+      "sha256": "d51358db3a1d2295b7f32842bbdf80396ededa4db5c9457451d8b59148cc953d"
     },
     "generated/runtime-registry-v3/detail/wordpress_woocommerce_operations/11.json.gz": {
-      "size": 6558,
-      "sha256": "6eac7a338abc1f6f24ad7a903f857b45ac20fbe02b7e7079cbc45662149b4ab0"
+      "size": 6496,
+      "sha256": "2da185d4d95f1b04bf7e4d842f14c55952063ab6488796bbb234436920843167"
     },
     "generated/runtime-registry-v3/detail/wordpress_woocommerce_operations/12.json.gz": {
-      "size": 5177,
-      "sha256": "a7659c2ecadb0b1bbce3c11b0602b1d2cdd7d3d7165808579a5a0cb134c8f4e2"
+      "size": 5133,
+      "sha256": "3b34e5b5aee4f87bf54267b4b28550b8626c5768875cc39373d242b4b98eb870"
     },
     "generated/runtime-registry-v3/detail/wordpress_woocommerce_operations/13.json.gz": {
-      "size": 6309,
-      "sha256": "c42e0d4477b9dda6ca9bcae8bc050478e5c1e743f83686e5829dfff6b7a3fae8"
+      "size": 6261,
+      "sha256": "b0af2fc16c8171c996ba2e30ff1df2efbfbbb3fec18363f312dd058f3bdbe902"
     },
     "generated/runtime-registry-v3/detail/wordpress_woocommerce_operations/14.json.gz": {
-      "size": 5298,
-      "sha256": "0846a670284f84b00b8ba7bbae43f0a554ae90d05c750139062f9b3a96119e8f"
+      "size": 5249,
+      "sha256": "ac88b4cc010abd49cb11d5152e52e9c2088088e2655e1b7dc10e2c70f6a4ec70"
     },
     "generated/runtime-registry-v3/detail/wordpress_woocommerce_operations/15.json.gz": {
-      "size": 5140,
-      "sha256": "1803dd5290d20a95da3528cadb10df48ef8d7321001a77ae11e3d6504c7d1857"
+      "size": 5077,
+      "sha256": "94462cda2c3db5920164c8cb124b68f1dccd55a763fc8d987f506b31bd1dfbc3"
     },
     "generated/runtime-registry-v3/detail/workflows/00.json.gz": {
       "size": 16195,
@@ -683,132 +647,132 @@
       "sha256": "71919f7a7bb5c529642f7203b80fa728b0c66d1d0a3a5bfc6b93e2ed0d05817d"
     },
     "generated/runtime-registry-v3/locator/00.json.gz": {
-      "size": 4721,
-      "sha256": "8b73338277dad847aaee17d2a890a68f1019644e54820077ead21a35ead14a7d"
+      "size": 4698,
+      "sha256": "309974d64a88a267b180a515ff5020a7a1f225eca247b2ef96559650e83bc932"
     },
     "generated/runtime-registry-v3/locator/01.json.gz": {
-      "size": 4902,
-      "sha256": "05f9812758478611c82a49f696d8ce9ca212457dc3b1c73db7fd8f19871f8ae4"
+      "size": 4862,
+      "sha256": "7d2d17ee4bd438d4432e9be6ad54e18fae8660528c00125515701b920cd37436"
     },
     "generated/runtime-registry-v3/locator/02.json.gz": {
-      "size": 4349,
-      "sha256": "4db5cbe8678780be6045700a5474078b276663f71bcb0daf85e95d872b713c3a"
+      "size": 4312,
+      "sha256": "6b6c025a6b6d2541771c067b588175c13168cb5aa2efb180dde02743d9196dea"
     },
     "generated/runtime-registry-v3/locator/03.json.gz": {
-      "size": 4791,
-      "sha256": "395c3ed4d761763fb6a716c4ce9decf546f58f35298a7d5913d5c2bbee86b25f"
+      "size": 4757,
+      "sha256": "1978e81d55aec99d3a8ee0ef44030dd0d1f2205a8386751288643b5b2e295cf3"
     },
     "generated/runtime-registry-v3/locator/04.json.gz": {
-      "size": 4626,
-      "sha256": "9ecd1f8fe9d5fa02aec1b232b038df79248259b84d34280e4387ce8d5ab85975"
+      "size": 4594,
+      "sha256": "b156a2dc52ca8002cc10af1d0b0157edebdc1e837d28cbcb44ebd8e105365ee6"
     },
     "generated/runtime-registry-v3/locator/05.json.gz": {
       "size": 4574,
       "sha256": "70332f19d60ba6d9ddedd0562477adb6bc9d77737532aef55a2cf4789c3fe03e"
     },
     "generated/runtime-registry-v3/locator/06.json.gz": {
-      "size": 4550,
-      "sha256": "b0e0a0faf0fa0519161c99b1000faaa9d55d3b0785ca437e14d9fbf54656a6cd"
+      "size": 4540,
+      "sha256": "9fe23906c2b4266d56273b68495b0db9249dec7650b50e037cc897b96f390f34"
     },
     "generated/runtime-registry-v3/locator/07.json.gz": {
-      "size": 4835,
-      "sha256": "edd43313be777ed27b892b99e5c500dbe3d8fdf734db5f671a1b758e51cb6ce3"
+      "size": 4798,
+      "sha256": "d96421056cdd7f049bbb9abd6f30147cdc253746f1146ac2973adebbd9521bc4"
     },
     "generated/runtime-registry-v3/locator/08.json.gz": {
-      "size": 4726,
-      "sha256": "88cc2c81f2b34edf5f60075a828d50e0eb7176bf75f5e06a6f0cdd887fd7fb2c"
+      "size": 4670,
+      "sha256": "366939fd448bda025f08c11e3b1d6bfb17f02b2ca18e007f3078b02b812eaaf3"
     },
     "generated/runtime-registry-v3/locator/09.json.gz": {
-      "size": 4765,
-      "sha256": "6f20f02f4206dacee1d3f5820a9d7e6e7d27538299553528187158ac8084ec37"
+      "size": 4722,
+      "sha256": "eae5be874829d368311f1722996c1929f8c6967e0254ef41672310750db38361"
     },
     "generated/runtime-registry-v3/locator/10.json.gz": {
-      "size": 4643,
-      "sha256": "6f59253b3c220792d97ed82366c16948d64b930665e5674a14a19b90c17bac71"
+      "size": 4602,
+      "sha256": "9656f5f82b922e6fc17b2b401575e74e403f89f59ba6f8e07e3199575e7b191f"
     },
     "generated/runtime-registry-v3/locator/11.json.gz": {
-      "size": 4995,
-      "sha256": "dea77f9456b0ad68a65a9b75358b42489db48a68715677ba95a0e39d47eaf774"
+      "size": 4968,
+      "sha256": "d9ae59dcb3e13658f00544628963fe9456bb185eb4e110549a63ad10dc41fe25"
     },
     "generated/runtime-registry-v3/locator/12.json.gz": {
-      "size": 4637,
-      "sha256": "6cd3e14769b47cd45473a25209f72dbe2c53921341fea1a4106d0fb33f13c4a0"
+      "size": 4572,
+      "sha256": "4a4d2503364a121f941c5c2bde25489c57978025ef343fc29dc05d67a58e7278"
     },
     "generated/runtime-registry-v3/locator/13.json.gz": {
-      "size": 4693,
-      "sha256": "e30bcdaf7b957e73f64d3cb17634d4b9a7695ccc5f735ca1f31e763890f0079e"
+      "size": 4671,
+      "sha256": "149083f812f547d14a5b94ccabc38d042a8cbf3d3e2f28c6bc04b4a84cfc4154"
     },
     "generated/runtime-registry-v3/locator/14.json.gz": {
-      "size": 4965,
-      "sha256": "b5d4e75b448ad32dbf0595e1738fdfc8286a21666742f3ab9ef7704540c10f84"
+      "size": 4916,
+      "sha256": "843aca1c71a1f5eaaf4d18e4706ece28dc5b7504397c347f0448d10f2ab5436f"
     },
     "generated/runtime-registry-v3/locator/15.json.gz": {
-      "size": 5026,
-      "sha256": "bdb9427b533c346b851108cbff5a3272539238a2ea164dab863fd491770cdcc1"
+      "size": 4986,
+      "sha256": "87600cdbf7d373556ae7aef4ac38f279cce78ef9d6d814e0862fac74be25702e"
     },
     "generated/runtime-registry-v3/locator/16.json.gz": {
-      "size": 4701,
-      "sha256": "ba90772420d8dc6e1f643161620cc0aa3ee0e077e3e3294f888f77104b1d5c71"
+      "size": 4675,
+      "sha256": "c071a54a207613f690c30a0e70fe4e2800baa5fd0d10c9d46d61f2121efa2c1b"
     },
     "generated/runtime-registry-v3/locator/17.json.gz": {
-      "size": 4704,
-      "sha256": "28a10a0498ba74213085191095d6067dc8e6514c4c2bc8c813c18334a21ec48b"
+      "size": 4642,
+      "sha256": "1b4f0bb5d38ceebba2ecd6c5894a96629dce7c2c65eec35827812b5ce2a56f16"
     },
     "generated/runtime-registry-v3/locator/18.json.gz": {
-      "size": 4925,
-      "sha256": "0127f040f66e27d8eb7a74dae9ed3a4d1787dce6b29b5bbf84bd87da5f122af6"
+      "size": 4890,
+      "sha256": "8cca2b622d012a85e902eac1a72b72079fc9150b4c2ec07a63e4a83296c1816f"
     },
     "generated/runtime-registry-v3/locator/19.json.gz": {
-      "size": 4952,
-      "sha256": "546f934af40f9d9b457f6b77034a4b2f4bbe6753f1d052da621cb2d1a611d5a8"
+      "size": 4929,
+      "sha256": "039f5609c274aa6fbb6dde62583b5fd746f5d146d14d785d27d23cc7ef174e58"
     },
     "generated/runtime-registry-v3/locator/20.json.gz": {
-      "size": 4792,
-      "sha256": "3b419c08135d11b1a6827e039765f438e2f97a4778b9d1e71cbc4faf1f35d4c1"
+      "size": 4772,
+      "sha256": "761254b4859b9aca7586893211a2c1d2b9666b348c9087cdcda567f84dd1799b"
     },
     "generated/runtime-registry-v3/locator/21.json.gz": {
-      "size": 4331,
-      "sha256": "fb8191c6f20fa7eeebb2bd5dadf3d1c3934d255f64aa4fd1b855d360635ac12c"
+      "size": 4311,
+      "sha256": "8855a3211830d775c255cce146534c5672e3965b3b098ee0a36bdb8b75e172f4"
     },
     "generated/runtime-registry-v3/locator/22.json.gz": {
-      "size": 4832,
-      "sha256": "8650fa423e826503c01e73cc27d731d5c899f933ef59bb1d37755f3fa97790b8"
+      "size": 4798,
+      "sha256": "e809cd9d094754fb61844199dd2e48148d5010cdd7baf8079e1e323278f4a615"
     },
     "generated/runtime-registry-v3/locator/23.json.gz": {
-      "size": 4944,
-      "sha256": "a45d44ed1f87add21ceb2d6d316972b3f112c5c8e22a1e9bf0990278c4d12c4c"
+      "size": 4913,
+      "sha256": "45144e265d9618964e2d26d612c160c507acc0d761a6beaa2b639212c9017d3c"
     },
     "generated/runtime-registry-v3/locator/24.json.gz": {
-      "size": 4856,
-      "sha256": "ac8e66614954248a45c6d52473e7ec31cb271e0712e7045f387a9a728161f0a7"
+      "size": 4847,
+      "sha256": "4ac49fe34e08cd93da8be67a6b38acf7eb66af041d2260658d9032ac8838327c"
     },
     "generated/runtime-registry-v3/locator/25.json.gz": {
-      "size": 4962,
-      "sha256": "2ef497119e18d1190fd2d630ef797c41f8f8df3547b7934d5304d7dc6b93b5dc"
+      "size": 4887,
+      "sha256": "ad35a409af5f2bc62007017c7e59360e3524b93d5a53cf012740fcef0f85e90e"
     },
     "generated/runtime-registry-v3/locator/26.json.gz": {
-      "size": 4781,
-      "sha256": "59189c221075a8d1b44d1db6e68dcbe470287e936fa894548137f600dcdbe1db"
+      "size": 4747,
+      "sha256": "4d83a2fc5cd195470ba8c054f1c9109136af36418d349b67c31c3192f557df79"
     },
     "generated/runtime-registry-v3/locator/27.json.gz": {
-      "size": 4844,
-      "sha256": "9fbc6f2b7d63a91e3abd5a42f694912e1ac64bc6de103b663ce83f48ea25e089"
+      "size": 4811,
+      "sha256": "ee937f9ca5e3890a66e3772baa8b417045dbc796b05bf53b4b7827453522038f"
     },
     "generated/runtime-registry-v3/locator/28.json.gz": {
-      "size": 4896,
-      "sha256": "3a885107dd6e30ca8f00a419835047295bde43cad55546142321926ef9a702a6"
+      "size": 4876,
+      "sha256": "bda3d7268df086b5aa916174f755d25bf25f04e86534ff073fdb3812e6835f3a"
     },
     "generated/runtime-registry-v3/locator/29.json.gz": {
-      "size": 4300,
-      "sha256": "66c5a57cb32b7fc79735ef160df09b33469b4efff5b56849b4f57a38e18f47e7"
+      "size": 4276,
+      "sha256": "2f5fe9f8ae8e21428a3f8bc67eb43d0e95e0de0f3162588277175fb546f2c411"
     },
     "generated/runtime-registry-v3/locator/30.json.gz": {
-      "size": 4652,
-      "sha256": "cce1bdf2e03503a90a610427faf3cf6fef3a6992fd0952ed3249685a1b943331"
+      "size": 4598,
+      "sha256": "16dcd4e92d62a431f6ccba1d537334e4411aa780e11283c1da6f246063e23d3d"
     },
     "generated/runtime-registry-v3/locator/31.json.gz": {
-      "size": 4756,
-      "sha256": "8f28b58c466fefbcbfbcae2670b8129376917f21ea12d36521d7ea0e6f9e388c"
+      "size": 4690,
+      "sha256": "afe45374adff118a527b50b88098cd5a4ad66655dd97879c05c6f303ca2668d4"
     },
     "generated/runtime-registry-v3/route/browser_actions/00.json.gz": {
       "size": 568,
@@ -843,248 +807,212 @@
       "sha256": "e4232f128355bc94947d95c7434ce01534d12fdc26ca575067a2d99b751f5cc4"
     },
     "generated/runtime-registry-v3/route/capabilities/00.json.gz": {
-      "size": 1493,
-      "sha256": "dced31771f67e42653f77b475424e8b3be1b9414bca0888f2acadd964d715b4a"
+      "size": 1457,
+      "sha256": "b4f721e130c8dbcdb5d0b45743a42a58d9e3e88fa75b6e8eb38d7af3e2796492"
     },
     "generated/runtime-registry-v3/route/capabilities/01.json.gz": {
-      "size": 1384,
-      "sha256": "c8b399fa353ec8938ec3318a589f99802025928790aec0625cb8342c0794b51d"
+      "size": 1354,
+      "sha256": "4819f3f4a4360158c9a8e1d19ef70c1356188c57d2d1095d5f04352d64749731"
     },
     "generated/runtime-registry-v3/route/capabilities/02.json.gz": {
-      "size": 1640,
-      "sha256": "54548c26f813f8f239831b44daee5f1e0710835d1af951533d65e49657fd1307"
+      "size": 1599,
+      "sha256": "c0f0a40a800d65a35c26e775d60b8f1f3c3d52835de26a766b9100de2b797a92"
     },
     "generated/runtime-registry-v3/route/capabilities/03.json.gz": {
-      "size": 1532,
-      "sha256": "a1d13aed6247d82301b86c2f6c6eeb701bce96a4e7c544a6696c3451ea7cd1d7"
+      "size": 1501,
+      "sha256": "5e4dcb3706de672b8ec3dc94e56a7e5a38dfb15d608e6757ca27ee4f12ba57c7"
     },
     "generated/runtime-registry-v3/route/capabilities/04.json.gz": {
-      "size": 1500,
-      "sha256": "51a4d59f2ec98dd2c1c62461b73d61358f7d6d0753e55a336ea550209487f8bc"
+      "size": 1459,
+      "sha256": "545b0b8b3f888cce34ea09b4589356d99f4078c8921d23e009968bf97254c6dc"
     },
     "generated/runtime-registry-v3/route/capabilities/05.json.gz": {
-      "size": 1359,
-      "sha256": "1c2d1f3119e5a93d8cb20ff424d07110d1c1e93d367071df4c45d0129cd2f940"
+      "size": 1324,
+      "sha256": "033604dc6a5ae57ee16c838c0582d1ee8964e4c477cc0e7bd3dbb3b3872a70e2"
     },
     "generated/runtime-registry-v3/route/capabilities/06.json.gz": {
-      "size": 1680,
-      "sha256": "0cce026519f9fc504f68afbad9dd4b8f569a7b34de96e84b7bbe4726ae9945ac"
+      "size": 1648,
+      "sha256": "26f8d8769614fb442dd4e6c36759d5660d6a7a5021584987d1c04d74c140792e"
     },
     "generated/runtime-registry-v3/route/capabilities/07.json.gz": {
-      "size": 1405,
-      "sha256": "a874982ec1c0983946c0c3d92a11985f06da7696bdbc1ee3c556ccd6280f531c"
+      "size": 1372,
+      "sha256": "7b82779b02c5fd7a990f6e83f330edd256a55a0a29865d40a1bdb469b4c778fc"
     },
     "generated/runtime-registry-v3/route/capabilities/08.json.gz": {
-      "size": 1612,
-      "sha256": "9d1976af5a32125aede25c7d448d41459205a706658a79d27b7f96f81e76eb58"
+      "size": 1564,
+      "sha256": "76ac69f3d18cfd14ebe40a9d7777c133d50f59130ec546560560e85de121ca3b"
     },
     "generated/runtime-registry-v3/route/capabilities/09.json.gz": {
-      "size": 1442,
-      "sha256": "b77175678c992794fb4546a51ce4698e20f62bed03194156d40ee8923a5444a2"
+      "size": 1400,
+      "sha256": "1cc086dabf00d1d5c66f77ad0ca91e8fadb7fc050c93d86b85b8f752e8dd0ac6"
     },
     "generated/runtime-registry-v3/route/capabilities/10.json.gz": {
-      "size": 1485,
-      "sha256": "15c99f1fa561ee8195b374cd933ba63311838273bbbae6436bace8a6df79b1fe"
+      "size": 1441,
+      "sha256": "e5ab527c68d2b0fdb484bce271d0667a7657c45a88c584141eb8a5d08b6415fb"
     },
     "generated/runtime-registry-v3/route/capabilities/11.json.gz": {
-      "size": 1621,
-      "sha256": "a7b4bbfc6e053c5e8d07354ece03f1f1013ed9a01ae46448f73012f71366e9a4"
+      "size": 1585,
+      "sha256": "251722f3e1086786e590f56112062424dd129bbcfe082927bd5b7fd2b7abeaec"
     },
     "generated/runtime-registry-v3/route/capabilities/12.json.gz": {
-      "size": 1500,
-      "sha256": "98a075b97148b2905c9479c52b4cbd79e4cda2a8790716b9d14d7b93469b8693"
+      "size": 1460,
+      "sha256": "85d6819619dd0a2ca8570298c633179ee197a82b2e07d923868ffdd3b39300c3"
     },
     "generated/runtime-registry-v3/route/capabilities/13.json.gz": {
-      "size": 1365,
-      "sha256": "11905c53f07cf2f84985d7979be1054e7b249b37a541182a586eb45296bc2361"
+      "size": 1319,
+      "sha256": "fbc1fce6f642ee2bd2ed7ea159f48d6f7d69b9a690325f6a987c41d9d0f5fdb3"
     },
     "generated/runtime-registry-v3/route/capabilities/14.json.gz": {
-      "size": 1495,
-      "sha256": "7ba91102592b09272cb6a21a30f03fadbb8a417c8fec2599adffabfbd0110be6"
+      "size": 1457,
+      "sha256": "d815d89ec27cba7d7f2b4681c8696f85acf8f24ccec875c869e9b3e7794170d1"
     },
     "generated/runtime-registry-v3/route/capabilities/15.json.gz": {
-      "size": 1477,
-      "sha256": "5f795a693a556e05d272d8c83feefb18bcdd9f51199372f393f49fc6c3f45d48"
+      "size": 1435,
+      "sha256": "818f5983d95e5de3acb392ae36aa45ce1ff4b8854659d724be2bfee3cae8280b"
     },
     "generated/runtime-registry-v3/route/commands/00.json.gz": {
-      "size": 8873,
-      "sha256": "0d6f6fa8959ca26729b1f189ce17033cd25aca06567a4cc2b26c20347c2597c6"
+      "size": 8787,
+      "sha256": "68bbfb209efce6dd6b29473e809375fac41fc725090a13befc39c862609ce6cf"
     },
     "generated/runtime-registry-v3/route/commands/01.json.gz": {
-      "size": 9002,
-      "sha256": "d9d0b97fb1933c3e439372a0b2803aa1b80600cecf7c685242cc4289a869ca18"
+      "size": 8936,
+      "sha256": "baae3adf8fe191aa30519c294f43394eaa1ee8cb17142df25d41d07df3de8bd0"
     },
     "generated/runtime-registry-v3/route/commands/02.json.gz": {
-      "size": 8616,
-      "sha256": "ee4fa5fc79d49ae3354b06404aa18e438425ec7e52fa6e36e061d37ba88eb1f4"
+      "size": 8563,
+      "sha256": "0d782f864c48cd3218d8ad0e8694580b43d6b243a412c2528f489e9d2190795b"
     },
     "generated/runtime-registry-v3/route/commands/03.json.gz": {
-      "size": 9195,
-      "sha256": "fab1ec98218d7538df6ca33a5d340baae8a62283fe6bb59c5086065f370513ec"
+      "size": 9107,
+      "sha256": "de2f575cc7de2a3775e430a2d2144382bd12fabe26e8f42d875c818fc71d28d4"
     },
     "generated/runtime-registry-v3/route/commands/04.json.gz": {
-      "size": 9428,
-      "sha256": "f25508b1eb5a1f55d90ece236e6dee854e5bd981194be4d90d667d77161d7ddd"
+      "size": 9356,
+      "sha256": "e45b90c0f6b496c56d746fa30cd929a2652d6eae55445f0d3127c4c4d9d6c2be"
     },
     "generated/runtime-registry-v3/route/commands/05.json.gz": {
-      "size": 9440,
-      "sha256": "bd95272e72b4b41fb2292c420d793d2b65befe9d13576f5108fcd19ade196fa3"
+      "size": 9370,
+      "sha256": "85aba0d0ea1e00d99aecd3283106c78a1363433cbf4ff5c48e42db4e34f59543"
     },
     "generated/runtime-registry-v3/route/commands/06.json.gz": {
-      "size": 7746,
-      "sha256": "544da5a19fe99d52686f71f9c8dfd7eb321c80050d402263e28c0356261bb4d7"
+      "size": 7688,
+      "sha256": "7847a9583dd4eabf06cd67fe9265878c2dc135f2a017a3229ac58742de55b556"
     },
     "generated/runtime-registry-v3/route/commands/07.json.gz": {
-      "size": 9500,
-      "sha256": "3950bf8310e6fa9603d950f452783b2213128c572ce5b2446ae6425205028586"
+      "size": 9437,
+      "sha256": "f2cf803d1da2aea3ffc44488d5e520765de6a28f625655612f4ceb8c3ca96fa9"
     },
     "generated/runtime-registry-v3/route/commands/08.json.gz": {
-      "size": 8954,
-      "sha256": "a52a08f47fd6ee7f5a843b0b048e2b9453712722a28952d062f59de3fe57524b"
+      "size": 8878,
+      "sha256": "0d6dd05bbbc02abf01b9da6d87613eeb6e3bddd5063eb7b7cf3cca102e941f21"
     },
     "generated/runtime-registry-v3/route/commands/09.json.gz": {
-      "size": 8426,
-      "sha256": "b7d61c0d1ac501fee540b4b1a516ce6fcec7f4ac03497f347c196f89ecc3b379"
+      "size": 8360,
+      "sha256": "1a77c022d52cfdd42821a1345775c37c64a9b3056feeff65cc11cd38edfafcd5"
     },
     "generated/runtime-registry-v3/route/commands/10.json.gz": {
-      "size": 8448,
-      "sha256": "5a5193f7edb3cb0e01a7578e36e59f33858181fc5334f834e33eaca58671af18"
+      "size": 8403,
+      "sha256": "dfb12a8a3f7e6e54027cfb6b3c7bb87f3d1f6d648512b083b55298c8e36f47cc"
     },
     "generated/runtime-registry-v3/route/commands/11.json.gz": {
-      "size": 8524,
-      "sha256": "494de24357492d7d7f420c863d9dd5d01ce6926ba27a7500bffe791338a769a2"
+      "size": 8464,
+      "sha256": "6338ff56d45f27b0d2e27c9ede7fed69b201324d3f29fa6b8424225a46de1411"
     },
     "generated/runtime-registry-v3/route/commands/12.json.gz": {
-      "size": 8558,
-      "sha256": "3bd484e8af192b4e5a75a23504a0fae0d22b44fad3db1dd353722e8428ae5a13"
+      "size": 8503,
+      "sha256": "d354e8890819d381a77eea7948f22d11b1a76a975416c803683c179bcce00081"
     },
     "generated/runtime-registry-v3/route/commands/13.json.gz": {
-      "size": 8598,
-      "sha256": "7e835988c4a4932871121013e9461dea99b1e54360cc92ad76806e822d3db9fd"
+      "size": 8540,
+      "sha256": "5f26e6d3d7c6186643459da97702b4bebddb4fdfcbc37a869e31911ab325bcdd"
     },
     "generated/runtime-registry-v3/route/commands/14.json.gz": {
-      "size": 8523,
-      "sha256": "1eeadbf8a4af3e724e3e18cc2cebf4f6a16f31d9a872f5591d898f59c4c9636a"
+      "size": 8458,
+      "sha256": "0f3692eb329ac6588e0c3bb9304d09bcaeff34dec6a6b4fd6ce790e6d6e93283"
     },
     "generated/runtime-registry-v3/route/commands/15.json.gz": {
-      "size": 9200,
-      "sha256": "afed0ea466ac4c4b8254e6d783ff3748994f57082be4ed6126fb609405faf284"
+      "size": 9139,
+      "sha256": "24c628b10218d85b5dcb6a45bb8be6ad0378a5ae2b1015d03e6b357733814562"
     },
     "generated/runtime-registry-v3/route/commands/16.json.gz": {
-      "size": 8808,
-      "sha256": "8049eff5c491e9ce7e3970ccde666ce2f1d5c697f7fb0cff47701ba0131c63d7"
+      "size": 8754,
+      "sha256": "aed3a96ce2b10cc644e26f88936633ede965d6edc5bb79d474162b15bbbf8c26"
     },
     "generated/runtime-registry-v3/route/commands/17.json.gz": {
-      "size": 8828,
-      "sha256": "c0380a182ea355af2111b81d613aa86deefebc6a7d656402a0ba6fdb3c37c43c"
+      "size": 8760,
+      "sha256": "a0a16ebc43f1eb5867fb3fb69f85bf51346a5f2794d6753609f71559cda7335e"
     },
     "generated/runtime-registry-v3/route/commands/18.json.gz": {
-      "size": 9150,
-      "sha256": "694408acf370ce2aea8e403bffb8ad17be645d0a7517762e9fd408acdaf80077"
+      "size": 9090,
+      "sha256": "77c2dfd5fd1ba36181b6620c74444a6c32310dedf3a8b82cf0bb5cc1bca874ab"
     },
     "generated/runtime-registry-v3/route/commands/19.json.gz": {
-      "size": 8778,
-      "sha256": "671f0aa88bc36b56f23d4140dae1063be3d1941dbe0e815aee055120fb1d7f65"
+      "size": 8718,
+      "sha256": "0206c2fc41991b5547c272ebf020ee5f84bfad8034f1994a7e6e63e48ecd3837"
     },
     "generated/runtime-registry-v3/route/commands/20.json.gz": {
-      "size": 8316,
-      "sha256": "7dac2c4425e57131338475b334e07bdce8f6b2002f4be130c1727c9b43ef6f08"
+      "size": 8267,
+      "sha256": "23d0943ca9595ec0daeae0a6716b594159e18f96a7288a8b0ec4cf4937642f03"
     },
     "generated/runtime-registry-v3/route/commands/21.json.gz": {
-      "size": 8688,
-      "sha256": "a201599d80f75c837198dbacf9fd3d59a33a938cba71bdaf2f7c39cc70dd76b2"
+      "size": 8639,
+      "sha256": "7c40d80ff05d18ce6d4091587f9a3d6e32414230218938d6c796999392a5f8bb"
     },
     "generated/runtime-registry-v3/route/commands/22.json.gz": {
-      "size": 8072,
-      "sha256": "72c3d0adc1e008aa6c8ada85d4024cf36d32765948d0c51a996936e814269fd4"
+      "size": 8022,
+      "sha256": "0d3615cb3118ee2de4646083ffc2fd0f7422595e0b51b54c517190e8cb8b6c0e"
     },
     "generated/runtime-registry-v3/route/commands/23.json.gz": {
-      "size": 8962,
-      "sha256": "646b6462ba32d0082e3e69f0b9f0366d0d6582b710f59c849096c4ee45a7fb6e"
+      "size": 8885,
+      "sha256": "ae5319f2c85d5c14b26f3e5c83559ba5bfc3354a3ff6cb0922459e06f7563b63"
     },
     "generated/runtime-registry-v3/route/commands/24.json.gz": {
-      "size": 8551,
-      "sha256": "b9ac94425fa25a8c21b9ad0c1c5d68161d24623f074ce87ae36053e8869c9ad1"
+      "size": 8499,
+      "sha256": "b59529a5dcbd166aaee0a3cb9df971e5b2181b917c5be3a7b7f805d5a97a1939"
     },
     "generated/runtime-registry-v3/route/commands/25.json.gz": {
-      "size": 9103,
-      "sha256": "37489a8fd45bc6495c9d5b16cbc132acb137f611bed12af93e53bf1fad20c186"
+      "size": 9044,
+      "sha256": "cf5a78ea4920df8989b1bca2055448fbd23536724f58478478e77295c4421dc9"
     },
     "generated/runtime-registry-v3/route/commands/26.json.gz": {
-      "size": 8802,
-      "sha256": "6eb41d5d4bccb9488303cbd28294c757f8838c48e9893ccd74589e35d9529b1b"
+      "size": 8750,
+      "sha256": "4037409640e7ccd0761ce0178cf987fb85c805dc4c3d087a0ed9db1eab46b2ab"
     },
     "generated/runtime-registry-v3/route/commands/27.json.gz": {
-      "size": 9547,
-      "sha256": "9752be10d1f0904c9f12517990dfff1fde4599835d345d3722ed93881eedd7ee"
+      "size": 9473,
+      "sha256": "26ed7262bf5ca5eba770c789c414c02c916eae3743475edd92d6669ec7c36750"
     },
     "generated/runtime-registry-v3/route/commands/28.json.gz": {
-      "size": 9260,
-      "sha256": "cfbd6fed8bb8e3f6db7a2fd17d6426dd8ca2bb61c35770138fc98d8ab6485579"
+      "size": 9216,
+      "sha256": "6b1d45a751035a53aefb43f79468f351146ac17b2bc2718c3fdd9ef7fff3628f"
     },
     "generated/runtime-registry-v3/route/commands/29.json.gz": {
-      "size": 9340,
-      "sha256": "90ab2ebdbe734dee81b6125f06cab50422d07d412daf30ed1623db7b9d6a6d4f"
+      "size": 9272,
+      "sha256": "1ab25d2069f541afc2a2e93dcef3088ddeb346cf38dce7efa89af4186757f9cd"
     },
     "generated/runtime-registry-v3/route/commands/30.json.gz": {
-      "size": 9027,
-      "sha256": "5bb21cc2e930635339418ad8fe765d3352762e53d13a200882e2236f6c7f9259"
+      "size": 8964,
+      "sha256": "cd1e6af1f0fd7584be293d41c649dbd9cfbf599260fe09ebf8dd296f89633dd6"
     },
     "generated/runtime-registry-v3/route/commands/31.json.gz": {
-      "size": 9517,
-      "sha256": "867e5b31d46bcbc05e0a7b42114d2e98e59049a7c08882f1bbc60abf1115b681"
+      "size": 9455,
+      "sha256": "c51513ea1a8bf1de561d118540078d4979825ef9c4169f2910bfdbc2548dc2d3"
     },
     "generated/runtime-registry-v3/route/executors/00.json.gz": {
-      "size": 529,
-      "sha256": "3cf1a9c0ca008a63f3a860f48a99bfe2c010a7a8c384ce50c36d23d7859e5c55"
+      "size": 506,
+      "sha256": "dbfd6e0294885e850574a1194820c2b7f6937df8c27fc3f29c4e46fb0a8b16d1"
     },
     "generated/runtime-registry-v3/route/executors/01.json.gz": {
-      "size": 495,
-      "sha256": "bfe38ebd28ca982525c982b6727901c619f67086617cfe1753f319177d04d059"
+      "size": 476,
+      "sha256": "c7eca88fe04482ff7766329a24285f7a503fecbf12564c3562408fd82ba14795"
     },
     "generated/runtime-registry-v3/route/executors/02.json.gz": {
-      "size": 443,
-      "sha256": "27bab104f63fdca8534ca5e65b85776ef1e1d205a7ba83d3ead5dcefba77ab4b"
+      "size": 434,
+      "sha256": "deb2f5fbb47a5fe2eea160121b9097a5fa4ed3a66b3623bad6eaf63193645def"
     },
     "generated/runtime-registry-v3/route/executors/03.json.gz": {
-      "size": 617,
-      "sha256": "bf74527ec5f16f53c68a4080f58c96ddac71b2468318c246adc11669bc5767e7"
-    },
-    "generated/runtime-registry-v3/route/local_core_commands/00.json.gz": {
-      "size": 388,
-      "sha256": "a091459e104f115bd4579cd570535dd5782cef1b95f1d1852d81bebf388bc3be"
-    },
-    "generated/runtime-registry-v3/route/local_core_commands/01.json.gz": {
-      "size": 303,
-      "sha256": "334b20301a2030569d6c1566a92ce8dce79250dc79fc752adcb79326963f2fae"
-    },
-    "generated/runtime-registry-v3/route/local_core_commands/02.json.gz": {
-      "size": 304,
-      "sha256": "3b66c86ba8e1339b074bf242bea40b13495b7ac5545753280e2cc8b1acc3257b"
-    },
-    "generated/runtime-registry-v3/route/local_core_commands/03.json.gz": {
-      "size": 353,
-      "sha256": "494b0b0a7274bd30f81fe190a6cabfe8af1ce1a98d251e165f59633e7d5713ce"
-    },
-    "generated/runtime-registry-v3/route/local_core_services/00.json.gz": {
-      "size": 292,
-      "sha256": "01b33ff500f78ce78264a0241b7e6299cc59b563e07e06d7e4b4dc1a7c80bbaa"
-    },
-    "generated/runtime-registry-v3/route/mcp_tools_local_core/00.json.gz": {
-      "size": 191,
-      "sha256": "68230392a3828ddd5d8de62f11fb3c4959d2244462107eb806711eb0fd9cd449"
-    },
-    "generated/runtime-registry-v3/route/mcp_tools_local_core/01.json.gz": {
-      "size": 186,
-      "sha256": "9a1690e755852a7855d0640033b8f0b0e631a219d148d2f2def587b8eeeb45b3"
-    },
-    "generated/runtime-registry-v3/route/mcp_tools_local_core/02.json.gz": {
-      "size": 185,
-      "sha256": "2501d4172f9c5bb832d92faa3d62bad6a4ad4534ea0bcc97318fa59d0a36d0dd"
-    },
-    "generated/runtime-registry-v3/route/mcp_tools_local_core/03.json.gz": {
-      "size": 191,
-      "sha256": "4d2f7ca9ad8dbcb2acbbc99887ab411fe958e09f30dc338066cbcf3a56c009e4"
+      "size": 588,
+      "sha256": "e699f4a899591b5729914cf580c5eb7d78fb9af152eec12e8dbc4dccf0001fec"
     },
     "generated/runtime-registry-v3/route/mcp_tools_wordpress/00.json.gz": {
       "size": 231,
@@ -1095,8 +1023,8 @@
       "sha256": "655bc3c6a497c2776d5bd57c4cfe5cc26819ba33515057ebd6b1a2bc9a6b38d5"
     },
     "generated/runtime-registry-v3/route/mcp_tools_wordpress/02.json.gz": {
-      "size": 268,
-      "sha256": "00f01b41bf3fc08ee14745300b1ce780c4235114092bffdf39e1460d48c0a0b5"
+      "size": 253,
+      "sha256": "2fd7f773430122c27aefc8244a3ca3c6c220a87a604b14f51a847b64654c5850"
     },
     "generated/runtime-registry-v3/route/mcp_tools_wordpress/03.json.gz": {
       "size": 232,
@@ -1151,68 +1079,68 @@
       "sha256": "754759f2e66490f04ad3aa8ce61f8e436885ffdeac9fa0b59f51f471b22708fc"
     },
     "generated/runtime-registry-v3/route/wordpress_woocommerce_operations/00.json.gz": {
-      "size": 1050,
-      "sha256": "cf7c66919a2386bd331925cc7ec7ed36441b96b5435e2a3907cb627364170ca0"
+      "size": 998,
+      "sha256": "6b253ea961c83b586a04f4b147c9c427d9e9db82b7f4027aba40293516966960"
     },
     "generated/runtime-registry-v3/route/wordpress_woocommerce_operations/01.json.gz": {
-      "size": 1217,
-      "sha256": "4d9b346eb350b9c9643f903f3021c87ae9cc0d21db31248d8d24d2f5e8462fff"
+      "size": 1176,
+      "sha256": "3e0a4a2a4375804560f6e9dcfefdc34731449e8d8927576611c00cfd35fb0396"
     },
     "generated/runtime-registry-v3/route/wordpress_woocommerce_operations/02.json.gz": {
-      "size": 1256,
-      "sha256": "2f57be0c42cd89a7ed4d72737ab62405a030123a6816f748c4bb6ecf33834fbf"
+      "size": 1194,
+      "sha256": "f7c178131a485395de937bd3c2b8bc3f749cc24032f1ce03de088cc2a37d87c6"
     },
     "generated/runtime-registry-v3/route/wordpress_woocommerce_operations/03.json.gz": {
-      "size": 1139,
-      "sha256": "66feba25e33a92a1e1e16592c8766de5a6c61aae1eba32893755048ac79b71b7"
+      "size": 1088,
+      "sha256": "ff953cb2a53566376f8c3012820c57b4cb993c8b99fca48951b28a46bf227ce0"
     },
     "generated/runtime-registry-v3/route/wordpress_woocommerce_operations/04.json.gz": {
-      "size": 1017,
-      "sha256": "030a9f8ebee98cecdf7a8492260010cdfb747f9a58b7c4a364336087e666f609"
+      "size": 973,
+      "sha256": "d9dbc3337a0a1854d7d7bd9766cdebd60701b3b24bb6d30f772831d14b3208bb"
     },
     "generated/runtime-registry-v3/route/wordpress_woocommerce_operations/05.json.gz": {
-      "size": 1164,
-      "sha256": "9a3ab940553287283c101f7eb44e21c0cabc805db0844e0fb33c59cd64ef748f"
+      "size": 1120,
+      "sha256": "12ba3a83403d04758752359ddfc4927176dc72f4c93c0cb1941aec9240630a0b"
     },
     "generated/runtime-registry-v3/route/wordpress_woocommerce_operations/06.json.gz": {
-      "size": 1241,
-      "sha256": "ee29f2c715964341012dfa8183beb14a2f6fa4f7049526bdacd5b16615957968"
+      "size": 1190,
+      "sha256": "1812bdb110f208d9eaeb81442ede694eb2f4477aa232f8c56bedfa6991d1f0f4"
     },
     "generated/runtime-registry-v3/route/wordpress_woocommerce_operations/07.json.gz": {
-      "size": 1311,
-      "sha256": "d6fc791a22eefcfc134af7248bb23f59a5119b19bbe771eed43f492eb9d6d108"
+      "size": 1260,
+      "sha256": "4ca46e0e406f2bd6e6a2e5e82ca7164b3b2a36973e19f49dd2c501cc546006a4"
     },
     "generated/runtime-registry-v3/route/wordpress_woocommerce_operations/08.json.gz": {
-      "size": 1258,
-      "sha256": "ff58d5f83e25e604b162edad0b21d36d2bd8483cf66d33c5f8dab48ceff6e217"
+      "size": 1220,
+      "sha256": "c48c6c6710356053d5dad3db4ca8028c9f202c23e143de5e48b12b4fb9fdc436"
     },
     "generated/runtime-registry-v3/route/wordpress_woocommerce_operations/09.json.gz": {
-      "size": 1245,
-      "sha256": "ccd6901aec0feec2098372fadaf3283e31f1339030fc5a0510f223601d0d0f6a"
+      "size": 1187,
+      "sha256": "26e8d5b271bc817b7f9524868297cb484b1e823da1cb7b74a83492565d904d87"
     },
     "generated/runtime-registry-v3/route/wordpress_woocommerce_operations/10.json.gz": {
-      "size": 1267,
-      "sha256": "aa367a89bfeeae5f85a3fb8f4a3d98bcc03579912737db2b15519d90a8227e88"
+      "size": 1230,
+      "sha256": "8f3e4ff50e46615a7ec86a2b5aa5811734c550ca8f8eb8eb19c8eb924f88582a"
     },
     "generated/runtime-registry-v3/route/wordpress_woocommerce_operations/11.json.gz": {
-      "size": 1286,
-      "sha256": "a12ffdb7124b8e27a068d83486d17bf068ac40a0b70ecb431fa94b2888527fcc"
+      "size": 1236,
+      "sha256": "f540492943f38288fc267c0ec609320c1b3426dfcc7c76a17b50f1eb4e237bde"
     },
     "generated/runtime-registry-v3/route/wordpress_woocommerce_operations/12.json.gz": {
-      "size": 1028,
-      "sha256": "1a98eb1cb358a43824dd7cdffd39a360307073d1b9e73eea188f04e9e34bcd12"
+      "size": 976,
+      "sha256": "262f044998805ce60ac96d07ad2cf22a522372249bc83b5ef9b1d18aadb9fa2b"
     },
     "generated/runtime-registry-v3/route/wordpress_woocommerce_operations/13.json.gz": {
-      "size": 1284,
-      "sha256": "440c39104c999865db154576e59ddbda980ab88e3edd9de91f93680c85296664"
+      "size": 1233,
+      "sha256": "1b10c6ad3a27fe8b1b33815234f21eca1f7e2d9ecfd3280cf8531a115013ab64"
     },
     "generated/runtime-registry-v3/route/wordpress_woocommerce_operations/14.json.gz": {
-      "size": 1131,
-      "sha256": "ae5296f3f58288d60f598691fb61a599b720155e0289a14f0842ccec4432cc50"
+      "size": 1091,
+      "sha256": "7610c3f3e425f013b4438baa40b9dfcc364f51b2e49528f7dd1fd3121418e50f"
     },
     "generated/runtime-registry-v3/route/wordpress_woocommerce_operations/15.json.gz": {
-      "size": 1158,
-      "sha256": "c57f3dacbd92ed9ebab9e9f27b61dcaec59d33927b34d4f003e31bff5cc7670b"
+      "size": 1105,
+      "sha256": "f58ca45cefdd329b6e643f756a2d449714873c9f4e874ec2127a35d1b696cd09"
     },
     "generated/runtime-registry-v3/route/workflows/00.json.gz": {
       "size": 3517,
@@ -1415,8 +1343,8 @@
       "sha256": "bb2917d857a4acd50ce84dcdb15d1d0c31e70b0e1a389d51917dcb557b75c187"
     },
     "lib/complete-runtime-registry.js": {
-      "size": 6996,
-      "sha256": "2b9c9268e93449ee2581178398f07a63c0f09f729c759df6a62b79d53b72e5d0"
+      "size": 7005,
+      "sha256": "62b6f4870c512c62805885fc5f7eb2e719bcc9132237591d37fa67222d4b98fb"
     },
     "lib/download-correlation.js": {
       "size": 2868,
@@ -1479,8 +1407,8 @@
       "sha256": "4d2eb6d4a9489c478936bc3fc24068a0bd8d8757b4d8957df2ebda8119402e89"
     },
     "lib/mv3-wake.js": {
-      "size": 4237,
-      "sha256": "d7f3ec39005e2497d2518f3b78a7cadee9cffdd9cc4a53b0d5e740225176262d"
+      "size": 3683,
+      "sha256": "af9395a65724f084df5cda538c71470a0ede9651ec97631140e5d81c4be871d4"
     },
     "lib/native-input.js": {
       "size": 13475,

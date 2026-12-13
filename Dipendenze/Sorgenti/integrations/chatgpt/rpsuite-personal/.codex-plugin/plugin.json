@@ -2,7 +2,7 @@
   "interface": {
     "displayName": "RpSuite",
     "shortDescription": "Route work through RpConnector",
-    "longDescription": "Use RpSuite/RpConnector coherently across WordPress, WooCommerce, Local Core and browser operations, with exact native route selection, durable continuation and verified outcomes.",
+    "longDescription": "Use RpSuite/RpConnector coherently across WordPress, WooCommerce and browser operations, with exact native route selection, durable continuation and verified outcomes.",
     "developerName": "RpSuite",
     "category": "Productivity",
     "capabilities": [

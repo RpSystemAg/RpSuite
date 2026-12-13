@@ -46,8 +46,8 @@ export class CompleteRuntimeRegistry {
 
   async _loadAuthorityReplica() {
     if (this.authorityReplica) return this.authorityReplica;
-    try { this.authorityReplica=JSON.parse(utf8(await this._fetch('LOCAL-AUTHORITY-REPLICA.json'))); }
-    catch { this.authorityReplica={authoritative:false,generated_from:'RpSuite-Local-Authority-2.0.0'}; }
+    try { this.authorityReplica=JSON.parse(utf8(await this._fetch('REGISTRY-AUTHORITY-REPLICA.json'))); }
+    catch { this.authorityReplica={authoritative:false,generated_from:'RpSuite/RpConnectorSystem:contract'}; }
     return this.authorityReplica;
   }
   async _loadBrowserExecutability() {
@@ -81,7 +81,7 @@ export class CompleteRuntimeRegistry {
       const authority=await this._loadAuthorityReplica();
       const executable=await this._loadBrowserExecutability();
       const browserProtocolExecutable=Object.values(executable).filter((row)=>row?.protocol_executable===true).length;
-      return {loaded:true,inventory_complete:Boolean(c.inventory_complete&&same),degraded:false,error:null,schema_version:b.schema_version,suite_version:b.suite_version,source_registry_hash:b.source_registry_hash,boot_map_hash:b.boot_map_hash,coverage:c,federation:b.federation||{},knowledge_authority:{mode:'single_local_static_authority',generated_from:authority?.generated_from||'RpSuite-Local-Authority-2.0.0',authority_index_hash:authority?.authority_index_hash||'',peer_is_authoritative:false},browser_protocol_executable_actions:browserProtocolExecutable,legacy_browser_shadow_entries:Math.max(0,Number(c?.indexed?.browser_actions||0)-browserProtocolExecutable),cache_entries:this.cache.size};
+      return {loaded:true,inventory_complete:Boolean(c.inventory_complete&&same),degraded:false,error:null,schema_version:b.schema_version,suite_version:b.suite_version,source_registry_hash:b.source_registry_hash,boot_map_hash:b.boot_map_hash,coverage:c,federation:b.federation||{},knowledge_authority:{mode:'canonical_resident_registry',generated_from:authority?.generated_from||'RpSuite/RpConnectorSystem:contract',authority_index_hash:authority?.authority_index_hash||'',peer_is_authoritative:false},browser_protocol_executable_actions:browserProtocolExecutable,legacy_browser_shadow_entries:Math.max(0,Number(c?.indexed?.browser_actions||0)-browserProtocolExecutable),cache_entries:this.cache.size};
     } catch(e) { return {loaded:false,inventory_complete:false,degraded:true,error:this.error||String(e),federation:{},cache_entries:this.cache.size}; }
   }
   async routing(kind,id) {
@@ -103,6 +103,6 @@ export class CompleteRuntimeRegistry {
       if (execution?.[String(id)]?.protocol_executable===false) kinds=kinds.filter((kind)=>kind!=='browser_actions');
     }
     const routes={}; for(const kind of kinds){const r=await this.routing(kind,id); if(r) routes[kind]=r;}
-    return {known:kinds.length>0,id:String(id),kinds,routes,degraded:false,knowledge_authority:'single_local_static_authority'};
+    return {known:kinds.length>0,id:String(id),kinds,routes,degraded:false,knowledge_authority:'canonical_resident_registry'};
   }
 }

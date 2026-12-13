@@ -423,7 +423,7 @@ final class PRSTUDIO_UC_Complete_Runtime_Registry {
         $manifest = self::unified_manifest();
         if ( ! is_array( $manifest ) ) { return array('items'=>array(),'grouped'=>array(),'query'=>$query,'tokens'=>array(),'authority'=>'unavailable'); }
         $tokens = self::unified_query_tokens( $query );
-        if ( ! $tokens ) { return array('items'=>array(),'grouped'=>array(),'query'=>$query,'tokens'=>array(),'authority'=>'single_local_static_authority'); }
+        if ( ! $tokens ) { return array('items'=>array(),'grouped'=>array(),'query'=>$query,'tokens'=>array(),'authority'=>'canonical_resident_registry'); }
         $kind_filter = array_values( array_filter( array_map( 'strval', (array) ( $options['kinds'] ?? array() ) ) ) );
         $role_filter = array_values( array_filter( array_map( 'strval', (array) ( $options['roles'] ?? array() ) ) ) );
         $allowed_kinds = $kind_filter ? array_fill_keys( $kind_filter, true ) : array();
@@ -469,7 +469,7 @@ final class PRSTUDIO_UC_Complete_Runtime_Registry {
                 if ( $token_is_specific ) { $specific_matches[ $ref ] = (int) ( $specific_matches[ $ref ] ?? 0 ) + 1; }
             }
         }
-        if ( ! $scores ) { return array('items'=>array(),'grouped'=>array(),'query'=>$query,'tokens'=>$tokens,'authority'=>'single_local_static_authority'); }
+        if ( ! $scores ) { return array('items'=>array(),'grouped'=>array(),'query'=>$query,'tokens'=>$tokens,'authority'=>'canonical_resident_registry'); }
         arsort( $scores, SORT_NUMERIC );
         $per_kind_limit = max( 1, min( 12, (int) ( $options['per_kind_limit'] ?? 5 ) ) );
         $hydrate_limit = max( 12, min( 96, (int) ( $options['hydrate_limit'] ?? 64 ) ) );
@@ -523,7 +523,7 @@ $row['matched_specific_concepts']=$specific_matched;
         $items = array_slice( $items, 0, $limit );
         return array(
             'items'=>$items,'grouped'=>$grouped,'query'=>$query,'tokens'=>$tokens,
-            'authority'=>'single_local_static_authority','index_hash'=>(string) ( $manifest['index_hash'] ?? '' ),
+            'authority'=>'canonical_resident_registry','index_hash'=>(string) ( $manifest['index_hash'] ?? '' ),
             'object_count'=>(int) ( $manifest['object_count'] ?? 0 ),'semantic_searches'=>1,
             'exact_matches'=>count($exact_matches),
         );
@@ -615,8 +615,8 @@ $row['matched_specific_concepts']=$specific_matched;
         if ( ! is_array( $manifest ) ) { return array('available'=>false,'authority_mode'=>'unavailable'); }
         return array(
             'available'=>true,'schema_version'=>(string)($manifest['schema_version']??''),
-            'authority_mode'=>(string)($manifest['authority']['mode']??'single_local_static_authority'),
-            'authority_folder'=>(string)($manifest['authority']['folder']??'RpSuite-Local-Authority-2.0.0'),
+            'authority_mode'=>(string)($manifest['authority']['mode']??'canonical_resident_registry'),
+            'authority_folder'=>(string)($manifest['authority']['folder']??'RpSuite/RpConnectorSystem:contract'),
             'index_hash'=>(string)($manifest['index_hash']??''),'object_count'=>(int)($manifest['object_count']??0),
             'token_count'=>(int)($manifest['token_count']??0),'counts'=>(array)($manifest['counts']??array()),
             'exact_key_count'=>(int)($manifest['exact_index']['key_count']??0),'role_policy'=>(array)($manifest['role_policy']??array()),

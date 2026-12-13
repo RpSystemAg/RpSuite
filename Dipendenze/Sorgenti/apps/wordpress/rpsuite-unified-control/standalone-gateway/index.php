@@ -1302,7 +1302,7 @@ function rpsg_quarantine(array $state, string $kind, string $slug, string $reaso
     if (!is_string($baseReal) || !is_string($candidateReal) || !str_starts_with($candidateReal . DIRECTORY_SEPARATOR, rtrim($baseReal, '/\\') . DIRECTORY_SEPARATOR)) { return ['ok' => false, 'error' => 'path_boundary_rejected']; }
     // The recovery kernel must never quarantine/delete its own public ingress.
     // A broken RpSuite plugin can still be diagnosed from logs and repaired by
-    // Local Core, but self-removal would destroy the only cloud recovery path.
+    // an authorized server administrator, but self-removal would destroy the only cloud recovery path.
     $selfRoot = realpath(dirname(__DIR__));
     if (is_string($selfRoot) && ($candidateReal === $selfRoot || str_starts_with($candidateReal . DIRECTORY_SEPARATOR, rtrim($selfRoot, '/\\') . DIRECTORY_SEPARATOR))) {
         return ['ok' => false, 'error' => 'protected_rpsuite_component'];
@@ -2037,7 +2037,7 @@ function rpsg_handle_mcp(array $state): never {
         rpsg_json(rpsg_rpc_result($id, [
             'supportedVersions' => $supported,
             'capabilities' => ['tools' => ['listChanged' => false], 'resources'=>['listChanged'=>false], 'prompts'=>['listChanged'=>false], 'extensions' => ['io.modelcontextprotocol/tasks' => new stdClass()]],
-            'instructions' => PRSTUDIO_UC_MCP_HTTP::ORCHESTRATION . 'ChatGPT selects structured operations and owns sequencing and independent readback. Run through prstudio_command. Preserve every requested workstream and route it to the WordPress, Local Core or Browser peer. Retain original execution identities across polling and recover effects before retrying.',
+            'instructions' => PRSTUDIO_UC_MCP_HTTP::ORCHESTRATION . 'ChatGPT selects structured operations and owns sequencing and independent readback. Run through prstudio_command. Preserve every requested workstream and route it to the WordPress or Browser peer. Retain original execution identities across polling and recover effects before retrying.',
             'ttlMs' => 300000, 'cacheScope' => 'private',
         ]));
     }
@@ -2227,7 +2227,7 @@ function rpsg_handle_mcp(array $state): never {
         if($name==='prstudio_command' && rpsg_resume_request($args)){
             $continuity=rpsg_continuity_read($clientId);
             if(!empty($continuity['active'])){
-                $resume=['ok'=>true,'status'=>'resumed_context','terminal'=>false,'continuation_required'=>true,'resumed_from_server_state'=>true,'cross_chat'=>true,'wordpress_available'=>false,'objective'=>(string)($continuity['objective']??''),'last_result'=>(array)($continuity['last_result']??[]),'next_action'=>['tool'=>'prstudio_command','instruction'=>'Resume from the compact active RpSuite continuation; do not restart discovery or substitute another WordPress provider.'],'continuity_note'=>'The ChatGPT conversation is not the source of truth; only compact active continuity is stored in the standalone gateway and durable history belongs to Local Core.'];
+                $resume=['ok'=>true,'status'=>'resumed_context','terminal'=>false,'continuation_required'=>true,'resumed_from_server_state'=>true,'cross_chat'=>true,'wordpress_available'=>false,'objective'=>(string)($continuity['objective']??''),'last_result'=>(array)($continuity['last_result']??[]),'next_action'=>['tool'=>'prstudio_command','instruction'=>'Resume from the compact active RpSuite continuation; do not restart discovery or substitute another WordPress provider.'],'continuity_note'=>'The ChatGPT conversation is not the source of truth; only compact active continuity is stored in the standalone gateway and durable history must be retained by the caller or authorized external storage.'];
                 rpsg_json(rpsg_rpc_result($id,rpsg_tool_result($resume,false)),200);
             }
         }
@@ -2253,7 +2253,7 @@ function rpsg_handle_mcp(array $state): never {
                 'resumed_from_server_state'=>true,'cross_chat'=>true,'wordpress_available'=>false,
                 'objective'=>(string)($continuity['objective'] ?? ''),'last_result'=>(array)($continuity['last_result'] ?? []),
                 'next_action'=>['tool'=>'prstudio_command','instruction'=>'Resume from the compact active RpSuite continuation when the required executor is available; do not restart discovery or substitute another WordPress provider.'],
-                'continuity_note'=>'The ChatGPT conversation is not the source of truth; only compact active continuity is stored in the standalone gateway and durable history belongs to Local Core.'
+                'continuity_note'=>'The ChatGPT conversation is not the source of truth; only compact active continuity is stored in the standalone gateway and durable history must be retained by the caller or authorized external storage.'
             ];
             rpsg_json(rpsg_rpc_result($id, rpsg_tool_result($resume, false)), 200);
         }

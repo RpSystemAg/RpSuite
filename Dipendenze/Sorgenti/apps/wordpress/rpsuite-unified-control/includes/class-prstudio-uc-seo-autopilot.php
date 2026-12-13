@@ -6,7 +6,7 @@ if ( ! defined( 'ABSPATH' ) && ! defined( 'PRSTUDIO_UC_TESTING' ) ) { exit; }
  * SEO Autopilot compatibility helpers.
  *
  * RpSuite 2.0.0 does not persist campaign/job history on WordPress. Campaign
- * cursors, claims and progress belong to Local Core/the orchestrator. This
+ * cursors, claims and progress belong to the orchestrator. This
  * class keeps stateless WordPress-native helpers and removes the legacy ledger.
  */
 final class PRSTUDIO_UC_SEO_Autopilot {
@@ -810,10 +810,10 @@ final class PRSTUDIO_UC_SEO_Autopilot {
             'ok' => true,
             'version' => self::VERSION,
             'durable_wordpress_ledger' => false,
-            'state_owner' => 'local_core_or_caller',
+            'state_owner' => 'caller',
             'storage_policy' => 'wordpress_ephemeral_execution_surface',
             'campaign_id' => sanitize_text_field( (string) ( $args['campaign_id'] ?? '' ) ),
-            'meaning' => 'SEO campaign progress is not persisted on WordPress. Supply scope/cursor from Local Core or the caller.',
+            'meaning' => 'SEO campaign progress is not persisted on WordPress. Supply scope/cursor from the caller.',
         );
     }
 
@@ -838,14 +838,14 @@ final class PRSTUDIO_UC_SEO_Autopilot {
             }
         }
         return array(
-            'ok'=>true, 'durable'=>false, 'state_owner'=>'local_core_or_caller',
+            'ok'=>true, 'durable'=>false, 'state_owner'=>'caller',
             'cursor'=>$cursor, 'next_cursor'=>$next_cursor, 'has_entity'=>$entity_id > 0,
             'has_next'=>$has_next, 'entity'=>$entity_id > 0 ? array( 'entity_type'=>'product', 'entity_id'=>(string)$entity_id, 'claim_token'=>null ) : null,
-            'instruction'=>'Persist next_cursor in Local Core/caller state; WordPress does not retain campaign progress.',
+            'instruction'=>'Persist next_cursor in caller state; WordPress does not retain campaign progress.',
         );
     }
 
-    /** Stateless acknowledgement; Local Core/caller owns transitions/progress. */
+    /** Stateless acknowledgement; caller owns transitions/progress. */
     public static function mcp_control( array $args = array() ): array {
         self::install();
         $action = sanitize_key( (string) ( $args['action'] ?? '' ) );
@@ -853,7 +853,7 @@ final class PRSTUDIO_UC_SEO_Autopilot {
         if ( ! in_array( $action, $known, true ) ) { return array( 'ok'=>false, 'reason'=>'unknown_action', 'known_actions'=>$known ); }
         return array(
             'ok'=>true, 'action'=>$action, 'durable'=>false, 'persisted_on_wordpress'=>false,
-            'state_owner'=>'local_core_or_caller',
+            'state_owner'=>'caller',
             'campaign_id'=>sanitize_text_field( (string) ( $args['campaign_id'] ?? '' ) ),
             'entity_type'=>sanitize_key( (string) ( $args['entity_type'] ?? 'product' ) ),
             'entity_id'=>sanitize_text_field( (string) ( $args['entity_id'] ?? '' ) ),

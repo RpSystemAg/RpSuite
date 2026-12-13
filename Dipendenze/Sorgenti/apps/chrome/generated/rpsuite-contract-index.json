@@ -4910,7 +4910,7 @@
       "A pending/queued/running state is not failure or success. Continue the same exact operation using its task/job handle; do not change primitive after a timeout or uncertain dispatch until read-back resolves the prior outcome.",
       "User phrases such as procedi/continua/riprendi are interpreted by the model using conversation and job context. The backend never assigns them semantic meaning from objective text; the model sends prstudio_job or an exact structured continuation.",
       "Explicit read_only/mode constraints come from the model-selected plan and exact operation contract. The backend may enforce stricter safety but must not infer a different operation from natural-language objective text.",
-      "Native WordPress, Local Core and Browser are independent execution peers. The model selects the owner; RpSuite validates that ownership and must not switch providers/runtimes to make a failed command succeed.",
+      "Native WordPress and Browser are independent execution peers. The model selects the owner; RpSuite validates that ownership and must not switch providers/runtimes to make a failed command succeed.",
       "Compound work is expressed by model-supplied commands/dependencies or an exact workflow id. The backend may schedule that supplied DAG but must not invent missing workstreams or reorder semantics.",
       "The model-facing control plane contains exactly four tools: prstudio_command, prstudio_job, prstudio_cancel and prstudio_recover. prstudio_command executes model-selected work; the others are lifecycle helpers, not semantic routers."
     ],

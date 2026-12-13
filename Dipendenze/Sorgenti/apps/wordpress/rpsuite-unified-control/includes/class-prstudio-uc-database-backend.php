@@ -492,7 +492,7 @@ final class PRSTUDIO_UC_Database_Backend {
 		if ( '' === $expected ) { return new WP_Error( 'prstudio_database_drop_expected_schema_required', 'drop_table richiede expected_schema_hash per evitare cancellazioni su schema non verificato.', array( 'status'=>409, 'actual_schema_hash'=>$actual ) ); }
 		if ( ! hash_equals( $expected, $actual ) ) { return new WP_Error( 'prstudio_database_schema_conflict', 'Schema hash inatteso.', array( 'status'=>409, 'expected'=>$expected, 'actual'=>$actual ) ); }
 		if ( ! filter_var( self::arg( $args, 'external_rollback_verified', false ), FILTER_VALIDATE_BOOLEAN ) ) {
-			return new WP_Error( 'prstudio_database_external_rollback_required', 'drop_table non crea più snapshot su WordPress. Fornisci external_rollback_verified=true solo dopo aver predisposto un rollback esterno/Local Core.', array( 'status'=>409, 'storage_policy'=>'ephemeral_wordpress' ) );
+			return new WP_Error( 'prstudio_database_external_rollback_required', 'drop_table non crea più snapshot su WordPress. Fornisci external_rollback_verified=true solo dopo aver predisposto un rollback esterno autorizzato.', array( 'status'=>409, 'storage_policy'=>'ephemeral_wordpress' ) );
 		}
 		// phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- validated identifier plus explicit external rollback acknowledgement.
 		$ok = $wpdb->query( "DROP TABLE `{$table}`" );
@@ -922,7 +922,7 @@ final class PRSTUDIO_UC_Database_Backend {
 	}
 
 	private static function snapshot( array $args ) {
-		return new WP_Error( 'prstudio_persistent_database_snapshot_disabled', 'Gli snapshot database persistenti su WordPress sono disabilitati. Usa Local Core o storage esterno per un backup durevole.', array( 'status'=>409, 'storage_policy'=>'ephemeral_wordpress' ) );
+		return new WP_Error( 'prstudio_persistent_database_snapshot_disabled', 'Gli snapshot database persistenti su WordPress sono disabilitati. Usa storage esterno autorizzato per un backup durevole.', array( 'status'=>409, 'storage_policy'=>'ephemeral_wordpress' ) );
 	}
 
 	private static function restore_snapshot( array $args ) {
@@ -992,7 +992,7 @@ final class PRSTUDIO_UC_Database_Backend {
 	private static function rollback_migration( array $args ) {
 		$data = self::arg( $args, 'data', array() ); if ( ! is_array( $data ) ) { $data = array(); }
 		$rollback = isset( $data['rollback_statements'] ) && is_array( $data['rollback_statements'] ) ? array_values( array_filter( array_map( 'strval', $data['rollback_statements'] ) ) ) : array();
-		if ( ! $rollback ) { return new WP_Error( 'prstudio_database_external_migration_required', 'Le migration non vengono archiviate su WordPress. Fornisci data.rollback_statements o usa Local Core/storage esterno.', array( 'status'=>409, 'storage_policy'=>'ephemeral_wordpress' ) ); }
+		if ( ! $rollback ) { return new WP_Error( 'prstudio_database_external_migration_required', 'Le migration non vengono archiviate su WordPress. Fornisci data.rollback_statements o usa storage esterno autorizzato.', array( 'status'=>409, 'storage_policy'=>'ephemeral_wordpress' ) ); }
 		$result = self::execute_batch( array( 'statements'=>$rollback ) ); if ( is_wp_error( $result ) ) { return $result; }
 		return array( 'rolled_back'=>true, 'execution'=>$result, 'persisted_migration'=>false, 'verified'=>true, '_control_outcome'=>array('status'=>'completed','executed'=>true,'mutated'=>true,'verified'=>true) );
 	}

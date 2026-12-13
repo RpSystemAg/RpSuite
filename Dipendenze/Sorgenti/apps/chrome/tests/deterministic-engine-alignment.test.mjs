@@ -22,21 +22,20 @@ test('browser runtime registry is single-owner CDP and fail-closed', () => {
   assert.ok(policy.forbidden.includes('automatic_cross_peer_failover'));
   assert.ok(policy.forbidden.includes('automatic_playwright_offload'));
   assert.ok(policy.forbidden.includes('mutation_replay'));
-  assert.equal(registry.federation?.execution_lanes?.local_playwright?.automatic, false);
-  assert.equal(registry.federation?.execution_lanes?.local_playwright?.compatibility_only, true);
+  assert.deepEqual(Object.keys(registry.federation.execution_lanes).sort(), ['browser_extension','federated_phase_router','wordpress_native','wordpress_rest']);
 });
 
-test('build metadata names CDP as authoritative and Playwright as explicit compatibility only', () => {
+test('build metadata names CDP as authoritative and unsupported engines are rejected', () => {
   const build = load('BUILD-INFO.json');
   assert.equal(build.browser_engine_v3?.source_of_truth, 'chrome_debugger_cdp');
   assert.deepEqual(build.browser_engine_v3?.registry_execution_chain, ['browser_extension']);
   assert.equal(build.browser_engine_v3?.registry_browser_action_policy, 'browser_cdp_deterministic');
   assert.equal(build.browser_local_hardening?.rp_playwright_protocol_v2_primary, false);
   assert.equal(build.browser_local_hardening?.official_playwright_automatic, false);
-  assert.equal(build.official_playwright_optional, true);
+  assert.equal(build.official_playwright_optional, false);
   assert.equal(build.playwright_runtime_required, false);
   assert.match(build.locator_semantics, /CDP-first Browser Engine is authoritative/i);
-  assert.match(build.locator_semantics, /never selected automatically/i);
+  assert.match(build.locator_semantics, /unsupported engines are rejected/i);
 });
 
 test('service worker uses resident execution only and rejects unsupported engines', () => {

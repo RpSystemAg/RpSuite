@@ -133,7 +133,7 @@ foreach (['playwright-goto', 'headers', 'fetch'] as $action) {
 $old_request = ['operation_kind'=>'capability', 'operation'=>'legacy.browser.frontend-manage.patch-asset'];
 foreach (['local', 'wordpress'] as $domain) {
     $rejected = $compile->invoke(null, ['domain'=>$domain] + $old_request);
-    check_compound(empty($rejected['compiled']) && ($rejected['error'] ?? '') === 'command_domain_route_conflict',
+    check_compound(empty($rejected['compiled']) && ($rejected['error'] ?? '') === ($domain === 'local' ? 'unsupported_execution_domain' : 'command_domain_route_conflict'),
         "$domain cannot select a frontend operation outside its declared domain");
 }
 $unknown_frontend = $compile->invoke(null, ['operation'=>'legacy.browser.frontend-manage.unknown', 'operation_kind'=>'capability']);

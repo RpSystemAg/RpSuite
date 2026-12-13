@@ -92,7 +92,7 @@ final class WPAIB_Enterprise {
 			'features'     => array(
 				'coordination_locks'    => true,
 				'persistent_state'      => false,
-				'operational_state_scope' => 'request_or_local_core',
+				'operational_state_scope' => 'request_or_caller',
 				'audit_read'            => true,
 				'taxonomies'            => true,
 				'rank_math_meta'         => defined( 'RANK_MATH_VERSION' ) || class_exists( '\\RankMath\\Helper' ),

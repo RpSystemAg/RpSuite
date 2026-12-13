@@ -322,7 +322,15 @@ final class PRSTUDIO_UC_Capability_Registry {
     public static function hash(): string { return (string) ( self::document()['registry_hash'] ?? '' ); }
     /** Count and digest of the canonical JSON Lines archive used by exact discovery. */
     public static function exact_lookup_metadata(): array {
-        return array('total_capabilities' => (int)(self::counts()['capabilities'] ?? 0), 'registry_hash' => self::hash());
+        $dir = dirname(self::path());
+        $raw = is_readable($dir . '/lookup-metadata.json') ? file_get_contents($dir . '/lookup-metadata.json', false, null, 0, 4097) : false;
+        $metadata = is_string($raw) && strlen($raw) <= 4096 ? json_decode($raw, true) : null;
+        if (!is_array($metadata) || !is_int($metadata['total_capabilities'] ?? null) || $metadata['total_capabilities'] < 1
+            || !preg_match('/^[a-f0-9]{64}$/D', (string)($metadata['registry_hash'] ?? ''))
+            || !is_readable($dir . '/lookup-records.jsonl') || !hash_equals($metadata['registry_hash'], (string)hash_file('sha256', $dir . '/lookup-records.jsonl'))) {
+            throw new RuntimeException('runtime_record_metadata_invalid');
+        }
+        return $metadata;
     }
     private static function normalize( string $value ): string {
         return PRSTUDIO_UC_Action_Lexicon::normalize_text( $value );
