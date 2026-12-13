@@ -1,6 +1,6 @@
-export const LOCAL_STUDIO_VERSION = "2.0.0";
+export const BROWSER_STUDIO_VERSION = "2.0.0";
 
-export const LOCAL_STUDIO_FEATURES = Object.freeze([
+export const BROWSER_STUDIO_FEATURES = Object.freeze([
   "standalone_mode",
   "visual_recorder",
   "workflow_library",
@@ -114,7 +114,7 @@ export function validateLocalWorkflow(input = {}) {
     createdAt: Number(input.createdAt || Date.now()),
     updatedAt: Date.now(),
     localOnly: true,
-    schemaVersion: LOCAL_STUDIO_VERSION,
+    schemaVersion: BROWSER_STUDIO_VERSION,
     steps: normalized,
   };
 }
@@ -148,11 +148,11 @@ export function pageHealthScore(input = {}) {
 
 export function featureAdvertisement() {
   return {
-    version: LOCAL_STUDIO_VERSION,
+    version: BROWSER_STUDIO_VERSION,
     localOnly: true,
     noExternalAccounts: true,
     noApiKeys: true,
     installationContractUnchanged: true,
-    features: [...LOCAL_STUDIO_FEATURES],
+    features: [...BROWSER_STUDIO_FEATURES],
   };
 }

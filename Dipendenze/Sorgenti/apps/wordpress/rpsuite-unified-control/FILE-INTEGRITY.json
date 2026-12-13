@@ -10,13 +10,13 @@
     },
     {
       "path": "BUILD-INFO.json",
-      "bytes": 19288,
-      "sha256": "db84d14b0054c028ff7ba867878656e3e62e64da14ba89fcb6f35a18b7fb0453"
+      "bytes": 19253,
+      "sha256": "4719ba459a8c00af9ae78bc09d4bc6a1f7f627b090bded5cc5872c6f78a205e3"
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 44618,
-      "sha256": "c648294efc22694186872740872015d4bb7c8619333e77948dc416b226ace38f"
+      "bytes": 44755,
+      "sha256": "5485f098ae44f69d7c2f3ed6334854a720dad8d9c80e4f51f2efad354bafd3cb"
     },
     {
       "path": "LICENSE.txt",
@@ -1401,7 +1401,7 @@
     {
       "path": "contract/REGISTRY-AUTHORITY-REPLICA.json",
       "bytes": 337,
-      "sha256": "d3844fe8f31ca67961dcfee96f8fa2dc9648013ac56f96a735ef6f2cd6379a53"
+      "sha256": "2fb875481564a195ef4fa8af0872cdda15d7528c37393455f20a5b11751cc9ab"
     },
     {
       "path": "contract/RPSUITE-CONTRACT.model.json",
@@ -1435,8 +1435,8 @@
     },
     {
       "path": "contract/browser-action-overlay.json",
-      "bytes": 4944,
-      "sha256": "d1fd2b6bd3982854d15b25084008eb06800a24e1cb37a357149f0af394091888"
+      "bytes": 4946,
+      "sha256": "6679307596e5cea96b9df246884972c07eb3e70b763cc51ce5fc5ca5658ce64c"
     },
     {
       "path": "contract/browser-evidence-policy-v1.json",
@@ -3935,8 +3935,8 @@
     },
     {
       "path": "contract/operation-contracts-v1/docs/71.json.gz",
-      "bytes": 3966,
-      "sha256": "75d19f2f54e11793c0e2b67fc402de3a4610e4979d9014fbe8189af5dd735f80"
+      "bytes": 3964,
+      "sha256": "6d863f1985e4e452c985aeb0f996396eeaf6b952db6ecba8cb2cd5c62b548548"
     },
     {
       "path": "contract/operation-contracts-v1/docs/72.json.gz",
@@ -4081,7 +4081,7 @@
     {
       "path": "contract/operation-contracts-v1/manifest.json",
       "bytes": 129369,
-      "sha256": "e91f39662ef7d1f4a88bc87059089836a4d11eaf0f5d367bb845a33c818eb513"
+      "sha256": "e1bd83f54539eb2727165005db985e1b4b62ebf1f33025412d7cda6e55c3410c"
     },
     {
       "path": "contract/research-receipt.schema.json",
@@ -4091,7 +4091,7 @@
     {
       "path": "contract/rpsuite-complete-runtime-boot-map.json",
       "bytes": 109336,
-      "sha256": "29510e9517ced0802a6c0f6f05851664a8ecbffa39a6edddca53315fa8b8a7b5"
+      "sha256": "a922c1cfd6c526d6f99b6014784378a65c1cecf64b32df82ae11dfcbf93318b9"
     },
     {
       "path": "contract/rpsuite-runtime-index.json",
@@ -4101,7 +4101,7 @@
     {
       "path": "contract/rpsuite-self-manifest.json",
       "bytes": 29900,
-      "sha256": "d520d0999cacfbdeafb7599b4e44e97d8f09029af67fd163acc999dcfe780e3a"
+      "sha256": "e96383221fa89926d9e3c6740e26cebab1f01b6f9b2b5dfc6d05c2ccfb8edcfd"
     },
     {
       "path": "contract/runtime-registry-v3/catalog/dependency_catalog/00.json.gz",
@@ -4175,8 +4175,8 @@
     },
     {
       "path": "contract/runtime-registry-v3/catalog/schema_catalog/02.json.gz",
-      "bytes": 7935,
-      "sha256": "cf0e6eecdc2fafa71299d2e156c5ad03909181c6a8e20947455c547c57d60e6f"
+      "bytes": 8216,
+      "sha256": "8d20c18c9bf106b343ef428dd1d6a7ea8189e8fe8ed6f2bd9cc9f60049c97e9f"
     },
     {
       "path": "contract/runtime-registry-v3/catalog/schema_catalog/03.json.gz",
@@ -4190,8 +4190,8 @@
     },
     {
       "path": "contract/runtime-registry-v3/catalog/schema_catalog/05.json.gz",
-      "bytes": 9423,
-      "sha256": "d5499c3762f19dc785213fd50cc2f08cc89d07458571ebba66b81e47e4a8fc1b"
+      "bytes": 9106,
+      "sha256": "6e6191690a338525ba605149f8b13181b76099690d8438eef702bfc26ffa5b64"
     },
     {
       "path": "contract/runtime-registry-v3/catalog/schema_catalog/06.json.gz",
@@ -4510,8 +4510,8 @@
     },
     {
       "path": "contract/runtime-registry-v3/detail/mcp_tools_wordpress/01.json.gz",
-      "bytes": 3213,
-      "sha256": "63aeb5f560dca04ee112a72ca74bce0da0155227a8c62aec3c8f3289dbe431a0"
+      "bytes": 3204,
+      "sha256": "6641b970903cf0308b5266ed04e948131756dd6712edb91f305a2a4d89bdf957"
     },
     {
       "path": "contract/runtime-registry-v3/detail/mcp_tools_wordpress/02.json.gz",
@@ -5735,8 +5735,8 @@
     },
     {
       "path": "contract/unified-operation-index-v1/exact/021.json.gz",
-      "bytes": 3525,
-      "sha256": "39b8b27b93ca45cea349fd7734edb4c87a3a8817c7196eb64c5a741cfce63e88"
+      "bytes": 3585,
+      "sha256": "2ae581fff79aca43289f89c351ae6d3c9d5119fe9928a73069b47cb5cd7dd5f3"
     },
     {
       "path": "contract/unified-operation-index-v1/exact/022.json.gz",
@@ -6060,8 +6060,8 @@
     },
     {
       "path": "contract/unified-operation-index-v1/exact/086.json.gz",
-      "bytes": 3422,
-      "sha256": "fb05af79f716ad24762f6177111d7eeff4bfed159afaab2f8a73cda52bc6160d"
+      "bytes": 3368,
+      "sha256": "3c004757c2ead0a50f37097369560df71afd13e5d3fbea075020f4603781ad99"
     },
     {
       "path": "contract/unified-operation-index-v1/exact/087.json.gz",
@@ -6271,7 +6271,7 @@
     {
       "path": "contract/unified-operation-index-v1/manifest.json",
       "bytes": 48389,
-      "sha256": "4658042dfe7b2fe918587288329e756f00e230a2c15cf5cc80a393ecb0f73e07"
+      "sha256": "f3a49cdd1121c737d710e0577e4747f59472964fe3dc856e92b0999f39555c99"
     },
     {
       "path": "contract/unified-operation-index-v1/objects/000.json.gz",
@@ -6300,8 +6300,8 @@
     },
     {
       "path": "contract/unified-operation-index-v1/objects/005.json.gz",
-      "bytes": 33509,
-      "sha256": "97ff1d61ccc10f77718426a8d1cbfd71bb5a2dc2d3ffbeb42aa547143a008ce4"
+      "bytes": 33447,
+      "sha256": "5462d17804cdef878b47c976cb4a3a8ab7a85e7d5c79eab5bd7b8b3e57ce3bb0"
     },
     {
       "path": "contract/unified-operation-index-v1/objects/006.json.gz",
@@ -6400,8 +6400,8 @@
     },
     {
       "path": "contract/unified-operation-index-v1/objects/025.json.gz",
-      "bytes": 33780,
-      "sha256": "fe2bfc6864791b5de43b44993900b1b59970ed48237e7a88b9decafbb5ef1131"
+      "bytes": 33848,
+      "sha256": "70b44094bcbf18b9fa8c8a84cbd59c5f23891dea0ef81f6196a52259b47715bf"
     },
     {
       "path": "contract/unified-operation-index-v1/objects/026.json.gz",
@@ -6430,8 +6430,8 @@
     },
     {
       "path": "contract/unified-operation-index-v1/objects/031.json.gz",
-      "bytes": 30632,
-      "sha256": "0dc53f8db945bec56ae88906dcd7c41c3f08ad11a3e6798dc4883b8f069bd2af"
+      "bytes": 30631,
+      "sha256": "392de3cc477d17ebe26ba11ed9c894a1ed1c5170d382cda28ec3329e57fcd29b"
     },
     {
       "path": "contract/unified-operation-index-v1/operation-contracts-v1/docs/00.json.gz",
@@ -8850,8 +8850,8 @@
     },
     {
       "path": "contract/unified-operation-index-v1/operation-contracts-v1/docs/71.json.gz",
-      "bytes": 3966,
-      "sha256": "75d19f2f54e11793c0e2b67fc402de3a4610e4979d9014fbe8189af5dd735f80"
+      "bytes": 3964,
+      "sha256": "6d863f1985e4e452c985aeb0f996396eeaf6b952db6ecba8cb2cd5c62b548548"
     },
     {
       "path": "contract/unified-operation-index-v1/operation-contracts-v1/docs/72.json.gz",
@@ -8996,7 +8996,7 @@
     {
       "path": "contract/unified-operation-index-v1/operation-contracts-v1/manifest.json",
       "bytes": 129369,
-      "sha256": "e91f39662ef7d1f4a88bc87059089836a4d11eaf0f5d367bb845a33c818eb513"
+      "sha256": "e1bd83f54539eb2727165005db985e1b4b62ebf1f33025412d7cda6e55c3410c"
     },
     {
       "path": "contract/unified-operation-index-v1/structured-entity-routes.json",
@@ -9090,8 +9090,8 @@
     },
     {
       "path": "contract/unified-operation-index-v1/tokens/017.json.gz",
-      "bytes": 11046,
-      "sha256": "6bf571ef594ce6c5d5a0a1c93925db6cce1c2ef3da0bb3e3607d81a613df0991"
+      "bytes": 11102,
+      "sha256": "f8ebac9a27323578abc50b7a062a48e6381a400d8b13621e1eaae7ceb7372a87"
     },
     {
       "path": "contract/unified-operation-index-v1/tokens/018.json.gz",
@@ -9555,8 +9555,8 @@
     },
     {
       "path": "contract/unified-operation-index-v1/tokens/110.json.gz",
-      "bytes": 15552,
-      "sha256": "0bcdf1e442bf0b13625a780fb52a56eeaec752409e474ec1ceaac6b396c04a7a"
+      "bytes": 15483,
+      "sha256": "1ad1a8aa51c86b8c9cafa339e68df23b5dbd89ad1cd6879aa660fb480a4239bd"
     },
     {
       "path": "contract/unified-operation-index-v1/tokens/111.json.gz",
@@ -9640,8 +9640,8 @@
     },
     {
       "path": "contract/unified-operation-index-v1/tokens/127.json.gz",
-      "bytes": 19639,
-      "sha256": "d95ad7f8b6e939a4649132a4483ef47b91fde51041dd5c7066dffb3bebc5f5c4"
+      "bytes": 19648,
+      "sha256": "0dbbda3fc13dbab480a2147eb493c6b2f02bf34e3b17684d2acdd3e7f3ecca59"
     },
     {
       "path": "includes/class-prstudio-agency.php",
@@ -10005,8 +10005,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-mcp-v5.php",
-      "bytes": 413857,
-      "sha256": "836fba0d97c33687a0ea60933ec35c3b0b3b8ee8307edc7696b517c6cc224830"
+      "bytes": 413864,
+      "sha256": "08344cca97f785c68211475cec2b4f418ef7aa357382a54cd8e18f217849ab83"
     },
     {
       "path": "includes/class-prstudio-uc-memory.php",
@@ -10400,8 +10400,8 @@
     },
     {
       "path": "readme.txt",
-      "bytes": 10684,
-      "sha256": "2d2f4de292c59862c81d4358e149dc9e0af41ed85745a3fe33ee7f402c390789"
+      "bytes": 10724,
+      "sha256": "a09ee344c582358676368ee264890927e4af4c1ddb2140d39a99b56ec1435d50"
     },
     {
       "path": "runtime/observation_budget.py",
@@ -10998,7 +10998,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "491ab979a5ab13945d9f101fd35622bd43c833c42d76066d8f7d5b652dd783f0",
+  "tree_digest": "d099bf6f3a5096206c67274a99596df05fd4e31c1f8a9476963f5a275f353001",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.66",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

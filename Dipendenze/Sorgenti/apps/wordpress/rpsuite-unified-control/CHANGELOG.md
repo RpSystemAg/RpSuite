@@ -39,7 +39,7 @@
 
 # Session 04 — Full Reliability Fix (2026-10-02)
 
-- Preserves dotted Local Agent action IDs (`local.shell.exec`, `playwright.ensure_real_browser`).
+- Preserves dotted former workstation executor action IDs (`local.shell.exec`, `playwright.ensure_real_browser`).
 - Classifies compound operations such as `patch_file` and `update_status` by explicit effect verbs.
 - Finalizes file-work readbacks from the active work session and accepts stable full-file SHA witnesses on paged reads.
 - Marks deterministic patch precondition failures as pre-execution so they cannot strand stale work locks.
@@ -47,7 +47,7 @@
 - Makes Browser wake transport best-effort after durable task persistence; wake parser/transport failures cannot invalidate the created task.
 - Routes structured browser tab reads to the Browser owner instead of semantic filesystem fallback.
 - Prevents raw internal `task_uuid`/`job_uuid` fields from being interpreted as public ownership handles.
-- Uses the Local Agent command-vector contract and retains embedded Local Agent `argv` compatibility.
+- Uses the former workstation executor command-vector contract and retains embedded former workstation executor `argv` compatibility.
 - Executes `wp prstudio agency run/status` in the WordPress-host Agency runtime rather than a paired desktop without WP-CLI.
 - Fixes Standalone Gateway continuation so polling follows the persisted `next_action` and never replays the original operation when the continuation has no `objective`.
 - Terminal Gateway jobs no longer manufacture another polling `next_action`.
@@ -61,14 +61,14 @@
 - Execution verification now treats explicit readback mismatches as authoritative negative evidence even if an executor reports a generic positive flag.
 - File writes are idempotent across post-commit replay: a stale expected hash succeeds only when the current bytes already equal the requested bytes; true stale conflicts still fail closed.
 - Work-session cleanup distinguishes pre-execution terminal failures from observed persistent mutations, auto-reaping only no-effect work while preserving recovery state for real changes. File-write registration no longer counts as file verification.
-- Added regression coverage for deterministic Local Core routing, effect classification, content aliases/readback, timestamp-only false positives, file idempotency and stale-work cleanup.
+- Added regression coverage for deterministic former workstation executor routing, effect classification, content aliases/readback, timestamp-only false positives, file idempotency and stale-work cleanup.
 - Product/plugin version remains `2.0.0`; this is a compatibility hotfix inside RpSuite 3.1.0.
 
 
 ## 2026-10-02 — post-reinstall reliability regression fixes
 
-- Preserve dotted Local Agent action identifiers end-to-end (`local.shell.exec`, `playwright.ensure_real_browser`).
-- Compile Local Agent command vectors into the agent-supported `command` array instead of an ignored `argv` field.
+- Preserve dotted former workstation executor action identifiers end-to-end (`local.shell.exec`, `playwright.ensure_real_browser`).
+- Compile former workstation executor command vectors into the agent-supported `command` array instead of an ignored `argv` field.
 - Classify compound structured operations such as `patch_file` and `update_status` from their verb segments, with mutation/execute precedence over read/status suffixes.
 - Route explicit structured Browser tab-list requests directly to `browser_tabs` instead of semantic fallback.
 - Allow assigned Browser tasks and legacy `inspect`/`console_log` tasks to be visible to the Browser Executor queue.
@@ -91,7 +91,7 @@
 
 ## RpSuite WordPress 2.0.0 stale-work recovery hotfix — 2026-10-01
 
-- Routes explicit `work_*` handles through `prstudio_job` and `prstudio_cancel` instead of treating them as Local Core job IDs.
+- Routes explicit `work_*` handles through `prstudio_job` and `prstudio_cancel` instead of treating them as former workstation executor job IDs.
 - Makes `prstudio_recover` WordPress-first for work lifecycle recovery, with standalone recovery retained only as transport fallback.
 - Allows an explicit active `work_id` to be aborted even when it is not the foreground pointer; cancellation never performs an implicit site rollback.
 - Bypasses `prstudio_command` for direct work status/abort/finalize recovery so recovery cannot deadlock on the same active-work gate it must clear.
@@ -134,7 +134,7 @@
 - Browser execution normal path is zero-discovery and no-key: `prstudio_command` is the planner-facing tool and the paired Chrome extension is the deterministic executor.
 - Browser operations are described directly in the `prstudio_command` schema/description so the model does not search capability catalogs before acting.
 - Browser action/facet routing fixed for tabs, dialogs, device/network/accessibility/crawl/verify and related compound intents.
-- Browser raw CDP/evaluate/upload write plane is reachable through the same command surface; Local Core remains optional.
+- Browser raw CDP/evaluate/upload write plane is reachable through the same command surface; former workstation executor remains optional.
 
 # RpSuite WordPress 1.5.6 — 2026-09-09
 
@@ -297,7 +297,7 @@ its shape, latency and termination contract changed.
 - Corrected 23 inspection/preview/list actions that were incorrectly marked as writes, including theme asset inspection, without weakening genuinely mutating actions.
 - Added deterministic contract-artifact regeneration, typed invalid-path failures, reliable Windows/PHP process exit handling, `browser_verify_url`, and opaque end-to-end correlation IDs.
 - Added DST-safe `Europe/Rome` daily wall-clock scheduling with occurrence deduplication and missed-run skipping, avoiding catch-up storms after outages.
-- Distinguished online, offline, stale and revoked devices; transient absence no longer destroys pairing. Explicit routing now prefers a typed tool, then Local Studio, Browser contract, generic Browser and finally legacy compatibility.
+- Distinguished online, offline, stale and revoked devices; transient absence no longer destroys pairing. Explicit routing now prefers a typed tool, then Browser Studio, Browser contract, generic Browser and finally legacy compatibility.
 - Reworked the WordPress dashboard into four plain-language status cards, guided ChatGPT/Chrome setup and simplified Browser/activity tables; technical JSON remains available only in collapsed diagnostics.
 - Added PRSTUDIO-BENCH formula 1.1, a fixed daily score/history contract, critical-path latency gates, 250 checkpoints and reproducible visual-lab evidence. Live production proof remains intentionally separate.
 
@@ -311,7 +311,7 @@ its shape, latency and termination contract changed.
 
 ### Extension capability awareness (same 16.0.0 build)
 - Pairing/heartbeat now exchange additive integration-capability metadata without changing credentials, endpoints or executor protocol.
-- Device capability snapshots expose the extension's Local Studio feature list to WordPress and the existing `browser_status` MCP response. Local Studio remains local-only and creates no new remotely invokable MCP tool.
+- Device capability snapshots expose the extension's Browser Studio feature list to WordPress and the existing `browser_status` MCP response. Browser Studio remains local-only and creates no new remotely invokable MCP tool.
 
 - Consolidated execution into one SQL-backed Agency Runtime with client ownership, leases, idempotency, schedules, checkpoints, Browser-task correlation and dead-letter recovery.
 - Added Operational Twin, provider-neutral Social Intelligence, deterministic Opportunity Engine, playbooks and a bounded changed-only Site Sentinel.

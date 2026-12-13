@@ -63,8 +63,8 @@ import { normalizeResponsiveMatrixViewports, compareResponsiveViewportEvidence, 
 import { originBindingDecision } from "./lib/origin-safety.js";
 import { AGENT_GROUP_TITLE, AGENT_GROUP_COLOR, isReusableGroup } from "./lib/agent-tab-group.js";
 import {
-  LOCAL_STUDIO_VERSION,
-  LOCAL_STUDIO_FEATURES,
+  BROWSER_STUDIO_VERSION,
+  BROWSER_STUDIO_FEATURES,
   featureAdvertisement,
   isRestrictedLocalUrl,
   normalizeOriginProfile,
@@ -72,7 +72,7 @@ import {
   validateLocalWorkflow,
   normalizeWorkflowStep,
   localStepMutates,
-} from "./lib/local-studio.js";
+} from "./lib/browser-studio.js";
 import {
   collectLocalPageHealth,
   collectLocalSemanticSnapshot,
@@ -585,7 +585,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse(await cancelLocalExecution());
         break;
       case "local_export_state":
-        sendResponse(await exportLocalStudioState());
+        sendResponse(await exportBrowserStudioState());
         break;
       case "warm_index":
         sendResponse({ ok: true, deprecated: true, executorProtocolVersion: EXECUTOR_PROTOCOL_VERSION, runtimeOperationCount: RUNTIME_CONTRACT_ACTIONS.length });
@@ -1006,7 +1006,7 @@ async function handleUserInteractionEvidence(message, sender) {
   return { ok: true, observerOnly: true };
 }
 
-// ---- RpSuite Local Studio -------------------------------------------------
+// ---- RpSuite Browser Studio -------------------------------------------------
 // This lane is deliberately independent from WordPress leases/tasks. It may use
 // only normal user tabs and never a tab currently owned by a remote Agent lane. All state required
 // for crash recovery is persisted in chrome.storage.local.
@@ -1040,14 +1040,14 @@ async function localLaneContext({ executionContext = null } = {}) {
 async function getEligibleLocalTab(executionContext = null) {
   if (executionContext?.remote) {
     const tabId = Number(executionContext.tabId || 0);
-    if (!tabId) throw codedError("remote_local_tab_required", "La funzione Local Studio remota richiede una scheda esplicitamente adottata/posseduta.");
+    if (!tabId) throw codedError("remote_local_tab_required", "La funzione Browser Studio remota richiede una scheda esplicitamente adottata/posseduta.");
     const record = await assertOwnedTab(tabId);
     const tab = await chrome.tabs.get(tabId);
     if (executionContext.origin && new URL(tab.url).origin !== executionContext.origin) {
       throw codedError("remote_local_origin_mismatch", "La scheda è uscita dall'origine della diagnosi.", { tabId });
     }
     if (record.laneId && executionContext.laneId && record.laneId !== executionContext.laneId) {
-      throw codedError("remote_local_lane_mismatch", "La scheda Local Studio appartiene a un'altra lane ChatGPT.", { tabId, ownerLane: record.laneId, requestedLane: executionContext.laneId });
+      throw codedError("remote_local_lane_mismatch", "La scheda Browser Studio appartiene a un'altra lane ChatGPT.", { tabId, ownerLane: record.laneId, requestedLane: executionContext.laneId });
     }
     return tab;
   }
@@ -1093,8 +1093,8 @@ async function localStatusPayload(executionContext = null) {
   const baselines = baselinesStored[STORAGE_KEYS.LOCAL_BASELINES] || {};
   return {
     ok: true,
-    version: LOCAL_STUDIO_VERSION,
-    features: [...LOCAL_STUDIO_FEATURES],
+    version: BROWSER_STUDIO_VERSION,
+    features: [...BROWSER_STUDIO_FEATURES],
     advertisement: featureAdvertisement(),
     tab: tab?.unavailable ? tab : { id: tab?.id || null, windowId: tab?.windowId || null, url: tab?.url || "", title: tab?.title || "" },
     origin,
@@ -1602,7 +1602,7 @@ async function buildLocalBugReport(includeScreenshot = false, executionContext =
     screenshot = dataUrl && String(dataUrl).length <= 1_500_000 ? dataUrl : null;
   }
   const report = redactObservation({
-    schemaVersion: LOCAL_STUDIO_VERSION,
+    schemaVersion: BROWSER_STUDIO_VERSION,
     suiteVersion: SUITE_VERSION,
     generatedAt: new Date().toISOString(),
     localOnly: true,
@@ -1822,13 +1822,13 @@ async function runLocalScheduledCheck(idInput) {
   }
 }
 
-async function exportLocalStudioState() {
+async function exportBrowserStudioState() {
   const [workflows, workspaces, schedules, results, profiles] = await Promise.all([
     getLocalWorkflows(), getLocalWorkspaces(), getLocalSchedules(), getLocalScheduledResults(), chrome.storage.local.get(STORAGE_KEYS.LOCAL_PROFILES),
   ]);
-  return { ok: true, export: { schemaVersion: LOCAL_STUDIO_VERSION, suiteVersion: SUITE_VERSION, exportedAt: new Date().toISOString(), localOnly: true, workflows, workspaces, schedules, scheduledResults: results, originProfiles: profiles[STORAGE_KEYS.LOCAL_PROFILES] || {} } };
+  return { ok: true, export: { schemaVersion: BROWSER_STUDIO_VERSION, suiteVersion: SUITE_VERSION, exportedAt: new Date().toISOString(), localOnly: true, workflows, workspaces, schedules, scheduledResults: results, originProfiles: profiles[STORAGE_KEYS.LOCAL_PROFILES] || {} } };
 }
-// ---- End RpSuite Local Studio ---------------------------------------------
+// ---- End RpSuite Browser Studio ---------------------------------------------
 
 async function pairDevice(siteUrl, code, name = "Chrome personale") {
   const parsedInput = parseUserUrl(siteUrl);
@@ -2090,14 +2090,14 @@ function capabilities(serverCapabilities = null) {
     remoteInternalScrollFallback: true,
     nativePointerAliasNormalization: true,
     localStudio: featureAdvertisement(),
-    localStudioVersion: LOCAL_STUDIO_VERSION,
+    localStudioVersion: BROWSER_STUDIO_VERSION,
     localStandaloneMode: true,
     localNoExternalAccounts: true,
     localNoApiKeys: true,
-    localFeatures: [...LOCAL_STUDIO_FEATURES],
+    localFeatures: [...BROWSER_STUDIO_FEATURES],
     localRemoteInvocation: true,
     localExecutionScope: "standalone_local_plus_lane_bound_remote_allowlist",
-    localRemoteFeatureCount: LOCAL_STUDIO_FEATURES.length,
+    localRemoteFeatureCount: BROWSER_STUDIO_FEATURES.length,
     localCrashRecovery: "anti_crash_nonreplayable_mutation",
     serverMcpToolchainAware: true,
     nativeMcpCompatibility: ["wordpress_mcp", "playwright", "chrome_devtools", "accessibility", "image_optimizer"],
@@ -3956,7 +3956,7 @@ async function executeStep(state, step) {
     case "release_lane_tabs":
       return releaseLaneTabs(step.laneId || state?.arguments?._prstudio_lane_id || "");
     case "local_studio":
-      return executeRemoteLocalStudio(state, step);
+      return executeRemoteBrowserStudio(state, step);
     case "ensure_page":
       return ensureOwnedPage(state, step);
     case "open_tab": {
@@ -7153,13 +7153,13 @@ async function releaseLaneTabs(laneIdValue) {
 
 const STUDIO_PAGE_OPERATIONS = new Set(["page_health", "debug_capture", "inspect_element", "responsive_matrix", "site_scan"]);
 
-async function executeRemoteLocalStudio(state, step = {}) {
+async function executeRemoteBrowserStudio(state, step = {}) {
   const operation = String(step.operation || "status");
   const laneId = String(step.laneId || state?.arguments?._prstudio_lane_id || "");
   let tabId = Number(step.tabId || state?.tabId || 0) || null;
   const pageOperation = STUDIO_PAGE_OPERATIONS.has(operation);
   const payload = step.payload && typeof step.payload === "object" ? step.payload : {};
-  if (!laneId) throw codedError("remote_local_lane_required", "Local Studio remoto richiede una lane ChatGPT.");
+  if (!laneId) throw codedError("remote_local_lane_required", "Browser Studio remoto richiede una lane ChatGPT.");
   if (operation === "inspect_element" && (typeof payload.query !== "string" || !payload.query.trim())) {
     throw codedError("remote_local_query_required", "Indica l'elemento da cercare.");
   }
@@ -7188,7 +7188,7 @@ async function executeRemoteLocalStudio(state, step = {}) {
     "workspace_save","workspace_list","workspace_restore","workspace_delete","baseline_capture","baseline_compare",
     "schedule_upsert","schedule_list","schedule_delete","set_origin_profile","export_state","cancel"
   ]);
-  if (!allowed.has(operation)) throw codedError("remote_local_operation_forbidden", `Operazione Local Studio remota non consentita: ${operation}`);
+  if (!allowed.has(operation)) throw codedError("remote_local_operation_forbidden", `Operazione Browser Studio remota non consentita: ${operation}`);
   const executionContext = Object.freeze({ remote: true, laneId, tabId, origin });
   switch (operation) {
     case "status": return localStatusPayload(executionContext);
@@ -7218,7 +7218,7 @@ async function executeRemoteLocalStudio(state, step = {}) {
     case "schedule_list": return { ok: true, schedules: await getLocalSchedules(), results: await getLocalScheduledResults() };
     case "schedule_delete": return deleteLocalSchedule(payload.id);
     case "set_origin_profile": return setLocalOriginProfile(payload.origin, payload.mode, executionContext);
-    case "export_state": return exportLocalStudioState();
+    case "export_state": return exportBrowserStudioState();
     case "cancel": return cancelLocalExecution();
     default: throw codedError("remote_local_operation_forbidden", operation);
   }
@@ -13277,7 +13277,7 @@ async function statusPayload() {
     lastAuthError: config?.lastAuthError || null,
     deviceId: config?.deviceId || null,
     serverCapabilities: config?.serverCapabilities || null,
-    localStudioVersion: LOCAL_STUDIO_VERSION,
+    localStudioVersion: BROWSER_STUDIO_VERSION,
     localStandaloneMode: true,
     siteUrl: config?.siteUrl || null,
     active: safeActive,

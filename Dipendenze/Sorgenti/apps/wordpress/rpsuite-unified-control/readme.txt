@@ -50,7 +50,7 @@ For explicit Chrome/Edge/real-browser requests, the Browser Extension controls d
 * Validate all WooCommerce order lines before persistence, support line_items and exact variations, and verify persisted quantities and totals before reporting success.
 
 = 2.0.59 =
-* Route exact isolated Local Playwright IDs and require task-bound, independently read typed fill/click/press effects. Document the browser references and text postcondition; no event alone proves a mutation.
+* Historical isolated browser routing (superseded by resident CDP): route exact IDs and require task-bound, independently read typed fill/click/press effects. Document the browser references and text postcondition; no event alone proves a mutation.
 
 = 2.0.58 =
 * Preserve authenticated OAuth client identity, scope and real expiry for previously unknown or ambiguously cached legacy grants. Reject cross-client browser, task and image access; retain old ambiguous jobs for independent reconciliation instead of redispatch.

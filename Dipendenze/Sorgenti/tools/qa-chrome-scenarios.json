@@ -4,7 +4,7 @@
     "side panel loads without exposing page controls or the origin profile",
     "viewport PNG and reduced crop dimensions are verified",
     "baseline audit delivers every viewport and reports a rejected receipt as partial",
-    "Local Studio runs all page controls remotely on one owned tab with no panel interaction",
+    "Browser Studio runs all page controls remotely on one owned tab with no panel interaction",
     "transient frontend DOM node invalidation recovers exact selector on same session",
     "hover and decoration cannot invalidate the target before native button press",
     "unreachable fixed target outside viewport never receives native input",

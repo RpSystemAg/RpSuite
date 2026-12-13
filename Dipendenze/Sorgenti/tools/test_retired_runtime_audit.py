@@ -11,6 +11,11 @@ class RetirementAudit(unittest.TestCase):
     def test_browser_local_apis_are_not_the_retired_runtime(self):
         self.assertEqual(inspect_payload('worker.js', b'chrome.storage.local.get("key"); localStorage.getItem("foo"); chrome.debugger.sendCommand(tab,"Page.enable");'), [])
 
+    def test_obsolete_branding_in_active_payloads(self):
+        for marker in (b"Local Studio", b"Local-Studio", b"local-core", b"Local Agent", b"Local Playwright"):
+            self.assertTrue(inspect_payload("plugin.json", marker))
+        self.assertEqual(inspect_payload("plugin.json", b"Browser Studio"), [])
+
     def test_native_calls_and_catalogs(self):
         self.assertTrue(inspect_payload('worker.js', b'chrome.runtime.connectNative("com.rpsuite.browser_bridge")'))
         self.assertTrue(inspect_payload('index.json.gz', gzip.compress(b'{"executor_lane":"local_core"}')))
