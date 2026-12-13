@@ -27,6 +27,27 @@ export function cdpBoundDomPrimitive(action, args = {}) {
       ariaSelected: element.getAttribute?.('aria-selected') };
   };
   if (!root.isConnected && root.nodeType !== 9) return { ok: false, error: 'semantic_target_stale' };
+  if (action === 'scroll_container') {
+    let matches;
+    try { matches = doc.querySelectorAll(args.selector); }
+    catch { return { ok: false, error: 'container_scroll_invalid_selector' }; }
+    if (matches.length !== 1) return { ok: false, error: matches.length ? 'container_scroll_ambiguous' : 'container_scroll_target_missing' };
+    const target = matches[0];
+    if (target === doc.scrollingElement || target === doc.documentElement || target === doc.body
+      || target.clientWidth <= 0 || target.clientHeight <= 0) {
+      return { ok: false, error: 'container_scroll_target_invalid' };
+    }
+    const read = () => ({ left: target.scrollLeft, top: target.scrollTop });
+    const before = read();
+    const viewport = { left: win.scrollX, top: win.scrollY };
+    const requested = { left: args.left ?? before.left, top: args.top ?? before.top };
+    win.Element.prototype.scrollTo.call(target, { ...requested, behavior: 'instant' });
+    const after = read();
+    const viewportUnchanged = viewport.left === win.scrollX && viewport.top === win.scrollY;
+    const offsetsMatched = Math.abs(after.left - requested.left) <= 1 && Math.abs(after.top - requested.top) <= 1;
+    return { ok: true, executed: true, before, after, requested, viewportUnchanged, offsetsMatched,
+      moved: before.left !== after.left || before.top !== after.top, coordinateSpace: 'container_css_pixel' };
+  }
   if (action === 'inspect_node') {
     if (root.nodeType !== 1) return { ok: false, error: 'inspection_element_required' };
     const properties = ['display', 'visibility', 'opacity', 'z-index', 'pointer-events', 'position', 'color', 'font-size'];

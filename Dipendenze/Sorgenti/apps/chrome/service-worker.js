@@ -2637,7 +2637,7 @@ async function executeTask(serverTask) {
       const stepHash = await digestStep(step);
       const studioNavigation = step.type === "local_studio" && STUDIO_PAGE_OPERATIONS.has(step.operation)
         && ((!step.tabId && Boolean(step.payload?.url)) || (step.operation === "debug_capture" && step.payload?.reload === true));
-      const durableMutation = studioNavigation || (isMutatingStep(step) && String(step.type || "") !== "scroll");
+      const durableMutation = studioNavigation || (isMutatingStep(step) && (step.type !== "scroll" || step.mode === "container"));
       state = beginInFlightState(state, step, index, stepHash, durableMutation);
       await saveActiveTask(state);
       const result = await executeStepWithRetry(state, step);
@@ -2843,7 +2843,7 @@ async function executeStepWithRetry(state, step) {
   // operations may repeat the *same* CDP observation. No retry may substitute
   // an executor, locator strategy or target.
   const sameOperationReadRetry = new Set(["wait_selector", "wait_url", "wait_load", "accessibility_snapshot", "find_elements", "page_snapshot", "dom_snapshot", "extract_text", "computed_styles", "network_report", "console_report"]);
-  const mutatingStep = isMutatingStep(step) && String(step?.type || "") !== "scroll";
+  const mutatingStep = isMutatingStep(step) && (step.type !== "scroll" || step.mode === "container");
   assertResidentExecutionEngine(state, step);
   const attempts = (!mutatingStep && sameOperationReadRetry.has(step.type)) ? REMOTE_MAX_STEP_ATTEMPTS : 1;
   let lastError;
@@ -4179,6 +4179,26 @@ async function executeStep(state, step) {
     case "scroll": {
       const tabId = await resolveTabId(state, step);
       const visualStrict = executionMode === VISUAL_STRICT_MODE;
+      if (step.mode !== "container" && (step.scrollLeft !== undefined || step.scrollTop !== undefined)) {
+        throw codedError("container_scroll_invalid", "Container offsets require mode=container.", { preDispatch: true, executed: false });
+      }
+      if (step.mode === "container") {
+        if (visualStrict) throw codedError("VISUAL_STRICT_BLOCKED", "Container scrolling requires the page DOM.");
+        const { selector, scrollLeft: left, scrollTop: top } = step;
+        const valid = value => value === undefined || (Number.isFinite(value) && Math.abs(value) <= 10_000_000);
+        if (typeof selector !== "string" || !selector.trim() || selector.length > 4096 || step.targetRef || step.coordinates
+          || step.role || step.label || step.name || step.text || step.xpath || (step.selectorType && !["css", "auto"].includes(step.selectorType))
+          || (left === undefined && top === undefined) || !valid(left) || !valid(top)) {
+          throw codedError("container_scroll_invalid", "Supply one exact CSS selector and at least one finite container offset.", { preDispatch: true, executed: false });
+        }
+        await ensureHostPermissionForTab(tabId);
+        const identity = await currentCdpDocumentIdentity(tabId);
+        const result = await callCdpDomPrimitive(tabId, "scroll_container", { selector, left, top });
+        const sameDocument = (await currentCdpDocumentIdentity(tabId).catch(() => null))?.documentKey === identity.documentKey;
+        const verified = sameDocument && result.viewportUnchanged && result.offsetsMatched;
+        return { tabId, ...result, sameDocument, verified, effectVerified: verified,
+          verificationStrength: "container_offset_readback" };
+      }
       if (visualStrict) {
         await ensureVisualSessionLease(state, tabId);
         if (step.targetRef || step.target_ref || step.selector || step.role || step.name || step.label) {

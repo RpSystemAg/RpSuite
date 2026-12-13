@@ -436,6 +436,34 @@ if (environmentOnly) await check('runtime sample observes a real main-thread lon
   assert.equal(result.mainThread.supported,true);
   assert.ok(result.mainThread.tasks.some(task => task.durationMs >= 75), JSON.stringify(result.mainThread));
 });
+if (environmentOnly) await check('container scroll verifies exact offsets without scrolling the viewport', async () => {
+  await page.evaluate(() => {
+    const box = document.createElement('div');
+    box.id = 'scroll-profile';
+    box.className = 'ambiguous-scroll';
+    box.style.cssText = 'height:70px;width:90px;overflow:auto';
+    const child = document.createElement('div');
+    child.style.cssText = 'height:500px;width:500px';
+    box.append(child);
+    document.body.prepend(box, box.cloneNode());
+    document.body.children[1].removeAttribute('id');
+  });
+  const move = args => worker.evaluate(({tabId,args}) => {
+    const options = {tab_id:tabId,mode:'container',...args};
+    const [step] = testEngine.actionToSteps('playwright_scroll',options);
+    return testEngine.executeStepWithRetry({tabId,arguments:options,taskId:'container-scroll-fixture'},step);
+  },{tabId,args});
+  const result = await move({selector:'#scroll-profile',scroll_top:150,scroll_left:35});
+  assert.deepEqual(result.after,{left:35,top:150});
+  assert.equal(result.verified,true);
+  assert.deepEqual((await move({selector:'#scroll-profile',scroll_top:120})).after,{left:35,top:120});
+  const clamped = await move({selector:'#scroll-profile',scroll_top:900});
+  assert.ok(clamped.after.top < 900);
+  assert.equal(clamped.verified,false);
+  assert.equal(clamped.viewportUnchanged,true);
+  await assert.rejects(move({selector:'.ambiguous-scroll',scroll_top:5}), /CDP primitive failed/);
+  await assert.rejects(move({selector:'body',scroll_top:5}), /CDP primitive failed/);
+});
 if (environmentOnly) await check('interaction profiling measures the native action without dispatching it twice', async () => {
   await page.evaluate(() => {
     const button = document.createElement('button');
