@@ -230,48 +230,9 @@ final class PRSTUDIO_UC_Bridge {
         return $response;
 	}
 
-    private static function normalize_local_browser_reference(string $action, array $arguments) {
-        if (!str_starts_with($action,'local.playwright.')) return $arguments;
-        $reference=$arguments['local_browser_ref']??null;
-        $session=$arguments['session_id']??null;
-        if ($action==='local.playwright.launch') {
-            if ($reference!==null || $session!==null) return new WP_Error('prstudio_local_browser_launch_reference_invalid','Launch creates a new isolated context; do not supply a previous reference.',array('status'=>400,'executed'=>false,'mutated'=>false));
-            return $arguments;
-        }
-        foreach(array($reference,$session) as $value) {
-            if ($value!==null && (!is_string($value)||!preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/D',$value))) {
-                return new WP_Error('prstudio_local_browser_reference_invalid','Use the exact local_browser_ref from a verified launch, not a redacted session_id.',array('status'=>400,'executed'=>false,'mutated'=>false));
-            }
-        }
-        if ($reference!==null && $session!==null && !hash_equals($reference,$session)) return new WP_Error('prstudio_local_browser_reference_conflict','The two browser references differ.',array('status'=>400,'executed'=>false,'mutated'=>false));
-        if ($reference===null && $session===null) return new WP_Error('prstudio_local_browser_reference_required','Provide local_browser_ref from the verified launch result.',array('status'=>400,'executed'=>false,'mutated'=>false));
-        $arguments['session_id']=$reference??$session;
-        unset($arguments['local_browser_ref']);
-        return $arguments;
-    }
-
 	public static function dispatch_local( string $action, array $arguments = array() ) {
 		// Legacy receipts remain readable, but new native work must never reach the queue.
 		return new WP_Error( 'prstudio_native_executor_retired', 'RP Local Agent is retired. Use the paired browser extension or an authorized WordPress operation.', array( 'status'=>410, 'retryable'=>false, 'executed'=>false, 'mutated'=>false ) );
-	}
-
-	private static function select_local_agent( array $agents, string $requested ) {
-		if ( '' !== $requested ) {
-			foreach ( $agents as $agent ) {
-				if ( hash_equals( (string) ( $agent['device_uuid'] ?? '' ), $requested ) ) { return $requested; }
-			}
-			return new WP_Error( 'prstudio_local_agent_device_unavailable', 'Il RP Local Agent richiesto non è associato o attivo.', array( 'status'=>409, 'retryable'=>true ) );
-		}
-		if ( count( $agents ) === 1 ) { return (string) $agents[0]['device_uuid']; }
-
-		// Pairing and reachability are independent. The live consumer of the
-		// queue is authoritative for implicit routing, even with old pairings.
-		$online = array_values( array_filter( $agents, static fn( $agent ) => true === ( $agent['online'] ?? false ) ) );
-		if ( count( $online ) === 1 ) { return (string) $online[0]['device_uuid']; }
-		if ( ! $online ) {
-			return new WP_Error( 'prstudio_local_agent_unavailable', 'Nessun RP Local Agent raggiungibile per la selezione automatica.', array( 'status'=>503, 'retryable'=>true, 'device_count'=>count( $agents ), 'online_device_count'=>0 ) );
-		}
-		return new WP_Error( 'prstudio_local_agent_ambiguous', 'Sono raggiungibili più RP Local Agent; specifica local_agent_device_id.', array( 'status'=>409, 'retryable'=>false, 'device_count'=>count( $agents ), 'online_device_count'=>count( $online ) ) );
 	}
 
 	public static function local_task_response( array $task ): array {

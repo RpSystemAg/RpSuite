@@ -296,19 +296,6 @@ final class PRSTUDIO_UC_Execution_Gateway {
         $schema_errors = PRSTUDIO_UC_Schema_Validator::validate( $args, (array) $cap['input_schema'] );
         if ( ! empty( $schema_errors ) ) { return self::error( 'schema_validation_failed', 'Capability arguments are invalid.', 400, array( 'errors'=>$schema_errors ) ); }
 
-        // Session 20: capability-search results for Local must be executable
-        // through the *same* durable device queue and OAuth task ownership.
-        // Never trust an owner hash provided as an argument.
-        if (str_starts_with($cap_id,'local.skill.') || str_starts_with($cap_id,'local.workflow.') || 'local.subtask.list'===$cap_id) {
-            if ('' === $owner_client) return self::error('local_owner_required','Authenticated MCP client required for Local.',403);
-            if ($dry) return array('ok'=>true,'status'=>'preflight','executed'=>false,'simulation'=>true,'capability'=>$cap_id);
-            unset($args['_prstudio_owner_hash'],$args['_mcp_owner_hash']);
-            $args['_prstudio_owner_hash']=hash('sha256',$owner_client);
-            $args['_mcp_owner_hash']=hash('sha256',$owner_client);
-            $args['_mcp_operation_context']=array('intent'=>$cap_id,'executor_lane'=>'local_core','read_only'=>!empty($cap['read_only']),'targets'=>array(),'correlation_id'=>$request_id);
-            if(!empty($request['idempotency_key']))$args['_prstudio_idempotency_key']=(string)$request['idempotency_key'];
-            return PRSTUDIO_UC_Local_Capabilities::dispatch_exact($cap_id,$args);
-        }
         $is_write = empty( $cap['read_only'] );
         $lane = null;
         if ( '' !== $lane_token && class_exists( 'PRSTUDIO_UC_Execution_Lanes' ) ) {

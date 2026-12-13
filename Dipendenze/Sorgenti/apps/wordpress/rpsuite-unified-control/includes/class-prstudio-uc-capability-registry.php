@@ -273,6 +273,15 @@ final class PRSTUDIO_UC_Capability_Registry {
         }
         return (int) $decoded['offset'];
     }
+    private static function supported_capability( array $cap ): bool {
+        $id = strtolower((string)($cap['id']??''));
+        $executor = strtolower((string)($cap['executor']??''));
+        if (str_starts_with($id,'local.') || str_starts_with($executor,'prstudio_uc_local_capabilities::')) return false;
+        foreach (array('executor_lane','preferred_executor','owner_runtime') as $field) {
+            if (in_array((string)($cap[$field]??''),array('local_core','local_agent','local_playwright'),true)) return false;
+        }
+        return true;
+    }
     private static function compact_document(): array {
         if ( is_array( self::$compact_document ) ) { return self::$compact_document; }
         $raw=is_readable(self::compact_path())?(string)file_get_contents(self::compact_path()):'';
@@ -285,6 +294,7 @@ final class PRSTUDIO_UC_Capability_Registry {
             $cap=self::normalize_capability($cap);
             $items[(string)$cap['id']]=array_intersect_key($cap,array_flip(array('id','version','domain','description','read_only','risk_level','browser_required','gsc_required','estimated_cost','source','executor','execution_class','preferred_executor','estimated_work','supports_flow','can_execute_inline','minimal_verification')));
         }
+        $items=array_filter($items, array(self::class,'supported_capability'));
         self::$compact_document['items']=array_values($items);
         self::$compact_document['count']=count($items);
         self::$compact_document['suite_version']=self::VERSION;
@@ -299,6 +309,7 @@ final class PRSTUDIO_UC_Capability_Registry {
         $capabilities=array();
         foreach((array)(self::$cache['capabilities']??array()) as $cap){if(is_array($cap)&&!empty($cap['id'])){$cap=self::normalize_capability($cap);$capabilities[(string)$cap['id']]=$cap;}}
         foreach(self::overlay() as $cap){if(is_array($cap)&&!empty($cap['id'])){$cap=self::normalize_capability($cap);$capabilities[(string)$cap['id']]=$cap;}}
+        $capabilities=array_filter($capabilities, array(self::class,'supported_capability'));
         self::$cache['capabilities']=array_values($capabilities);
         $native=count(array_filter($capabilities,static fn($cap)=>'native'===(string)($cap['source']['kind']??'')));
         self::$cache['counts']=array('capabilities'=>count($capabilities),'native'=>$native,'legacy_mapped'=>count($capabilities)-$native);
@@ -311,16 +322,6 @@ final class PRSTUDIO_UC_Capability_Registry {
     public static function hash(): string { return (string) ( self::document()['registry_hash'] ?? '' ); }
     /** Count and digest of the canonical JSON Lines archive used by exact discovery. */
     public static function exact_lookup_metadata(): array {
-        $path = dirname(self::path()) . '/lookup-metadata.json';
-        if (is_readable($path)) {
-            $metadata = json_decode((string)file_get_contents($path), true);
-            if (is_int($metadata['total_capabilities'] ?? null)
-                && is_string($metadata['registry_hash'] ?? null)
-                && preg_match('/^[a-f0-9]{64}$/D', $metadata['registry_hash'])) {
-                return $metadata;
-            }
-        }
-        // Keep source-only installations usable if generated indexes are absent.
         return array('total_capabilities' => (int)(self::counts()['capabilities'] ?? 0), 'registry_hash' => self::hash());
     }
     private static function normalize( string $value ): string {
@@ -382,7 +383,8 @@ final class PRSTUDIO_UC_Capability_Registry {
         $index = $directory . '/lookup-offsets.json.gz';
         if (self::$cache === null && is_readable($index)) {
             $row = PRSTUDIO_UC_Indexed_Records::get($directory . '/lookup-records.jsonl', $index, $id);
-            return $row ? self::normalize_capability($row) : null;
+            $cap = $row ? self::normalize_capability($row) : null;
+            return is_array($cap) && self::supported_capability($cap) ? $cap : null;
         }
         $rows = self::all();
         if ( null === self::$lookup_offsets ) {

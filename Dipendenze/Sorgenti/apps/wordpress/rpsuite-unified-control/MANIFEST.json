@@ -9855,8 +9855,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-bridge.php",
-      "bytes": 33317,
-      "sha256": "db55709ba92d48af9e0a674ca624f0270d84f2713bc0a74596b627017d8a89a4"
+      "bytes": 30255,
+      "sha256": "e179de5d14e9b6b3c8b9b23b0dd5b2f34da27b9a5d756332f3e94a5c141bc7b2"
     },
     {
       "path": "includes/class-prstudio-uc-browser-orchestrator-v3.php",
@@ -9875,8 +9875,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-capability-registry.php",
-      "bytes": 39413,
-      "sha256": "4db751432c056c817cb2eead87e70f635455b33340187d414fdd1e5933ea9243"
+      "bytes": 39709,
+      "sha256": "ae5eed461a8d83697556a2b36935d849b3d5d273482da560814e7effc95f2177"
     },
     {
       "path": "includes/class-prstudio-uc-catalog-profile.php",
@@ -9905,8 +9905,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-complete-runtime-registry.php",
-      "bytes": 39844,
-      "sha256": "ca89ef6a95a161e9c623e48053615c0bc4898886ea167d1f50b5846bdacee9ab"
+      "bytes": 41225,
+      "sha256": "1487c81d2d75cfc8054a221b8e883760ea3da0cd2eae7790553070fbb3bca6ab"
     },
     {
       "path": "includes/class-prstudio-uc-confidence-calibration.php",
@@ -9995,8 +9995,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-execution-gateway.php",
-      "bytes": 37542,
-      "sha256": "4079ec8ac41806044238e180554284583e0decd13bbf6223755cbae1082e2c8f"
+      "bytes": 36311,
+      "sha256": "0368b427e966b1a29fe360761a2fa10f12b2af2745cb1394f0832dceb1529e26"
     },
     {
       "path": "includes/class-prstudio-uc-execution-guard.php",
@@ -11108,7 +11108,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "008ce72260aa1eea150675ad3d0ee18071ea5271265ff5a4c386325fce4039e7",
+  "tree_digest": "3d3a1631bff62b73c288abdff4bb848b92d6b3cf95134c90e39806cfe972aecb",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.66",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

@@ -184,7 +184,19 @@ final class PRSTUDIO_UC_Complete_Runtime_Registry {
         return is_array( $value ) ? self::cache_put( $cache_key, $value ) : null;
     }
 
+    // Historical registry files may remain until regeneration; never resolve or advertise native operations.
+    private static function supported_kind( string $kind ): bool {
+        return !in_array($kind,array('local_core_commands','local_core_services','mcp_tools_local_core'),true);
+    }
+    private static function supported_row( array $row ): bool {
+        if (!self::supported_kind((string)($row['kind']??''))) return false;
+        foreach (array('executor_lane','owner_runtime','preferred_executor','peer') as $field) {
+            if (in_array((string)($row[$field]??''),array('local_core','local_agent','local_playwright'),true)) return false;
+        }
+        return true;
+    }
     private static function category_meta( string $kind ): ?array {
+        if (!self::supported_kind($kind)) return null;
         if ( ! self::$warmed ) { self::warm(); }
         $meta = self::$boot['categories'][ $kind ] ?? null;
         return is_array( $meta ) ? (array) $meta : null;
@@ -238,7 +250,11 @@ final class PRSTUDIO_UC_Complete_Runtime_Registry {
 
     public static function federation(): array {
         if ( ! self::$warmed ) { self::warm(); }
-        return is_array( self::$boot['federation'] ?? null ) ? (array) self::$boot['federation'] : array();
+        $fed = is_array( self::$boot['federation'] ?? null ) ? (array) self::$boot['federation'] : array();
+        foreach ((array)($fed['execution_lanes']??array()) as $lane=>$meta) {
+            if (in_array($lane,array('local_core','local_agent','local_playwright'),true) || !self::supported_row((array)$meta)) unset($fed['execution_lanes'][$lane]);
+        }
+        return $fed;
     }
 
     private static function lane_peer( string $lane ): string {
@@ -252,11 +268,12 @@ final class PRSTUDIO_UC_Complete_Runtime_Registry {
         if ( ! is_array( $detail ) ) {
             return array( 'known'=>! empty( self::resolve_known( $id ) ), 'available'=>false, 'kind'=>$kind, 'id'=>$id, 'execution_chain'=>array(), 'selected_lane'=>null, 'selected_peer'=>null, 'unavailable_reasons'=>array('object_not_present_in_requested_category') );
         }
-        $health = array_merge( array( 'wordpress'=>true, 'local_core'=>false, 'browser_extension'=>false ), $peer_health );
+        $health = array_intersect_key(array_merge(array('wordpress'=>true,'browser_extension'=>false),$peer_health),array('wordpress'=>true,'browser_extension'=>true));
         $chain = array_values( array_filter( array_map( 'strval', (array) ( $detail['execution_chain'] ?? array() ) ) ) );
         $selected_lane = null; $selected_peer = null; $reasons = array();
         foreach ( $chain as $lane ) {
             $peer = self::lane_peer( $lane );
+            if (!in_array($peer,array('wordpress','browser_extension','federated'),true)) continue;
             $ok = 'federated' === $peer ? in_array( true, array_map( 'boolval', $health ), true ) : ! empty( $health[ $peer ] );
             if ( $ok && null === $selected_lane ) { $selected_lane = $lane; $selected_peer = $peer; break; }
             $reasons[] = 'peer_unavailable:' . ( $peer ?: 'unknown' );
@@ -301,6 +318,7 @@ final class PRSTUDIO_UC_Complete_Runtime_Registry {
         $kinds = is_array( $shard ) && is_array( $shard[ $id ] ?? null ) ? (array) $shard[ $id ] : array();
         $out = array();
         foreach ( $kinds as $kind ) {
+            if (!self::supported_kind((string)$kind)) continue;
             $out[] = array( 'id'=>$id, 'kind'=>(string)$kind, 'routing'=>self::routing( (string)$kind, $id ), 'detail_locator'=>(string)$kind . ':' . $id );
         }
         return $out;
@@ -421,7 +439,7 @@ final class PRSTUDIO_UC_Complete_Runtime_Registry {
             $exact_shard = self::unified_shard( 'exact', $exact_bid );
             foreach ( (array) ( is_array( $exact_shard ) ? ( $exact_shard[ $exact_key ] ?? array() ) : array() ) as $ref ) {
                 $ref = (string) $ref; $sep = strpos( $ref, '|' ); $kind = false === $sep ? '' : substr( $ref, 0, $sep );
-                if ( $allowed_kinds && ! isset( $allowed_kinds[ $kind ] ) ) { continue; }
+                if (!self::supported_kind($kind) || ($allowed_kinds && !isset($allowed_kinds[$kind]))) continue;
                 $scores[ $ref ] = max( (int) ( $scores[ $ref ] ?? 0 ), 1000000 );
                 $matches[ $ref ] = max( 1, (int) ( $matches[ $ref ] ?? 0 ) );
                 $exact_matches[ $ref ] = true;
@@ -445,7 +463,7 @@ final class PRSTUDIO_UC_Complete_Runtime_Registry {
                 $ref = (string) $ref;
                 $sep = strpos( $ref, '|' );
                 $kind = false === $sep ? '' : substr( $ref, 0, $sep );
-                if ( $allowed_kinds && ! isset( $allowed_kinds[ $kind ] ) ) { continue; }
+                if (!self::supported_kind($kind) || ($allowed_kinds && !isset($allowed_kinds[$kind]))) continue;
                 $scores[ $ref ] = (int) ( $scores[ $ref ] ?? 0 ) + 100 + max( 0, 30 - intdiv( $position, 8 ) );
                 $matches[ $ref ] = (int) ( $matches[ $ref ] ?? 0 ) + 1;
                 if ( $token_is_specific ) { $specific_matches[ $ref ] = (int) ( $specific_matches[ $ref ] ?? 0 ) + 1; }
@@ -474,7 +492,7 @@ final class PRSTUDIO_UC_Complete_Runtime_Registry {
             if ( ! is_array( $shard ) ) { continue; }
             foreach ( $refs as $ref ) {
                 $row = $shard[ $ref ] ?? null;
-                if ( ! is_array( $row ) ) { continue; }
+                if ( ! is_array( $row ) || !self::supported_row($row) ) { continue; }
                 if ( $role_filter && ! in_array( (string) ( $row['role'] ?? '' ), $role_filter, true ) ) { continue; }
                 $matched=(int)($matches[$ref]??0);
                 $specific_matched=(int)($specific_matches[$ref]??0);
@@ -525,7 +543,7 @@ $row['matched_specific_concepts']=$specific_matched;
         foreach ( $refs as $ref ) {
             $ref=(string)$ref; $sep=strpos($ref,'|'); if(false===$sep)continue;
             $kind=substr($ref,0,$sep); $id=substr($ref,$sep+1);
-            if($allowed && !isset($allowed[$kind]))continue;
+            if(!self::supported_kind($kind) || ($allowed && !isset($allowed[$kind])))continue;
             $row=self::unified_object($kind,$id);
             if($row)return array('found'=>true,'item'=>$row,'match'=>'exact_or_alias','resolver'=>'unified-operation-index-v1','search_systems_used'=>1);
         }
@@ -580,6 +598,7 @@ $row['matched_specific_concepts']=$specific_matched;
 
     /** Direct exact lookup in the generated unified object store. */
     public static function unified_object( string $kind, string $id ): array {
+        if (!self::supported_kind($kind)) return array();
         $manifest = self::unified_manifest();
         if ( ! is_array( $manifest ) || '' === $kind || '' === $id ) { return array(); }
         $ref = $kind . '|' . $id;
@@ -588,7 +607,7 @@ $row['matched_specific_concepts']=$specific_matched;
         $bid = self::unified_bucket( $ref, $count, (string) ( $meta['namespace'] ?? 'unified-object' ) );
         $shard = self::unified_shard( 'objects', $bid );
         $row = is_array( $shard ) ? ( $shard[ $ref ] ?? null ) : null;
-        return is_array( $row ) ? $row : array();
+        return is_array($row) && self::supported_row($row) ? $row : array();
     }
 
     public static function unified_status(): array {
@@ -627,7 +646,6 @@ $row['matched_specific_concepts']=$specific_matched;
         return array(
             'wordpress'=>true,
             'woocommerce'=>class_exists( 'WooCommerce' ) || function_exists( 'WC' ),
-            'local_core'=>'dynamic_pairing_state',
             'browser'=>'dynamic_pairing_state',
         );
     }
