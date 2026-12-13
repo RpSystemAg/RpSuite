@@ -14,21 +14,12 @@ Read [AGENTS.md](../AGENTS.md) before any QA, development or publication. Known 
 - Rebuild the static inventory from shipped catalogs and validate shard hashes,
   counts, contract references, alias targets, workflow phases and SQLite integrity.
   Registry-only capabilities are included as overlays, not duplicated.
-- Run explicitly allowlisted synthetic scenarios using the actual Local Agent
-  worker and independent filesystem observations. An in-process fixture replaces
-  network transport; this does NOT prove ChatGPT, public MCP, OAuth or pairing.
-- Store attempts and logs in the existing receipt format. A scoped pass requires a
-  valid successful receipt and scenario-specific structured oracle. A skipped
-  test, missing proof or invalid digest never advances effect coverage.
 - Keep the overall gate BLOCKED until all applicable acceptance evidence exists.
 
 ## Usage (PowerShell)
 
 ```powershell
 python -B tools/qa_campaign.py inventory --database C:/qa/inventory.sqlite3
-python -B tools/qa_campaign.py list
-python -B tools/qa_campaign.py run --state C:/qa/reliability --report C:/qa/wave-001.json
-python -B tools/qa_campaign.py run --state C:/qa/reliability --report C:/qa/wave-002.json
 ```
 
 Choose new report/database paths; reuse state to resume. Retry terminal failures
@@ -50,22 +41,21 @@ Do not place real site data, personal paths, credentials or runtime databases in
 | Continuity | Replay, persistence, crash/restart where applicable |
 | Acceptance | Real ChatGPT/MCP chain on authorized isolated target |
 
-Each scenario names its actual layer and subject; a Local worker fixture does not
-certify the separate Local Core executor or WordPress route. The inventory never
+Each scenario names its actual layer and subject. The inventory never
 converts aliases or phase count into functional success. Historical external
 receipts must be reconciled with exact versions and proof artifacts separately.
 
 ## Next milestones
 
 P0: exact .48 distribution preflight, OAuth/tools/list on isolated HTTP,
-compiler aliases/overlays, signed task delivery, recovery and disposable VM.
+compiler aliases/overlays, signed task delivery and recovery.
 P1: real Chrome/Playwright/Studio, isolated WordPress/WooCommerce fixtures with
 database oracles, owner resolution of browser shadows, skill registry.
 P2: parameterized workflow and phase checks, external integration sandbox,
 end-to-end acceptance and rollback. Record blocked prerequisites explicitly.
 Do not execute catalog examples automatically or mutate a live store.
 
-CI runs this increment on Linux and Windows on technical QA tags, with artifacts
+CI runs this increment on Linux, with artifacts
 retained by GitHub's configured retention; long-term local evidence remains in
 the QA state. The code and CI are permanent in Git, not all CI artifacts.
 
@@ -137,19 +127,19 @@ Run test-shadow-contact-wave8.php only against the isolated WP/Woo wp-load.php, 
 
 ### Hosted QA Factory
 
-Run the QA Factory workflow on an immutable rpsuite-qa-factory-<commit-prefix> tag. This is a technical QA source tag, not a distribution. It prepares the exact plugin package and checks upstream WordPress/WooCommerce content against pinned official manifests; seven independent Linux/MariaDB groups execute the permanent fixtures and merge verified logs. Failure, absent groups, mismatched hashes or missing phases fail the campaign. The global product gate remains BLOCKED until all acceptance evidence is acquired. Hosted PHP 8.3 is a distinct environment from local Windows PHP 8.5; no provider delivery, personal Chrome or Windows reboot is certified. Start with max-parallel four; do not run against production. Reuse this workflow for future QA waves, adding independent oracles rather than blanket pass labels.
+Run the QA Factory workflow on an immutable rpsuite-qa-factory-<commit-prefix> tag. This is a technical QA source tag, not a distribution. It prepares the exact plugin package and checks upstream WordPress/WooCommerce content against pinned official manifests; seven independent Linux/MariaDB groups execute the permanent fixtures and merge verified logs. Failure, absent groups, mismatched hashes or missing phases fail the campaign. The global product gate remains BLOCKED until all acceptance evidence is acquired. Hosted PHP 8.3 is a distinct environment from local Windows PHP 8.5; no provider delivery or personal Chrome is certified. Start with max-parallel four; do not run against production. Reuse this workflow for future QA waves, adding independent oracles rather than blanket pass labels.
 
 ### System-wide factory
 
-The hosted QA Factory now schedules the seven WP/Woo groups and thirteen system groups on the official RpConnectorSystem branch only. The system campaign assigns every registered qa_runner case exactly once, shards Chrome suites, executes catalog discovery and workflow preflight, real Windows component tests, isolated OAuth and wire tests, actual Chromium, a PHP receipt verifier and Hypothesis-generated Local worker state transitions. Packages and all receipt logs are hashed and merged fail-closed. The campaign gate is separate from exact distribution preflight on official-branch commits. It is not complete operational acceptance: the system report lists remaining prerequisites and must never promote mocked transport or dry-run to live effect. Any known defect blocks certification, not verified incremental source publication; preserve and correct the work in the official branch.
+The hosted QA Factory now schedules the WP/Woo groups and twelve system groups on the official RpConnectorSystem branch only. The system campaign assigns every registered qa_runner case exactly once, shards Chrome suites, executes catalog discovery and workflow preflight, isolated OAuth and resident wire tests and actual Chromium. Packages and all receipt logs are hashed and merged fail-closed. The campaign gate is separate from exact distribution preflight on official-branch commits. It is not complete operational acceptance: the system report lists remaining prerequisites and must never promote mocked transport or dry-run to live effect. Any known defect blocks certification, not verified incremental source publication; preserve and correct the work in the official branch.
 
 ### Exact-source distribution gate and routing
 
-The distribution-layout preflight now requires a successful latest QA Factory run for the exact source SHA, including every matrix job and the three evidence gates. Missing, running, failed, skipped or unrelated runs block the preflight. This does not bypass the installed Windows preflight or operational acceptance. Wave9 is registered as an isolated routing group (setup, verify and cleanup in distinct PHP processes).
+The distribution-layout preflight now requires a successful latest QA Factory run for the exact source SHA, including every matrix job and the three evidence gates. Missing, running, failed, skipped or unrelated runs block the preflight. This does not bypass operational acceptance. Wave9 is registered as an isolated routing group (setup, verify and cleanup in distinct PHP processes).
 
 ### Expanded runtime proofs
 
-QA Factory additionally exercises installed WP REST metadata and lease recovery, actual process death after a durable append and before receipt delivery on Linux and Windows, real Chromium fill/click/press with owner and no-op negative cases, a mutating filesystem workflow with independently expected hashes, and a pinned disposable PostgreSQL service with independent row readback. The distribution gate requires the exact complete job inventory. Scope remains isolated; no external provider or production acceptance.
+QA Factory additionally exercises installed WP REST metadata and lease recovery, real Chromium fill/click/press with owner and no-op negative cases, and a pinned disposable PostgreSQL service with independent row readback. The distribution gate requires the exact complete job inventory. Scope remains isolated; no external provider or production acceptance.
 
 ## QA Factory iteration mode
 
@@ -173,12 +163,6 @@ The full-system audit builds a complete Git file and catalog obligation ledger. 
 
 ### Exhaustive contract root-boundary probes
 The full catalog campaign generates validator probes for every contract from the exact-source SQLite inventory. Identical input schemas share only validator boundary executions, never executor-effect evidence. The audit reconstructs expected schema identities, member contracts and independent expected error messages; missing, duplicated or altered evidence blocks the audit. Root type, required properties, forbidden additional properties and permitted empty objects are tested as applicable. Nested constraints, real operation effects, ownership, replay and provider modes remain separate obligations; a contract-boundary PASS is not a functional PASS.
-
-### Local filesystem security boundary
-Restricted roots are re-anchored and normalized with a component delimiter; Windows device namespaces, streams, ambiguous trailing dots/spaces and reserved names are refused. Multiply linked files are denied in restricted mode. Explicit full_access enumerates local mounted volumes at startup and retains explicitly configured shares; arbitrary new UNC authorities are not implicitly granted. Desktop outputs are confined to a pinned state root. Recursive copy refuses partially blocked sources. These tests prove static confinement and actual fixture effects, not atomic protection against every concurrent OS-level namespace change; CodeQL SARIF and installed acceptance remain separate mandatory gates.
-
-### Source browser reconnect regression and command boundary
-The browser-real QA Factory group exercises the actual source Local Agent, signed loopback HTTP, actual MV3 extension bridge and Chromium using Playwright's own CDP client across two worker/browser generations. Native Messaging bootstrap alone is replaced with a controlled port fixture. It verifies exact tab selection, fill, click, foreign profile rejection, token rotation, foreign receipt rejection, and no replay after receipt verification and browser restart. The exact installed Native Host fixture is still independently required. Structured Playwright locator serialization has a separate bounded grammar rather than raising the generic nested JSON limit. Local cached Playwright connections are bound to the exact transport generation. 7-Zip subprocess reads explicitly separate the executable from arguments and disable shell interpretation; fixed switches and member validation remain in force.
 
 ## Model-based functional campaign
 

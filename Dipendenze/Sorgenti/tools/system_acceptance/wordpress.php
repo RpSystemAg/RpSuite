@@ -54,34 +54,10 @@ if ($mode === 'seed') {
         'product_id' => $id,
         'marker' => $marker,
         'url' => get_permalink($id),
-        'pairing_code' => PRSTUDIO_UC_Auth::create_pairing_code(),
-        'api_base' => untrailingslashit(rest_url('prstudio-unified/v1')),
         'wordpress' => get_bloginfo('version'),
         'woocommerce' => WC_VERSION,
         'plugin' => PRSTUDIO_UC_VERSION,
     ]);
-    return;
-}
-if ($mode === 'queue') {
-    $action = $argv[3];
-    $arguments = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
-    $device = $arguments['device'];
-    if (!in_array($action, ['local.status', 'local.fs.read', 'local.fs.write', 'local.fs.append', 'local.fs.hash'], true)
-        || !preg_match('/^[0-9a-f-]{36}$/D', $device)) {
-        throw new RuntimeException('Unexpected acceptance operation or device');
-    }
-    $input = $arguments['input'];
-    $key=$arguments['key']??'';
-    $plan=$arguments['plan']??'';
-    if (!preg_match('/^[a-f0-9]{64}$/D',$key)||!preg_match('/^[a-f0-9]{64}$/D',$plan)) {
-        throw new RuntimeException('Missing synthetic task identity');
-    }
-    $task=PRSTUDIO_UC_Store::create_task($action,$input,$device,$key,$plan);
-    if(!empty($task['error'])) {
-        report(['error'=>$task['error']['code']??'unknown','task_id'=>$task['original_task_id']??null]);
-        return;
-    }
-    report(['task_id'=>$task['task_uuid'],'replay'=>!empty($task['idempotent_replay'])]);
     return;
 }
 if ($mode === 'order') {
@@ -94,14 +70,6 @@ if ($mode === 'order') {
         'total'=>$order->get_total(),'product_id'=>$item?$item->get_product_id():0,
         'quantity'=>$item?$item->get_quantity():0,'stock'=>$product->get_stock_quantity(),
         'stock_reduced'=>(bool)$order->get_data_store()->get_stock_reduced($id)]);
-    return;
-}
-if ($mode === 'receipt') {
-    $task = PRSTUDIO_UC_Store::get_task($argv[3]);
-    if (!$task) {
-        throw new RuntimeException('Original acceptance task is missing');
-    }
-    report($task);
     return;
 }
 throw new RuntimeException('Unknown acceptance step');

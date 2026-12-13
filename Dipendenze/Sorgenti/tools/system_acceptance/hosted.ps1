@@ -25,24 +25,12 @@ foreach ($fixture in $fixtures) {
     Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $scratch $fixture.Name)
 }
 
-$runtime = @(Get-ChildItem -LiteralPath (Join-Path $dist 'Dipendenze/runtime') -Directory -Filter 'windows-x64-*')
-if ($runtime.Count -ne 1) { throw 'Expected one distributed Windows runtime.' }
-$embedded = Join-Path $runtime[0].FullName 'python.exe'
-$env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $scratch 'playwright'
-& $embedded -I -B -m playwright install chromium --no-shell
-if ($LASTEXITCODE) { exit $LASTEXITCODE }
-$chromium = & $embedded -I -B -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()'
-if ($LASTEXITCODE -or -not (Test-Path -LiteralPath $chromium -PathType Leaf)) { throw 'Chromium executable unavailable.' }
-$versionFile = Join-Path $PSScriptRoot '../build_windows_rebuilt.py'
-$versionMatch = [regex]::Match((Get-Content -Raw -LiteralPath $versionFile), '(?m)^VERSION = "([^"]+)"')
-if (-not $versionMatch.Success) { throw 'Expected Local release identity is missing.' }
-
 python -B (Join-Path $PSScriptRoot 'run.py') --distribution $dist --output $Output `
     --wordpress (Join-Path $scratch 'wordpress/wordpress') `
     --woocommerce (Join-Path $scratch 'woo/woocommerce') `
     --php (Join-Path $scratch 'php/php.exe') `
     --mariadb (Join-Path $scratch 'maria/mariadb-11.8.8-winx64/bin') `
-    --chromium $chromium --expect-local ($versionMatch.Groups[1].Value) --expect-source $env:GITHUB_SHA
+    --expect-source $env:GITHUB_SHA
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 # Exercise the exact packaged recovery implementation in a separate disposable WP.
 $recoveryScratch = Join-Path $scratch 'admin-recovery'

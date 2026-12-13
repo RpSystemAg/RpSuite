@@ -1,14 +1,12 @@
-"""Run a correlated acceptance journey on a fresh RpSuite staging environment."""
+"""Run the retained isolated WooCommerce checks; not full-system acceptance."""
 import argparse
-from base64 import b64decode
 from contextlib import ExitStack
 from datetime import datetime, timezone
-from hashlib import file_digest, sha256
+from hashlib import file_digest
 import json
 import http.cookiejar
 import os
 from pathlib import Path
-import re
 import secrets
 import shutil
 import socket
@@ -21,7 +19,6 @@ from urllib.request import build_opener, HTTPRedirectHandler, HTTPCookieProcesso
 from zipfile import ZipFile
 
 FIXTURE = Path(__file__).with_name("wordpress.php")
-BROWSER = Path(__file__).with_name("browser.py")
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
@@ -186,28 +183,13 @@ def accept(args, scratch, report):
         require(file.is_relative_to(delivery) and name not in manifest and sha(file) == digest,
                 f"Distribution checksum mismatch: {name}")
         manifest[name] = digest
-    for name in ("RpSuite-WordPress.zip", "Setup.exe", "RpSuite-Local.exe"):
-        require(name in manifest, f"Required package missing: {name}")
+    require("RpSuite-WordPress.zip" in manifest, "Required WordPress package missing")
     report["package_sha256"] = manifest["RpSuite-WordPress.zip"]
-    runtime, = (deps / "runtime").glob("windows-x64-*")
-    python = runtime / "python.exe"
-    release_match = re.search(r"^__release__ = ['\"]([^'\"]+)['\"]",
-                              (deps / "rp_local_agent/__init__.py").read_text(encoding="utf-8"), re.MULTILINE)
-    require(release_match is not None, "Local release identifier missing")
-    expected_release = release_match[1]
-    require(expected_release == args.expect_local, "Wrong distribution version")
     report["phase"] = "install_staging"
-    db_port, web_port, agent_port = port(), port(), port()
-    require(len({db_port, web_port, agent_port}) == 3, "Loopback port allocation collided")
+    db_port, web_port = port(), port()
+    require(db_port != web_port, "Loopback port allocation collided")
     site = f"http://127.0.0.1:{web_port}"
-    agent = f"http://127.0.0.1:{agent_port}"
-    state = scratch / "local-state"
-    workspace = scratch / "local-workspace"
-    state.mkdir()
-    workspace.mkdir()
-    env = dict(os.environ, RPSUITE_STATE_ROOT=str(state), RPSUITE_ALLOWED_ROOT=str(workspace),
-               RPSUITE_PORT=str(agent_port), RPSUITE_BROWSER_EXECUTABLE=str(args.chromium),
-               PYTHONUTF8="1", NO_PROXY="127.0.0.1,localhost")
+    env = dict(os.environ, PYTHONUTF8="1", NO_PROXY="127.0.0.1,localhost")
     password = secrets.token_hex(24)
     db = scratch / "database"
     maria = args.mariadb
@@ -267,122 +249,34 @@ def accept(args, scratch, report):
         require(float(stored["total"])==34.90 and stored["stock"]==3 and stored["stock_reduced"] and stored["status"] in ("processing","completed","on-hold"),"persisted total/stock/state mismatch: "+str(stored))
         check(report,"woocommerce-checkout","real HTTP cart, stock denial and COD checkout plus separate PHP database readback",stored)
 
-
-        report["phase"] = "pair_local"
-        entry = "import sys; sys.path.insert(0,sys.argv.pop(1)); from rp_local_agent.main import run; raise SystemExit(run())"
-        worker = start(stack, [python, "-B", "-c", entry, deps], scratch, env, "local",
-                       state / "controller-stop.request")
-        await_tcp(worker, agent_port)
-        health = json.loads(read_url(agent + "/health"))
-        require(health["release_version"] == expected_release and not health["wordpress_paired"],
-                "Unexpected Local build or pre-existing pairing")
-        pairing = json.loads(read_url(agent + "/agent/wordpress/pair", {
-            "site_url": site, "api_base": seed["api_base"], "code": seed["pairing_code"],
-            "name": "RpSuite acceptance runner",
-        }))
-        require(pairing["ok"], "Real WordPress pairing failed")
-        report["versions"]["local"] = health["release_version"]
-        report["versions"]["playwright"] = health["browser"]["playwright_version"]
-        report["tasks"] = {}
-
-        def payload(action,arguments,key=None):
-            data={"device":pairing["device_id"],"input":arguments}
-            data["plan"]=sha256(json.dumps([action,data],sort_keys=True,separators=(",",":")).encode()).hexdigest()
-            data["key"]=key or secrets.token_hex(32)
-            return data
-        def submit(action, arguments, identity=None):
-            report["phase"] = action
-            request=identity or payload(action,arguments)
-            queued = fixture("queue", action, body=request)
-            require(not queued.get("error") and not queued["replay"],"new task did not queue: "+str(queued.get("error","unexpected replay")))
-            task_id = queued["task_id"]
-            record = report["tasks"][action] = {"id": task_id}
-            deadline = time.monotonic() + 65
-            while time.monotonic() < deadline:
-                receipt = fixture("receipt", task_id)
-                require(receipt["task_uuid"] == task_id and receipt["device_uuid"] == pairing["device_id"],
-                        "WordPress changed task or executor identity")
-                status = receipt["status"].lower()
-                record["status"] = status
-                if status == "completed":
-                    return receipt["result"]
-                require(status not in {"failed", "cancelled", "expired", "blocked", "dead_letter"},
-                        f"WordPress task returned {status}: {receipt.get('error')}")
-                time.sleep(1)
-            raise RuntimeError(f"No terminal receipt for {task_id}; do not resubmit")
-
-        status = submit("local.status", {})
-        require(status["release_version"] == expected_release, "WordPress task reached the wrong Local version")
-        exported = workspace / "product.json"
-        exported.write_bytes(product_bytes)
-        readback = submit("local.fs.read", {"path": str(exported), "encoding": "base64",
-                                            "expected_sha256": sha(exported), "max_bytes": 32768})
-        require(readback["sha256"] == sha(exported) and not readback["truncated"]
-                and b64decode(readback["content"], validate=True) == product_bytes,
-                "The WordPress job did not read back the exported product bytes")
-        report["product_export_sha256"] = sha(exported)
-        check(report,"wp-local-read","paired real Local process, WordPress durable task, exact file bytes")
-        target=workspace/"mutation.txt"
-        submit("local.fs.write",{"path":str(target),"data":"before"})
-        require(target.read_bytes()==b"before","queued write did not persist bytes")
-        args_append={"path":str(target),"data":"!"}
-        identity=payload("local.fs.append",args_append)
-        submit("local.fs.append",args_append,identity)
-        original=report["tasks"]["local.fs.append"]["id"]
-        require(target.read_bytes()==b"before!","queued append not observed")
-        repeat=fixture("queue","local.fs.append",body=identity)
-        require(repeat=={"task_id":original,"replay":True},"idempotent identity not retained")
-        conflict=fixture("queue","local.fs.append",body=payload("local.fs.append",{"path":str(target),"data":"wrong"},identity["key"]))
-        require(conflict=={"error":"task_idempotency_payload_conflict","task_id":original},"conflicting identity was not denied")
-        require(target.read_bytes()==b"before!","duplicate or conflicting task mutated bytes")
-        stop(worker,state/"controller-stop.request")
-        require(worker.poll() is not None,"old Local process still alive")
-        (state/"controller-stop.request").unlink(missing_ok=True)
-        worker=start(stack,[python,"-B","-c",entry,deps],scratch,env,"local-restart",state/"controller-stop.request")
-        await_tcp(worker,agent_port)
-        health=json.loads(read_url(agent+"/health"))
-        require(health["wordpress_paired"] and health["release_version"]==expected_release,"pairing not persisted on restart")
-        repeat=fixture("queue","local.fs.append",body=identity)
-        require(repeat=={"task_id":original,"replay":True},"replay not persisted on restart")
-        hashed=submit("local.fs.hash",{"path":str(target)})
-        require(hashed["digest"]==sha(target) and target.read_bytes()==b"before!","restart/replay changed bytes")
-        check(report,"wp-local-mutation-restart","real WordPress queue, filesystem readback, identity conflict, Local restart and no duplicate")
-        report["phase"] = "chromium_readback"
-        observed = json.loads(run([python, "-B", BROWSER, deps, scratch / "browser-only", seed["url"]],
-                                  scratch, env))
-        require(observed["status"] == 200 and seed["marker"] in observed["title"], "Chromium did not render the seeded product")
-        require(observed["url"] == seed["url"], "Chromium changed the requested product URL")
-        require(seed["marker"].encode() in read_url(seed["url"]), "Independent HTTP readback did not match Chromium")
-        check(report,"woocommerce-browser","actual packaged Local Chromium rendering and independent HTTP readback")
-        report["readback"] = {"status": observed["status"], "title": observed["title"],
-                              "source": "WooCommerce Store API, packaged Local Chromium, independent HTTP"}
-    report["phase"] = "complete"
+    report["phase"] = "woocommerce_checks_complete"
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("distribution", "wordpress", "woocommerce", "php", "mariadb", "chromium", "output"):
+    for name in ("distribution", "wordpress", "woocommerce", "php", "mariadb", "output"):
         parser.add_argument("--" + name, type=lambda value: Path(value).resolve(), required=True)
-    parser.add_argument("--expect-local", required=True)
     parser.add_argument("--expect-source")
     args = parser.parse_args()
     require(not args.output.exists() and not args.output.is_relative_to(args.distribution),
             "Use a new report directory outside the distribution")
     args.output.mkdir(parents=True)
     report = {"started_utc": datetime.now(timezone.utc).isoformat(), "phase": "verify_distribution",
-              "state": "failed", "environment": "local-only disposable WordPress / WooCommerce / Windows / Chromium",
-              "pending": ["ChatGPT OAuth session", "Native Messaging extension", "complete functional acceptance"]}
+              "state": "failed", "product_gate": "BLOCKED",
+              "environment": "disposable WordPress / WooCommerce, loopback only",
+              "pending": ["ChatGPT OAuth session", "resident browser extension integration",
+                          "complete functional acceptance"]}
     try:
         with TemporaryDirectory(prefix="rpsuite-system-", dir=args.output.parent, ignore_cleanup_errors=True) as directory:
             accept(args, Path(directory), report)
-        report["state"] = "passed"
+        report["state"] = "scoped_pass"
     except Exception as error:
         report["error"] = f"{type(error).__name__}: {error}"
     finally:
         (args.output / "result.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n",
                                                 encoding="utf-8")
         print(f"{report['state']}: {report['phase']} ({args.output / 'result.json'})")
-    return 0 if report["state"] == "passed" else 1
+    return 0 if report["state"] == "scoped_pass" else 1
 
 
 if __name__ == "__main__":

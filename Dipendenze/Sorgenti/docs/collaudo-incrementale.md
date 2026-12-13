@@ -1,13 +1,12 @@
 # Collaudo incrementale di RpSuite
 
-Il runner esegue fixture già presenti per WordPress, Local, Chrome e distribuzione ChatGPT in processi separati. I risultati riguardano il checkout e l'ambiente di test. Il collaudo operativo si esegue tramite la connessione RpConnector autorizzata.
+Il runner esegue fixture già presenti per WordPress, Chrome e distribuzione ChatGPT in processi separati. I risultati riguardano il checkout e l'ambiente di test. Il collaudo operativo si esegue tramite la connessione RpConnector autorizzata.
 
 ## Esecuzione sul PC di collaudo
 
-Usa un worktree isolato del commit da verificare. Predisponi Python 3.11 o successivo, PHP e Node disponibili nel PATH. Usa lo stesso ambiente e la stessa directory di stato in tutte le riprese. Per coprire lettura documenti e archivi, installa le dipendenze vincolate in un ambiente virtuale e imposta `RPSUITE_7ZIP` sul binario già verificato per il collaudo. `RPSUITE_PHP` seleziona un interprete equivalente a quello del pacchetto da verificare.
+Usa un checkout isolato del commit da verificare su un host POSIX (ad esempio il runner Linux). Predisponi Python 3.11 o successivo, PHP e Node disponibili nel PATH. Usa lo stesso ambiente e la stessa directory di stato in tutte le riprese. `RPSUITE_PHP` seleziona un interprete equivalente a quello del pacchetto da verificare.
 
 ```powershell
-python -m pip --isolated install --only-binary=:all: --require-hashes -r apps/windows/install/requirements-document-readers.txt
 python -B tools/qa_runner.py --state $qaState --workers 4 --limit 12
 python -B tools/qa_runner.py --state $qaState --workers 4
 python -B -m unittest discover -s tests/qa
@@ -39,18 +38,12 @@ Per una distribuzione, conserva il riferimento al commit sorgente, le verifiche 
 ## Supervisione e copertura del runner
 
 Il catalogo include le fixture isolate di `tools/check.py`, tutti i file
-`tests/windows/test_*.py` e `apps/chrome/tests/*.test.mjs`. `--list` restituisce
-anche gli entry point rinviati con il requisito di ambiente separato. Gli installer
-e le fixture che richiedono un WordPress o un PostgreSQL reale non vengono eseguiti
+`apps/chrome/tests/*.test.mjs`. `--list` restituisce
+anche gli entry point rinviati con il requisito di ambiente separato. Le fixture che richiedono un WordPress o un PostgreSQL reale non vengono eseguite
 sul PC operativo dal runner di sorgente. `--case` seleziona un caso esatto;
 `--report` scrive un nuovo report senza sovrascrivere quello precedente.
 
-Windows: ogni fixture sincrona viene avviata sospesa, associata a un Job Object,
-quindi ripresa; al timeout si termina il job e si attende il rilascio degli handle.
-Il Local Agent applica lo stesso principio ai processi interattivi in memoria,
-senza KILL_ON_JOB_CLOSE per non alterare la sopravvivenza dopo riavvio dell'agent.
-La riadozione di un PID dopo riavvio conserva le verifiche di identita esistenti;
-il nuovo contenimento in memoria non certifica ancora la riadozione dell'intero albero.
+Il runner usa un gruppo di processi POSIX per terminare le fixture al timeout. Su Windows rifiuta esplicitamente l’esecuzione: il supervisore ritirato non è più una dipendenza QA.
 
 Le ricevute includono exit code, hash del log, worker PID, skip e todo. Una fixture
 con skip/todo e classificata PASS_WITH_SKIPS; la cache la distingue da un PASS
