@@ -26,7 +26,7 @@ class OfficialMetadataTest(unittest.TestCase):
             path.parent.mkdir(parents=True)
             path.write_bytes(b"official workflow\n")
             git("add", name)
-            git("commit", "-qm", "synthetic verification fixture")
+            git("commit", "-qm", "synthetic verification fixture\n\nCo-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>")
             verify_official_metadata(root, name)
             path.write_bytes(b"tampered workflow\n")
             with self.assertRaises(AssertionError):

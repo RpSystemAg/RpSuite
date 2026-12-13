@@ -1,8 +1,8 @@
 # RpSuite QA & Reliability
 
-Permanent QA subsystem. Develop on an isolated local worktree; publish immutable
-technical source tags `rpsuite-qa-<commit-prefix>`, preserving the single public
-RpConnectorSystem delivery branch and its repository rules. It extends the existing
+Permanent QA subsystem. Make and publish changes directly on the official
+`RpConnectorSystem` branch. Do not create worktrees, alternate branches, tags,
+temporary distributions, or parallel releases. It extends the existing
 incremental runner; it is not a production deployment.
 
 ## Mandatory completion policy
@@ -127,7 +127,7 @@ Run test-shadow-contact-wave8.php only against the isolated WP/Woo wp-load.php, 
 
 ### Hosted QA Factory
 
-Run the QA Factory workflow on an immutable rpsuite-qa-factory-<commit-prefix> tag. This is a technical QA source tag, not a distribution. It prepares the exact plugin package and checks upstream WordPress/WooCommerce content against pinned official manifests; seven independent Linux/MariaDB groups execute the permanent fixtures and merge verified logs. Failure, absent groups, mismatched hashes or missing phases fail the campaign. The global product gate remains BLOCKED until all acceptance evidence is acquired. Hosted PHP 8.3 is a distinct environment from local Windows PHP 8.5; no provider delivery or personal Chrome is certified. Start with max-parallel four; do not run against production. Reuse this workflow for future QA waves, adding independent oracles rather than blanket pass labels.
+Run the QA Factory workflow from the official `RpConnectorSystem` branch, by push or manual dispatch. It checks upstream WordPress/WooCommerce content against pinned official manifests, copies the exact tracked RpSuite source tree into the isolated fixture, and records its deterministic SHA-256; it does not build a temporary RpSuite package. Seven independent Linux/MariaDB groups execute the permanent fixtures and merge verified logs. Failure, absent groups, mismatched hashes or missing phases fail the campaign. The global product gate remains BLOCKED until all acceptance evidence is acquired. Hosted PHP 8.3 is a distinct environment from local Windows PHP 8.5; no provider delivery or personal Chrome is certified. Start with max-parallel four; do not run against production. Reuse this workflow for future QA waves, adding independent oracles rather than blanket pass labels.
 
 ### System-wide factory
 

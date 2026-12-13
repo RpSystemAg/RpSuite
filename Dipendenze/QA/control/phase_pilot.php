@@ -54,7 +54,7 @@ try{
         $content="line-one\nneedle-".$token."\nline-three\n";
         if(file_put_contents($file,$content)!==strlen($content))throw new RuntimeException('fixture write');
         $before=hash_file('sha256',$file);
-        $execution=false;$oracle=false;$err=null;$definition=null;$args=[];
+        $execution=false;$oracle=false;$err=null;$definition=null;$args=[];$audit_id=null;$audit_binding_ok=false;
         $start=microtime(true);
         try{
             $workflow=PRSTUDIO_UC_Enterprise_Workflows::get($id);
@@ -67,20 +67,29 @@ try{
             }elseif($cap==='legacy.data-storage.files-manage.read'){
                 $args=['path'=>$rel,'offset'=>0,'length'=>strlen($content)];
             }elseif($cap==='legacy.data-storage.files-manage.audit-verify'){
-                // The prerequisite is an actual audit_start, not a forged audit.
-                $created=PRSTUDIO_UC_Execution_Gateway::execute(['capability'=>'legacy.data-storage.files-manage.audit-start','arguments'=>['path'=>$rel],'execution_mode'=>'sync','_owner_client_id'=>$auth['client_id']]);
-                $audit=payload($created,['audit_id','root','files']);
-                if(!$audit||!is_string($audit['audit_id'])||$audit['audit_id']===''||($created['ok']??false)!==true)throw new RuntimeException('audit_start failed');
-                $args=['audit_id'=>$audit['audit_id']];
+                $args=['audit_id'=>'${audit_start.result.audit_id}'];
             }else throw new RuntimeException('unreviewed capability');
             $compiled=PRSTUDIO_UC_Enterprise_Workflows::compile($id,[],[$pid=>$args]);
             $step=$compiled['phases'][$ord]??null;
             if(!is_array($step)||$step['execution_contract_id']!==$id.':'.$pid||$step['capability']!==$cap||$step['arguments']!==$args)throw new RuntimeException('selected phase compile mismatch');
+            $flow_steps=[];
+            if($cap==='legacy.data-storage.files-manage.audit-verify'){
+                $flow_steps[]=['capability'=>'legacy.data-storage.files-manage.audit-start',
+                    'arguments'=>['path'=>$rel],'save_as'=>'audit_start'];
+            }
+            $flow_steps[]=$step;
             PRSTUDIO_UC_Execution_Guard::enter(['read_only'=>true]);
-            try{$result=$flow->invoke(null,['steps'=>[$step],'idempotency_key'=>'qa-phase-'.$token,'_r89_phase_offset'=>$ord],$auth);}
+            try{$result=$flow->invoke(null,['steps'=>$flow_steps,'idempotency_key'=>'qa-phase-'.$token,'_r89_phase_offset'=>0],$auth);}
             finally{PRSTUDIO_UC_Execution_Guard::leave();}
-            $row=is_array($result)?($result['results'][0]??[]):[];
-            $execution=($result['ok']??false)===true&&($result['terminal']??false)===true&&($row['ok']??false)===true&&($row['execution_contract_id']??null)===$id.':'.$pid&&($row['phase_id']??null)===$pid&&($row['name']??null)===$cap;
+            $phase_index=count($flow_steps)-1;
+            $row=is_array($result)?($result['results'][$phase_index]??[]):[];
+            $start_row=$cap==='legacy.data-storage.files-manage.audit-verify'&&is_array($result)?($result['results'][0]??[]):[];
+            $started=payload($start_row['result']??[],['audit_id','root','files']);
+            $audit_id=is_array($started)?($started['audit_id']??null):null;
+            $execution=($result['ok']??false)===true&&($result['terminal']??false)===true
+                &&($row['ok']??false)===true&&($row['execution_contract_id']??null)===$id.':'.$pid
+                &&($row['phase_id']??null)===$pid&&($row['name']??null)===$cap
+                &&($cap!=='legacy.data-storage.files-manage.audit-verify'||($start_row['ok']??false)===true);
             $value=$row['result']??[];
             if($cap==='legacy.content-seo.global-search.search-files'){
                 $v=payload($value,['query','matches','next_cursor']);
@@ -90,14 +99,16 @@ try{
                 $oracle=is_array($v)&&$v['content']===$content&&$v['sha256']===$before&&$v['page_sha256']===$before&&$v['complete']===true&&$v['path']===$rel;
             }else{
                 $v=payload($value,['audit_id','added','removed','changed','verified']);
-                $oracle=is_array($v)&&$v['audit_id']===$args['audit_id']&&$v['added']===[]&&$v['removed']===[]&&$v['changed']===[]&&$v['verified']===true;
+                $audit_binding_ok=is_array($v)&&is_string($audit_id)&&$audit_id!==''
+                    &&$v['audit_id']===$audit_id&&$v['added']===[]&&$v['removed']===[]&&$v['changed']===[]&&$v['verified']===true;
+                $oracle=$audit_binding_ok;
             }
-            $err=$execution?null:error_code($result);
+            $err=$execution?null:error_code(['results'=>[$row]]);
         }catch(Throwable $e){$err=get_class($e).': '.$e->getMessage();}
         $unchanged=is_file($file)&&hash_file('sha256',$file)===$before;
         $pass=$execution&&$oracle&&$unchanged;
         if(!$pass)$failed++;
-        echo 'QA_PHASE_PILOT ',json_encode(['key'=>$key,'phase_id'=>$pid,'capability'=>$cap,'definition_sha256'=>$definition,'execution_ok'=>$execution,'independent_oracle_ok'=>$oracle,'no_file_mutation'=>$unchanged,'error'=>$err,'input_sha256'=>hash('sha256',json_encode($args,JSON_THROW_ON_ERROR)),'fixture_sha256'=>$before,'elapsed_ms'=>round(1000*(microtime(true)-$start),3)],JSON_THROW_ON_ERROR),PHP_EOL;
+        echo 'QA_PHASE_PILOT ',json_encode(['key'=>$key,'phase_id'=>$pid,'capability'=>$cap,'definition_sha256'=>$definition,'execution_ok'=>$execution,'independent_oracle_ok'=>$oracle,'no_file_mutation'=>$unchanged,'audit_id'=>$audit_id,'audit_binding_ok'=>$audit_binding_ok,'error'=>$err,'input_sha256'=>hash('sha256',json_encode($args,JSON_THROW_ON_ERROR)),'fixture_sha256'=>$before,'elapsed_ms'=>round(1000*(microtime(true)-$start),3)],JSON_THROW_ON_ERROR),PHP_EOL;
         if(is_file($file))unlink($file);
     }
 }finally{

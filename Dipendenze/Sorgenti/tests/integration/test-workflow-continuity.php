@@ -73,9 +73,11 @@ final class PRSTUDIO_UC_Schema_Validator {
 }
 final class PRSTUDIO_UC_Execution_Gateway {
     public static array $calls = [];
+    public static array $results = [];
     public static function execute(array $request): array {
+        $index=count(self::$calls);
         self::$calls[] = $request + ['guard_read_only'=>PRSTUDIO_UC_Execution_Guard::restricted()];
-        return ['ok'=>true,'status'=>'completed','verified'=>true];
+        return self::$results[$index]??['ok'=>true,'status'=>'completed','verified'=>true];
     }
 }
 $execute = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'execute_flow');
@@ -91,6 +93,18 @@ PRSTUDIO_UC_Execution_Gateway::$calls = [];
 $execute->invoke(null, $common + ['steps'=>[$steps[1]],'_r89_phase_offset'=>1], $actor);
 demand_flow(PRSTUDIO_UC_Execution_Gateway::$calls[0]['idempotency_key'] === $ids[1],
     'resumed phase retains its original identity');
+PRSTUDIO_UC_Execution_Gateway::$calls = [];
+PRSTUDIO_UC_Execution_Gateway::$results = [
+    ['ok'=>true,'status'=>'completed','result'=>['audit_id'=>'generated-audit-id']],
+    ['ok'=>true,'status'=>'completed','verified'=>true],
+];
+$execute->invoke(null,$common+['steps'=>[
+    ['capability'=>'fixture.read','arguments'=>['path'=>'fixture.txt'],'save_as'=>'audit_start'],
+    ['capability'=>'fixture.read','arguments'=>['audit_id'=>'${audit_start.result.audit_id}']],
+]],$actor);
+demand_flow(PRSTUDIO_UC_Execution_Gateway::$calls[1]['arguments']['audit_id']==='generated-audit-id',
+    'a same-flow audit ID is resolved from the actual prior capability result');
+PRSTUDIO_UC_Execution_Gateway::$results = [];
 function r89_test_cas(string $key, array $old, array $new): bool {
     if (($GLOBALS['flow_fixture'][$key] ?? null) !== $old) return false;
     $GLOBALS['flow_fixture'][$key] = $new;

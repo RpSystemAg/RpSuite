@@ -1,7 +1,7 @@
 """Parallel, fail-closed QA campaign on disposable hosted runners.
 
-Scope: exact built plugin, real WP/Woo database, native dispatcher fixtures;
-not production OAuth, personal Chrome, providers, or product certification.
+Scope: exact tracked plugin source copied into an isolated real WP/Woo fixture;
+not package, production OAuth, personal Chrome, providers, or product certification.
 """
 import argparse
 from collections import Counter
@@ -14,6 +14,7 @@ from pathlib import Path, PurePosixPath
 import secrets
 import socket
 import stat
+import shutil
 import subprocess as sp
 import sys
 import threading
@@ -54,7 +55,7 @@ INPUTS = {
         "algorithm": "sha256", "count": 5454,
     },
 }
-SCOPE = "hosted isolated real WP/Woo; native MCP dispatcher synthetic auth; no production or external provider acceptance"
+SCOPE = "hosted isolated real WP/Woo with exact tracked RpSuite source copied into the fixture; native MCP dispatcher synthetic auth; no production, package, or external provider acceptance"
 def require(condition, message):
     if not condition:
         raise ValueError(message)
@@ -63,6 +64,16 @@ def canonical(value):
 def sha(path):
     with path.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
+def source_tree_record(root):
+    root = Path(root).resolve()
+    require(root.is_dir(), "canonical RpSuite source directory is missing")
+    files = []
+    for path in sorted(root.rglob("*")):
+        require(not path.is_symlink(), "symlink in canonical RpSuite source")
+        if path.is_file():
+            files.append({"path":path.relative_to(root).as_posix(),"sha256":sha(path)})
+    require(files, "canonical RpSuite source is empty")
+    return {"files":len(files),"sha256":hashlib.sha256(canonical(files)).hexdigest()}
 def save(path, data):
     with path.open("x", encoding="utf-8") as f:
         json.dump(data, f, indent=2, sort_keys=True)
@@ -124,31 +135,34 @@ def prepare(out):
         fetch(spec["url"], archive)
         count = verify_upstream(archive, checks, kind, spec)
         records[kind] = {"files": count, "sha256": sha(archive), "manifest_sha256": sha(checks)}
-    dist = out / "dist"
-    sp.run([sys.executable, "-B", str(ROOT / "tools/release.py"), "--output", str(dist)], check=True)
-    packages = list(dist.glob("RpSuite-WordPress-*.zip"))
-    require(len(packages) == 1, "unique WordPress package")
-    packages[0].rename(out / "rpsuite.zip")
-    import shutil
-    shutil.rmtree(dist)
-    records["rpsuite"] = {"sha256": sha(out / "rpsuite.zip")}
+    plugin = ROOT / "apps/wordpress/rpsuite-unified-control"
+    records["rpsuite_source"] = {
+        "path":plugin.relative_to(ROOT).as_posix(),
+        **source_tree_record(plugin),
+    }
     save(out / "inputs.json", {"source": head(), "inputs": records, "scope": SCOPE})
     print(json.dumps(records), flush=True)
 def verified_inputs(source):
     receipt = json.loads((source / "inputs.json").read_text(encoding="utf-8"))
     require(receipt["source"] == head() and receipt["scope"] == SCOPE, "input commit or scope mismatch")
-    require(set(receipt["inputs"]) == {"wordpress", "woocommerce", "rpsuite"}, "input identities")
-    for kind, record in receipt["inputs"].items():
+    require(set(receipt["inputs"]) == {"wordpress", "woocommerce", "rpsuite_source"}, "input identities")
+    for kind in INPUTS:
+        record = receipt["inputs"][kind]
         require(sha(source / (kind + ".zip")) == record["sha256"], "artifact hash mismatch: " + kind)
-        if kind in INPUTS:
-            require(sha(source / (kind + ".json")) == record["manifest_sha256"], "manifest artifact mismatch")
-            verify_upstream(source / (kind + ".zip"), source / (kind + ".json"), kind, INPUTS[kind])
+        require(sha(source / (kind + ".json")) == record["manifest_sha256"], "manifest artifact mismatch")
+        verify_upstream(source / (kind + ".zip"), source / (kind + ".json"), kind, INPUTS[kind])
+    plugin = ROOT / "apps/wordpress/rpsuite-unified-control"
+    source_record = receipt["inputs"]["rpsuite_source"]
+    require(source_record["path"] == plugin.relative_to(ROOT).as_posix()
+        and {k:source_record[k] for k in ("files","sha256")} == source_tree_record(plugin),
+        "canonical RpSuite source tree mismatch")
     return receipt
 def wp_setup(source, work):
     wp = work / "wordpress"
     extract(source / "wordpress.zip", "wordpress", wp)
     extract(source / "woocommerce.zip", "woocommerce", wp / "wp-content/plugins/woocommerce")
-    extract(source / "rpsuite.zip", "rpsuite-unified-control", wp / "wp-content/plugins/rpsuite-unified-control")
+    shutil.copytree(ROOT / "apps/wordpress/rpsuite-unified-control",
+        wp / "wp-content/plugins/rpsuite-unified-control")
     config = """<?php
 define('DB_NAME','rpsuite_fixture');
 define('DB_USER','rpsuite_fixture');
@@ -250,7 +264,7 @@ def campaign(source, work, out, group, php):
     work.mkdir(parents=True)
     out.mkdir(parents=True)
     receipt = verified_inputs(source)
-    result = {"source": head(), "group": group, "scope": SCOPE, "input_sha256": sha(source / "inputs.json"), "package_sha256": receipt["inputs"]["rpsuite"]["sha256"], "phases": {}, "status": "BLOCKED"}
+    result = {"source": head(), "group": group, "scope": SCOPE, "input_sha256": sha(source / "inputs.json"), "source_tree_sha256": receipt["inputs"]["rpsuite_source"]["sha256"], "phases": {}, "status": "BLOCKED"}
     def record(label, log, code):
         marks, failed, subjects = observations(log)
         result["phases"][label] = {"exit": code, "log": log.name, "sha256": sha(log), "markers": marks, "failed_observations": failed, "subjects": subjects}
@@ -280,7 +294,7 @@ def campaign(source, work, out, group, php):
             os.environ["RPSUITE_COVERAGE_ROOT"]=str(wp/"wp-content/plugins/rpsuite-unified-control")
             os.environ["RPSUITE_COVERAGE_SOURCE"]=head()
         require(run("bootstrap", work / "bootstrap.php"), "bootstrap failed")
-        require(run("guard", work / "guard.php"), "installed package guard failed")
+        require(run("guard", work / "guard.php"), "installed source guard failed")
         runtime = [json.loads(x[11:]) for x in (out / "guard.log").read_text(encoding="utf-8").splitlines() if x.startswith("QA_RUNTIME ")]
         require(len(runtime) == 1 and runtime[0]["wp"] == WP_VERSION and runtime[0]["woo"] == WOO_VERSION, "runtime version mismatch")
         result["runtime"] = runtime[0]
@@ -390,7 +404,7 @@ def merge(artifacts, output, groups=None):
         try:
             r = json.loads((path/"report.json").read_text(encoding="utf-8"))
             require(r["source"]==head() and r["group"]==group and r["scope"]==SCOPE,"report identity")
-            identities.add((r["input_sha256"],r["package_sha256"]))
+            identities.add((r["input_sha256"],r["source_tree_sha256"]))
             for label,row in r["phases"].items():
                 require(row["log"]==label+".log","log identity")
                 log = path / row["log"]

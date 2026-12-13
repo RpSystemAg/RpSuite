@@ -67,14 +67,18 @@ def main():
             raise ValueError("phase definition mismatch")
         if row["phase_id"]!=expected[key]["phase_id"] or row["capability"]!=expected[key]["name"]:
             raise ValueError("phase identity mismatch")
+        if row["capability"]=="legacy.data-storage.files-manage.audit-verify" and (
+            row.get("audit_binding_ok") is not True or not row.get("audit_id")
+        ):
+            raise ValueError("audit ID was not propagated from audit-start")
         found[key]=row
     if set(found)!=set(expected):raise ValueError("incomplete pilot receipts")
     ok=[v for v in found.values() if v["execution_ok"] and v["independent_oracle_ok"] and v["no_file_mutation"]]
-    report={"source":factory.head(),"package_sha256":receipt["inputs"]["rpsuite"]["sha256"],
+    report={"source":factory.head(),"source_tree_sha256":receipt["inputs"]["rpsuite_source"]["sha256"],
        "plan_sha256":hashlib.sha256(plan.read_bytes()).hexdigest(),"log_sha256":hashlib.sha256(log.read_bytes()).hexdigest(),
        "selected":len(selected),"successful_phase_observations":len(ok),"failed":len(selected)-len(ok),
        "seconds":round(time.monotonic()-started,3),"status":"PILOT_PASS" if len(ok)==len(selected) and cp.returncode==0 else "PILOT_BLOCKED",
-       "scope":"installed real WordPress, actual compiled phase and flow executor; explicit fixture arguments, no full workflow, no official acceptance",
+       "scope":"installed exact tracked source in real isolated WordPress; actual compiled phase and flow executor; audit ID bound from a prior same-flow result, no full workflow, no official acceptance",
        "observations":list(found.values())}
     (a.out/"pilot-report.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
     print(json.dumps({k:v for k,v in report.items() if k!="observations"}))

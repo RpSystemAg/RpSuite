@@ -40,6 +40,19 @@ class FactoryTests(unittest.TestCase):
             self.assertEqual(counts,{"PASS":1,"OBSERVATION":1})
             self.assertEqual(failed,["x"])
             self.assertEqual(subjects,["x"])
+    def test_source_tree_digest_binds_paths_and_content(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)/"plugin"
+            root.mkdir()
+            file=root/"main.php"
+            file.write_text("<?php echo 1;\n")
+            first=q.source_tree_record(root)
+            self.assertEqual(first["files"],1)
+            file.rename(root/"renamed.php")
+            self.assertNotEqual(first["sha256"],q.source_tree_record(root)["sha256"])
+            file=root/"renamed.php"
+            file.write_text("<?php echo 2;\n")
+            self.assertNotEqual(first["sha256"],q.source_tree_record(root)["sha256"])
     def test_merge_requires_every_group_and_exact_phase(self):
         with tempfile.TemporaryDirectory() as d,patch.object(q,"head",return_value="test-commit"):
             base=Path(d)
@@ -52,7 +65,7 @@ class FactoryTests(unittest.TestCase):
                     log=p/(label+".log");log.write_text("PASS oracle\n")
                     counts,failed,subjects=q.observations(log)
                     phases[label]={"exit":0,"log":log.name,"sha256":q.sha(log),"markers":counts,"failed_observations":failed,"subjects":subjects}
-                q.save(p/"report.json",{"source":"test-commit","scope":q.SCOPE,"group":group,"input_sha256":"a","package_sha256":"b","phases":phases,"http_ports_closed":True,"status":"SCOPED_PASS"})
+                q.save(p/"report.json",{"source":"test-commit","scope":q.SCOPE,"group":group,"input_sha256":"a","source_tree_sha256":"b","phases":phases,"http_ports_closed":True,"status":"SCOPED_PASS"})
             self.assertEqual(q.merge(art,base/"good.json"),0)
             p=art/"factory-contacts"/"guard.log"
             p.write_text("PASS altered log\n")
