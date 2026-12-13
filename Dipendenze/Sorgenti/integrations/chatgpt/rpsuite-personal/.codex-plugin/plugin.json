@@ -27,8 +27,7 @@
     "rpconnector",
     "wordpress",
     "woocommerce",
-    "browser",
-    "local-core"
+    "browser"
   ],
   "skills": "./skills"
 }

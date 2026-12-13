@@ -885,7 +885,7 @@ await check('side panel loads without exposing page controls or the origin profi
     for (let i = 0; i < 100 && await evaluate("document.documentElement.dataset.controlsReady") !== 'true'; i++) await wait(100);
     assert.equal(await evaluate("document.documentElement.dataset.controlsReady"), 'true');
     assert.equal(await evaluate("!!document.querySelector('#healthButton,#debugButton,#debugReloadButton,#inspectorButton,#responsiveButton,#siteScanButton,#originProfile')"), false);
-    assert.equal(await evaluate("!!document.querySelector('#localCoreStatus')"), true);
+    assert.equal(await evaluate("!!document.querySelector('#residentBrowserStatus')"), true);
   } finally {
     await send('Target.closeTarget', { targetId: panel.targetId }).catch(() => {});
   }
@@ -968,7 +968,7 @@ if (process.env.RPSUITE_TEST_VISUAL_JPEG === '1') {
     fs.writeFileSync(path.join(scratch, 'mcp-visual-fixture.jpg'), bytes);
   });
 }
-await check('Local Studio runs all page controls remotely on one owned tab with no panel interaction', async () => {
+await check('Browser Studio runs all page controls remotely on one owned tab with no panel interaction', async () => {
   const studio = (operation, payload = {}, selectedTab = null, laneId = 'studio-fixture') =>
     worker.evaluate(({ operation, payload, selectedTab, laneId }) => testEngine.executeStep(
       { arguments: { _prstudio_lane_id: laneId, read_only: true } },

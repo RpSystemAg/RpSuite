@@ -36,7 +36,7 @@ Before WordPress, Chrome or ChatGPT replacement, inventory exact artifacts and i
 
 ## Browser actions across gateway jobs
 
-Select Local Studio diagnostics directly with `prstudio_command` and `read_only:true`. Use `browser.studio.page_health`, `browser.studio.debug_capture`, `browser.studio.inspect_element`, `browser.studio.responsive_matrix` or `browser.studio.site_scan`. Set `args.url` to open a new suite-owned tab or pass `args.tab_id` from this lane. Set `args.reload:true` for debug with reload and `args.query` for element inspection. Retain the returned tab ID and poll the original job through completion. These actions use the extension without opening its panel or changing the profile dropdown. Prefer a suite-owned tab when a personal tab is outside the current lane.
+Select Browser Studio diagnostics directly with `prstudio_command` and `read_only:true`. Use `browser.studio.page_health`, `browser.studio.debug_capture`, `browser.studio.inspect_element`, `browser.studio.responsive_matrix` or `browser.studio.site_scan`. Set `args.url` to open a new suite-owned tab or pass `args.tab_id` from this lane. Set `args.reload:true` for debug with reload and `args.query` for element inspection. Retain the returned tab ID and poll the original job through completion. These actions use the extension without opening its panel or changing the profile dropdown. Prefer a suite-owned tab when a personal tab is outside the current lane.
 
 For repeated browser work use the existing allowed workflow contract. Read its input schema and retain the same extension, tab and OAuth owner across the task.
 

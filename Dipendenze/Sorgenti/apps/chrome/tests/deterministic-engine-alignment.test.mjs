@@ -30,8 +30,8 @@ test('build metadata names CDP as authoritative and unsupported engines are reje
   assert.equal(build.browser_engine_v3?.source_of_truth, 'chrome_debugger_cdp');
   assert.deepEqual(build.browser_engine_v3?.registry_execution_chain, ['browser_extension']);
   assert.equal(build.browser_engine_v3?.registry_browser_action_policy, 'browser_cdp_deterministic');
-  assert.equal(build.browser_local_hardening?.rp_playwright_protocol_v2_primary, false);
-  assert.equal(build.browser_local_hardening?.official_playwright_automatic, false);
+  assert.equal(build.browser_executor_hardening?.rp_playwright_protocol_v2_primary, false);
+  assert.equal(build.browser_executor_hardening?.official_playwright_automatic, false);
   assert.equal(build.official_playwright_optional, false);
   assert.equal(build.playwright_runtime_required, false);
   assert.match(build.locator_semantics, /CDP-first Browser Engine is authoritative/i);

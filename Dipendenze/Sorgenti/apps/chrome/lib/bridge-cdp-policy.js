@@ -1,6 +1,6 @@
 /**
- * M08: authorization boundary for Native Messaging <-> Playwright extension
- * CDP compatibility transport. This is intentionally distinct from the public
+ * M08: authorization boundary for the resident browser executor
+ * and its tab-scoped CDP compatibility operations. This is intentionally distinct from the public
  * raw CDP diagnostic allowlist: typed Playwright actions require tab-scoped
  * Runtime/DOM/Input methods while never granting browser/profile-wide control.
  *
@@ -11,7 +11,7 @@
 // to execute every command added by future Chromium versions. Entries are
 // conservative, tab-targeted operations used by the Playwright compatibility
 // bridge; any unclassified method or top-level parameter fails closed.
-// This is NOT a substitute for a live Chrome/Native Host compatibility test.
+// This is NOT a substitute for a live Chromium integration test.
 const CDP_METHOD_PARAMETERS = Object.freeze({
   'Accessibility.enable': [], 'Accessibility.disable': [],
   'Accessibility.getFullAXTree': ['depth','frameId'],
@@ -455,7 +455,7 @@ export function authorizeBridgeCdpCommand(method, params = {}, context = {}) {
       return deny('bridge_cdp_autoattach_filter_invalid');
     return {ok:true,scope:'bound_child_autoattach'};
   }
-  // The Local Playwright relay must query target identity immediately after
+  // The resident CDP executor must query target identity immediately after
   // debugger.attach. Only the already-owned root tab can be queried; arbitrary
   // targetId parameters could escape to another browser target.
   if (name === 'Target.getTargetInfo') {

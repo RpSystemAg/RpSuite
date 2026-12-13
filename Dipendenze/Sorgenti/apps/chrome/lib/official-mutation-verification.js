@@ -49,7 +49,7 @@ function providerEffect(providerResult = {}) {
     providerResult.postcondition_verified,
   ];
   // Provider-level true is positive application evidence. A bare false is not
-  // necessarily a rejection: older Local Agent builds used false for
+  // necessarily a rejection: historical provider receipts used false for
   // "verification not performed". Treat false as authoritative only when the
   // provider also says an application effect/postcondition was actually
   // observed/checked; otherwise let the Extension perform resident readback.

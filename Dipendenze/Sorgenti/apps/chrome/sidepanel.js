@@ -144,7 +144,7 @@ async function handleCardAction(event) {
 
 $("exportButton").addEventListener("click", async () => {
   const result = await send("local_export_state"); if (!result?.ok) return show(`Errore: ${errText(result)}`, true);
-  downloadJson(`PR-STUDIO-Local-Studio-1.0.0-${Date.now()}.json`, result.export); show("Configurazione locale esportata.");
+  downloadJson(`PR-STUDIO-Browser-Studio-1.0.0-${Date.now()}.json`, result.export); show("Configurazione locale esportata.");
 });
 $("importButton").addEventListener("click", () => $("importFile").click());
 $("importFile").addEventListener("change", async () => {
@@ -211,7 +211,7 @@ $("cancelButton").addEventListener("click", async () => { const result = await s
 async function refreshRemote() {
   try {
     const status = await send("status"); remoteState = status; const paired = Boolean(status?.paired); $("connected").hidden = !paired; const isPaired = Boolean(status?.wordpressPaired); $("wpConnectedState").hidden = !isPaired; $("pairing").hidden = isPaired; if (isPaired) { $("pairCode").value = ""; $("siteUrl").value = ""; } $("forgetButton").hidden = !status?.wordpressPaired; $("pairHeading").textContent = status?.wordpressPaired ? "WordPress associato" : "WordPress (radice identità)";
-    $("localCoreStatus").textContent = "CDP residente";
+    $("residentBrowserStatus").textContent = "CDP residente";
     if (paired) {
       $("deviceId").textContent = status.deviceId || ""; $("site").textContent = status.siteUrl || ""; $("suiteVersion").textContent = status.suiteVersion || ""; $("protocol").textContent = status.protocol || "";
       const chain = status.serverCapabilities;

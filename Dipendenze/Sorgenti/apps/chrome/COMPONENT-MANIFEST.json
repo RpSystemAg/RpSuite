@@ -5,13 +5,13 @@
   "files": [
     {
       "path": "BUILD-INFO.json",
-      "bytes": 2273,
-      "sha256": "d422456d734aa275ff398fddd3503510058171f8e1a84304a5ae5f5e373c7d28"
+      "bytes": 2201,
+      "sha256": "40e44c58688e68e6a42b6cec6bbfe0ce75d63a49eba59e42c6755cf5acdfdbec"
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 28114,
-      "sha256": "b706bbff70d26345fcec52bc2ea69000560764d0eb686e0435514c8b9df008ba"
+      "bytes": 28297,
+      "sha256": "6124e7acc8a6224229290d70b80d5429f4aab869acd05c89f96ab875389844bc"
     },
     {
       "path": "LICENSE",
@@ -35,8 +35,8 @@
     },
     {
       "path": "THIRD-PARTY-NOTICES.md",
-      "bytes": 1891,
-      "sha256": "2c03b4636c1bc4aef2d4ac55e524398210ba2217a085a6b2c454ebb5b0da782c"
+      "bytes": 1870,
+      "sha256": "4946931679f33f6fa0e571a4b401d4254da0f24cd46d5f17daa7659709ef96b9"
     },
     {
       "path": "agent.html",
@@ -51,7 +51,7 @@
     {
       "path": "generated/REGISTRY-AUTHORITY-REPLICA.json",
       "bytes": 337,
-      "sha256": "e14aca9c317f0600cfc6609de3ec8081764468f9d2827ee01548735bb3804930"
+      "sha256": "56a5e08a1b46e8442a2a2c01adecf5c50dd2caee76b22aa4d9205166751cceb2"
     },
     {
       "path": "generated/browser-action-canonical-map.js",
@@ -66,12 +66,12 @@
     {
       "path": "generated/rpsuite-complete-runtime-boot-map.json",
       "bytes": 109336,
-      "sha256": "29510e9517ced0802a6c0f6f05851664a8ecbffa39a6edddca53315fa8b8a7b5"
+      "sha256": "a922c1cfd6c526d6f99b6014784378a65c1cecf64b32df82ae11dfcbf93318b9"
     },
     {
       "path": "generated/rpsuite-complete-runtime-registry.json",
       "bytes": 281514,
-      "sha256": "528dd336a7fa4e43a60cd7cbca4e43de0bd5d198d7885efdfc9956c5aeba6fc7"
+      "sha256": "778f341f3865e0e3a83b3e189baf5699d20acd840adfdd4089942536b60f53b1"
     },
     {
       "path": "generated/rpsuite-contract-index.js",
@@ -155,8 +155,8 @@
     },
     {
       "path": "generated/runtime-registry-v3/catalog/schema_catalog/02.json.gz",
-      "bytes": 7935,
-      "sha256": "cf0e6eecdc2fafa71299d2e156c5ad03909181c6a8e20947455c547c57d60e6f"
+      "bytes": 8216,
+      "sha256": "8d20c18c9bf106b343ef428dd1d6a7ea8189e8fe8ed6f2bd9cc9f60049c97e9f"
     },
     {
       "path": "generated/runtime-registry-v3/catalog/schema_catalog/03.json.gz",
@@ -170,8 +170,8 @@
     },
     {
       "path": "generated/runtime-registry-v3/catalog/schema_catalog/05.json.gz",
-      "bytes": 9423,
-      "sha256": "d5499c3762f19dc785213fd50cc2f08cc89d07458571ebba66b81e47e4a8fc1b"
+      "bytes": 9106,
+      "sha256": "6e6191690a338525ba605149f8b13181b76099690d8438eef702bfc26ffa5b64"
     },
     {
       "path": "generated/runtime-registry-v3/catalog/schema_catalog/06.json.gz",
@@ -490,8 +490,8 @@
     },
     {
       "path": "generated/runtime-registry-v3/detail/mcp_tools_wordpress/01.json.gz",
-      "bytes": 3213,
-      "sha256": "63aeb5f560dca04ee112a72ca74bce0da0155227a8c62aec3c8f3289dbe431a0"
+      "bytes": 3204,
+      "sha256": "6641b970903cf0308b5266ed04e948131756dd6712edb91f305a2a4d89bdf957"
     },
     {
       "path": "generated/runtime-registry-v3/detail/mcp_tools_wordpress/02.json.gz",
@@ -1620,8 +1620,8 @@
     },
     {
       "path": "lib/bridge-cdp-policy.js",
-      "bytes": 30711,
-      "sha256": "b6d95f251f22878e69895b8d9331e435680f46ac4d2a8447e3d7e27d5f96c15e"
+      "bytes": 30706,
+      "sha256": "b8417a335bacdebce31c208582e6016f7e94fabb5f692b88813a7e503e696479"
     },
     {
       "path": "lib/browser-evidence.js",
@@ -1647,6 +1647,11 @@
       "path": "lib/browser-profile-api.js",
       "bytes": 7848,
       "sha256": "6e179948300e899279f5c722c2d85a030e9d60773b8076e78a693e3d979a4c08"
+    },
+    {
+      "path": "lib/browser-studio.js",
+      "bytes": 6407,
+      "sha256": "bf0c14b7079001264f96e53987c52d9d058c324552e27c51b034c590e1b43e85"
     },
     {
       "path": "lib/cdp-dom-primitives.js",
@@ -1739,11 +1744,6 @@
       "sha256": "8a6f703e76c958aff0754e81bba0ced221e6a7a931507604ac728849cf5f549e"
     },
     {
-      "path": "lib/local-studio.js",
-      "bytes": 6397,
-      "sha256": "a6e04f55bcdb8648a7b102bca295af57b9e7e107859f3b1c078a0760b32a6244"
-    },
-    {
       "path": "lib/manual-tab-grant-ui.js",
       "bytes": 416,
       "sha256": "eac35e54455664e36fa257aab9f7474b2493dc471c373de93dccaebe2014601c"
@@ -1785,8 +1785,8 @@
     },
     {
       "path": "lib/official-mutation-verification.js",
-      "bytes": 9176,
-      "sha256": "80a3feedc38ce46be767cf5db2a01a2c8a0410646896065c7a1baeefa0ba94f4"
+      "bytes": 9180,
+      "sha256": "4a8e1b51198747237808e6b3e53addf6b89dbd545c5969daa35c18534fdc8450"
     },
     {
       "path": "lib/origin-safety.js",
@@ -1955,8 +1955,8 @@
     },
     {
       "path": "service-worker.js",
-      "bytes": 774422,
-      "sha256": "e5ce9f4412663d7f67084743b04c8fbf568233f7597634a194c75b522ba45f2e"
+      "bytes": 774466,
+      "sha256": "409dbc90794d83b45ad587667f9e36073f090b38a291dcbafc8b9b8962b1ada0"
     },
     {
       "path": "sidepanel.css",
@@ -1965,13 +1965,13 @@
     },
     {
       "path": "sidepanel.html",
-      "bytes": 7317,
-      "sha256": "4947d1a43c3dd9ad588f1939d103201dbd66edc670ba2f3095b7202f2ebb32bd"
+      "bytes": 7315,
+      "sha256": "c3eb90b480ae7eaafa0aeb2f871fcc64cc7a97ff90b80b591f7e024a2042b2ca"
     },
     {
       "path": "sidepanel.js",
-      "bytes": 20775,
-      "sha256": "9ee33b3a3ac8a997bd966f54bd1070a6d29dbaf1045d99d461c9b718a9e78366"
+      "bytes": 20783,
+      "sha256": "05125fb35e668b760d3b1bf8b13ed6cef02ba87086cf8c6451c0a08f322e3126"
     }
   ],
   "generated_at_utc": "2026-11-25T15:16:18.831811+00:00",
@@ -1983,7 +1983,7 @@
   "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "30a2f1c29abbfa1dc16953ac2e32b2b00dd8b012a91d902e27122fbfeb24d7c4",
+  "tree_digest": "9f3c3f01e5ed493e434b0568d8367246852f06c9170bc6606c3712bc639829a8",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.31",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

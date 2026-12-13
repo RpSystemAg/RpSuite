@@ -360,7 +360,7 @@
           "oracle": "real-isolated-mv3-cdp"
         },
         {
-          "check": "Local Studio runs all page controls remotely on one owned tab with no panel interaction",
+          "check": "Browser Studio runs all page controls remotely on one owned tab with no panel interaction",
           "kind": "system-extra",
           "group": "browser-real",
           "case": "chrome-extended",
