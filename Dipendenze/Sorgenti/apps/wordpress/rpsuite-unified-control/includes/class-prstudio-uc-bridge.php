@@ -188,10 +188,10 @@ final class PRSTUDIO_UC_Bridge {
 		if ( '' !== $requested_device_hint && ! $dispatchable_devices ) {
 			return new WP_Error( 'prstudio_browser_device_unavailable', 'Il device richiesto non è un Browser Executor attivo compatibile con il browser richiesto.', array( 'status'=>409, 'retryable'=>false ) );
 		}
-		// Prefer a live executor when one exists. An offline paired executor is still
-		// a deterministic identity that can be woken through its delegated Local Agent.
+		// Prefer online executors. Tab IDs are local to each browser, so an
+		// ambiguous pool needs an explicit executor before any action is queued.
 		$preferred_devices = $online_devices ?: $dispatchable_devices;
-		if ( $requires_real_browser && '' === $requested_device_hint && 1 < count( $preferred_devices ) ) {
+		if ( '' === $requested_device_hint && 1 < count( $preferred_devices ) ) {
 			return new WP_Error( 'prstudio_browser_executor_ambiguous', 'Più Browser Executor soddisfano la richiesta: specificare device_id/profilo in modo deterministico.', array( 'status'=>409, 'retryable'=>false, 'devices'=>PRSTUDIO_UC_Store::public_devices( $preferred_devices ) ) );
 		}
 		$selected_device = $preferred_devices ? (array) $preferred_devices[0] : null;

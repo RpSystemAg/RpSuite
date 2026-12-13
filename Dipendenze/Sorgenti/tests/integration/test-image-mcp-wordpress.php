@@ -32,6 +32,10 @@ $browserRequest=static function(string $method,string $route,string $key,array $
     $request->set_body_params($body);
     return rest_do_request($request);
 };
+$ambiguous=$invoke('prstudio_command',['operation'=>'browser_screenshot','read_only'=>true,
+    'args'=>['tab_id'=>81,'format'=>'jpeg']],$auth);
+verify_image_wire(($ambiguous['isError']??false)&&($ambiguous['structuredContent']['error']['code']??'')==='prstudio_browser_executor_ambiguous',
+    'a browser-local tab ID cannot select an executor when more than one paired browser is online');
 $submitted=$invoke('prstudio_command',['operation'=>'browser_screenshot','read_only'=>true,
     'args'=>['device_id'=>$device,'tab_id'=>81,'format'=>'jpeg']],$auth);
 $taskId=(string)($submitted['structuredContent']['task_id']??'');
