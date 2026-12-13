@@ -65,7 +65,8 @@
     "MV3 does not open a new chat for blocked work"
   ],
   "pixel": [
-    "offscreen region delivers exact visible pixels and dimensions"
+    "offscreen region delivers exact visible pixels and dimensions",
+    "screenshot comparison measures real viewport changes and rejects another MCP owner"
   ],
   "download": [
     "pause and resume preserve complete binary download and its original handle",
@@ -73,18 +74,28 @@
   ],
   "node-inspection": [
     "live CDP inspection reports exact closed-shadow CSS and listener metadata",
+    "node inspection bounds inline fragments and reads closed-shadow ARIA and native control state",
     "DOM structure reports layout and closed roots, and rejects stale pagination",
     "browser asset inventory verifies same-origin bytes and rendered font usage",
     "annotated screenshot contains live target marks and independently verified PNG pixels",
-    "CDP emits decodable WebP and supports JPEG quality zero"
+    "CDP emits decodable WebP and supports JPEG quality zero",
+    "node inspection reports frame-local CSS coordinates for an out-of-process iframe"
   ],
   "connections": [
     "connection diagnostics count WebSocket and SSE while suppressing payloads"
   ],
   "render-environment": [
     "render overrides validate, affect Chrome media and restore tab state",
+    "trusted-only overrides leave the tab unchanged and obsolete reset markers recover",
+    "network idle waits for a new request to finish and times out while it is pending",
+    "an authorized secondary tab can close without detaching the primary browser target",
+    "browser reload verifies the new document and stop cancels a pending navigation",
+    "browser PDF streams bounded bytes and returns the verified evidence receipt",
     "viewport confirms pixel ratio and orientation and restores the original device state",
-    "runtime sample observes a real main-thread long task and navigation metrics"
+    "runtime sample observes a real main-thread long task and navigation metrics",
+    "container scroll verifies exact offsets without scrolling the viewport",
+    "interaction profiling measures the native action without dispatching it twice",
+    "heap diagnostics observe real retained allocation as aggregate bytes and reject navigation"
   ],
   "screencast": [
     "CDP screencast delivers its last PNG with a verified receipt",

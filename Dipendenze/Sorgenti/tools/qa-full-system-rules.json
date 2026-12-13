@@ -774,6 +774,13 @@
           "group": "browser-real",
           "case": "chrome-extended",
           "oracle": "real-isolated-mv3-pixel"
+        },
+        {
+          "check": "screenshot comparison measures real viewport changes and rejects another MCP owner",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-pixel"
         }
       ]
     },
@@ -786,6 +793,180 @@
           "group": "browser-real",
           "case": "chrome-extended",
           "oracle": "real-isolated-mv3-download"
+        },
+        {
+          "check": "tab-correlated download reaches completion without a native follow-up",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-download"
+        }
+      ]
+    },
+    "interface:chrome-node-inspection-fixture": {
+      "scope": "real isolated Chromium instrumented MV3, synthetic local peer; native host and actual ChatGPT not exercised",
+      "proofs": [
+        {
+          "check": "live CDP inspection reports exact closed-shadow CSS and listener metadata",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-node-inspection"
+        },
+        {
+          "check": "node inspection bounds inline fragments and reads closed-shadow ARIA and native control state",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-node-inspection"
+        },
+        {
+          "check": "DOM structure reports layout and closed roots, and rejects stale pagination",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-node-inspection"
+        },
+        {
+          "check": "browser asset inventory verifies same-origin bytes and rendered font usage",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-node-inspection"
+        },
+        {
+          "check": "annotated screenshot contains live target marks and independently verified PNG pixels",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-node-inspection"
+        },
+        {
+          "check": "CDP emits decodable WebP and supports JPEG quality zero",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-node-inspection"
+        },
+        {
+          "check": "node inspection reports frame-local CSS coordinates for an out-of-process iframe",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-node-inspection"
+        }
+      ]
+    },
+    "interface:chrome-connections-fixture": {
+      "scope": "real isolated Chromium instrumented MV3, synthetic local peer; native host and actual ChatGPT not exercised",
+      "proofs": [
+        {
+          "check": "connection diagnostics count WebSocket and SSE while suppressing payloads",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-connections"
+        }
+      ]
+    },
+    "interface:chrome-render-environment-fixture": {
+      "scope": "real isolated Chromium instrumented MV3, synthetic local peer; native host and actual ChatGPT not exercised",
+      "proofs": [
+        {
+          "check": "render overrides validate, affect Chrome media and restore tab state",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-render-environment"
+        },
+        {
+          "check": "trusted-only overrides leave the tab unchanged and obsolete reset markers recover",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-render-environment"
+        },
+        {
+          "check": "network idle waits for a new request to finish and times out while it is pending",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-render-environment"
+        },
+        {
+          "check": "an authorized secondary tab can close without detaching the primary browser target",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-render-environment"
+        },
+        {
+          "check": "browser reload verifies the new document and stop cancels a pending navigation",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-render-environment"
+        },
+        {
+          "check": "browser PDF streams bounded bytes and returns the verified evidence receipt",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-render-environment"
+        },
+        {
+          "check": "viewport confirms pixel ratio and orientation and restores the original device state",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-render-environment"
+        },
+        {
+          "check": "runtime sample observes a real main-thread long task and navigation metrics",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-render-environment"
+        },
+        {
+          "check": "container scroll verifies exact offsets without scrolling the viewport",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-render-environment"
+        },
+        {
+          "check": "interaction profiling measures the native action without dispatching it twice",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-render-environment"
+        },
+        {
+          "check": "heap diagnostics observe real retained allocation as aggregate bytes and reject navigation",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-render-environment"
+        }
+      ]
+    },
+    "interface:chrome-screencast-fixture": {
+      "scope": "real isolated Chromium instrumented MV3, synthetic local peer; native host and actual ChatGPT not exercised",
+      "proofs": [
+        {
+          "check": "CDP screencast delivers its last PNG with a verified receipt",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-screencast"
+        },
+        {
+          "check": "screencast interrupted by a top-level origin change cannot upload after returning",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-screencast"
         }
       ]
     },
