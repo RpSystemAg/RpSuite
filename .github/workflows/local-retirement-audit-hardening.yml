@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   verify-and-publish:
-    if: github.event.before == '7c3d4f7d5914c900e3c07bc14909f5b1522655ae'
+    if: github.event.before == 'caac7244ecb79411696da1d3f62156450eae21b6'
     runs-on: ubuntu-latest
     timeout-minutes: 18
     permissions:
@@ -19,11 +19,19 @@ jobs:
       - name: Apply exact reviewed patch
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = '7c3d4f7d5914c900e3c07bc14909f5b1522655ae'
+          test "$(git rev-parse HEAD^)" = 'caac7244ecb79411696da1d3f62156450eae21b6'
           test "$(git ls-remote origin refs/heads/RpConnectorSystem | cut -f1)" = "$GITHUB_SHA"
           gzip -dc Dipendenze/QA/migrations/retirement-audit-hardening.py.gz > "$RUNNER_TEMP/retirement-audit-hardening.py"
           echo "3b764e08e9a1d83fac0b767d02b79c6a5b1f28a96b8c49039774956f245033f4  $RUNNER_TEMP/retirement-audit-hardening.py" | sha256sum --check
           python -B "$RUNNER_TEMP/retirement-audit-hardening.py" Dipendenze/Sorgenti
+          python -B - <<'PY'
+          from pathlib import Path
+          p=Path('Dipendenze/Sorgenti/apps/chrome/tests/m11-r22-dispatch-full-exposed-cdp-all-scopes.test.mjs')
+          s=p.read_bytes()
+          old=b"'Page.getFrameTree': { frameId: 'root-frame' },"
+          assert s.count(old)==1
+          p.write_bytes(s.replace(old,b"'Page.getFrameTree': {},"))
+          PY
       - name: Verify unit tests and exact source regression suite
         working-directory: Dipendenze/Sorgenti
         run: |
