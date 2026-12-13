@@ -1,0 +1,46 @@
+name: Reconstruct retained portable browser archive
+on:
+  push:
+    branches: [RpConnectorSystem]
+    paths:
+      - '.github/workflows/prepare-portable-browser-restoration.yml'
+permissions:
+  contents: read
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/RpConnectorSystem'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify the canonical browser tree and stage only the portable archive blob
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -B - <<'PY'
+          import base64, hashlib, json, os, subprocess as sp, sys, tempfile
+          from pathlib import Path
+          from zipfile import ZipFile
+          sys.path.insert(0,'Dipendenze/Sorgenti/tools')
+          from release import load_component, ROOT, write_archive
+          files,v=load_component(ROOT/'apps/chrome','COMPONENT-MANIFEST.json',is_chrome=True)
+          actual={p.relative_to('BrowserExtension').as_posix():p.read_bytes() for p in Path('BrowserExtension').rglob('*') if p.is_file()}
+          assert actual==files
+          with ZipFile(f'Dipendenze/RpSuite-Chrome-WebStore-{v}.zip') as z:
+              assert z.testzip() is None
+              assert len(z.namelist())==len(files)
+              assert all(z.read(n)==d for n,d in files.items())
+          expected={'BrowserExtension/'+n:d for n,d in files.items()}
+          with tempfile.TemporaryDirectory() as tmp:
+              path=Path(tmp)/f'RpSuite-Chrome-{v}.zip'
+              write_archive(path,expected)
+              data=path.read_bytes()
+              gitsha=hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()
+              response=json.loads(sp.check_output(['gh','api','--method','POST',f"repos/{os.environ['GITHUB_REPOSITORY']}/git/blobs",'--input','-'],input=json.dumps({'content':base64.b64encode(data).decode(),'encoding':'base64'}).encode()))
+              assert response['sha']==gitsha
+              print('PORTABLE_BROWSER_OBJECT='+json.dumps({'path':'Dipendenze/'+path.name,'blob':gitsha,'sha256':hashlib.sha256(data).hexdigest(),'bytes':len(data),'members':len(expected),'source':os.environ['GITHUB_SHA'],'release_status':'BLOCKED'}),flush=True)
+          PY
