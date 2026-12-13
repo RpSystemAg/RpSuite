@@ -1757,7 +1757,10 @@ final class PRSTUDIO_UC_MCP_V5 {
         $tools[]=self::tool('browser_navigate','Navigate browser','Navigate one owned tab to an exact URL. When more than one tab is open, pass tab_id explicitly so the intended tab is unambiguous.',self::obj(array_merge($tab,array('url'=>self::str('Absolute URL.'),'wait_until'=>self::str('complete, interactive or none.'))),array('url')),self::annotations(false,false,false,true));
         $tools[]=self::tool('browser_back','Browser back','Use this to go back in the current/selected tab.',self::obj($tab),self::annotations(false,false,false,true));
         $tools[]=self::tool('browser_forward','Browser forward','Use this to go forward in the current/selected tab.',self::obj($tab),self::annotations(false,false,false,true));
-        $tools[]=self::tool('browser_reload','Reload browser tab','Use this to reload the selected Browser tab.',self::obj($tab),self::annotations(false,false,false,true));
+        $tools[]=self::tool('browser_reload','Reload or stop the browser tab','Reload the authorized tab and verify the replacement document, or stop an active load and check tab state.',self::obj(array_merge($tab,array(
+            'action'=>self::str('reload or stop. Default reload.',array('enum'=>array('reload','stop'))),
+            'ignore_cache'=>self::bool('Bypass the cache for reload.')
+        ))),self::annotations(false,false,false,true));
         $tools[]=self::tool('browser_wait','Wait in browser','Wait for a selector, URL or load state without re-navigating.',self::obj(array_merge($selector,array(
             'mode'=>self::str('selector, url or load.',array('enum'=>array('selector','url','load'))),'url'=>self::str('Expected URL/pattern.'),
             'state'=>self::str('With mode=load use interactive, complete or network_idle. The latter watches same-origin requests newly seen on the main target.'),

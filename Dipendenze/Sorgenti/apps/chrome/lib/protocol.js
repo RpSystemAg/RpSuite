@@ -641,7 +641,7 @@ export function actionToSteps(action, args = {}) {
     playwright_release_lane_tabs: [{ type: "release_lane_tabs", laneId: args._prstudio_lane_id || args.lane_id || "" }],
     local_studio_run: [{ type: "local_studio", tabId: tabArg(args), operation: args.operation || "status", payload: args.payload || args, laneId: args._prstudio_lane_id || args.lane_id || "" }],
     playwright_goto: [{ type: "navigate", tabId: tabArg(args), url: args.url, expectedOrigin: args.expected_origin || "", waitUntil: args.wait_until || "interactive" }],
-    playwright_reload: [{ type: "reload", tabId: tabArg(args) }],
+    playwright_reload: [{ type: "reload", tabId: tabArg(args), action: args.action ?? "reload", ignoreCache: args.ignore_cache === true }],
     playwright_go_back: [{ type: "history", direction: "back", tabId: tabArg(args) }],
     playwright_go_forward: [{ type: "history", direction: "forward", tabId: tabArg(args) }],
     playwright_wait_for_load_state: [{ type: "wait_load", tabId: tabArg(args), state: args.state || args.load_state || "complete",

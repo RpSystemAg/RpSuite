@@ -52,6 +52,7 @@ Use these operations with prstudio_command.
 | browser_render_environment | tab_id, temporary overrides and optional capture=true |
 | browser_scroll | mode=container, exact CSS selector in the main document, and scroll_top and/or scroll_left in CSS pixels |
 | browser_wait | mode=load, state=network_idle, optional quiet_ms from 250 to 3000 and a longer timeout_ms |
+| browser_reload | action=reload with optional ignore_cache=true, or action=stop to interrupt an active load |
 | browser_inspect_pseudo_state | tab_id, target_ref or selector, and pseudo_states |
 | browser_video / browser_trace | tab_id and action=start or stop. On stop, retain the original session_id when supplied. |
 | browser_pdf | tab_id, optional landscape, scale, margins in inches, plain text header/footer and max_pages from 1 to 50. Default prints up to 20 pages. |

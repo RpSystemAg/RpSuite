@@ -829,6 +829,8 @@ chrome.debugger.onDetach.addListener(async (source, reason) => {
   interruptScreencast(source.tabId, "debugger_detached");
   const connectionObservation = connectionObservations.get(Number(source.tabId));
   if (connectionObservation) connectionObservation.interrupted = true;
+  const idleObserver = networkIdleObservers.get(Number(source.tabId));
+  if (idleObserver) idleObserver.interrupted = true;
   semanticObservationLedger.invalidate(Number(source.tabId || 0));
   debuggerProtocolByTab.delete(Number(source.tabId || 0));
   pendingBrowserDialogs.delete(Number(source.tabId || 0));
@@ -4011,9 +4013,7 @@ async function executeStep(state, step) {
     }
     case "reload": {
       const tabId = await resolveTabId(state, step);
-      await chrome.tabs.reload(tabId);
-      await waitForTab(tabId, "interactive", 45000);
-      return { tabId, reloaded: true };
+      return reloadOrStopOwnedTab(tabId, step);
     }
     case "profile_history":
     case "profile_bookmarks":
@@ -8729,6 +8729,44 @@ async function observePerformanceRuntime(tabId, sampleMs = 600) {
     counters: observed(PERFORMANCE_COUNT_METRICS), heapBytes: observed(PERFORMANCE_HEAP_METRICS), durationDeltasMs };
 }
 
+async function reloadOrStopOwnedTab(tabId, { action = "reload", ignoreCache = false } = {}) {
+  if (!["reload", "stop"].includes(action) || (action === "stop" && ignoreCache)) {
+    throw codedError("browser_reload_options_invalid", "Choose reload with optional cache bypass, or stop.", { preDispatch: true, executed: false });
+  }
+  const initial = await chrome.tabs.get(tabId);
+  if (action === "stop") {
+    if (initial.status === "complete" && !initial.pendingUrl) {
+      return { tabId, action, alreadySettled: true, applicationAccepted: true, verificationStrength: "tab_load_state" };
+    }
+    await cdp(tabId, "Page.stopLoading", {});
+    await waitForTab(tabId, "complete", 10000);
+    const after = await chrome.tabs.get(tabId);
+    return { tabId, action, stopped: after.status === "complete" && !after.pendingUrl,
+      applicationAccepted: after.status === "complete" && !after.pendingUrl, verificationStrength: "tab_load_state" };
+  }
+
+  const before = await currentCdpDocumentIdentity(tabId);
+  if (!before.loaderId || !/^https?:/i.test(before.url) || initial.pendingUrl) {
+    throw codedError("browser_reload_document_unavailable", "Wait for an unambiguous active document before reloading.", { preDispatch: true, executed: false });
+  }
+  await cdp(tabId, "Page.reload", { loaderId: before.loaderId, ignoreCache });
+  const deadlineAt = Date.now() + 15000;
+  while (Date.now() < deadlineAt) {
+    throwIfTaskAborted();
+    const after = await currentCdpDocumentIdentity(tabId);
+    if (after.loaderId && after.loaderId !== before.loaderId) {
+      await waitForTab(tabId, "interactive", Math.max(1, deadlineAt - Date.now()));
+      const live = await currentCdpDocumentIdentity(tabId);
+      const verified = live.loaderId === after.loaderId && urlMatches(live.url, before.url);
+      return { tabId, action, reloaded: true, cacheBypassed: ignoreCache, url: live.url,
+        applicationAccepted: verified, verificationStrength: "committed_document_identity" };
+    }
+    await abortableSleep(100,taskAbortController?.signal);
+  }
+  throw codedError("browser_reload_effect_unverified", "The reload was sent and the replacement document was not observed.",
+    { readback_required_before_retry: true, do_not_repeat_mutation: true });
+}
+
 async function waitForObservedNetworkIdle(tabId, { timeoutMs = 30000, quietMs = 500 } = {}) {
   if (!Number.isInteger(quietMs) || quietMs < 250 || quietMs > 3000 || timeoutMs <= quietMs) {
     throw codedError("network_idle_budget_invalid", "Choose a quiet window from 250 to 3000 ms and a longer timeout.");
@@ -8741,6 +8779,7 @@ async function waitForObservedNetworkIdle(tabId, { timeoutMs = 30000, quietMs = 
   let observedRequests = 0;
   let lastActivity = performance.now();
   const observer = {
+    interrupted: false,
     record(method, params) {
       const id = params?.requestId;
       if (!id) return;
@@ -8769,13 +8808,14 @@ async function waitForObservedNetworkIdle(tabId, { timeoutMs = 30000, quietMs = 
     lastActivity = performance.now();
     while (performance.now() - started < timeoutMs) {
       throwIfTaskAborted();
+      if (observer.interrupted) throw codedError("network_idle_debugger_detached", "The debugger detached during the network wait.");
       if (overflow) throw codedError("network_idle_observation_limit", "The observed request count exceeded the concurrency limit.");
       if (!requests.size && performance.now() - lastActivity >= quietMs) {
         if ((await currentCdpDocumentIdentity(tabId)).documentKey !== identity.documentKey || (await currentTabOrigin(tabId)).origin !== origin) {
           throw codedError("network_idle_document_changed", "The controlled document changed during the network wait.");
         }
         if (performance.now() - started >= timeoutMs) break;
-        if (!requests.size && performance.now() - lastActivity >= quietMs && !overflow) {
+        if (!requests.size && performance.now() - lastActivity >= quietMs && !overflow && !observer.interrupted) {
           return { tabId, state: "network_idle", observedRequests, quietMs,
             elapsedMs: Math.round(performance.now() - started), coverage: "same_origin_main_target_since_subscription", verified: true };
         }

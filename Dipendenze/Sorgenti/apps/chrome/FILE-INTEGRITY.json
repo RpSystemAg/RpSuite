@@ -12,7 +12,7 @@
     },
     "COMPONENT-MANIFEST.json": {
       "size": 77656,
-      "sha256": "a7c6246c1f6d24494e5bdead025d44ae70a4a827bf7533be955db322d80004e3"
+      "sha256": "edda4605fdedb829a3d7c2fa0f2e436593a8a42e624430ec3d1e16c4a3df2ae2"
     },
     "LICENSE": {
       "size": 1077,
@@ -1519,16 +1519,16 @@
       "sha256": "1871fc2671b713598d18ef1356d733dd1629870cfb6ccd28f5b7a3c149c57f86"
     },
     "lib/policy.js": {
-      "size": 11573,
-      "sha256": "4e184a485bf8d8380e8229c92427e2c49424159f0ddab2a8ee93b3f6ff250fa3"
+      "size": 11610,
+      "sha256": "950d663a81b91125fe75488230eaaeba61cefb6ec09d1c18f2ad6dd716ad2600"
     },
     "lib/poll-liveness.js": {
       "size": 4379,
       "sha256": "efc400d092cdbbcda58088468d18f93c0db7c4828eefa16cec68651217ab546d"
     },
     "lib/protocol.js": {
-      "size": 47819,
-      "sha256": "e9a00cbd4641d1b009883891b6868f5752df858e6597a2fc852e12476ea02e01"
+      "size": 47893,
+      "sha256": "c9a77918ba94fea8375ebf71d96acaedd427d649cb303032e7415f4ac32f9b06"
     },
     "lib/reconnect-backoff.js": {
       "size": 2666,
@@ -1639,8 +1639,8 @@
       "sha256": "5cf0fac76e0d5e7dbafddd826af0c7d44ae60232aedc32e766f660b208be2f0a"
     },
     "service-worker.js": {
-      "size": 772034,
-      "sha256": "6a2a161326bfe349d31b709f0680fcfb0ac722ad4e2d4c3ea31c0ff50a4e6553"
+      "size": 774512,
+      "sha256": "5632ab23052125bcf14611346561d14de9f0e4a6cb7ed1bbecab15654bf2b424"
     },
     "sidepanel.css": {
       "size": 3583,

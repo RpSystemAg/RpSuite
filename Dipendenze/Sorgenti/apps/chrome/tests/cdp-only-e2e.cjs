@@ -441,6 +441,43 @@ if (environmentOnly) await check('network idle waits for a new request to finish
   await request('/fixture-slow-deadline',180);
   await assert.rejects(limited, /requests did not settle/);
 });
+if (environmentOnly) await check('an authorized secondary tab can close without detaching the primary browser target', async () => {
+  const second=await ctx.newPage();
+  await second.goto(new URL('/frame',url).href);
+  const views=await worker.evaluate(async ({primary,secondary})=>{
+    await testEngine.registerOwnedTab(secondary);
+    const snapshot=id=>testEngine.runDomAction(id,'dom_snapshot',{selector:'body'});
+    return Promise.all([snapshot(primary),snapshot(secondary)]);
+  },{primary:tabId,secondary:second.id});
+  assert.equal(views[0].tabId,tabId);
+  assert.equal(views[1].tabId,second.id);
+  assert.match(JSON.stringify(views[1]),/Frame control/);
+  await worker.evaluate(async id=>chrome.tabs.remove(id),second.id);
+  const after=await worker.evaluate(id=>testEngine.runDomAction(id,'dom_snapshot',{selector:'h1'}),tabId);
+  assert.equal(after.tabId,tabId);
+});
+if (environmentOnly) await check('browser reload verifies the new document and stop cancels a pending navigation', async () => {
+  const control = args => worker.evaluate(({tabId,args})=>{
+    const options={tab_id:tabId,...args};
+    const [step]=testEngine.actionToSteps('playwright_reload',options);
+    return testEngine.executeStepWithRetry({tabId,arguments:options,taskId:'navigation-control-fixture'},step);
+  },{tabId,args});
+  await page.evaluate(()=>{window.reloadFixtureState='before';});
+  const reloaded=await control({ignore_cache:true});
+  assert.equal(reloaded.cacheBypassed,true);
+  assert.equal(reloaded.applicationAccepted,true,JSON.stringify(reloaded));
+  assert.equal(await page.evaluate(()=>typeof window.reloadFixtureState),'undefined');
+  await assert.rejects(control({action:'stop',ignore_cache:true}), /Choose reload/);
+  assert.equal((await control({action:'stop'})).alreadySettled,true);
+  await page.evaluate(()=>setTimeout(()=>location.assign('/fixture-slow-deadline'),20));
+  for (let attempt=0;attempt<30;attempt++) {
+    if (await worker.evaluate(async id=>(await chrome.tabs.get(id)).status==='loading',tabId)) break;
+    await wait(35);
+  }
+  const stopped=await control({action:'stop'});
+  assert.equal(stopped.stopped,true,JSON.stringify(stopped));
+  assert.equal(await page.evaluate(()=>location.pathname),'/');
+});
 if (environmentOnly) await check('browser PDF streams bounded bytes and returns the verified evidence receipt', async () => {
   const origin = new URL(url).origin;
   await worker.evaluate(origin => chrome.storage.local.set({prstudioConfig:{apiBase:origin,siteUrl:origin,deviceKey:'fixture'}}),origin);
