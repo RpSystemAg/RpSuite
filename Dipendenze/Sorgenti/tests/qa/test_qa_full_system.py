@@ -32,6 +32,16 @@ class FullSystemTests(unittest.TestCase):
             self.assertNotIn('interface:'+retired,keys)
         self.assertIn('interface:release-installation',keys)
         self.assertIn('interface:connector-skills',keys)
+    def test_chrome_fixture_proofs_cover_every_reviewed_scenario(self):
+        from qa_chrome_extended import names, INTERFACES
+        rules = q.reviewed_rules()
+        for mode, checks in names().items():
+            with self.subTest(mode=mode):
+                proofs = rules['interface:'+INTERFACES[mode]]['proofs']
+                self.assertEqual([p['check'] for p in proofs], checks)
+                for proof in proofs:
+                    self.assertEqual(proof, dict(check=proof['check'], kind='system-extra',
+                        group='browser-real', case='chrome-extended', oracle='real-isolated-mv3-'+mode))
     def test_lcov_union_keeps_missed_lines_branches_and_functions(self):
         with tempfile.TemporaryDirectory() as temp:
             path=Path(temp)/'test.info'
