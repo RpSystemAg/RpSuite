@@ -70,10 +70,15 @@ def verify_layout(directory):
         if findings:
             raise ValueError(f"Retired runtime in BrowserExtension: {findings[:5]}")
     dependencies = root / "Dipendenze"
+    chrome_archives = list(dependencies.glob("RpSuite-Chrome-[0-9]*.zip"))
     store_archives = list(dependencies.glob(f"{CHROME_STORE_PREFIX}*.zip"))
+    expected_chrome = dependencies / f"RpSuite-Chrome-{version}.zip"
     expected_store = dependencies / f"{CHROME_STORE_PREFIX}{version}.zip"
+    if chrome_archives != [expected_chrome]:
+        raise ValueError("Expected one exact-version Chrome package")
     if store_archives != [expected_store]:
         raise ValueError("Expected one exact-version Chrome Web Store package")
+    verify_archive(expected_chrome, {"BrowserExtension/" + name: data for name, data in chrome.items()})
     verify_archive(expected_store, chrome)
     verify_archive(root / "RpSuite-WordPress.zip",
                    {"rpsuite-unified-control/" + name: data for name, data in wp.items()})
