@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/qa-phase-pilot.yml'
       - 'Dipendenze/QA/control/phase_pilot.*'
+      - 'Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-mcp-v5.php'
 permissions:
   contents: read
 jobs:

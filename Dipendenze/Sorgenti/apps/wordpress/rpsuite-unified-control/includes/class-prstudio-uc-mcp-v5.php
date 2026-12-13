@@ -2245,6 +2245,71 @@ final class PRSTUDIO_UC_MCP_V5 {
         if(is_array($value['data']??null)&&self::flow_result_has_evidence($value['data']))return true;
         return false;
     }
+    /** Evidence from the exact trusted native read result, never from an arbitrary verified flag.
+     * These narrow adapters attest a read observation, not a workflow's business outcome. */
+    private static function flow_native_read_evidence(array $step,$value): bool {
+        if(($step['kind']??'')!=='capability'||($step['write']??null)!==false||($step['read_only']??null)!==true||!is_array($value))return false;
+        $targets=array(
+            'legacy.data-storage.files-manage.read'=>array('/files-manage','read'),
+            'legacy.content-seo.global-search.search-files'=>array('/global-search','search_files'),
+            'legacy.data-storage.files-manage.audit-verify'=>array('/files-manage','audit_verify'),
+        );
+        $target=$targets[$step['name']??'']??null;
+        if(!$target||($value['ok']??null)!==true||($value['terminal']??null)!==true||($value['status']??'')!=='completed'||($value['fast_path']??null)!==true||($value['verification']['ok']??null)!==true)return false;
+        $receipt=$value['result']??null;
+        if(!is_array($receipt)||($receipt['route']??'')!==$target[0]||($receipt['action']??'')!==$target[1]||
+           !in_array($receipt['provider']??'',array('wordpress_native','prstudio_complete_native'),true)||
+           ($receipt['executed']??null)!==true||($receipt['mutated']??null)!==false||($receipt['verified']??null)!==true||
+           ($receipt['verification_receipt']['ok']??null)!==true)return false;
+        $data=$receipt['result']??null;$args=$step['arguments']??null;
+        if(!is_array($data)||!is_array($args))return false;
+        foreach(array($value,$receipt,$data) as $node){
+            foreach(array('dry_run','simulation','degraded','continuation_required','client_continuation','error') as $flag){
+                if(!empty($node[$flag]))return false;
+            }
+        }
+        if($target[1]==='audit_verify'){
+            $control=$data['_control_outcome']??array();
+            return ($receipt['provider']??'')==='prstudio_complete_native'
+                && is_string($args['audit_id']??null)&&$args['audit_id']!==''&&($data['audit_id']??null)===$args['audit_id']
+                && ($data['verified']??null)===true&&($data['added']??null)===array()
+                && ($data['removed']??null)===array()&&($data['changed']??null)===array()
+                && ($control['executed']??null)===true&&($control['mutated']??null)===false
+                && ($control['verified']??null)===true&&($control['reason']??'')==='file_audit_verify';
+        }
+        // Deliberately fail closed for paged, redacted, aliased or inconsistent reads.
+        // For search, independently derive every match from a full single-file read.
+        $path=$args['path']??null;
+        if(!is_string($path)||$path===''||!class_exists('WPAIB_Files'))return false;
+        try{
+            $page=$target[1]==='read'?$data:WPAIB_Files::read_file($path,0,98304);
+            if(!is_array($page)||($page['path']??null)!==$path||($page['complete']??null)!==true||
+               ($page['consistent']??null)!==true||($page['redacted']??null)!==false||($page['encoding']??null)!=='utf-8'||
+               ($page['offset']??null)!==0||!is_string($page['content']??null))return false;
+            $content=$page['content'];$digest=hash('sha256',$content);
+            if(($page['size']??null)!==strlen($content)||($page['bytes']??null)!==strlen($content)||
+               ($page['sha256']??null)!==$digest||($page['page_sha256']??null)!==$digest||($page['delivered_sha256']??null)!==$digest)return false;
+            $actual=WPAIB_Files::hash_path($path);
+            if(!is_array($actual)||($actual['path']??null)!==$path||($actual['sha256']??null)!==$digest||($actual['is_link']??null)!==false)return false;
+            if($target[1]==='read'){
+                return (int)($args['offset']??0)===0&&($args['length']??strlen($content))>=strlen($content);
+            }
+            $query=$args['search']??null;$limit=$args['limit']??100;
+            if(!is_string($query)||trim($query)===''||($data['query']??null)!==trim($query)||
+               !array_key_exists('next_cursor',$data)||$data['next_cursor']!==null||!is_array($data['matches']??null)||
+               !is_int($limit)||$limit<1||(int)($args['cursor']??0)!==0)return false;
+            // Accept only an explicitly allowed extension and complete, bounded search.
+            $extensions=$args['extensions']??array();$ext=strtolower(pathinfo($path,PATHINFO_EXTENSION));
+            if(!is_array($extensions)||!in_array($ext,$extensions,true))return false;
+            $expected=array();$query=trim($query);
+            foreach(explode("\n",$content) as $i=>$line){
+                if(stripos($line,$query)===false)continue;
+                $expected[]=array('path'=>$path,'line'=>$i+1,'excerpt'=>trim(function_exists('mb_substr')?mb_substr($line,0,500):substr($line,0,500)));
+            }
+            return count($expected)<min(300,$limit)&&$expected===$data['matches'];
+        }catch(Throwable $e){return false;}
+    }
+
     private static function flow_retryable($value): bool {
         if(is_wp_error($value)){
             $data=(array)$value->get_error_data();if(!empty($data['retryable']))return true;
@@ -2343,7 +2408,7 @@ final class PRSTUDIO_UC_MCP_V5 {
         elseif($ok&&$status&&$allowed&&!in_array($status,$allowed,true)){$ok=false;$reason='unexpected_status:'.$status;}
         $timeout=(array)($step['timeout']??array());$seconds=max(0,(int)($timeout['seconds']??0));if($ok&&$seconds>0&&!empty($timeout['hard'])&&$elapsed>$seconds){$ok=false;$reason='hard_timeout_exceeded';}
         $evidence_required=!empty($step['evidence_required'])||!empty($success['evidence_required'])||false!==stripos((string)($step['success_condition']??''),'evidence');
-        $has_evidence=self::flow_result_has_evidence($value);if($ok&&$evidence_required&&!$has_evidence){$ok=false;$reason='required_evidence_missing';}
+        $has_evidence=self::flow_result_has_evidence($value);if($ok&&$evidence_required&&!$has_evidence)$has_evidence=self::flow_native_read_evidence($step,$value);if($ok&&$evidence_required&&!$has_evidence){$ok=false;$reason='required_evidence_missing';}
         $fallback_status=$ok?($evidence_required?'completed_verified':'completed'):'failed';
         return array('ok'=>$ok,'status'=>$status?:$fallback_status,'reason'=>$reason,'evidence_required'=>$evidence_required,'evidence_present'=>$has_evidence,'elapsed_seconds'=>round($elapsed,4));
     }
@@ -2417,7 +2482,8 @@ final class PRSTUDIO_UC_MCP_V5 {
                     if (!empty($transport['lane_token'])) $req['lane_token'] = (string)$transport['lane_token'];
                     $value = PRSTUDIO_UC_Execution_Gateway::execute($req);
                 }
-                $outcome=self::flow_phase_outcome($step,$value,microtime(true)-$attempt_started);
+                $evidence_step=$step;if($step['kind']==='capability')$evidence_step['arguments']=$capability_args;
+                $outcome=self::flow_phase_outcome($evidence_step,$value,microtime(true)-$attempt_started);
                 if(!empty($outcome['ok'])||!empty($outcome['pending']))break;
                 $error_data=is_wp_error($value)?(array)$value->get_error_data():(array)($value['error']['details']??array());
                 $safe_replay=empty($step['write'])||true===($error_data['pre_dispatch']??false);

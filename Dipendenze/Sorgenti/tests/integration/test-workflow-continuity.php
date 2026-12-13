@@ -132,3 +132,46 @@ $public = PRSTUDIO_UC_Outcome::normalize(PRSTUDIO_UC_Turn::normalize($completed,
 demand_flow($public['status'] === 'completed' && $public['verified'] === true
     && $public['result']['business_outcome_verified'] === false,
     'verified resumed phases settle the public job without claiming the business outcome');
+
+/* Native evidence contract: a successful read must bind exact arguments and bytes.
+ * Stub only this unit boundary; hosted pilot runs real WordPress and actual files. */
+final class WPAIB_Files {
+    public static array $fixture=[];
+    public static function read_file($p,$o,$l){return self::$fixture;}
+    public static function hash_path($p){return ['path'=>$p,'sha256'=>self::$fixture['sha256'],'is_link'=>false];}
+}
+$payload=['path'=>'wp-content/fixture.txt','content'=>"line\nneedle\n",'offset'=>0,'complete'=>true,'consistent'=>true,'redacted'=>false,'encoding'=>'utf-8','size'=>12,'bytes'=>12];
+$payload['size']=$payload['bytes']=strlen($payload['content']);
+$payload['sha256']=$payload['page_sha256']=$payload['delivered_sha256']=hash('sha256',$payload['content']);
+WPAIB_Files::$fixture=$payload;
+$nativeValue=static function($route,$action,$data,$provider='wordpress_native'){
+    return ['ok'=>true,'terminal'=>true,'status'=>'completed','fast_path'=>true,'verification'=>['ok'=>true],
+        'result'=>['route'=>$route,'action'=>$action,'provider'=>$provider,'executed'=>true,'mutated'=>false,'verified'=>true,'verification_receipt'=>['ok'=>true],'result'=>$data]];
+};
+$nativeStep=['kind'=>'capability','write'=>false,'read_only'=>true,'name'=>'legacy.data-storage.files-manage.read','arguments'=>['path'=>$payload['path'],'length'=>12],'evidence_required'=>true];
+$nativeRead=$nativeValue('/files-manage','read',$payload);
+demand_flow($phase->invoke(null,$nativeStep,$nativeRead,0.1)['ok'],'typed native full read provides bound digest evidence');
+$bad=$nativeRead;$bad['result']['result']['content']='different';
+demand_flow(!$phase->invoke(null,$nativeStep,$bad,0.1)['ok'],'tampered native read bytes rejected');
+$bad=$nativeRead;$bad['result']['mutated']=true;
+demand_flow(!$phase->invoke(null,$nativeStep,$bad,0.1)['ok'],'mutation cannot claim native read evidence');
+$bad=$nativeRead;$bad['result']['provider']='wordpress_extension_hook';
+demand_flow(!$phase->invoke(null,$nativeStep,$bad,0.1)['ok'],'extension provider cannot claim native read evidence');
+$bad=$nativeRead;$bad['simulation']=true;
+demand_flow(!$phase->invoke(null,$nativeStep,$bad,0.1)['ok'],'simulated result cannot claim native read evidence');
+$wrong=$nativeStep;$wrong['arguments']['path']='wp-content/other.txt';
+demand_flow(!$phase->invoke(null,$wrong,$nativeRead,0.1)['ok'],'wrong read resource rejected');
+$searchStep=array_replace($nativeStep,['name'=>'legacy.content-seo.global-search.search-files','arguments'=>['path'=>$payload['path'],'search'=>'needle','extensions'=>['txt'],'limit'=>5]]);
+$search=$nativeValue('/global-search','search_files',['query'=>'needle','matches'=>[['path'=>$payload['path'],'line'=>2,'excerpt'=>'needle']],'next_cursor'=>null]);
+demand_flow($phase->invoke(null,$searchStep,$search,0.1)['ok'],'complete search checked against actual file content');
+$bad=$search;$bad['result']['result']['matches']=[];
+demand_flow(!$phase->invoke(null,$searchStep,$bad,0.1)['ok'],'omitted search hit rejected');
+$bad=$search;$bad['result']['result']['matches'][0]['line']=1;
+demand_flow(!$phase->invoke(null,$searchStep,$bad,0.1)['ok'],'incorrect search hit rejected');
+$auditStep=array_replace($nativeStep,['name'=>'legacy.data-storage.files-manage.audit-verify','arguments'=>['audit_id'=>'fs-fixture']]);
+$audit=$nativeValue('/files-manage','audit_verify',['audit_id'=>'fs-fixture','verified'=>true,'added'=>[],'removed'=>[],'changed'=>[],'_control_outcome'=>['executed'=>true,'mutated'=>false,'verified'=>true,'reason'=>'file_audit_verify']],'prstudio_complete_native');
+demand_flow($phase->invoke(null,$auditStep,$audit,0.1)['ok'],'typed audit comparison evidence');
+$bad=$audit;$bad['result']['result']['changed']=['fixture'=>['before'=>'a','after'=>'b']];
+demand_flow(!$phase->invoke(null,$auditStep,$bad,0.1)['ok'],'changed audit cannot claim unchanged verification');
+$bad=$audit;$bad['result']['result']['audit_id']='fs-other';
+demand_flow(!$phase->invoke(null,$auditStep,$bad,0.1)['ok'],'unrelated audit rejected');
