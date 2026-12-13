@@ -12,9 +12,12 @@ import subprocess as sp
 import sys
 import time
 
+from check_delivery_layout import verify_layout
+from configure_chatgpt import CHATGPT_ARCHIVE
 import qa_factory as factory
 import qa_runner as runner
 from qa_iteration import group_subset
+from release import CHROME_STORE_PREFIX, REPOSITORY_ROOT
 
 ROOT=runner.ROOT
 BASE_GROUPS={
@@ -29,7 +32,7 @@ BASE_GROUPS={
 EXTRAS={
     "catalog": ("inventory","discovery","contract-boundaries"),
     "browser-real": ("chrome-packaged-runtime","chrome-extended"),
-    "release": ("component-packages",),
+    "release": ("canonical-packages",),
 }
 GROUPS=tuple(BASE_GROUPS)+tuple("chrome-"+str(i) for i in range(4))+("browser-real",)
 GAPS={
@@ -53,6 +56,15 @@ def assignment():
     all_names=[x for names in mapping.values() for x in names]
     factory.require(len(all_names)==len(set(all_names)) and set(all_names)=={c.name for c in cases},"fixture assignment incomplete or duplicate")
     return mapping
+def canonical_package_hashes():
+    verify_layout(REPOSITORY_ROOT)
+    dependencies=REPOSITORY_ROOT/"Dipendenze"
+    packages=[REPOSITORY_ROOT/"RpSuite-WordPress.zip",REPOSITORY_ROOT/CHATGPT_ARCHIVE]
+    packages.extend(sorted(dependencies.glob("RpSuite-Chrome-[0-9]*.zip")))
+    packages.extend(sorted(dependencies.glob(f"{CHROME_STORE_PREFIX}*.zip")))
+    factory.require(len(packages)==4 and len({path.name for path in packages})==4,
+                    "canonical package inventory")
+    return {path.name:factory.sha(path) for path in packages}
 def check_report(out, group):
     r=json.loads((out/"report.json").read_text(encoding="utf-8"))
     factory.require(r["source"]==factory.head() and r["group"]==group and r["scope"]==SCOPE,"system report identity")
@@ -74,7 +86,7 @@ def check_report(out, group):
             factory.require(worker["exit"]==0 and factory.sha(d/worker["evidence"])==worker["sha256"] and factory.sha(d/worker["log"])==worker["log_sha256"],"discovery receipt hash")
     if group=="release":
         packages=r.get("packages",{})
-        actual={x.name:factory.sha(x) for x in (out/"packages").glob("*.zip")}
+        actual=canonical_package_hashes()
         factory.require(packages==actual and len(actual)==4,"package inventory or hash mismatch")
     factory.require(r["status"]=="SCOPED_PASS","system group failed")
     return r
@@ -120,8 +132,8 @@ def run(group,out):
             cmd("chrome-packaged-runtime",[py,"-B","tests/integration/test_chrome_packaged_runtime.py"],180)
             cmd("chrome-extended",[py,"-B","tools/qa_chrome_extended.py"],1500)
         elif group=="release":
-            cmd("component-packages",[py,"-B","tools/release.py","--output",str(out/"packages")],300)
-            r["packages"]={x.name:factory.sha(x) for x in (out/"packages").glob("*.zip")}
+            cmd("canonical-packages",[py,"-B","tools/check_delivery_layout.py",str(REPOSITORY_ROOT)],300)
+            r["packages"]=canonical_package_hashes()
         factory.clean()
         r["status"]="SCOPED_PASS" if set(r["cases"])==set(spec) and all(row["status"] in ("PASS","CACHED") for row in r["cases"].values()) and set(r["extras"])==set(EXTRAS.get(group,())) and all(x["exit"]==0 for x in r["extras"].values()) else "FAIL"
     except Exception as exc:r["error"]=f"{type(exc).__name__}: {exc}"
