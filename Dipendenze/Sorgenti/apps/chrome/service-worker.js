@@ -4746,6 +4746,7 @@ async function executeStep(state, step) {
     }
     case "core_web_vitals": {
       const tabId = await resolveTabId(state, step);
+      if (step.view === "runtime") return observePerformanceRuntime(tabId, step.sampleMs);
       const rows = await chrome.scripting.executeScript({
         target: { tabId, frameIds: [0] },
         world: "MAIN",
@@ -9051,6 +9052,70 @@ async function observeBrowserResources(tabId, step) {
     throw codedError("browser_resource_document_changed", "The controlled document changed during resource observation.");
   }
   return extracted ? { tabId, origin, resource: extracted } : { tabId, origin, resources, truncated };
+}
+
+const PERFORMANCE_COUNT_METRICS = ["Documents", "Frames", "JSEventListeners", "Nodes", "LayoutCount", "RecalcStyleCount"];
+const PERFORMANCE_DURATION_METRICS = ["LayoutDuration", "RecalcStyleDuration", "ScriptDuration", "TaskDuration"];
+const PERFORMANCE_HEAP_METRICS = ["JSHeapUsedSize", "JSHeapTotalSize"];
+
+async function observePerformanceRuntime(tabId, sampleMs = 600) {
+  if (!Number.isInteger(sampleMs) || sampleMs < 250 || sampleMs > 3000) {
+    throw codedError("performance_sample_invalid", "Choose a runtime sample between 250 and 3000 ms.");
+  }
+  const identity = await currentCdpDocumentIdentity(tabId);
+  const readMetrics = async () => {
+    const { metrics } = await cdp(tabId, "Performance.getMetrics", {});
+    return new Map((metrics || []).filter(row => Number.isFinite(row.value)).map(row => [row.name, row.value]));
+  };
+  await cdp(tabId, "Performance.enable", {});
+  const before = await readMetrics();
+  const rows = await chrome.scripting.executeScript({
+    target: { tabId, frameIds: [0] }, world: "ISOLATED",
+    func: async duration => {
+      const supported = PerformanceObserver.supportedEntryTypes.includes("longtask");
+      const collected = [];
+      const start = performance.now();
+      let dropped = 0;
+      const collect = entries => {
+        for (const entry of entries) {
+          if (entry.startTime < start) continue;
+          if (collected.length < 128) collected.push({ startMs: entry.startTime - start, durationMs: entry.duration });
+          else dropped++;
+        }
+      };
+      const observer = supported ? new PerformanceObserver(list => collect(list.getEntries())) : null;
+      observer?.observe({ type: "longtask" });
+      try {
+        await new Promise(resolve => setTimeout(resolve, duration));
+        collect(observer?.takeRecords() || []);
+      } finally {
+        observer?.disconnect();
+      }
+      const navigation = performance.getEntriesByType("navigation")[0];
+      return {
+        elapsedMs: performance.now() - start,
+        navigation: navigation ? { type: navigation.type, responseStartMs: navigation.responseStart,
+          domInteractiveMs: navigation.domInteractive, domContentLoadedMs: navigation.domContentLoadedEventEnd,
+          loadMs: navigation.loadEventEnd, transferBytes: navigation.transferSize } : null,
+        paint: Object.fromEntries(performance.getEntriesByType("paint").slice(0, 8).map(entry => [entry.name, entry.startTime])),
+        mainThread: { supported, tasks: collected, dropped, totalDurationMs: collected.reduce((sum, task) => sum + task.durationMs, 0) },
+      };
+    },
+    args: [sampleMs],
+  });
+  const after = await readMetrics();
+  if ((await currentCdpDocumentIdentity(tabId)).documentKey !== identity.documentKey || !rows?.[0]?.result) {
+    throw codedError("performance_sample_interrupted", "The controlled document changed or the runtime sample failed.");
+  }
+  const observed = (names, scale = 1) => Object.fromEntries(names.map(name => [
+    name, after.has(name) ? Math.round(after.get(name) * scale) : null,
+  ]));
+  const durationDeltasMs = Object.fromEntries(PERFORMANCE_DURATION_METRICS.map(name => [
+    name, before.has(name) && after.has(name) && after.get(name) >= before.get(name)
+      ? Math.round((after.get(name) - before.get(name)) * 1000) : null,
+  ]));
+  return { tabId, provider: "chrome_cdp_and_performance_observer", sampleMs, ...rows[0].result,
+    counters: observed(PERFORMANCE_COUNT_METRICS), heapBytes: observed(PERFORMANCE_HEAP_METRICS), durationDeltasMs };
 }
 
 async function observeNetworkConnections(tabId, sampleMs) {

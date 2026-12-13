@@ -383,6 +383,26 @@ if (environmentOnly) await check('viewport confirms pixel ratio and orientation 
   }
   assert.deepEqual(await read(),before);
 });
+if (environmentOnly) await check('runtime sample observes a real main-thread long task and navigation metrics', async () => {
+  const performance = sampleMs => worker.evaluate(({tabId,sampleMs}) => testEngine.executeStep({tabId,arguments:{}},
+    {type:'core_web_vitals',tabId,view:'runtime',sampleMs}), {tabId,sampleMs});
+  await assert.rejects(performance(249), /runtime sample between 250 and 3000/);
+  const sampling = performance(1200);
+  await wait(300);
+  await page.evaluate(() => {
+    setTimeout(() => {
+      const until = performance.now() + 110;
+      while (performance.now() < until) { /* Synthetic workload. */ }
+    }, 75);
+  });
+  const result = await sampling;
+  assert.ok(result.navigation?.domContentLoadedMs > 0, JSON.stringify(result));
+  assert.ok(result.counters.Nodes > 0);
+  assert.ok(result.heapBytes.JSHeapUsedSize > 0);
+  assert.ok(result.durationDeltasMs.TaskDuration >= 70, JSON.stringify(result.durationDeltasMs));
+  assert.equal(result.mainThread.supported,true);
+  assert.ok(result.mainThread.tasks.some(task => task.durationMs >= 75), JSON.stringify(result.mainThread));
+});
 if (connectionsOnly) await check('connection diagnostics count WebSocket and SSE while suppressing payloads', async () => {
   await call('dom_snapshot', {selector:'h1'});
   const report = worker.evaluate(id => testEngine.executeStep({tabId:id,arguments:{}},

@@ -653,7 +653,7 @@ export function actionToSteps(action, args = {}) {
     playwright_cdp_send: [{ type: "cdp", tabId: tabArg(args), method: args.method, params: args.params || {} }],
     playwright_service_workers: [{ type: "service_workers", tabId: tabArg(args) }],
     playwright_accessibility_scan: [{ type: "accessibility_scan", tabId: tabArg(args) }],
-    playwright_core_web_vitals: [{ type: "core_web_vitals", tabId: tabArg(args) }],
+    playwright_core_web_vitals: [{ type: "core_web_vitals", tabId: tabArg(args), view: args.view, sampleMs: args.sample_ms }],
     playwright_visual_assert: [{ type: "visual_assert", tabId: tabArg(args), expected: args.expected || args.baseline || "" }],
     playwright_capture_baseline: [{ type: "capture_baseline", tabId: tabArg(args), name: args.name || "default", fullPage: args.full_page !== false, lazyLoad: args.lazy_load === true, exactViewport: Boolean(args.exact_viewport || args.exactViewport || args.viewport || args.width || args.height), expectedViewport: args.viewport || ((args.width && args.height) ? { width: Number(args.width), height: Number(args.height) } : null) }],
     playwright_compare_baseline: [{ type: "compare_baseline", tabId: tabArg(args), name: args.name || "default" }],

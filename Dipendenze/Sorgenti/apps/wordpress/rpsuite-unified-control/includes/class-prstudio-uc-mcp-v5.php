@@ -1853,7 +1853,10 @@ final class PRSTUDIO_UC_MCP_V5 {
         )),array(),false),self::annotations(true,false,true,true));
         $tools[]=self::tool('browser_headers','Browser document headers','Use this to inspect response/document headers observed from the live browser tab.',self::obj($tab),self::annotations(true,false,true,true));
         $tools[]=self::tool('browser_accessibility_scan','Browser accessibility scan','Use this for a deterministic live accessibility scan of the rendered page.',self::obj($tab),self::annotations(true,false,true,true));
-        $tools[]=self::tool('browser_core_web_vitals','Browser Core Web Vitals','Use this to inspect live performance metrics from the owned browser tab.',self::obj($tab),self::annotations(true,false,true,true));
+        $tools[]=self::tool('browser_core_web_vitals','Browser Core Web Vitals','Read Core Web Vitals or sample Chrome runtime, navigation, paint and main-thread timings in the controlled tab.',self::obj(array_merge($tab,array(
+            'view'=>self::str('runtime for a Chrome performance sample; omit for Core Web Vitals.'),
+            'sample_ms'=>self::integer('Runtime observation window in milliseconds.',250,3000)
+        ))),self::annotations(true,false,true,true));
         $tools[]=self::tool('browser_service_workers','Browser service workers','Use this to inspect service-worker targets visible to the owned browser tab.',self::obj($tab),self::annotations(true,false,true,true));
         $tools[]=self::tool('browser_dialog','Browser dialog','Use this to accept or dismiss a JavaScript dialog in the owned tab.',self::obj(array_merge($tab,array('action'=>self::str('accept or dismiss.',array('enum'=>array('accept','dismiss'))),'prompt_text'=>self::str('Optional prompt response when accepting.'))),array('action'),false),self::annotations(false,false,false,true));
         $screen_orientation=self::obj(array(
