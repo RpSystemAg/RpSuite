@@ -107,6 +107,65 @@ export function normalizeUrlForEvidence(value) {
 const MAX_URL_REGEX_PATTERN_LENGTH = 256;
 const MAX_URL_REGEX_SUBJECT_LENGTH = 8192;
 const MAX_URL_REGEX_QUANTIFIERS = 8;
+const URL_REGEX_CLASSES = Object.freeze({ d: /[0-9]/, w: /[A-Za-z0-9_]/, s: /\s/ });
+const URL_REGEX_ESCAPES = Object.freeze({ "0": "\0", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v" });
+
+function urlRegexLiteral(value, index) {
+  return { literal: value, index, matches: character => character === value };
+}
+
+function urlRegexCharacter(pattern, index, end, inClass = false) {
+  const first = pattern[index++];
+  if (first !== "\\") return urlRegexLiteral(first, index);
+  if (index >= end) return { error: "unterminated_escape_or_class" };
+  const escaped = pattern[index++];
+  if (/[1-9]/.test(escaped) || (escaped === "0" && /[0-9]/.test(pattern[index] || ""))) {
+    return { error: "backreference_forbidden" };
+  }
+  if (!inClass && (escaped === "b" || escaped === "B")) return { error: "word_boundary_unsupported" };
+  const characterClass = URL_REGEX_CLASSES[escaped.toLowerCase()];
+  if (characterClass) {
+    const negated = escaped === escaped.toUpperCase();
+    return { index, matches: character => characterClass.test(character) !== negated };
+  }
+  const size = { x: 2, u: 4, c: 1 }[escaped] || 0;
+  if (!size) return urlRegexLiteral(URL_REGEX_ESCAPES[escaped] ?? escaped, index);
+  const suffix = pattern.slice(index, index + size);
+  if (suffix.length !== size || index + size > end
+    || !(escaped === "c" ? /^[A-Za-z]$/.test(suffix) : /^[0-9a-f]+$/i.test(suffix))) {
+    return { error: "invalid_character_escape" };
+  }
+  const code = escaped === "c" ? suffix.charCodeAt(0) % 32 : Number.parseInt(suffix, 16);
+  return urlRegexLiteral(String.fromCharCode(code), index + size);
+}
+
+function urlRegexCharacterClass(pattern, index, end) {
+  const negated = pattern[index] === "^";
+  if (negated) index++;
+  const members = [];
+  while (index < end && pattern[index] !== "]") {
+    const first = urlRegexCharacter(pattern, index, end, true);
+    if (first.error) return first;
+    index = first.index;
+    if (pattern[index] !== "-" || index + 1 >= end || pattern[index + 1] === "]") {
+      members.push(first.matches);
+      continue;
+    }
+    const last = urlRegexCharacter(pattern, index + 1, end, true);
+    if (last.error) return last;
+    index = last.index;
+    if (first.literal === undefined || last.literal === undefined) {
+      // In the non-Unicode JavaScript dialect, a dash adjacent to a class
+      // escape is a literal rather than a range.
+      members.push(first.matches, last.matches, character => character === "-");
+      continue;
+    }
+    if (first.literal > last.literal) return { error: "invalid_character_range" };
+    members.push(character => first.literal <= character && character <= last.literal);
+  }
+  if (index >= end) return { error: "unterminated_escape_or_class" };
+  return { index: index + 1, matches: character => members.some(member => member(character)) !== negated };
+}
 
 function parseUserUrlRegex(patternInput) {
   const pattern = String(patternInput || "");
@@ -117,34 +176,14 @@ function parseUserUrlRegex(patternInput) {
   let quantifiers = 0;
   let unbounded = 0;
   for (let i = 1; i < end;) {
-    const start = i;
-    const ch = pattern[i++];
+    const ch = pattern[i];
     if (ch === "(" || ch === ")" || ch === "|") return { safe: false, reason: "group_or_alternation_forbidden" };
     if ("^$*+?{}".includes(ch)) return { safe: false, reason: "unexpected_regex_operator" };
-    if (ch === "[") {
-      while (i < end && pattern[i] !== "]") i += pattern[i] === "\\" ? 2 : 1;
-      if (i >= end) return { safe: false, reason: "unterminated_escape_or_class" };
-      i++;
-    } else if (ch === "\\") {
-      if (i >= end) return { safe: false, reason: "unterminated_escape_or_class" };
-      const escaped = pattern[i++];
-      if (/[1-9]/.test(escaped) || (escaped === "0" && /[0-9]/.test(pattern[i] || ""))) {
-        return { safe: false, reason: "backreference_forbidden" };
-      }
-      if (escaped === "b" || escaped === "B") return { safe: false, reason: "word_boundary_unsupported" };
-      const size = { x: 2, u: 4, c: 1 }[escaped] || 0;
-      const suffix = pattern.slice(i, i + size);
-      if (size && (i + size > end || !(escaped === "c" ? /^[A-Za-z]$/.test(suffix) : /^[0-9a-f]+$/i.test(suffix)))) {
-        return { safe: false, reason: "invalid_character_escape" };
-      }
-      i += size;
-    }
-
-    // Compile one character predicate only. User quantifiers are interpreted
-    // by the bounded matcher below and never run in the JavaScript regex VM.
-    let predicate;
-    try { predicate = new RegExp("^(?:" + pattern.slice(start, i) + ")$"); }
-    catch { return { safe: false, reason: "invalid_regular_expression" }; }
+    const atom = ch === "[" ? urlRegexCharacterClass(pattern, i + 1, end)
+      : ch === "." ? { index: i + 1, matches: character => !/[\n\r\u2028\u2029]/.test(character) }
+      : urlRegexCharacter(pattern, i, end);
+    if (atom.error) return { safe: false, reason: atom.error };
+    i = atom.index;
     let min = 1;
     let max = 1;
     const operator = pattern[i];
@@ -173,7 +212,7 @@ function parseUserUrlRegex(patternInput) {
       if (pattern[i] === "?") { i++; quantifiers++; }
     }
     if (quantifiers > MAX_URL_REGEX_QUANTIFIERS) return { safe: false, reason: "too_many_quantifiers" };
-    atoms.push({ predicate, min, max });
+    atoms.push({ matches: atom.matches, min, max });
   }
   return { safe: true, reason: "safe_subset", atoms };
 }
@@ -191,13 +230,13 @@ export function testUserUrlRegex(actualInput, patternInput) {
   const size = actual.length + 1;
   let reachable = new Uint8Array(size);
   reachable[0] = 1;
-  for (const { predicate, min, max } of atoms) {
+  for (const { matches, min, max } of atoms) {
     const prefix = new Uint16Array(size + 1);
     for (let i = 0; i < size; i++) prefix[i + 1] = prefix[i] + reachable[i];
     const next = new Uint8Array(size);
     let matchingSince = 0;
     for (let i = 0; i < size; i++) {
-      if (i > 0 && !predicate.test(actual[i - 1])) matchingSince = i;
+      if (i > 0 && !matches(actual[i - 1])) matchingSince = i;
       const first = Math.max(matchingSince, i - max);
       const last = i - min;
       if (first <= last && prefix[last + 1] !== prefix[first]) next[i] = 1;

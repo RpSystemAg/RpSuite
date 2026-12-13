@@ -60,6 +60,10 @@ test('bounded URL matching preserves character classes, escapes and repetition',
  const repeated=String.raw`^https://example\.test/[a-z]{4,8}[a-z]{4,8}/items?$`;
  assert.equal(testUserUrlRegex('https://example.test/availability/item',repeated).matched,true);
  assert.equal(testUserUrlRegex('https://example.test/short/item',repeated).matched,false);
+ const escapedClass=String.raw`^https://example\.test/[^?]+\?state=[\da-f]{2}$`;
+ assert.equal(testUserUrlRegex('https://example.test/stock/item?state=f2',escapedClass).matched,true);
+ assert.equal(testUserUrlRegex('https://example.test/stock/item?state=g2',escapedClass).matched,false);
+ assert.equal(assessUserUrlRegex(String.raw`^https://example\.test/[z-a]$`).safe,false);
 });
 
 test('liveness exact threshold: 1000 adversarial boundary cases cannot classify stale as connected',()=>{
