@@ -1,6 +1,5 @@
 <?php
 if ( ! defined( 'ABSPATH' ) && ! defined( 'PRSTUDIO_UC_TESTING' ) ) { exit; }
-require_once __DIR__ . '/class-prstudio-uc-local-capabilities.php';
 
 /**
  * RpSuite 2.0.0 Single Execution Plane Command Compiler.
@@ -131,74 +130,6 @@ final class PRSTUDIO_UC_Command_Compiler {
         $value = str_replace( array(' ', '-'), '_', $value );
         return trim( $value, '._' );
     }
-
-    /**
-     * Convert a bounded simple command to argv without invoking a shell.
-     * Quotes group literal text; backslashes are not C escapes. For literal
-     * quotation marks, complex shell syntax or mixed quoting, use exact argv
-     * or the explicitly selected shell script contract.
-     */
-    private static function local_command_argv( string $command ): array {
-        $command = trim( $command );
-        if ( '' === $command || preg_match( '/[\x00\r\n|;&><`]/', $command ) ) { return array(); }
-        $argv = array(); $token = ''; $quote = ''; $started = false;
-        for ( $i = 0, $n = strlen( $command ); $i < $n; $i++ ) {
-            $ch = $command[$i];
-            if ( '' !== $quote ) {
-                if ( $ch === $quote ) { $quote = ''; }
-                else { $token .= $ch; }
-                continue;
-            }
-            if ( '"' === $ch || "'" === $ch ) {
-                $quote = $ch; $started = true;
-            } elseif ( ' ' === $ch || "\t" === $ch ) {
-                if ( $started ) { $argv[] = $token; $token = ''; $started = false; }
-            } else {
-                $token .= $ch; $started = true;
-            }
-        }
-        if ( '' !== $quote ) { return array(); }
-        if ( $started ) { $argv[] = $token; }
-        return $argv && '' !== $argv[0] ? $argv : array();
-    }
-
-    /** Build a deterministic Local Core handoff before semantic routing. */
-    private const EXACT_LOCAL_READS = array(
-        'local.status', 'local.analysis.file', 'local.archive.inspect',
-        'local.process.read', 'local.process.status', 'local.process.list',
-        'local.fs.read', 'local.fs.read_many', 'local.fs.stat', 'local.fs.hash', 'local.fs.list', 'local.fs.find',
-        'local.fs.watch.list', 'local.fs.watch.poll',
-        'local.fs.search.start', 'local.fs.search.results', 'local.fs.search.list', 'local.fs.search.cancel',
-    );
-
-    private const EXACT_LOCAL_PLAYWRIGHT = array(
-        'local.playwright.launch', 'local.playwright.navigate', 'local.playwright.observe',
-        'local.playwright.click', 'local.playwright.fill', 'local.playwright.press', 'local.playwright.close',
-    );
-
-    private static function structured_local_core_route( string $local_id, array $args, array $targets, bool $read_only, string $route_match ): array {
-        $known_inventory = array(); $operation_contract = null;
-        if ( class_exists( 'PRSTUDIO_UC_Complete_Runtime_Registry' ) ) {
-            try {
-                $exact = PRSTUDIO_UC_Complete_Runtime_Registry::unified_resolve_exact( $local_id, array( 'local_core_commands', 'local_core_services', 'mcp_tools_local_core' ) );
-                $item = is_array( $exact['item'] ?? null ) ? (array) $exact['item'] : array();
-                if ( $item ) {
-                    $known_inventory[] = $item;
-                    $contract_meta = PRSTUDIO_UC_Complete_Runtime_Registry::operation_contract_for_item( $item );
-                    $operation_contract = $contract_meta['contract'] ?? null;
-                }
-            } catch ( Throwable $ignored ) {}
-        }
-        return array(
-            'compiled'=>true, 'compiler_version'=>self::VERSION, 'kind'=>'local_core',
-            'intent'=>$local_id, 'action'=>$local_id, 'known_inventory'=>$known_inventory, 'operation_contract'=>$operation_contract,
-            'owner_runtime'=>'local_core', 'executor_lane'=>'local_core', 'targets'=>$targets, 'arguments'=>$args,
-            'verification'=>'resident_contract_readback', 'read_only'=>$read_only, 'destructive'=>! $read_only,
-            'route_match'=>$route_match, 'normal_discovery_round_trips'=>0, 'discovery_count'=>0, 'fallback_count'=>0,
-            'route_resolution_calls'=>1, 'single_execution_plane'=>true,
-        );
-    }
-
 
     /**
      * Canonicalize stable public operation aliases without requiring a registry
@@ -1606,10 +1537,23 @@ final class PRSTUDIO_UC_Command_Compiler {
         return in_array($operation, array('page_health','debug_capture','inspect_element','responsive_matrix','site_scan'), true);
     }
 
+    private static function unsupported_execution_request(array $envelope): bool {
+        $domain=self::segment((string)($envelope['domain']??''));
+        $entity=self::segment((string)($envelope['entity']??''));
+        if(in_array($domain,array('local','local_core','local_process_state','desktop'),true)
+            ||in_array($entity,array('local','local_core','desktop','shell','terminal'),true)) return true;
+        foreach(array('operation','intent') as $key){
+            $id=strtolower(trim((string)($envelope[$key]??'')));
+            if(str_starts_with($id,'local.')||str_starts_with($id,'desktop.')||str_starts_with($id,'prstudio_local_'))return true;
+        }
+        return false;
+    }
+
     public static function compile(array $envelope): array {
         if(isset($envelope['command'])&&is_array($envelope['command']))$envelope=(array)$envelope['command'];
         $entity=self::segment((string)($envelope['entity']??''));$domain=self::segment((string)($envelope['domain']??''));
         $args=(array)($envelope['args']??$envelope['params']??array());
+        if (self::unsupported_execution_request($envelope)) return self::invalid_ir('unsupported_execution_domain',$envelope);
         if(in_array($entity,array('category','categories','product_category','product_categories'),true)){
             $envelope['entity']='taxonomy';
             if(in_array($domain,array('woocommerce','commerce','catalog_commerce'),true)){
@@ -1661,12 +1605,7 @@ final class PRSTUDIO_UC_Command_Compiler {
             }else return self::invalid_ir('command_operation_kind_conflict',$envelope);
         }
         if(count($kinds)>1&&!$declared)return self::invalid_ir('command_operation_ownership_ambiguous',$envelope,array('candidates'=>$kinds));
-        $local_tool = 'tool' === $declared && (in_array($raw, self::EXACT_LOCAL_READS, true)
-            || in_array($raw, array('local.fs.write', 'local.process.start'), true)
-            || in_array($raw, self::EXACT_LOCAL_PLAYWRIGHT, true));
-        $local_registry = in_array($declared, array('tool','capability'), true)
-            && '' !== PRSTUDIO_UC_Local_Capabilities::action_for($raw);
-        if($declared&&!isset($kinds[$declared])&&!isset($registry['routes'][$raw])&&!$local_tool&&!$local_registry)return self::invalid_ir('command_operation_kind_conflict',$envelope);
+        if($declared&&!isset($kinds[$declared])&&!isset($registry['routes'][$raw])&&!in_array($raw,array('wordpress.agency.run','wordpress.agency.status'),true))return self::invalid_ir('command_operation_kind_conflict',$envelope);
         $resolved=self::compile_resolved($envelope);
         if(!empty($resolved['compiled'])&&!empty($envelope['operation'])&&!empty($envelope['intent'])){
             $claim=$envelope;unset($claim['operation'],$claim['operation_kind']);$claimed=self::compile_resolved($claim);
@@ -1675,6 +1614,7 @@ final class PRSTUDIO_UC_Command_Compiler {
         }
         if(empty($resolved['compiled'])||'compound'===($resolved['kind']??''))return $resolved;
         $intent=(string)($resolved['intent']??'');$lane=(string)($resolved['executor_lane']??$resolved['owner_runtime']??'');
+        if(in_array($lane,array('local_core','local','desktop'),true)||in_array(($resolved['kind']??''),array('local_core','local_task_status'),true))return self::invalid_ir('unsupported_execution_domain',$envelope);
         $contract_domain=self::segment((string)($resolved['operation_contract']['domain']??''));
         // Legacy exact capabilities retain domain in their canonical identifier.
         // Compatibility routes may omit operation_contract; absence is not permission
@@ -1687,8 +1627,7 @@ final class PRSTUDIO_UC_Command_Compiler {
         elseif(str_contains($intent,'products-manage.')||str_starts_with($intent,'commerce.'))$allowed=array('woocommerce','commerce','catalog_commerce','wordpress');
         elseif(str_contains($intent,'taxonomy-manage.'))$allowed=array('wordpress','woocommerce','commerce','catalog_commerce','content_seo','taxonomy');
         elseif(str_starts_with($intent,'browser')||'browser'===$lane)$allowed=array('browser','browser_dom');
-        elseif(str_starts_with($intent,'local.')||'local_core'===$lane)$allowed=array('local','local_core','local_process_state','data_storage');
-        elseif('builtin'===($resolved['kind']??'')&&'structured_wp_cli_agency_native_owner'===($resolved['route_match']??'')&&in_array($intent,array('wordpress.agency.run','wordpress.agency.status'),true)&&in_array((string)($resolved['handler']??''),array('agency_runner_execute','agency_runner_status'),true))$allowed=array('local','local_core','local_process_state');
+        elseif(in_array($intent,array('wordpress.agency.run','wordpress.agency.status'),true)&&$lane==='wordpress_native')$allowed=array('wordpress');
         elseif($contract_domain)$allowed=array($contract_domain,'wordpress');
         // A small set of canonical capability namespaces contains exact IDs
         // but no generated operation_contract.domain. Rejecting every explicit
@@ -1930,272 +1869,25 @@ final class PRSTUDIO_UC_Command_Compiler {
             );
         }
 
-        // Structured local filesystem requests must retain Local Core ownership.
-        // Never remap them to the legacy WordPress /files-manage capability merely
-        // because the operation name is compatible.  The WordPress compiler can
-        // identify the exact Local Core command, but execution belongs to the
-        // declared owner runtime and must be handed off unchanged.
-        $local_domain = self::segment( (string) ( $envelope['domain'] ?? '' ) );
-        $local_entity = self::segment( (string) ( $envelope['entity'] ?? '' ) );
-        $local_status_operation = self::normalize_intent( (string) ( $envelope['operation'] ?? '' ) );
-        $local_owner = in_array( $local_domain, array( 'local', 'local_core', 'local_process_state' ), true );
-        if ( in_array( $local_status_operation, self::EXACT_LOCAL_READS, true ) ) {
-            return self::structured_local_core_route( $local_status_operation, $args, $targets, true, 'structured_exact_local_read' );
-        }
-        if ( 'local.fs.write' === $local_status_operation ) {
-            if ( ! empty( $envelope['read_only'] ) ) {
-                return self::invalid_ir( 'read_only_intent_cannot_escalate_to_mutation', $envelope );
-            }
-            $route = self::structured_local_core_route( 'local.fs.write', $args, $targets, false, 'structured_exact_local_write' );
-            $route['mutation'] = true;
-            return $route;
-        }
-        if ( $local_owner && 'filesystem' === $local_entity && 'read_many' === $local_status_operation ) {
-            return self::structured_local_core_route( 'local.fs.read_many', $args, $targets, true, 'structured_local_filesystem_read' );
-        }
-        $local_browser_id = $local_status_operation !== '' ? $local_status_operation : self::normalize_intent((string)($envelope['intent']??''));
-        $canonical_browser = str_starts_with($local_browser_id,'local.playwright.');
-        if ( $canonical_browser || ( $local_owner && 'playwright' === $local_entity ) ) {
-            if ($canonical_browser && ((!$local_owner && $local_domain!=='') || ($local_entity!=='' && $local_entity!=='playwright') || !empty($envelope['facet']))) {
-                return self::invalid_ir('local_playwright_owner_conflict',$envelope);
-            }
-            $operation = $canonical_browser ? substr($local_browser_id,strlen('local.playwright.')) : (string)($envelope['operation']??'');
-            if ( ! in_array( 'local.playwright.'.$operation, self::EXACT_LOCAL_PLAYWRIGHT, true ) ) {
-                return array( 'compiled'=>false, 'error'=>'local_playwright_operation_unknown', 'operation'=>$operation );
-            }
-            if ($operation!=='observe' && !empty($envelope['read_only'])) return self::invalid_ir('read_only_intent_cannot_escalate_to_mutation',$envelope);
-            $route = self::structured_local_core_route( 'local.playwright.' . $operation, $args, $targets, 'observe' === $operation, 'structured_local_playwright' );
-            $route['destructive'] = false;
-            $route['mutation'] = 'observe' !== $operation;
-            return $route;
-        }
-        if ( in_array( $local_entity, array( 'local', 'local_core' ), true ) && in_array( $local_status_operation, array( 'task status','task_status','status','poll','continue' ), true ) && ! empty( $args['task_id'] ) ) {
-            return array(
-                'compiled'=>true, 'compiler_version'=>self::VERSION, 'kind'=>'local_task_status',
-                'intent'=>'local.task.status', 'arguments'=>array( 'task_id'=>(string)$args['task_id'] ),
-                'executor_lane'=>'local_core', 'route_cost'=>1, 'verification'=>'status_readback',
-                'read_only'=>true, 'destructive'=>false, 'normal_discovery_round_trips'=>0, 'single_execution_plane'=>true,
-            );
-        }
-        // Session 20: the Local runtime implements durable skill and workflow
-        // opcodes but the WordPress bridge previously exposed none of them.
-        // Route typed requests to the existing Local executor, never PHP stubs.
-        // Exact operation identifiers also work without an entity alias.
-        $raw_registry_operation = strtolower(trim((string)($envelope['operation']??'')));
-        $registry_action = PRSTUDIO_UC_Local_Capabilities::action_for($raw_registry_operation);
-        if ('' === $registry_action && $local_owner && in_array($local_entity, array('skill','workflow','subtask'), true)) {
-            $verb = self::segment($raw_registry_operation);
-            if ('workflow' === $local_entity && 'run' === $verb) $verb = 'execute';
-            $registry_action = PRSTUDIO_UC_Local_Capabilities::action_for('local.' . $local_entity . '.' . $verb);
-        }
-        if ('' === $registry_action && in_array($local_domain, array('local','local_core'), true)) {
-            $registry_action = PRSTUDIO_UC_Local_Capabilities::action_for('local.' . $raw_registry_operation);
-        }
-        if ('' !== $registry_action) {
-            if (!isset($args['skill_id']) && in_array($registry_action,array('skill.get','skill.delete'),true) && count($targets)===1) $args['skill_id']=(string)$targets[0];
-            if (!isset($args['workflow_id']) && in_array($registry_action,array('workflow.get','workflow.delete','workflow.plan','workflow.execute','workflow.resume'),true) && count($targets)===1) $args['workflow_id']=(string)$targets[0];
-            $registry_read_only=in_array($registry_action,array('skill.list','skill.get','skill.match','workflow.list','workflow.get','subtask.list'),true);
-            if (!$registry_read_only && !empty($envelope['read_only'])) {
-                return self::invalid_ir('read_only_intent_cannot_escalate_to_mutation', $envelope);
-            }
-            return self::structured_local_core_route($registry_action,$args,$targets,$registry_read_only,'structured_local_registry_owner');
-        }
-        // Desktop observation -> exact window binding -> one UI action -> re-observe.
-        // No natural language/content-derived control action is compiled here.
-        if ( $local_owner && 'desktop' === $local_entity ) {
-            $desktop_operation = strtolower(trim((string)($envelope['operation']??'')));
-            $desktop_reads = array(
-                'observe'=>'desktop.observe', 'desktop.observe'=>'desktop.observe',
-                'windows'=>'desktop.windows.list', 'monitors'=>'desktop.monitors.list',
-                'uia_tree'=>'desktop.uia.tree', 'uia_find'=>'desktop.uia.find',
-                'clipboard_get'=>'desktop.clipboard.get',
-            );
-            if ( isset($desktop_reads[$desktop_operation]) ) {
-                if ( in_array($desktop_operation,array('uia_tree','uia_find'),true) && empty($args['hwnd']) )
-                    return self::invalid_ir('desktop_window_handle_required',$envelope);
-                return self::structured_local_core_route($desktop_reads[$desktop_operation],$args,$targets,true,'structured_desktop_read_only');
-            }
-            if ( in_array($desktop_operation,array('control','desktop.bound'),true) ) {
-                $allowed = array('window.focus','window.move_resize','mouse','drag','hotkey',
-                                 'type','uia.invoke','uia.set_value','uia.select','uia.scroll');
-                $name = strtolower(trim((string)($args['action']??'')));
-                if ( ! in_array($name,$allowed,true) ) return self::invalid_ir('desktop_bound_action_not_supported',$envelope);
-                if ( empty($args['hwnd']) || !is_numeric($args['hwnd'])
-                    || (int)$args['hwnd']<=0 || !preg_match('/^[a-f0-9]{64}$/',(string)($args['expected_window_fingerprint']??'')) )
-                    return self::invalid_ir('desktop_bound_fingerprint_or_window_required',$envelope);
-                if ( str_starts_with($name,'uia.') && !preg_match('/^[0-9]+(?:,[0-9]+)*$/',(string)($args['expected_uia_runtime_id']??'')) )
-                    return self::invalid_ir('desktop_uia_runtime_id_required',$envelope);
-                $args['action']=$name;
-                return self::structured_local_core_route('desktop.bound',$args,$targets,false,'structured_desktop_bound_control');
-            }
-            // Screenshots/recordings write local files and require an explicit
-            // operation; they are NOT silently classified as read-only probes.
-            if ( in_array($desktop_operation,array('screenshot','record'),true) ) {
-                $action = 'desktop.'.$desktop_operation;
-                return self::structured_local_core_route($action,$args,$targets,false,'structured_desktop_artifact');
-            }
-            return self::invalid_ir('desktop_operation_not_supported',$envelope);
-        }
-        $exact_process_start = 'local.process.start' === $local_status_operation;
-        if ( $exact_process_start || ( $local_owner && in_array( $local_entity, array( 'process', 'shell', 'terminal', 'command', 'local_core', 'local' ), true ) ) ) {
-            $op = $exact_process_start ? 'start' : self::segment( (string) ( $envelope['operation'] ?? '' ) );
-            $local_args = $args;
-
-            // `wp prstudio agency ...` is a WordPress-host WP-CLI command, not a
-            // desktop Local Agent command. The Local Agent may be paired from a
-            // workstation where `wp` and the site filesystem do not exist. Lower
-            // this exact maintenance command to the same native Agency runtime.
-            $agency_argv = array();
-            if ( isset( $local_args['command'] ) && is_string( $local_args['command'] ) ) {
-                $agency_argv = self::local_command_argv( (string) $local_args['command'] );
-            } elseif ( isset( $local_args['command'] ) && is_array( $local_args['command'] ) ) {
-                $agency_argv = array_values( array_map( 'strval', $local_args['command'] ) );
-            } elseif ( isset( $local_args['argv'] ) && is_array( $local_args['argv'] ) ) {
-                $agency_argv = array_values( array_map( 'strval', $local_args['argv'] ) );
-            }
-            if ( count( $agency_argv ) >= 4 ) {
-                $wp_bin = strtolower( basename( str_replace( '\\', '/', (string) $agency_argv[0] ) ) );
-                if ( in_array( $wp_bin, array( 'wp', 'wp.bat', 'wp.cmd', 'wp.phar' ), true )
-                    && 'prstudio' === strtolower( (string) $agency_argv[1] )
-                    && 'agency' === strtolower( (string) $agency_argv[2] ) ) {
-                    $subcommand = strtolower( (string) $agency_argv[3] );
-                    if(!in_array($op,array('run','exec','execute','command'),true))return self::invalid_ir('command_operation_route_conflict',$envelope);
-                    if(!in_array($subcommand,array('run','status'),true))return self::invalid_ir('command_cli_contract_invalid',$envelope);
-                    $seen_flags=array();
-                    for($i=4,$n=count($agency_argv);$i<$n;$i++){
-                        if('status'===$subcommand)return self::invalid_ir('command_cli_contract_invalid',$envelope);
-                        $token=(string)$agency_argv[$i];
-                        if(!preg_match('/^--(limit|job)(?:=(.*))?$/',$token,$flag))return self::invalid_ir('command_cli_contract_invalid',$envelope);
-                        $key=$flag[1];$value=array_key_exists(2,$flag)?$flag[2]:(string)($agency_argv[++$i]??'');
-                        if(isset($seen_flags[$key])||('limit'===$key&&(!preg_match('/^[1-9][0-9]*$/',$value)||(int)$value>100))||('job'===$key&&!preg_match('/^[a-zA-Z0-9_.:-]{1,256}$/',$value)))return self::invalid_ir('command_cli_contract_invalid',$envelope);
-                        $seen_flags[$key]=true;
-                    }
-
-                    if ( 'run' === $subcommand ) {
-                        $limit = 20; $job = '';
-                        for ( $i = 4, $n = count( $agency_argv ); $i < $n; $i++ ) {
-                            $token = (string) $agency_argv[$i];
-                            if ( str_starts_with( $token, '--limit=' ) ) { $limit = (int) substr( $token, 8 ); continue; }
-                            if ( '--limit' === $token && isset( $agency_argv[$i+1] ) ) { $limit = (int) $agency_argv[++$i]; continue; }
-                            if ( str_starts_with( $token, '--job=' ) ) { $job = (string) substr( $token, 6 ); continue; }
-                            if ( '--job' === $token && isset( $agency_argv[$i+1] ) ) { $job = (string) $agency_argv[++$i]; continue; }
-                        }
-                        return array(
-                            'compiled'=>true, 'compiler_version'=>self::VERSION, 'kind'=>'builtin', 'handler'=>'agency_runner_execute',
-                            'intent'=>'wordpress.agency.run', 'arguments'=>array( 'limit'=>max(1,min(100,$limit)), 'job'=>$job ),
-                            'executor_lane'=>'wordpress_native', 'verification'=>'inline_runtime_result', 'read_only'=>false, 'destructive'=>false,
-                            'route_match'=>'structured_wp_cli_agency_native_owner', 'normal_discovery_round_trips'=>0,
-                            'discovery_count'=>0, 'fallback_count'=>0, 'single_execution_plane'=>true,
-                        );
-                    }
-                    if ( 'status' === $subcommand ) {
-                        return array(
-                            'compiled'=>true, 'compiler_version'=>self::VERSION, 'kind'=>'builtin', 'handler'=>'agency_runner_status',
-                            'intent'=>'wordpress.agency.status', 'arguments'=>array(), 'executor_lane'=>'wordpress_native',
-                            'verification'=>'inline_runtime_result', 'read_only'=>true, 'destructive'=>false,
-                            'route_match'=>'structured_wp_cli_agency_native_owner', 'normal_discovery_round_trips'=>0,
-                            'discovery_count'=>0, 'fallback_count'=>0, 'single_execution_plane'=>true,
-                        );
-                    }
-                }
-            }
-
-            // RP Local Agent 2.0 accepts an executable argument vector in `command`.
-            // Older compiler builds emitted `argv`, which the installed agent ignored.
-            $embedded_shell = strtolower((string)($local_args['shell_name'] ?? ''));
-            if (in_array($embedded_shell, array('powershell','pwsh'), true)) {
-                if (isset($local_args['argv']) || (isset($local_args['command']) && !is_string($local_args['command']))) {
-                    return self::invalid_ir('local_powershell_requires_script_text', $envelope);
-                }
-            } elseif ( ! isset( $local_args['command'] ) && isset( $local_args['argv'] ) && is_array( $local_args['argv'] ) ) {
-                $local_args['command'] = array_values( array_map( 'strval', $local_args['argv'] ) );
-                unset( $local_args['argv'] );
-            } elseif ( isset( $local_args['command'] ) && is_string( $local_args['command'] ) ) {
-                $argv = self::local_command_argv( (string) $local_args['command'] );
-                if ( $argv ) { $local_args['command'] = $argv; }
-            }
-            if ( in_array( $local_entity, array( 'local_core', 'local' ), true ) && in_array( $op, array( 'status', 'health', 'inspect' ), true ) ) {
-                return self::structured_local_core_route( 'local.status', $local_args, $targets, true, 'structured_local_core_status_owner' );
-            }
-            if ( 'list' === $op && 'process' === $local_entity ) {
-                return self::structured_local_core_route( 'local.process.list', $local_args, $targets, true, 'structured_local_process_list_owner' );
-            }
-            if ( 'status' === $op && ! empty( $local_args['process_id'] ) ) {
-                return self::structured_local_core_route( 'local.process.status', $local_args, $targets, true, 'structured_local_process_status_owner' );
-            }
-            if ( in_array( $op, array( 'read', 'poll', 'continue' ), true ) && ! empty( $local_args['process_id'] ) ) {
-                return self::structured_local_core_route( 'local.process.read', $local_args, $targets, true, 'structured_local_process_read_owner' );
-            }
-            if ( in_array( $op, array( 'write', 'stdin', 'input' ), true ) && ! empty( $local_args['process_id'] ) ) {
-                return self::structured_local_core_route( 'local.process.write', $local_args, $targets, false, 'structured_local_process_write_owner' );
-            }
-            if ( in_array( $op, array( 'terminate', 'kill', 'stop', 'cancel' ), true ) && ! empty( $local_args['process_id'] ) ) {
-                return self::structured_local_core_route( 'local.process.terminate', $local_args, $targets, false, 'structured_local_process_terminate_owner' );
-            }
-            if ( in_array( $op, array( 'start', 'launch', 'spawn' ), true ) ) {
-                if ( ! empty( $envelope['read_only'] ) ) {
-                    return self::invalid_ir( 'read_only_intent_cannot_escalate_to_mutation', $envelope );
-                }
-                if ( ! isset( $local_args['cwd'] ) ) { $local_args['cwd'] = '.'; }
-                return self::structured_local_core_route( 'local.process.start', $local_args, $targets, false, 'structured_local_process_start_owner' );
-            }
-            if ( in_array( $op, array( 'run', 'exec', 'execute', 'command' ), true ) ) {
-                if ( ! isset( $local_args['cwd'] ) ) { $local_args['cwd'] = '.'; }
-                return self::structured_local_core_route( 'local.shell.exec', $local_args, $targets, false, 'structured_local_shell_exec_owner' );
-            }
-        }
-        if ( $local_owner && in_array( $local_entity, array( 'filesystem', 'files', 'file', 'fs' ), true ) ) {
-            $local_operation = self::filesystem_operation_alias( (string) ( $envelope['operation'] ?? '' ) );
-            $local_operation_map = array(
-                'list'=>'list', 'read'=>'read', 'stat'=>'stat', 'info'=>'stat',
-                'find'=>'find', 'search'=>'find', 'search_name'=>'find', 'search_content'=>'find',
-                'hash'=>'hash', 'write'=>'write', 'patch'=>'patch', 'edit'=>'patch', 'replace'=>'patch',
-                'delete'=>'delete', 'remove'=>'delete', 'cleanup_empty'=>'cleanup_empty', 'cleanup'=>'cleanup_empty',
-            );
-            if ( isset( $local_operation_map[ $local_operation ] ) ) {
-                $local_id = 'local.fs.' . $local_operation_map[ $local_operation ];
-                $known_inventory = array();
-                $operation_contract = null;
-                if ( class_exists( 'PRSTUDIO_UC_Complete_Runtime_Registry' ) ) {
-                    try {
-                        $exact = PRSTUDIO_UC_Complete_Runtime_Registry::unified_resolve_exact(
-                            $local_id,
-                            array( 'local_core_commands', 'local_core_services', 'mcp_tools_local_core' )
-                        );
-                        $item = is_array( $exact['item'] ?? null ) ? (array) $exact['item'] : array();
-                        if ( $item ) {
-                            $known_inventory[] = $item;
-                            $contract_meta = PRSTUDIO_UC_Complete_Runtime_Registry::operation_contract_for_item( $item );
-                            $operation_contract = $contract_meta['contract'] ?? null;
-                        }
-                    } catch ( Throwable $ignored ) {}
-                }
-                $local_args = $args;
-                if ( ! isset( $local_args['path'] ) && $targets ) { $local_args['path'] = (string) $targets[0]; }
-                $read_only = in_array( $local_operation_map[ $local_operation ], array( 'list','read','stat','find','hash' ), true );
-                return array(
-                    'compiled'=>true,
-                    'compiler_version'=>self::VERSION,
-                    'kind'=>'local_core',
-                    'intent'=>$local_id,
-                    'action'=>$local_id,
-                    'known_inventory'=>$known_inventory,
-                    'operation_contract'=>$operation_contract,
-                    'owner_runtime'=>'local_core',
-                    'executor_lane'=>'local_core',
-                    'targets'=>$targets,
-                    'arguments'=>$local_args,
-                    'verification'=>'resident_contract_readback',
-                    'read_only'=>$read_only,
-                    'destructive'=>! $read_only,
-                    'route_match'=>'structured_local_filesystem_owner',
-                    'normal_discovery_round_trips'=>0,
-                    'discovery_count'=>0,
-                    'fallback_count'=>0,
-                    'route_resolution_calls'=>1,
-                    'single_execution_plane'=>true,
-                );
-            }
+        // WordPress Agency maintenance is a resident API, never a shell handoff.
+        $agency_id=trim((string)($envelope['operation']??$envelope['intent']??''));
+        if(in_array($agency_id,array('wordpress.agency.run','wordpress.agency.status'),true)){
+            $domain=self::segment((string)($envelope['domain']??''));
+            $entity=self::segment((string)($envelope['entity']??''));
+            $kind=(string)($envelope['operation_kind']??'');
+            $run=$agency_id==='wordpress.agency.run';
+            if(!in_array($domain,array('','wordpress'),true)||!in_array($entity,array('','agency'),true)||!in_array($kind,array('','builtin'),true)||$targets
+                ||($run&&!empty($envelope['read_only']))||array_diff(array_keys($args),$run?array('limit','job'):array()))
+                return self::invalid_ir('command_agency_contract_invalid',$envelope);
+            if(isset($args['limit'])&&(!is_scalar($args['limit'])||!preg_match('/^[1-9][0-9]*$/',(string)$args['limit'])||(int)$args['limit']>100))
+                return self::invalid_ir('command_agency_contract_invalid',$envelope);
+            if(isset($args['job'])&&(!is_string($args['job'])||!preg_match('/^[a-zA-Z0-9_.:-]{1,256}$/',$args['job'])))
+                return self::invalid_ir('command_agency_contract_invalid',$envelope);
+            return array('compiled'=>true,'compiler_version'=>self::VERSION,'kind'=>'builtin',
+                'handler'=>$run?'agency_runner_execute':'agency_runner_status','intent'=>$agency_id,
+                'arguments'=>$run?array('limit'=>(int)($args['limit']??20),'job'=>(string)($args['job']??'')):array(),
+                'executor_lane'=>'wordpress_native','verification'=>'inline_runtime_result','read_only'=>!$run,'destructive'=>false,
+                'route_match'=>'structured_wordpress_agency','normal_discovery_round_trips'=>0,'discovery_count'=>0,'fallback_count'=>0,'single_execution_plane'=>true);
         }
         // Public continuation path for Browser Agent tasks. RpSuite exposes only
         // prstudio_command, so queued task follow-up must itself be encodable as
@@ -2405,7 +2097,7 @@ final class PRSTUDIO_UC_Command_Compiler {
         // before generic semantic/browser heuristics. Preserve owner and contract;
         // never rediscover a merely similar operation after an argument error.
         if ( null === $found && '' !== $objective && class_exists('PRSTUDIO_UC_Complete_Runtime_Registry') ) {
-            $exact = PRSTUDIO_UC_Complete_Runtime_Registry::unified_resolve_exact( trim($objective), array('browser_actions','browser_action_shadow','local_core_commands','local_core_services','mcp_tools_wordpress','mcp_tools_local_core','wordpress_woocommerce_operations','routes') );
+            $exact = PRSTUDIO_UC_Complete_Runtime_Registry::unified_resolve_exact( trim($objective), array('browser_actions','browser_action_shadow','mcp_tools_wordpress','wordpress_woocommerce_operations','routes') );
             $exact_item = is_array($exact['item']??null) ? (array)$exact['item'] : array();
             if ( $exact_item ) {
                 $ek=(string)($exact_item['kind']??''); $eid=(string)($exact_item['id']??'');
@@ -2417,21 +2109,8 @@ final class PRSTUDIO_UC_Command_Compiler {
                 if('browser_action_shadow'===$ek){
                     return array('compiled'=>false,'compiler_version'=>self::VERSION,'kind'=>'known_inventory_item','intent'=>$eid,'error'=>'browser_shadow_reowned','message'=>'This historical Browser identifier is known but is not protocol-executable. Preserve the identifier and use its declared native owner; do not send it to Browser.','known_inventory'=>array($exact_item),'operation_contract'=>$contract['contract']??null,'owner_runtime'=>(string)($exact_item['owner_runtime']??'non_browser_declared_owner'),'targets'=>$targets,'arguments'=>$args,'verification'=>'resident_contract_readback','retryable'=>true,'next_action'=>'execute_same_exact_identifier_through_declared_owner_runtime','route_match'=>'unified_exact_non_browser_shadow','normal_discovery_round_trips'=>0,'discovery_count'=>0,'fallback_count'=>0,'route_resolution_calls'=>1,'single_execution_plane'=>true);
                 }
-                if('local_core_commands'===$ek && str_starts_with($eid,'local.')){
-                    return array('compiled'=>true,'compiler_version'=>self::VERSION,'kind'=>'local_core','intent'=>$eid,'action'=>$eid,'known_inventory'=>array($exact_item),'operation_contract'=>$contract['contract']??null,'owner_runtime'=>'local_core','targets'=>$targets,'arguments'=>$args,'verification'=>'resident_contract_readback','read_only'=>(bool)($exact_item['read_only']??false),'destructive'=>(bool)($exact_item['mutation']??false),'route_match'=>'unified_exact_local_agent','normal_discovery_round_trips'=>0,'discovery_count'=>0,'fallback_count'=>0,'route_resolution_calls'=>1,'single_execution_plane'=>true);
-                }
-                if('mcp_tools_local_core'===$ek){
-                    $legacy_local_map=array(
-                        'prstudio_fs_cleanup_empty'=>'local.fs.cleanup_empty','prstudio_fs_delete'=>'local.fs.delete','prstudio_fs_find'=>'local.fs.find','prstudio_fs_hash'=>'local.fs.hash','prstudio_fs_list'=>'local.fs.list','prstudio_fs_patch'=>'local.fs.patch','prstudio_fs_read'=>'local.fs.read','prstudio_fs_stat'=>'local.fs.stat','prstudio_fs_write'=>'local.fs.write',
-                        'prstudio_local_status'=>'local.status','prstudio_shell_exec'=>'local.shell.exec','prstudio_process_start'=>'local.process.start','prstudio_process_read'=>'local.process.read','prstudio_process_write'=>'local.process.write','prstudio_process_terminate'=>'local.process.terminate'
-                    );
-                    if(isset($legacy_local_map[$eid])){
-                        $local_action=$legacy_local_map[$eid];
-                        return array('compiled'=>true,'compiler_version'=>self::VERSION,'kind'=>'local_core','intent'=>$eid,'action'=>$local_action,'legacy_operation_id'=>$eid,'known_inventory'=>array($exact_item),'operation_contract'=>$contract['contract']??null,'owner_runtime'=>'local_core','targets'=>$targets,'arguments'=>$args,'verification'=>'resident_contract_readback','read_only'=>(bool)($exact_item['read_only']??false),'destructive'=>(bool)($exact_item['mutation']??false),'route_match'=>'unified_exact_local_agent_compat','normal_discovery_round_trips'=>0,'discovery_count'=>0,'fallback_count'=>0,'route_resolution_calls'=>1,'single_execution_plane'=>true);
-                    }
-                }
-                if(in_array($ek,array('local_core_commands','local_core_services','mcp_tools_wordpress','mcp_tools_local_core'),true)){
-                    $owner=str_starts_with($ek,'local_core')||'mcp_tools_local_core'===$ek?'local_core':'wordpress';
+                if('mcp_tools_wordpress'===$ek){
+                    $owner='wordpress';
                     return array('compiled'=>false,'compiler_version'=>self::VERSION,'kind'=>'known_inventory_item','intent'=>$eid,'error'=>'exact_identifier_owner_runtime_required','message'=>'Exact installed identifier resolved deterministically. Preserve this identifier and its declared owner; do not perform semantic rediscovery.','known_inventory'=>array($exact_item),'operation_contract'=>$contract['contract']??null,'owner_runtime'=>$owner,'targets'=>$targets,'arguments'=>$args,'verification'=>'resident_contract_readback','retryable'=>true,'next_action'=>'execute_same_exact_identifier_through_declared_owner_runtime','route_match'=>'unified_exact_owner','normal_discovery_round_trips'=>0,'discovery_count'=>0,'fallback_count'=>0,'route_resolution_calls'=>1,'single_execution_plane'=>true);
                 }
             }

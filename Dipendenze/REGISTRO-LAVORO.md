@@ -81,3 +81,5 @@
 2026-12-13: predisposto runner di trasformazione esatta del service worker grande, con controllo SHA sorgente, ancore univoche, test Node e creazione esclusiva di oggetti Git da revisionare. Non aggiorna branch o tag, e rimuove se stesso dal candidato. Il permesso contents:write è circoscritto al job di creazione oggetti; pubblicazione solo tramite fast-forward esplicito dopo verifica. Nessun risultato dichiarato prima dell'esecuzione.
 
 2026-12-13: rimozione fisica corsia esterna dal service worker, modulo Playwright e codice di riconnessione; conservazione ricevute precedenti senza tentativi di rete. Sette test mirati Node eseguiti con esito positivo sul candidato; inventari aggiornati. Non costituisce collaudo operativo completo. I cataloghi generati e le altre dipendenze devono ancora essere ripuliti.
+
+2026-12-13: eliminata la compilazione dei comandi dell esecutore ritirato; richieste incompatibili respinte prima della risoluzione. Agency rimane API residente WordPress. Lint PHP e regressione mirata eseguiti sul candidato. Cataloghi e QA integrale non ancora conclusi.
