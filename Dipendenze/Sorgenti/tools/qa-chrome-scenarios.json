@@ -70,6 +70,10 @@
   "download": [
     "pause and resume preserve complete binary download and its original handle"
   ],
+  "screencast": [
+    "CDP screencast delivers its last PNG with a verified receipt",
+    "screencast interrupted by a top-level origin change cannot upload after returning"
+  ],
   "crawl-worker": [
     "sitemap handles exact limits, overflow, repeated children and invalid HTTP/XML",
     "a fresh MV3 worker resumes a cleaned crawl batch once under the same lease"

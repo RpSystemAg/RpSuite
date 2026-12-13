@@ -278,6 +278,33 @@ if (screencastOnly) await check('CDP screencast delivers its last PNG with a ver
     await worker.evaluate(() => chrome.storage.local.remove('prstudioConfig'));
   }
 });
+if (screencastOnly) await check('screencast interrupted by a top-level origin change cannot upload after returning', async () => {
+  const priorVideos = evidenceUploads.length;
+  const priorFrames = baselineUploads.length;
+  await worker.evaluate(async origin => {
+    await chrome.storage.local.set({prstudioConfig:{apiBase:origin, siteUrl:origin, deviceKey:'fixture'}});
+  }, new URL(url).origin);
+  const action = (name, args = {}) => worker.evaluate(({tabId,name,args}) => testEngine.__test.executeKnownContractAction(
+    {tabId,taskId:'fixture-task',leaseToken:'fixture-lease',arguments:{}}, {type:'contract_action',action:name,tabId,args}
+  ), {tabId,name,args});
+  try {
+    const started = await action('playwright_start_video');
+    assert.equal(started.recording, true);
+    await assert.rejects(action('playwright_start_video'), /existing recording/);
+    await page.goto(url.replace('127.0.0.1', 'localhost'));
+    await page.goto(url);
+    await assert.rejects(action('playwright_stop_video', {sessionId:started.sessionId}), /Recording scope was lost/);
+    assert.equal(evidenceUploads.length, priorVideos);
+    assert.equal(baselineUploads.length, priorFrames);
+    const fresh = await action('playwright_start_video');
+    await page.evaluate(() => { document.body.style.background = 'rgb(96, 54, 35)'; });
+    await wait(350);
+    const stopped = await action('playwright_stop_video', {sessionId:fresh.sessionId});
+    assert.equal(stopped.recordingArtifact?.verified, true, JSON.stringify(stopped));
+  } finally {
+    await worker.evaluate(() => chrome.storage.local.remove('prstudioConfig'));
+  }
+});
 if (!chatOnly && !pixelOnly && !transferOnly && !screencastOnly && process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
 await check('a slow ensure_page emits a navigation timeout and removes the provisional tab', async () => {
   const result = await worker.evaluate(async ({url, slowUrl}) => {

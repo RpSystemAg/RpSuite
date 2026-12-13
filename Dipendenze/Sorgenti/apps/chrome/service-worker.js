@@ -235,7 +235,7 @@ const consoleBuffers = new Map();
 const cdpEventBuffers = new Map();
 const traceBuffers = new Map();
 const screencastBuffers = new Map();
-const screencastSeen = new Map();
+const screencastScopes = new Map();
 const routeRules = new Map();
 const downloadBuffers = new Map();
 const structuredNetworkPayloads = new Map();
@@ -652,7 +652,7 @@ async function handleTabReplacement(addedTabId, removedTabId) {
   await saveRuntimeSessions(migrated.runtimeSessions);
 
   networkBuffers.delete(removedId); consoleBuffers.delete(removedId); cdpEventBuffers.delete(removedId);
-  traceBuffers.delete(removedId); screencastBuffers.delete(removedId); screencastSeen.delete(removedId); downloadBuffers.delete(removedId);
+  traceBuffers.delete(removedId); screencastBuffers.delete(removedId); screencastScopes.delete(removedId); downloadBuffers.delete(removedId);
   structuredNetworkPayloads.delete(removedId); routeRules.delete(removedId);
   gscCollectionGenerations.delete(removedId); gscRequestGenerations.delete(removedId);
   debuggerProtocolByTab.delete(removedId); intentionalDebuggerDetaches.delete(removedId); automationInputUntilByTab.delete(removedId); semanticTargetCache.delete(removedId); pageRuntimePorts.delete(removedId); pageRuntimeFrames.delete(removedId); cdpChildSessionsByTab.delete(removedId); cdpAutoAttachTabs.delete(removedId); pendingBrowserDialogs.delete(removedId); perceptionFrameCache.delete(removedId); webMcpToolsByTab.delete(removedId); webMcpRegistryMetadataByTab.delete(removedId);
@@ -677,7 +677,7 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   const intentionalClose = intentionalTabCloses.delete(id) || durableIntent;
   await forceCloseRuntimeSessions(tabId).catch(() => {});
   networkBuffers.delete(id); consoleBuffers.delete(id); cdpEventBuffers.delete(id);
-  traceBuffers.delete(id); screencastBuffers.delete(id); screencastSeen.delete(id); downloadBuffers.delete(id);
+  traceBuffers.delete(id); screencastBuffers.delete(id); screencastScopes.delete(id); downloadBuffers.delete(id);
   structuredNetworkPayloads.delete(id); routeRules.delete(id);
   await dropCdpTabRegistry(id).catch(() => {});
   const registry = await getTabRegistry();
@@ -758,8 +758,27 @@ chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
 });
 
 
+function interruptScreencast(tabId, reason) {
+  const scope = screencastScopes.get(Number(tabId));
+  if (!scope || scope.interrupted) return false;
+  scope.interrupted = reason;
+  screencastBuffers.delete(Number(tabId));
+  return true;
+}
+
+function verifyScreencastNavigation({ tabId, frameId, url } = {}) {
+  const scope = screencastScopes.get(Number(tabId));
+  if (!scope || frameId !== 0) return;
+  let origin = "";
+  try { origin = new URL(url).origin; } catch { /* Invalid navigation leaves the recording scope. */ }
+  if (origin === scope.origin || !interruptScreencast(tabId, "origin_changed")) return;
+  chrome.debugger.sendCommand({ tabId }, "Page.stopScreencast").catch(() => {});
+}
+
+chrome.webNavigation.onBeforeNavigate?.addListener(verifyScreencastNavigation);
 chrome.webNavigation.onCommitted.addListener((details) => {
   if (!details?.tabId) return;
+  verifyScreencastNavigation(details);
   invalidateTabPerceptionState(details.tabId, `navigation_committed:${String(details.documentId || "")}`);
 });
 chrome.webNavigation.onHistoryStateUpdated.addListener((details) => {
@@ -799,6 +818,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
 });
 
 chrome.debugger.onDetach.addListener(async (source, reason) => {
+  interruptScreencast(source.tabId, "debugger_detached");
   semanticObservationLedger.invalidate(Number(source.tabId || 0));
   debuggerProtocolByTab.delete(Number(source.tabId || 0));
   pendingBrowserDialogs.delete(Number(source.tabId || 0));
@@ -860,7 +880,7 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   const isConsoleEvent = method === "Log.entryAdded" || method === "Runtime.consoleAPICalled" || method === "Runtime.exceptionThrown";
   const isDownloadEvent = ["Page.downloadWillBegin", "Page.downloadProgress"].includes(method);
   // High-volume domains have dedicated bounded buffers; do not duplicate them in the generic CDP buffer.
-  if (!isNetworkEvent && !isConsoleEvent && !isDownloadEvent) pushBuffer(cdpEventBuffers, source.tabId, { method, params, at }, 2000);
+  if (!isNetworkEvent && !isConsoleEvent && !isDownloadEvent && method !== "Page.screencastFrame") pushBuffer(cdpEventBuffers, source.tabId, { method, params, at }, 2000);
   if (isNetworkEvent) {
     pushBuffer(networkBuffers, source.tabId, { method, params, at }, 3000);
   }
@@ -885,14 +905,17 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
     traceBuffers.set(source.tabId, trimArrayByApproxBytes(current, 10_000, TRACE_BUFFER_MAX_BYTES));
   }
   if (method === "Page.screencastFrame") {
-    if (screencastSeen.has(source.tabId)) screencastSeen.set(source.tabId, screencastSeen.get(source.tabId)+1);
-    const frames = screencastBuffers.get(source.tabId) || [];
-    frames.push({ data: params?.data || "", metadata: params?.metadata || {}, sessionId: params?.sessionId, at });
-    screencastBuffers.set(source.tabId, trimArrayByApproxBytes(
+    if (source.sessionId || !Number.isInteger(params?.sessionId)) return;
+    chrome.debugger.sendCommand({ tabId }, "Page.screencastFrameAck", { sessionId: params.sessionId }).catch(() => {});
+    const scope = screencastScopes.get(tabId);
+    const frames = screencastBuffers.get(tabId);
+    if (!scope || scope.interrupted || !frames || !params.data) return;
+    scope.frameCount++;
+    frames.push({ data: params.data, metadata: params.metadata || {}, sessionId: params.sessionId, at });
+    screencastBuffers.set(tabId, trimArrayByApproxBytes(
       frames, 60, SCREENCAST_BUFFER_MAX_BYTES,
       (frame) => Math.ceil(String(frame?.data || "").length * 0.75) + 512,
     ));
-    cdp(source.tabId, "Page.screencastFrameAck", { sessionId: params.sessionId }).catch(() => {});
   }
   if (isDownloadEvent) {
     pushBuffer(downloadBuffers, source.tabId, { method, params, at }, 500);
@@ -1909,7 +1932,7 @@ async function forgetPairing() {
     STORAGE_KEYS.LOCAL_FLIGHT, STORAGE_KEYS.LOCAL_RESULTS, STORAGE_KEYS.SENSITIVE_STATES, STORAGE_KEYS.RUNTIME_SESSIONS,
     STORAGE_KEYS.AGENT_WINDOW, STORAGE_KEYS.VISUAL_SESSION, STORAGE_KEYS.PUSH_STATE, STORAGE_KEYS.TASK_NEUTRALITY, STORAGE_KEYS.CDP_ELEMENT_REGISTRY,
   ]);
-  networkBuffers.clear(); consoleBuffers.clear(); cdpEventBuffers.clear(); traceBuffers.clear(); screencastBuffers.clear(); screencastSeen.clear();
+  networkBuffers.clear(); consoleBuffers.clear(); cdpEventBuffers.clear(); traceBuffers.clear(); screencastBuffers.clear(); screencastScopes.clear();
   routeRules.clear(); downloadBuffers.clear(); structuredNetworkPayloads.clear(); gscCollectionGenerations.clear(); gscRequestGenerations.clear();
   debuggerProtocolByTab.clear(); intentionalDebuggerDetaches.clear(); automationInputUntilByTab.clear();
   await setBadge("OFF", "#666666");
@@ -7351,6 +7374,9 @@ async function updateOwnedTab(tabId, patch = {}) {
 }
 
 async function unregisterOwnedTab(tabId) {
+  if (interruptScreencast(tabId, "tab_released")) {
+    chrome.debugger.sendCommand({ tabId: Number(tabId) }, "Page.stopScreencast").catch(() => {});
+  }
   const registry = await getTabRegistry();
   delete registry[String(Number(tabId || 0))];
   await saveTabRegistry(registry);
@@ -11416,21 +11442,43 @@ async function executeKnownContractAction(state, step) {
   }
 
   if (action === "playwright_start_video") {
-    if (await findRuntimeSession(tabId, "video")) throw codedError("video_session_already_active", "Stop the existing recording first.");
-    screencastBuffers.set(tabId, []); screencastSeen.set(tabId, 0);
+    const { origin } = await currentTabOrigin(tabId);
+    if (await findRuntimeSession(tabId, "video") || screencastScopes.has(tabId)) throw codedError("video_session_already_active", "Stop the existing recording first.");
+    const scope = { origin, frameCount: 0 };
+    screencastScopes.set(tabId, scope);
+    screencastBuffers.set(tabId, []);
     try {
       await attachDebugger(tabId);
+      if (scope.interrupted || (await currentTabOrigin(tabId)).origin !== origin) {
+        throw codedError("video_capture_interrupted", "The tab changed origin before recording started.");
+      }
       await cdp(tabId, "Page.startScreencast", { format: "png", maxWidth:1280, maxHeight:720, everyNthFrame: Math.max(1, Math.min(60, Math.trunc(Number(args.every_nth_frame)||1))) });
+      if (scope.interrupted) throw codedError("video_capture_interrupted", "Recording scope was lost during startup.");
       const session = await openRuntimeSession(tabId, "video");
       return { tabId, action, recording: true, mode: "cdp_screencast_webm", sessionId: session.id, expiresAt: session.expiresAt, maxRetainedFrames:60, maxBytes:6291456, audio:false };
-    } catch (error) { screencastBuffers.delete(tabId); screencastSeen.delete(tabId); await cdp(tabId, "Page.stopScreencast", {}).catch(()=>{}); throw error; }
+    } catch (error) { screencastBuffers.delete(tabId); screencastScopes.delete(tabId); await chrome.debugger.sendCommand({ tabId }, "Page.stopScreencast").catch(() => {}); throw error; }
   }
   if (action === "playwright_stop_video") {
     const session = await assertRuntimeSessionUsable(tabId, "video", args.session_id || args.sessionId || "");
-    await attachDebugger(tabId);
-    await cdp(tabId, "Page.stopScreencast", {});
+    const scope = screencastScopes.get(tabId);
+    const checkScope = async () => {
+      const current = await currentTabOrigin(tabId).catch(() => null);
+      if (!scope || scope.interrupted || current?.origin !== scope.origin) {
+        throw codedError("video_capture_interrupted", "Recording scope was lost.", { reason: scope?.interrupted || "recording_scope_missing_or_changed" });
+      }
+    };
+    try {
+      await checkScope();
+      await cdp(tabId, "Page.stopScreencast", {});
+      await checkScope();
+    } catch (error) {
+      screencastBuffers.delete(tabId);
+      screencastScopes.delete(tabId);
+      await closeRuntimeSession(tabId, "video", session.id);
+      throw error;
+    }
     const frames = screencastBuffers.get(tabId) || [];
-    const capturedFrameCount = screencastSeen.get(tabId) || frames.length;
+    const capturedFrameCount = scope.frameCount;
     const droppedFrameCount = Math.max(0,capturedFrameCount-frames.length);
     let recordingArtifact = null, video = null, lastFrameArtifact = null;
     const frameHashes = [];
@@ -11439,15 +11487,17 @@ async function executeKnownContractAction(state, step) {
       const last = frames.at(-1);
       if (last?.data) {
         const {width,height,verified} = await measureCapturedImage(last.data);
+        await checkScope();
         if (verified) lastFrameArtifact = await storeScreenshotArtifact({tabId,dataUrl:"data:image/png;base64,"+last.data,width,height,captureMode:"cdp_screencast_frame"},state,null);
         else lastFrameArtifact = {persisted:false,verified:false,code:"screencast_frame_dimensions"};
       }
       video = await encodeScreencastWebm(frames);
+      await checkScope();
       recordingArtifact = await storeBrowserEvidence(video.bytes, "video/webm", state);
       return { tabId, action, sessionId:session.id, recording:false, mode:"cdp_screencast_webm", frameCount:video.frameCount, capturedFrameCount, droppedFrameCount, durationMs:video.durationMs, width:video.width, height:video.height, audio:false, videoContainerProduced:true, recordingArtifact, lastFrameArtifact, frameHashes, verified:recordingArtifact.verified && droppedFrameCount===0, degraded:!recordingArtifact.verified || droppedFrameCount>0, completeRecording:droppedFrameCount===0 && recordingArtifact.verified };
     } catch(error) {
       return {tabId,action,sessionId:session.id,recording:false,mode:"cdp_screencast_webm",frameCount:frames.length,capturedFrameCount,droppedFrameCount,videoContainerProduced:Boolean(video),recordingArtifact,lastFrameArtifact,frameHashes,verified:false,degraded:true,error:serializeError(error)};
-    } finally { screencastBuffers.delete(tabId); screencastSeen.delete(tabId); await closeRuntimeSession(tabId,"video",session.id); }
+    } finally { screencastBuffers.delete(tabId); screencastScopes.delete(tabId); await closeRuntimeSession(tabId,"video",session.id); }
   }
 
   if (action === "playwright_start_har") {
@@ -12772,7 +12822,7 @@ async function cleanupTaskRuntime(state = {}, options = {}) {
   if (!activeTypes.has("har")) networkBuffers.delete(tabId);
   consoleBuffers.delete(tabId); cdpEventBuffers.delete(tabId);
   if (!activeTypes.has("trace")) traceBuffers.delete(tabId);
-  if (!activeTypes.has("video")) { screencastBuffers.delete(tabId); screencastSeen.delete(tabId); }
+  if (!activeTypes.has("video")) { screencastBuffers.delete(tabId); screencastScopes.delete(tabId); }
   downloadBuffers.delete(tabId); structuredNetworkPayloads.delete(tabId);
   gscCollectionGenerations.delete(tabId); gscRequestGenerations.delete(tabId);
 
@@ -12881,7 +12931,7 @@ async function manualCleanupRuntime() {
   await removeCrawlBoundary();
   await chrome.storage.local.remove(transientKeys);
   networkBuffers.clear(); consoleBuffers.clear(); cdpEventBuffers.clear();
-  traceBuffers.clear(); screencastBuffers.clear(); screencastSeen.clear(); downloadBuffers.clear();
+  traceBuffers.clear(); screencastBuffers.clear(); screencastScopes.clear(); downloadBuffers.clear();
   structuredNetworkPayloads.clear(); routeRules.clear();
   await setBadge("OK", "#176b32").catch(() => {});
   startRuntime("manual_cleanup_completed").catch(logError);
