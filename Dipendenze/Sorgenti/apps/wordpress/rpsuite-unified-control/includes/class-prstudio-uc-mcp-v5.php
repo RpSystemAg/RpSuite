@@ -2057,6 +2057,12 @@ final class PRSTUDIO_UC_MCP_V5 {
 
     private static function browser_dispatch(string $action,array $args=array()) {
         $requested_action=$action;$action=self::canonical_browser_action($action);
+        $restricted_emulation=in_array($action,array('playwright_set_locale','playwright_set_timezone'),true);
+        $mixed_environment='playwright_emulate_media'===$action&&'render_environment'===($args['mode']??'')
+            && (array_key_exists('locale',$args)||array_key_exists('timezone',$args)||array_key_exists('timezone_id',$args));
+        if($restricted_emulation||$mixed_environment){
+            return new WP_Error('emulation_internationalization_unavailable','Chromium reserves locale and time zone overrides for trusted DevTools clients.',array('status'=>409,'retryable'=>false,'executed'=>false,'mutated'=>false));
+        }
         // S25: browser.navigate's public `target` is an URL, not a Browser
         // provider token. Translate it before provider selection and before the
         // Bridge strips its own provider hint, otherwise the request returns null.

@@ -398,6 +398,28 @@ if (environmentOnly) await check('render overrides validate, affect Chrome media
   }
   assert.deepEqual(await readMedia(), before);
 });
+if (environmentOnly) await check('trusted-only overrides leave the tab unchanged and obsolete reset markers recover', async () => {
+  const command = (command,value) => worker.evaluate(({tabId,command,value}) => testEngine.executeStep(
+    {tabId,arguments:{}}, {type:'emulation',command,value}
+  ), {tabId,command,value});
+  const media = () => page.evaluate(() => matchMedia('print').matches);
+  const before = await media();
+  await assert.rejects(command('locale','fr-FR'), /reserves locale/);
+  await assert.rejects(command('timezone','Asia/Tokyo'), /reserves locale/);
+  await assert.rejects(command('render_environment',{media:'print',timezone:'Asia/Tokyo'}), /reserves locale/);
+  assert.equal(await media(),before);
+  const reset = () => worker.evaluate(id => testEngine.__test.neutralizeTaskBrowserState(id),tabId);
+  assert.equal((await reset()).reset,0);
+  await worker.evaluate(async id => {
+    await testEngine.__test.markTaskBrowserMutation(id,"locale");
+    await testEngine.__test.markTaskBrowserMutation(id,"timezone");
+  },tabId);
+  await command('render_environment',{media:'print'});
+  assert.equal(await media(),true);
+  assert.equal((await reset()).reset,1);
+  assert.equal((await reset()).reset,0);
+  assert.equal(await media(),before);
+});
 if (environmentOnly) await check('viewport confirms pixel ratio and orientation and restores the original device state', async () => {
   const update = value => worker.evaluate(({tabId,value}) => testEngine.executeStep(
     {tabId,arguments:{}}, {type:'emulation',command:'viewport',value}

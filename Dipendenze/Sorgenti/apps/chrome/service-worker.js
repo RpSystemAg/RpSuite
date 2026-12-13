@@ -8381,6 +8381,9 @@ async function neutralizeTaskBrowserState(tabId) {
       await cdp(id, row.method, row.params || {});
       reset += 1;
     } catch (error) {
+      // Older workers recorded the override before Chromium rejected it.
+      if (["locale", "timezone"].includes(row.key) && error?.code === "CDP_COMMAND_FAILED"
+        && /^(Locale|Timezone) override is only available to trusted clients$/.test(chromiumErrorMessage(error.message))) continue;
       failures.push({ key: row.key, method: row.method, error: serializeError(error) });
     }
   }
@@ -8417,7 +8420,15 @@ const VISION_DEFICIENCIES = new Set([
   "none", "blurredVision", "reducedContrast", "achromatopsia", "deuteranopia", "protanopia", "tritanopia",
 ]);
 
+function chromiumErrorMessage(value) {
+  try { return JSON.parse(String(value))?.message ?? ""; }
+  catch { return String(value || ""); }
+}
+
 async function applyRenderEnvironment(tabId, value) {
+  if ([value.locale, value.timezone, value.timezone_id].some(option => option !== undefined)) {
+    throw codedError("emulation_internationalization_unavailable", "Chromium reserves locale and time zone overrides for trusted DevTools clients.", { preDispatch: true, executed: false });
+  }
   const { media, cpu_rate: rate, vision } = value;
   const features = [];
   let setMedia = media !== undefined;
@@ -8471,6 +8482,9 @@ async function applyRenderEnvironment(tabId, value) {
 
 async function applyEmulation(tabId, command, value) {
   await assertOwnedTab(tabId);
+  if (command === "locale" || command === "timezone") {
+    throw codedError("emulation_internationalization_unavailable", "Chromium reserves locale and time zone overrides for trusted DevTools clients.", { preDispatch: true, executed: false });
+  }
   await attachDebugger(tabId);
   if (command === "render_environment") return applyRenderEnvironment(tabId, value || {});
   if (command === "inspect_pseudo_state") {
@@ -8486,10 +8500,6 @@ async function applyEmulation(tabId, command, value) {
   switch (command) {
     case "geolocation":
       await cdp(tabId, "Emulation.setGeolocationOverride", value || {}); break;
-    case "locale":
-      await cdp(tabId, "Emulation.setLocaleOverride", { locale: String(value || "") }); break;
-    case "timezone":
-      await cdp(tabId, "Emulation.setTimezoneOverride", { timezoneId: String(value || "") }); break;
     case "user_agent":
       await cdp(tabId, "Emulation.setUserAgentOverride", { userAgent: String(value || "") }); break;
     case "viewport":

@@ -56,6 +56,8 @@ Use these operations with prstudio_command.
 
 Read video and trace resources using the URI returned in browser_evidence_delivery from the original completed job and the same authenticated MCP binding. Confirm the declared size and SHA-256 against the bytes read.
 
+Chrome and Edge reserve locale and time zone emulation for trusted DevTools clients. Treat `emulation_internationalization_unavailable` as terminal. Keep regional tests within the browser profile's current settings or the target application's own regional controls.
+
 When several paired executors are eligible, use the device ID from browser discovery and retain it with the tab ID across all jobs. Tab IDs are specific to one browser. If a browser action opens a second tab, record its device ID, tab ID and purpose. Resume the original tab using its saved pair of IDs.
 
 For visual comparison, call `browser_screenshot` with `comparison:{"mode":"baseline"}`. Read `pixelComparison.reference` on the completed job. After the authorized interaction, call the same operation on the same tab and origin with `comparison:{"mode":"compare","reference":"<baseline UUID>"}`. Keep the viewport, scale and device pixel ratio fixed. Inspect `pixelComparison.available` and `changedFraction` alongside the original image blocks. The baseline expires after five minutes. A pixel change can come from animation or unrelated rendering, so require a separate check of the effect requested by the user.

@@ -23,6 +23,16 @@ $invoke=static function(string $tool,array $args,array $auth)use($rpc):array {
     return $wire['result']??[];
 };
 $caps=['browserFamily'=>'chrome','deviceRole'=>'browser_executor','browserTaskExecutor'=>true];
+$dispatch=new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class,'browser_dispatch');
+foreach ([
+    ['playwright_set_locale',['locale'=>'fr-FR']],
+    ['playwright_set_timezone',['timezone'=>'Asia/Tokyo']],
+    ['playwright_emulate_media',['mode'=>'render_environment','timezone_id'=>'Asia/Tokyo','media'=>'print']],
+] as [$action,$options]) {
+    $unsupported=$dispatch->invoke(null,$action,$options);
+    verify_image_wire(is_wp_error($unsupported)&&$unsupported->get_error_code()==='emulation_internationalization_unavailable'
+        &&$unsupported->get_error_data()['executed']===false,$action.' declines trusted-only emulation before dispatch');
+}
 $paired=PRSTUDIO_UC_Store::create_device('JPEG fixture browser',$caps);
 $device=$paired['device_id'];
 $otherDevice=PRSTUDIO_UC_Store::create_device('Other fixture browser',$caps);
