@@ -66,7 +66,7 @@ def verify_layout(directory):
     if actual != chrome:
         raise ValueError("BrowserExtension differs from exact source")
     for name, data in actual.items():
-        findings = inspect_payload(name, data)
+        findings = inspect_payload("BrowserExtension/" + name, data)
         if findings:
             raise ValueError(f"Retired runtime in BrowserExtension: {findings[:5]}")
     dependencies = root / "Dipendenze"

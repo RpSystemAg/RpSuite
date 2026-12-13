@@ -15,7 +15,7 @@ const validRawParams = {
   'DOM.getOuterHTML': { nodeId: 1, includeShadowDOM: true },
   'DOM.querySelector': { nodeId: 1, selector: '#target' },
   'DOM.querySelectorAll': { nodeId: 1, selector: 'button' },
-  'Page.getFrameTree': { frameId: 'root-frame' },
+  'Page.getFrameTree': {},
 };
 
 test('all resident raw CDP methods dispatch only on the owned tab', async () => {

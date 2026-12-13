@@ -1805,8 +1805,8 @@
     },
     {
       "path": "lib/policy.js",
-      "bytes": 13702,
-      "sha256": "a1e0bbc691eec0a26b7fc1bd6c9178b7b22b1fac8117132a2624772c969ee661"
+      "bytes": 13835,
+      "sha256": "482400569c229f56e76bd6599e86b569922434b59621e7291ddb793ec05c24c5"
     },
     {
       "path": "lib/poll-liveness.js",
@@ -1955,8 +1955,8 @@
     },
     {
       "path": "service-worker.js",
-      "bytes": 774460,
-      "sha256": "6fd52f01ed17d8ae30e971941648466d6ed73733366a5f3170b6ddaf6b8f9982"
+      "bytes": 774422,
+      "sha256": "e5ce9f4412663d7f67084743b04c8fbf568233f7597634a194c75b522ba45f2e"
     },
     {
       "path": "sidepanel.css",
@@ -1983,7 +1983,7 @@
   "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "74de3b725afc04be257f8dbc973dfd209364d2c043fdab4074d0741c226bd2f0",
+  "tree_digest": "30a2f1c29abbfa1dc16953ac2e32b2b00dd8b012a91d902e27122fbfeb24d7c4",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.31",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

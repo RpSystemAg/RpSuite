@@ -90,8 +90,12 @@ def main():
             if (root / manifest).read_bytes() != files[manifest]:
                 raise ValueError(f'Stale release manifest: {(root / manifest).relative_to(ROOT)}')
     connector = chatgpt_files()
-    findings = [(name, reason) for component in (wp, chrome, connector, connected or {})
-                for path, data in component.items() for name, reason in inspect_payload(path, data)]
+    defensive = []
+    findings = [(name, reason) for prefix, component in (
+        ('apps/wordpress/rpsuite-unified-control/', wp), ('apps/chrome/', chrome),
+        ('integrations/chatgpt/', connector), ('integrations/chatgpt/', connected or {}))
+        for path, data in component.items() for name, reason in inspect_payload(prefix + path, data, defensive=defensive)]
+    print(f'Retirement audit: {len(defensive)} reviewed defensive lines; {len(findings)} blocking findings.')
     if findings:
         sample = '; '.join(f'{name}: {reason}' for name, reason in findings[:10])
         raise ValueError(f'Retired workstation runtime present: {len(findings)} findings; {sample}')

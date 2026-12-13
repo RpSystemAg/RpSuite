@@ -1961,7 +1961,6 @@ function capabilities(serverCapabilities = null) {
     version: API_VERSION,
     component: "browser_agent",
     deviceRole: "browser_executor",
-    localTaskExecutor: false,
     browserTaskExecutor: true,
     rpBrowserExtension: true,
     componentVersion: SUITE_VERSION,
@@ -7004,7 +7003,7 @@ async function registerAdoptedTab(tabId, meta = {}) {
   if (current.laneId && requestedLane && current.laneId !== requestedLane) {
     throw codedError("tab_lane_conflict", `La scheda ${id} è già adottata da un'altra lane ChatGPT.`, { tabId: id, ownerLane: current.laneId, requestedLane });
   }
-  // No Local Agent, automatic selection, or RPC can turn a personal tab into
+  // Neither automatic selection nor RPC can turn a personal tab into
   // an owned tab merely by knowing its tab id or origin. The sole authority
   // for first adoption is the Chrome-generated native menu click.
   const actualOrigin = new URL(String(tab.url)).origin;

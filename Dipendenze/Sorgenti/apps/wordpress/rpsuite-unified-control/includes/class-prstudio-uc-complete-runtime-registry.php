@@ -184,7 +184,7 @@ final class PRSTUDIO_UC_Complete_Runtime_Registry {
         return is_array( $value ) ? self::cache_put( $cache_key, $value ) : null;
     }
 
-    // Historical registry files may remain until regeneration; never resolve or advertise native operations.
+    // Reject retired contracts, including stale callers and pre-upgrade receipts.
     private static function supported_kind( string $kind ): bool {
         return !in_array($kind,array('local_core_commands','local_core_services','mcp_tools_local_core'),true);
     }

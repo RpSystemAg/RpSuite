@@ -85,3 +85,10 @@ test('raw text insertion is rejected with an exact typed route and cannot be ret
   const outcome = normalizeBrowserFailure({ code: denied.code, message: 'Input.insertText', retryable: true, details: denied });
   assert.equal(outcome.retryable, false);
 });
+
+test('raw CDP denies inherited schema keys and non-diagnostic target selectors', () => {
+  for (const key of ['constructor','toString','__proto__','sessionId','targetId','frameId']) {
+    assert.equal(validateCdpCommand('Page.getFrameTree', JSON.parse('{"'+key+'":"foreign"}'), 'raw').ok, false, key);
+  }
+  assert.equal(validateCdpCommand('Page.getFrameTree', {}, 'raw').ok, true);
+});

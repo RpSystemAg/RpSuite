@@ -71,6 +71,26 @@ class RetirementAudit(unittest.TestCase):
             ['broken.zip', 'missing.js']))
         self.assertEqual(physical_findings([]), ([], []))
 
+    def test_reviewed_cleanup_is_scoped_and_does_not_hide_new_calls(self):
+        line = b'await chrome.storage.local.remove(["prstudioLocalCoreConfig", "prstudioRemoteHostPreference"]).catch(logError);'
+        path = 'apps/chrome/service-worker.js'
+        defensive = []
+        self.assertEqual(inspect_payload(path, line, defensive=defensive), [])
+        self.assertEqual(len(defensive), 1)
+        self.assertTrue(inspect_payload('apps/chrome/other.js', line))
+        self.assertTrue(inspect_payload(path, line + b'\n' + line))
+        self.assertTrue(inspect_payload(path, line + b'\nchrome.runtime.connectNative("com.rpsuite.browser_bridge");'))
+        self.assertTrue(inspect_payload(path, line + b' connectNative();'))
+        self.assertEqual(inspect_payload('BrowserExtension/service-worker.js', line), [])
+        for archive, member in [('RpSuite-Chrome-2.0.31.zip', 'BrowserExtension/service-worker.js'),
+                                ('RpSuite-Chrome-WebStore-2.0.31.zip', 'service-worker.js')]:
+            output = io.BytesIO()
+            with zipfile.ZipFile(output, 'w') as z:
+                z.writestr(member, line)
+            self.assertEqual(inspect_payload(archive, output.getvalue()), [])
+        self.assertTrue(inspect_payload('catalog.json.gz', gzip.compress(b'{"localTaskExecutor":true}')))
+        self.assertTrue(inspect_payload('source.js', b'import "./rp-playwright-extension-bridge.js";'))
+
     def test_missing_tracked_file_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertTrue(audit_tree(Path(tmp), ['missing.js']))

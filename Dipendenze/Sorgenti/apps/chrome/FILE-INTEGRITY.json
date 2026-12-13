@@ -12,7 +12,7 @@
     },
     "COMPONENT-MANIFEST.json": {
       "size": 74032,
-      "sha256": "8e0ae53d1ca6ea57984b6c3878a2fc53e3c24d4386d8ce23130d8fce2303c7c0"
+      "sha256": "c89b69170f176c36158b25d2655c77b325026728725238d6c9f8f29b7ac6e3d0"
     },
     "LICENSE": {
       "size": 1077,
@@ -1447,8 +1447,8 @@
       "sha256": "1871fc2671b713598d18ef1356d733dd1629870cfb6ccd28f5b7a3c149c57f86"
     },
     "lib/policy.js": {
-      "size": 13702,
-      "sha256": "a1e0bbc691eec0a26b7fc1bd6c9178b7b22b1fac8117132a2624772c969ee661"
+      "size": 13835,
+      "sha256": "482400569c229f56e76bd6599e86b569922434b59621e7291ddb793ec05c24c5"
     },
     "lib/poll-liveness.js": {
       "size": 4379,
@@ -1567,8 +1567,8 @@
       "sha256": "5cf0fac76e0d5e7dbafddd826af0c7d44ae60232aedc32e766f660b208be2f0a"
     },
     "service-worker.js": {
-      "size": 774460,
-      "sha256": "6fd52f01ed17d8ae30e971941648466d6ed73733366a5f3170b6ddaf6b8f9982"
+      "size": 774422,
+      "sha256": "e5ce9f4412663d7f67084743b04c8fbf568233f7597634a194c75b522ba45f2e"
     },
     "sidepanel.css": {
       "size": 3583,

@@ -95,16 +95,17 @@ const RAW_CDP_PARAMETERS = Object.freeze({
   "DOM.getOuterHTML": { nodeId: "nodeId", backendNodeId: "nodeId", objectId: "string", includeShadowDOM: "boolean" },
   "DOM.querySelector": { nodeId: "nodeId", selector: "selector" },
   "DOM.querySelectorAll": { nodeId: "nodeId", selector: "selector" },
-  "Page.getFrameTree": { frameId: "string" },
+  "Page.getFrameTree": {},
   "Page.getLayoutMetrics": {},
   "Performance.getMetrics": {},
 });
 
 function validateRawCdpParams(method, params) {
   const schema = RAW_CDP_PARAMETERS[method];
+  if (!schema) return "cdp_parameter_schema_missing";
   for (const [key, value] of Object.entries(params)) {
+    if (!Object.hasOwn(schema, key)) return "cdp_parameter_unclassified";
     const type = schema[key];
-    if (!type) return "cdp_parameter_unclassified";
     if (type === "boolean" && typeof value !== "boolean") return "cdp_parameter_type_invalid";
     if (type === "string" && (typeof value !== "string" || value.length > 4096)) return "cdp_parameter_type_invalid";
     if (type === "selector" && (typeof value !== "string" || !value.trim() || value.length > 4096)) return "cdp_parameter_type_invalid";
@@ -118,6 +119,7 @@ function validateCdpParams(method, params = {}, scope = "raw") {
   if (!params || typeof params !== "object" || Array.isArray(params)) return "cdp_params_object_required";
   let serialized = "";
   try { serialized = JSON.stringify(params); } catch { return "cdp_params_not_serializable"; }
+  if (typeof serialized !== "string") return "cdp_params_not_serializable";
   if (serialized.length > 2_000_000) return "cdp_params_too_large";
   if (scope === "raw") return validateRawCdpParams(method, params);
   return null;
