@@ -68,7 +68,8 @@
     "offscreen region delivers exact visible pixels and dimensions"
   ],
   "download": [
-    "pause and resume preserve complete binary download and its original handle"
+    "pause and resume preserve complete binary download and its original handle",
+    "tab-correlated download reaches completion without a native follow-up"
   ],
   "screencast": [
     "CDP screencast delivers its last PNG with a verified receipt",

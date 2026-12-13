@@ -238,6 +238,13 @@ const screencastBuffers = new Map();
 const screencastScopes = new Map();
 const routeRules = new Map();
 const downloadBuffers = new Map();
+let downloadArmWrites = Promise.resolve();
+
+function queueDownloadArmWrite(write) {
+  const operation = downloadArmWrites.then(write);
+  downloadArmWrites = operation.catch(() => {});
+  return operation;
+}
 const structuredNetworkPayloads = new Map();
 const gscCollectionGenerations = new Map();
 const gscRequestGenerations = new Map();
@@ -919,8 +926,8 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   }
   if (isDownloadEvent) {
     pushBuffer(downloadBuffers, source.tabId, { method, params, at }, 500);
-    if (method === "Page.downloadWillBegin") associateCdpDownloadWithArm(source.tabId, params || {}).catch(logError);
-    else if (method === "Page.downloadProgress") updateCdpDownloadProgress(source.tabId, params || {}).catch(logError);
+    if (method === "Page.downloadWillBegin") queueDownloadArmWrite(() => associateCdpDownloadWithArm(source.tabId, params || {})).catch(logError);
+    else if (method === "Page.downloadProgress") queueDownloadArmWrite(() => updateCdpDownloadProgress(source.tabId, params || {})).catch(logError);
   }
   if (method === "Fetch.requestPaused") {
     handlePausedRequest(source.tabId, params).catch((error) => appendLog("fetch.route.error", serializeError(error)));
@@ -10880,12 +10887,8 @@ async function downloadForArm(tabId, token) {
   const row = ledger
     .filter((item) => String(item?.downloadToken || "") === wanted && Number(item?.tabId || 0) === Number(tabId || 0))
     .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))[0] || null;
-  if (!row) {
-    // Deliberately do not search the global chrome.downloads list and assign a
-    // candidate to this tab. It has no tab identity and can collide with an
-    // identical export initiated by another tab. The exact CDP GUID remains
-    // the authority; once complete, Local Core must resolve/read that GUID.
-  }
+  // A global DownloadItem has no initiating tab ID. Only the exact CDP
+  // GUID or a previously bound ledger record can establish completion here.
   if (!row && String(arm.status || "") === "started_cdp") {
     return { id: Number(arm.downloadId || 0), state: "in_progress", downloadToken: wanted, tabId: Number(arm.tabId || 0), taskId: String(arm.taskId || ""), cdpGuid: String(arm.cdpGuid || ""), filename: String(arm.suggestedFilename || ""), cdpOnly: true };
   }
@@ -10908,7 +10911,7 @@ async function verifyCompletedDownload(row = {}) {
   return {
     ok: true,
     item: { ...row, ...current, downloadToken: row.downloadToken || "" },
-    filePresent: current.exists !== false,
+    filePresent: current.exists === true ? true : null,
     contentReadbackVerified: false,
   };
 }
@@ -11562,7 +11565,7 @@ async function executeKnownContractAction(state, step) {
     try { origin = new URL(String(currentTab?.url || "")).origin; } catch { /* non-web tab */ }
     const mode = String(args.mode || args.phase || "").trim().toLowerCase();
     if (mode === "arm") {
-      const arm = await armDownload(tabId, state?.taskId || "", origin);
+      const arm = await queueDownloadArmWrite(() => armDownload(tabId, state?.taskId || "", origin));
       return {
         tabId, action, armed: true, download_token: arm.token, downloadToken: arm.token,
         armedAt: arm.armedAt, expiresAt: arm.expiresAt, origin: arm.origin,
@@ -11592,29 +11595,29 @@ async function executeKnownContractAction(state, step) {
             return {
               tabId, action, download: candidate, completed: true, started: true,
               download_token: token, armedAt: arm.armedAt, waitedMs: Date.now() - waitedFrom,
-              file_present: false, completion_verified: true, content_readback_verified: false,
-              transport: "cdp_page_downloadProgress", verified: false, terminal: false, continuation_required: true,
-              status: "download_completed_file_resolution_required",
-              orchestrator_requirement: { type: "download_file_resolution_required", owner_runtime: "local_core", download_guid: String(candidate.guid || candidate.id || ""), do_not_repeat_mutation: true, decision_owner: "model_orchestrator" },
-              do_not_repeat_mutation: true, readback_required_before_retry: true,
+              file_present: null, completion_verified: true, content_readback_verified: false,
+              transport: "cdp_page_downloadProgress", verified: false, terminal: true,
+              status: "download_completed_cdp_only", verification_scope: "download_completion",
+              content_readback_available: false, do_not_repeat_mutation: true, readback_required_before_retry: true,
             };
           }
           if (!verification.ok) {
             throw codedError("download_completion_unverified", "Chrome segnala il download ma il file completato non è verificabile.", { tabId, token, downloadId: candidate.id, reason: verification.reason });
           }
-          const freshArms = await loadDownloadArms();
-          if (freshArms[token]) {
-            freshArms[token] = { ...freshArms[token], status: "completed", completedAt: Date.now(), downloadId: Number(candidate.id || 0) };
-            await saveDownloadArms(freshArms);
-          }
+          await queueDownloadArmWrite(async () => {
+            const freshArms = await loadDownloadArms();
+            if (freshArms[token]) {
+              freshArms[token] = { ...freshArms[token], status: "completed", completedAt: Date.now(), downloadId: Number(candidate.id || 0) };
+              await saveDownloadArms(freshArms);
+            }
+          });
           return {
             tabId, action, download: verification.item, completed: true, started: true,
             download_token: token, armedAt: arm.armedAt, waitedMs: Date.now() - waitedFrom,
             file_present: verification.filePresent, completion_verified: true, content_readback_verified: false,
-            transport: "chrome.downloads", verified: false, terminal: false, continuation_required: true,
-            status: "download_completed_readback_required",
-            orchestrator_requirement: { type: "download_content_readback_required", owner_runtime: "local_core", path: String(verification.item?.filename || verification.item?.path || ""), do_not_repeat_mutation: true, decision_owner: "model_orchestrator" },
-            do_not_repeat_mutation: true, readback_required_before_retry: true,
+            transport: "chrome.downloads", verified: false, terminal: true,
+            status: "download_completed_browser_metadata", verification_scope: "download_completion",
+            content_readback_available: false, do_not_repeat_mutation: true, readback_required_before_retry: true,
           };
         }
       }

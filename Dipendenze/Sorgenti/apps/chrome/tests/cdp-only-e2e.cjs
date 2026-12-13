@@ -241,6 +241,28 @@ if (transferOnly) await check('pause and resume preserve complete binary downloa
   assert.equal(path.basename(item.filename),'risultato-è-β.bin');
   assert.deepEqual(fs.readFileSync(item.filename),transferBytes);
 });
+if (transferOnly) await check('tab-correlated download reaches completion without a native follow-up', async () => {
+  const action = args => worker.evaluate(({tabId,args}) => testEngine.__test.executeKnownContractAction(
+    {tabId,arguments:{}}, {type:'contract_action',action:'playwright_download_wait',tabId,args}
+  ), {tabId,args});
+  const armed = await action({mode:'arm'});
+  assert.equal(armed.armed, true);
+  await page.evaluate(() => {
+    const link = document.createElement('a');
+    link.href = '/download';
+    link.click();
+  });
+  const result = await action({download_token:armed.download_token,timeout:6000});
+  assert.equal(result.download_token, armed.download_token);
+  assert.equal(result.completion_verified, true);
+  assert.equal(result.content_readback_verified, false);
+  assert.equal(result.file_present, null);
+  assert.equal(result.verified, false);
+  assert.equal(result.terminal, true);
+  assert.equal(result.orchestrator_requirement, undefined);
+  assert.equal(result.do_not_repeat_mutation, true);
+  assert.match(result.download.cdpGuid, /^[0-9a-f-]+$/i);
+});
 if (screencastOnly) await check('CDP screencast delivers its last PNG with a verified receipt', async () => {
   await worker.evaluate(async origin => {
     await chrome.storage.local.set({prstudioConfig:{apiBase:origin, siteUrl:origin, deviceKey:'fixture'}});
