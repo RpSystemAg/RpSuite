@@ -569,11 +569,16 @@ export function actionToSteps(action, args = {}) {
     return [{ type: "ocr", tabId: tabArg(args), language: args.ocr_language || "ita+eng" }];
   }
 
-  if (action === "playwright_render_environment") {
+  if (action === "playwright_render_environment" || (action === "playwright_emulate_media" && args.mode === "render_environment")) {
     const tabId = tabArg(args);
     const steps = [{ type: "emulation", tabId, command: "render_environment", value: args }];
     if (args.capture === true) steps.push({ type: "screenshot", tabId, format: "png" });
     return steps;
+  }
+  if (action === "playwright_emulate_media" && args.mode === "inspect_pseudo_state") {
+    return [{ type: "emulation", tabId: tabArg(args), command: "inspect_pseudo_state", value: {
+      ...selectorArgs(args), pseudoStates: args.pseudo_states, properties: args.properties,
+    } }];
   }
   const s = selectorArgs(args);
   // Other action routes must not validate viewport arguments eagerly.

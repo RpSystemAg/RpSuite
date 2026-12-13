@@ -5303,7 +5303,7 @@ async function resolveHostPermissionChallenge(message = {}) {
   return { ok: true, resolved: true, resumed: true, pattern, tabId };
 }
 
-async function inspectLiveDomNode(tabId, step) {
+async function inspectLiveDomNode(tabId, step, pseudoStates = []) {
   const { element } = await runDomAction(tabId, "locate", step);
   const backendNodeId = Number(element?.backendDOMNodeId || 0);
   if (!backendNodeId) throw codedError("semantic_target_stale", "The inspected node has no live CDP identity.");
@@ -5336,7 +5336,25 @@ async function inspectLiveDomNode(tabId, step) {
   const { nodeIds } = await send("DOM.pushNodesByBackendIdsToFrontend", { backendNodeIds: [backendNodeId] });
   const nodeId = nodeIds?.[0];
   if (!nodeId) throw codedError("semantic_target_stale", "The CSS target is no longer attached.");
-  const styles = await send("CSS.getMatchedStylesForNode", { nodeId });
+  let styles;
+  let forcedPseudoRestored = null;
+  if (pseudoStates.length) {
+    try {
+      await send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: pseudoStates });
+      styles = await send("CSS.getMatchedStylesForNode", { nodeId });
+    } finally {
+      try {
+        await send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [] });
+        forcedPseudoRestored = true;
+      } catch (error) {
+        const detached = await detachDebugger(tabId, "pseudo_state_cleanup").catch(() => null);
+        throw codedError("pseudo_state_cleanup_failed", "Chrome could not confirm resetting the forced CSS state.",
+          { debuggerDetached: detached?.detached === true, cause: serializeError(error) });
+      }
+    }
+  } else {
+    styles = await send("CSS.getMatchedStylesForNode", { nodeId });
+  }
   const names = new Set((Array.isArray(step.properties) ? step.properties : []).slice(0, 100).map(String));
   const declarations = style => (style?.cssProperties || []).filter(row => row.name && (names.size === 0 || names.has(row.name)))
     .slice(0, 20).map(row => ({
@@ -5353,6 +5371,7 @@ async function inspectLiveDomNode(tabId, step) {
   const pseudo = styles.pseudoElements || [];
   return { tabId, targetRef, selector, scope: "exact_node", ruleCount: matches.length, pseudoElementCount: pseudo.length,
     inline: declarations(styles.inlineStyle), matched: matches.slice(-30).map(rule),
+    ...(forcedPseudoRestored ? { forcedPseudoStates: pseudoStates, forcedPseudoRestored } : {}),
     pseudoElements: pseudo.slice(0, 12).map(row => ({
       type: row.pseudoType, matched: (row.matches || []).slice(-12).map(rule),
     })), limits: { rules: 30, pseudoElements: 12, rulesPerPseudo: 12, declarationsPerRule: 20 },
@@ -8693,6 +8712,15 @@ async function applyEmulation(tabId, command, value) {
   await assertOwnedTab(tabId);
   await attachDebugger(tabId);
   if (command === "render_environment") return applyRenderEnvironment(tabId, value || {});
+  if (command === "inspect_pseudo_state") {
+    const allowed = new Set(["hover", "active", "focus", "focus-visible", "focus-within"]);
+    const requested = Array.isArray(value?.pseudoStates) ? value.pseudoStates : [];
+    if (!requested.length || requested.length > allowed.size || requested.some(state => !allowed.has(state))) {
+      throw codedError("pseudo_state_invalid", "Choose supported transient pseudo-classes for the inspected node.");
+    }
+    const pseudoStates = [...new Set(requested)];
+    return inspectLiveDomNode(tabId, { ...value, view: "matched" }, pseudoStates);
+  }
   await markTaskBrowserMutation(tabId, command);
   switch (command) {
     case "geolocation":

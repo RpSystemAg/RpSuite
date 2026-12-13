@@ -397,7 +397,7 @@ if (inspectionOnly) await check('live CDP inspection reports exact closed-shadow
     document.body.append(host);
     const root = host.attachShadow({mode:'closed'});
     const style = document.createElement('style');
-    style.textContent = '.probe { --probe-tint: purple; color: var(--probe-tint); } .probe::before { content:"Synthetic"; color:blue; }';
+    style.textContent = '.probe { --probe-tint: purple; color: var(--probe-tint); } .probe::before { content:"Synthetic"; color:blue; } .probe:hover { --probe-state: active; }';
     const button = document.createElement('button');
     button.id = 'closed-inspection-button';
     button.className = 'probe';
@@ -420,6 +420,17 @@ if (inspectionOnly) await check('live CDP inspection reports exact closed-shadow
   const listener = handlers.listeners.find(row => row.type === 'keydown');
   assert.deepEqual([listener.capture,listener.passive,listener.once], [true,true,true]);
   assert.doesNotMatch(JSON.stringify(handlers), /privateCallbackMarker|objectId|functionDeclaration/);
+  const force = states => worker.evaluate(({tabId,states}) => testEngine.executeStep({tabId,arguments:{}}, {
+    type:'emulation',command:'inspect_pseudo_state',
+    value:{selector:'#closed-inspection-button',pseudoStates:states,properties:['--probe-state']}
+  }), {tabId,states});
+  const hasHoverRule = result => result.matched.some(rule => rule.declarations.some(decl => decl.name === '--probe-state'));
+  assert.equal(hasHoverRule(await inspect('matched', ['--probe-state'])), false);
+  await assert.rejects(force(['visited']), /supported transient pseudo-classes/);
+  const hovered = await force(['hover']);
+  assert.equal(hovered.forcedPseudoRestored, true);
+  assert.equal(hasHoverRule(hovered), true, JSON.stringify(hovered));
+  assert.equal(hasHoverRule(await inspect('matched', ['--probe-state'])), false);
 });
 if (!chatOnly && !pixelOnly && !transferOnly && !screencastOnly && !environmentOnly && !connectionsOnly && !inspectionOnly && process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
 await check('a slow ensure_page emits a navigation timeout and removes the provisional tab', async () => {

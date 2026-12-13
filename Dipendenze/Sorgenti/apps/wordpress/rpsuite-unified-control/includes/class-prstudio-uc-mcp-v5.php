@@ -1803,6 +1803,10 @@ final class PRSTUDIO_UC_MCP_V5 {
             'cpu_rate'=>self::number('CPU slowdown factor from 1 to 20.'),
             'capture'=>self::bool('Capture the emulated page inside the same task.')
         ))),self::annotations(false,false,false,true));
+        $tools[]=self::tool('browser_inspect_pseudo_state','Inspect a temporary CSS pseudo-state','Apply temporary Chrome pseudo-classes to a selected node, inspect the matching rules, then restore the node.',self::obj(array_merge($selector,array(
+            'pseudo_states'=>array('type'=>'array','items'=>array('type'=>'string','enum'=>array('hover','active','focus','focus-visible','focus-within')),'minItems'=>1,'maxItems'=>5),
+            'properties'=>array('type'=>'array','items'=>self::str('CSS property name.'),'maxItems'=>100)
+        )),array('pseudo_states'),false),self::annotations(false,false,false,true));
         $tools[]=self::tool('browser_dom','Browser DOM snapshot','Read targeted sanitized HTML in bounded pages. Follow next_arguments; changed source requires a fresh observation.',self::obj(array_merge($tab,$observation)),self::annotations(true,false,true,true));
         $tools[]=self::tool('browser_accessibility','Browser accessibility tree','Read the live AX tree in bounded pages. Capture failure does not prove controls absent.',self::obj(array_merge($tab,$observation)),self::annotations(true,false,true,true));
         // button and click_count instead of separate right-click and triple-click
@@ -4065,7 +4069,10 @@ final class PRSTUDIO_UC_MCP_V5 {
             case 'browser_video': return self::browser_dispatch('stop'===strtolower((string)($args['action']??''))?'playwright_stop_video':'playwright_start_video',$args);
             case 'browser_emulate_device': return self::browser_dispatch('playwright_emulate_device',$args);
             case 'browser_color_scheme': return self::browser_dispatch('playwright_set_color_scheme',$args);
-            case 'browser_render_environment': return self::browser_dispatch('playwright_render_environment',$args);
+            case 'browser_render_environment':
+                return self::browser_dispatch('playwright_emulate_media',array_merge($args,array('mode'=>'render_environment')));
+            case 'browser_inspect_pseudo_state':
+                return self::browser_dispatch('playwright_emulate_media',array_merge($args,array('mode'=>'inspect_pseudo_state')));
             case 'browser_snapshot': return self::browser_dispatch('playwright_observation_bundle',array_merge($args,array('includeScreenshot'=>true,'detail'=>'compact','sync_wait_seconds'=>15)));
             case 'browser_dom': return self::browser_dispatch('playwright_dom_snapshot',$args);
             case 'browser_accessibility': return self::browser_dispatch('playwright_accessibility_snapshot',$args);
