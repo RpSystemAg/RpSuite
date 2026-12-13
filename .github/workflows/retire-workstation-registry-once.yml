@@ -1,0 +1,124 @@
+name: Apply verified resident registry migration once
+on:
+  push:
+    branches: [RpConnectorSystem]
+    paths:
+      - '.github/workflows/retire-workstation-registry-once.yml'
+permissions:
+  contents: read
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/RpConnectorSystem' && github.event.before == 'e6c1552475d86121dec458208c73a8d6ee1953db'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+      - name: Validate exact migration source and unchanged parent
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = e6c1552475d86121dec458208c73a8d6ee1953db
+          test "$(git ls-remote origin refs/heads/RpConnectorSystem | cut -f1)" = "$GITHUB_SHA"
+          test -z "$(git diff --name-only HEAD^ HEAD -- Dipendenze/Sorgenti BrowserExtension RpSuite-WordPress.zip RpConnector-ChatGPT.zip)"
+          echo '06592a3edb4956ade747957fe7bf5d5f24ad5031174837bc18f3fb746b2d77df  Dipendenze/QA/migrations/retire_workstation_registry.py.gz' | sha256sum -c
+          gzip -dc Dipendenze/QA/migrations/retire_workstation_registry.py.gz > Dipendenze/Sorgenti/tools/retire_workstation_registry.py
+          echo '0a57e6972bc624184cc2f24c44a329df6d49c441af60fccaa0f9ec4e2a41fc2c  Dipendenze/Sorgenti/tools/retire_workstation_registry.py' | sha256sum -c
+      - name: Regenerate resident contracts and run isolated regression gates
+        working-directory: Dipendenze/Sorgenti
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B tools/retire_workstation_registry.py
+          for name in admission gateway-worker compiler-aliases retired-compiler playwright-route workflow-catalog compound-routing capability-inventory; do
+            php "tests/integration/test-$name.php" "$PWD/apps/wordpress/rpsuite-unified-control"
+          done
+          node --test apps/chrome/tests/deterministic-engine-alignment.test.mjs
+          python3 -B tools/workflow_index.py
+          (cd tools && python3 -B -m unittest -v test_retired_runtime_audit)
+          python3 -B - <<'PY'
+          import sys, json, gzip, hashlib
+          from pathlib import Path
+          sys.path.insert(0, 'tools')
+          from release import load_component
+          wp = Path('apps/wordpress/rpsuite-unified-control')
+          chrome = Path('apps/chrome')
+          c = wp/'contract'
+          boot = json.loads((c/'rpsuite-complete-runtime-boot-map.json').read_bytes())
+          assert set(boot['federation']['execution_lanes']) == {'browser_extension','federated_phase_router','wordpress_native','wordpress_rest'}
+          assert set(boot['federation']['peers']) == {'wordpress','browser_extension'}
+          assert boot['index_object_count'] == 25033
+          assert boot['coverage']['indexed']['capabilities'] == 1364
+          assert boot['coverage']['indexed']['workflows'] == 10020
+          assert boot['coverage']['indexed']['browser_actions'] == 300
+          assert set(boot['categories']) == {'browser_actions','capabilities','commands','executors','mcp_tools_wordpress','skills','wordpress_woocommerce_operations','workflows'}
+          allowed=set(boot['federation']['execution_lanes'])
+          for kind,cat in boot['categories'].items():
+              total=0
+              for m in cat['detail_shards'].values():
+                  data=(c/m['path']).read_bytes()
+                  assert hashlib.sha256(data).hexdigest()==m['sha256']
+                  raw=gzip.decompress(data)
+                  assert len(raw)==m['uncompressed_bytes']
+                  rows=json.loads(raw)
+                  assert len(rows)==m['count']
+                  for identifier,row in rows.items():
+                      chain=row.get('execution_chain',[])
+                      assert set(chain)<=allowed,(kind,identifier,chain)
+                  total+=len(rows)
+              assert total==cat['count']
+          for path,manifest,is_chrome in ((wp,'MANIFEST.json',False),(chrome,'COMPONENT-MANIFEST.json',True)):
+              files,_=load_component(path,manifest,is_chrome)
+              assert files[manifest]==(path/manifest).read_bytes()
+              assert files['FILE-INTEGRITY.json']==(path/'FILE-INTEGRITY.json').read_bytes()
+          for f in (c/'runtime-registry-v3').rglob('*'):
+              if f.is_file(): assert f.read_bytes()==(chrome/'generated'/f.relative_to(c)).read_bytes()
+          assert (c/'rpsuite-complete-runtime-boot-map.json').read_bytes()==(chrome/'generated/rpsuite-complete-runtime-boot-map.json').read_bytes()
+          print('PASS independent resident chain and component integrity checks')
+          PY
+      - name: Publish only verified source changes on the official branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          mv Dipendenze/Sorgenti/tools/retire_workstation_registry.py Dipendenze/QA/migrations/retire_workstation_registry.py
+          rm Dipendenze/QA/migrations/retire_workstation_registry.py.gz
+          python3 -B - <<'PY'
+          from pathlib import Path
+          import subprocess
+          paths = subprocess.check_output(['git','diff','--name-only','-z','HEAD']).decode().split('\0')
+          for p in filter(None,paths):
+              assert p.startswith(('Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/','Dipendenze/Sorgenti/apps/chrome/')) or p in {'Dipendenze/Sorgenti/tests/integration/test-admission.php','Dipendenze/Sorgenti/tests/integration/test-compound-routing.php','Dipendenze/Sorgenti/integrations/chatgpt/rpsuite-personal/.codex-plugin/plugin.json','Dipendenze/QA/migrations/retire_workstation_registry.py.gz'},p
+              assert not p.endswith('.zip'),p
+          with Path('Dipendenze/REGISTRO-LAVORO.md').open('a',encoding='utf-8') as f:
+              f.write('\n2026-12-13: migrazione strutturale riprodotta sul runner ufficiale. Boot 25.033 record, indice unificato 25.829 oggetti, 111 contratti ritirati rimossi; 1.364 capability, 300 azioni browser e 10.020 workflow conservati. Otto fixture PHP, tre test Chrome, sette audit test e controlli indipendenti di integrita superati. Conservato script leggibile in QA/migrations per riproducibilita. Pacchetti pubblicati e produzione invariati; suite completa e distribuzione non certificate.\n')
+          PY
+          git add -A -- Dipendenze/Sorgenti Dipendenze/QA/migrations Dipendenze/REGISTRO-LAVORO.md
+          python3 -B - <<'PY'
+          import hashlib,subprocess
+          from pathlib import Path
+          target='Dipendenze/SHA256SUMS.txt'
+          paths=subprocess.check_output(['git','ls-files','-z']).decode().split('\0')
+          rows=[]
+          for p in sorted(set(filter(None,paths))):
+              if p==target: continue
+              f=Path(p)
+              assert f.is_file() and not f.is_symlink(),p
+              with f.open('rb') as stream:
+                  h=hashlib.sha256()
+                  for block in iter(lambda:stream.read(1024*1024),b''): h.update(block)
+              rows.append(h.hexdigest()+'  '+p+'\n')
+          Path(target).write_text(''.join(rows),encoding='utf-8')
+          PY
+          git add Dipendenze/SHA256SUMS.txt
+          sha256sum -c --quiet Dipendenze/SHA256SUMS.txt
+          git diff --cached --stat
+          test "$(git ls-remote origin refs/heads/RpConnectorSystem | cut -f1)" = "$GITHUB_SHA"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Regenerate resident-only registries and verify source integrity"
+          git push origin HEAD:refs/heads/RpConnectorSystem
+          test "$(git ls-remote origin refs/heads/RpConnectorSystem | cut -f1)" = "$(git rev-parse HEAD)"
+          echo "PUBLISHED $(git rev-parse HEAD)"
