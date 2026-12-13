@@ -1,6 +1,6 @@
 interface:
   display_name: "Rpsuite Control Plane"
-  short_description: "Use RpSuite correctly for operational or multi-domain requests involving its WordPress, Local Core or Browser peers."
+  short_description: "Use RpSuite correctly for operational or multi-domain requests involving its WordPress or Browser peers."
 dependencies:
   tools:
     - type: "mcp"

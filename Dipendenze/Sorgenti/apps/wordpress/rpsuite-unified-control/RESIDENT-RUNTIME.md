@@ -1,14 +1,13 @@
-# RpSuite Local-First Runtime — 2026-09-23
+# RpSuite — resident browser and WordPress runtime
 
 RpSuite no longer requires a client-side ChatGPT plugin ZIP for normal operation. The ChatGPT app connects to the stable MCP endpoint `/wp-json/prstudio-unified/v1/mcp`.
 
 ## Runtime ownership
 
 - **WordPress peer**: MCP/OAuth/pairing, resident routing, WordPress/WooCommerce facts and mutations, durable server state.
-- **Local Core**: local filesystem/process/shell/provider execution when the existing Local Core runtime owns the work. The supplied Local Core executable remains version 2.0.0 because its source project is not present in the supplied archive.
 - **Browser peer**: rendered evidence, responsive matrices, screenshots, DOM/CDP diagnostics and signed-in UI.
 
-The six former portable-plugin skills (`rpsuite-control-plane`, `durable-continuation`, `browser-agent-operations`, `frontend-visual-qa`, `local-core-operations`, `wordpress-native-ops`) are now part of the resident WordPress skill registry. They do not need to be supplied by ChatGPT.
+The five former portable-plugin skills (`rpsuite-control-plane`, `durable-continuation`, `browser-agent-operations`, `frontend-visual-qa`, `wordpress-native-ops`) are now part of the resident WordPress skill registry. They do not need to be supplied by ChatGPT.
 
 ## Visual workflow
 
@@ -29,4 +28,4 @@ Transient CSS diagnostics can sample early-vs-stable layout state. Wishlist prob
 Dead CSS must not be removed on intuition alone: use coverage/evidence plus before/after rendered verification.
 
 ## Standalone gateway pre-compactor
-The generated gateway front controller loads the bundled gateway pre-compactor before the microkernel. It is fail-open, uses the gateway lock, bounds legacy state before the main parser, emits no persistent log, and scalar-guards malformed legacy status fields. Product version remains 2.0.0.
+The generated gateway front controller loads the bundled gateway pre-compactor before the microkernel. It is fail-open, uses the gateway lock, bounds legacy state before the main parser, emits no persistent log, and scalar-guards malformed legacy status fields. 

@@ -7,7 +7,7 @@ WordPress-resident facts and mutations belong to the WordPress peer: active them
 
 ChatGPT selects the exact WordPress operation, target and arguments and submits them as structured `prstudio_command` IR. Do not send an objective for backend routing. A failed native mutation does not authorize RpSuite to switch to wp-admin, a browser editor, another connector, capability or workflow. Technical reconnect/retry may preserve the same operation; otherwise return the error/evidence to ChatGPT for a new decision.
 
-Rendered-page verification after a native change belongs to Browser when ChatGPT explicitly includes or subsequently selects that verification operation. Local filesystem/process work belongs to Local Core when ChatGPT explicitly selects it. Keep these as separate orchestrator-authored workstreams; the backend must not reclassify the WordPress mutation.
+Rendered-page verification after a native change belongs to Browser when ChatGPT explicitly includes or subsequently selects that verification operation. Workstation filesystem/process work is outside this connector's supported execution scope. Keep these as separate orchestrator-authored workstreams; the backend must not reclassify the WordPress mutation.
 
 
 ## RpSuite Sole Semantic Orchestrator execution

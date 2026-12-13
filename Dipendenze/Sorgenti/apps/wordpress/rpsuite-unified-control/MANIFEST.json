@@ -1,7 +1,7 @@
 {
   "algorithm": "SHA-256",
   "component": "control",
-  "file_count": 2219,
+  "file_count": 2217,
   "files": [
     {
       "path": ".htaccess",
@@ -24,14 +24,14 @@
       "sha256": "1de3dc2d6070f4a8021518cb2a8698cc783e652ac85de2a393ed70351ec11a9c"
     },
     {
-      "path": "LOCAL-FIRST-RUNTIME.md",
-      "bytes": 2803,
-      "sha256": "c9f6659f3682654bff938cc8909b4b77c4a5cb66f3b42653a784cdc5bbfdf440"
-    },
-    {
       "path": "README.md",
       "bytes": 3944,
       "sha256": "593e73fea876f9aec54f7522f3ec35075c7776da40dbbfd8c43b7db1082f7146"
+    },
+    {
+      "path": "RESIDENT-RUNTIME.md",
+      "bytes": 2513,
+      "sha256": "338df2a1fe99d9fc0ebf5c9eaa7a46350e09e1329d8cbad8d910cd99a86c085e"
     },
     {
       "path": "agent-skills/accessibility-specialist/SKILL.md",
@@ -1149,16 +1149,6 @@
       "sha256": "54fcb61e57c3c6c652a5d9f6b8c341b28ccd720e81526494ba93a0962bc9502d"
     },
     {
-      "path": "agent-skills/local-core-operations/SKILL.md",
-      "bytes": 2537,
-      "sha256": "7e0e3de84fd16ce17fa9eccc3df9801fa8b50caef0d07fedd915ba2a71289979"
-    },
-    {
-      "path": "agent-skills/local-core-operations/agents/openai.yaml",
-      "bytes": 422,
-      "sha256": "b7f4d8d77269e2bda5dd3f5785e4f80afd9c7c4fc393b99becaad4dac1a28c42"
-    },
-    {
       "path": "agent-skills/marketing-scientist/SKILL.md",
       "bytes": 2859,
       "sha256": "0efd87a6d8ca8f702de46f46ab314643b8b6ed0429463bad50e8f59907ab7ee8"
@@ -1260,13 +1250,13 @@
     },
     {
       "path": "agent-skills/rpsuite-control-plane/SKILL.md",
-      "bytes": 2567,
-      "sha256": "19f30e52426f9f8955bda1d757f291ec92f54c66b0e4510da1c1efee8653bd5f"
+      "bytes": 2532,
+      "sha256": "2bc2897831232b5d3d2d9ddaa9ebcd54d909b366376f147a649dc579650d0e22"
     },
     {
       "path": "agent-skills/rpsuite-control-plane/agents/openai.yaml",
-      "bytes": 410,
-      "sha256": "5ece090ac9a479e7dbd50b03c7ef61cc67e83ccce2d2916fd4e71315bcd0cd0b"
+      "bytes": 398,
+      "sha256": "d2c246cd823f70c1b8859fa9c488427323567722a6358e52ae9cd22079a9ab2c"
     },
     {
       "path": "agent-skills/search-intent-investigator/SKILL.md",
@@ -1295,8 +1285,8 @@
     },
     {
       "path": "agent-skills/skill-registry.json",
-      "bytes": 56951,
-      "sha256": "2801104ab87a5b9c240153298ef6f4e9211b0b682f19b1be4afe1e517a18d7b3"
+      "bytes": 70651,
+      "sha256": "dea7c2adf7e0e907ce81ea76626e4821dcb3efeb135ada27196e2268a80d8f67"
     },
     {
       "path": "agent-skills/social-strategist/SKILL.md",
@@ -1340,8 +1330,8 @@
     },
     {
       "path": "agent-skills/wordpress-native-ops/SKILL.md",
-      "bytes": 2437,
-      "sha256": "252864c4c0c839d069652aa1f6221b9d0a5c09ee246195e2e70d260ef4d6e691"
+      "bytes": 2440,
+      "sha256": "8802cbe0cfd86961293a1e3f06f8abadf6b9acb6543ac877ed0b8d07cebcbf3c"
     },
     {
       "path": "agent-skills/wordpress-native-ops/agents/openai.yaml",
@@ -11108,7 +11098,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "3d3a1631bff62b73c288abdff4bb848b92d6b3cf95134c90e39806cfe972aecb",
+  "tree_digest": "21fce5a5b5210ba17933f5de8606cd7ce8f76fe89803671bd2253fb40709c53a",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.66",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
