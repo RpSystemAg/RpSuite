@@ -12,7 +12,7 @@ When `job_store_unavailable` or `gateway_job_capacity` occurs, do not clear gate
 
 Do not trust a client-supplied owner. Authenticated task identity must be established server-side and checked on readback. Never relabel a forbidden task as a missing task to bypass authorization. Legacy ownerless task readback needs an explicit migration policy, not an anonymous bypass.
 
-Device Local offline, Browser disconnected, WordPress available and gateway alive are independent facts. Do not infer one from another. If RpConnector is not mounted, state that limitation and preserve handles; do not silently redirect to another provider. Report terminal error details and the next safe action.
+Browser disconnected, WordPress available and gateway alive are independent facts. Do not infer one from another. If RpConnector is not mounted, state that limitation and preserve handles; do not silently redirect to another provider. Report terminal error details and the next safe action.
 
 ## Time-budgeted completion for simple reports
 
@@ -25,11 +25,11 @@ If the ChatGPT tool wrapper returns `UNAUTHORIZED` or explicitly requests reauth
 
 Invoke the required diagnostic via `prstudio_command` with `read_only:true` and the exact operation `browser.studio.page_health`, `browser.studio.debug_capture`, `browser.studio.inspect_element`, `browser.studio.responsive_matrix` or `browser.studio.site_scan`. Pass `args.url` to create a suite tab or the `args.tab_id` returned in this lane. Set `args.reload:true` to include a reload or `args.query` to identify an element. Continue the original job and reuse the returned tab ID without waiting for any panel selection.
 
-Look for reusable procedures near the start of repeated multistep work. Search and describe the canonical workflow with `prstudio_workflow`, then run its ID with `prstudio_command(operation_kind="workflow")`. Inspect `domain="local", entity="workflow", operation="list"` and `domain="local", entity="skill", operation="match"` with an exact `args.capability`. After independently verifying a repeatable sequence of authorized workspace filesystem reads, save a parameterized Local workflow with `workflow.register` and `args.verified_procedure:true`. Read it back with `workflow.get` and use `workflow.execute` with `args.verified_procedure:true` in the next session. Keep the manifest within the workspace boundary and use placeholders for paths and other inputs.
+Look for reusable procedures near the start of repeated multistep work. Search and describe the canonical resident workflow with `prstudio_workflow`, then run its ID with `prstudio_command(operation_kind="workflow")`. Use the authorized resident capability registry and the original workflow receipt; do not assume workstation filesystem, process, or custom workflow execution is available.
 
 For a browser interaction, first bind a suite-owned tab and its lane. Use `browser_observation_bundle` with `include_screenshot:true` for rendered evidence and visible controls. If the page has a loading view, overlay or closed search control, wait for the relevant readiness signal or open the observed control, then observe again before typing. For sensitive or authenticated pages, keep operations in the existing authorized browser lane.
 
-For an autonomous Local DOM snapshot, reuse all fields in `next_arguments`. On `snapshot_changed`, discard the partial pages and start again at offset zero. For visual evidence from Local, use the image item in the completed MCP response. If the result says `local_file`, the PNG remains on the PC. Use a fresh authorized observation if the displayed image is required.
+For paginated browser evidence, reuse the exact continuation fields returned by the resident browser operation. On a changed snapshot or target, discard incomplete pages and acquire a fresh observation. Require an actual delivered image for visual review; a path alone is not visual evidence.
 
 Keep a stable explicit `objective` for the browser sequence. Dispatch the next interactive step only after the previous outer gateway job reaches a terminal state via `prstudio_job`. If an older receipt names `prstudio_job_get`, use the public `prstudio_job` with the original `job_id`. A terminal inner Browser task can precede completion of the outer job. Verify the action from its receipt and an independent browser read when needed.
 

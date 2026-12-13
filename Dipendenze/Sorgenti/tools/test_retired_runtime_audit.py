@@ -16,6 +16,16 @@ class RetirementAudit(unittest.TestCase):
         self.assertTrue(inspect_payload('index.json.gz', gzip.compress(b'{"executor_lane":"local_core"}')))
         self.assertTrue(inspect_payload('runtime-registry-v3/route/local_core_commands/00.json.gz', gzip.compress(b'{}')))
 
+    def test_retired_federation_lanes_and_gateway_aliases(self):
+        for marker in ('local_core_native', 'local_core_running', 'local_wp_cli',
+                       'local_wp_cli_bridge', 'local_filesystem', 'local_database',
+                       'local_process_state', 'single_local_static_authority'):
+            data = ('{"execution_chain":["wordpress_native","' + marker + '"]}').encode()
+            self.assertTrue(inspect_payload('route.json.gz', gzip.compress(data)), marker)
+        self.assertTrue(inspect_payload('gateway.php', b'rpsg_exact_local_status($args)'))
+        self.assertTrue(inspect_payload('route.json', b'{"id":"local.command"}'))
+        self.assertEqual(inspect_payload('route.json', b'{"id":"local_attributes_audit","executor_lane":"workflow"}'), [])
+
     def test_nested_zip_and_bad_archive(self):
         output = io.BytesIO()
         with zipfile.ZipFile(output, 'w') as archive:
