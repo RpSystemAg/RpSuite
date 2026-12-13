@@ -75,7 +75,8 @@
     "live CDP inspection reports exact closed-shadow CSS and listener metadata",
     "DOM structure reports layout and closed roots, and rejects stale pagination",
     "browser asset inventory verifies same-origin bytes and rendered font usage",
-    "annotated screenshot contains live target marks and independently verified PNG pixels"
+    "annotated screenshot contains live target marks and independently verified PNG pixels",
+    "CDP emits decodable WebP and supports JPEG quality zero"
   ],
   "connections": [
     "connection diagnostics count WebSocket and SSE while suppressing payloads"

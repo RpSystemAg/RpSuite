@@ -523,6 +523,25 @@ if (inspectionOnly) await check('annotated screenshot contains live target marks
     await worker.evaluate(() => chrome.storage.local.remove('prstudioConfig'));
   }
 });
+if (inspectionOnly) await check('CDP emits decodable WebP and supports JPEG quality zero', async () => {
+  const capture = async (format,quality) => worker.evaluate(async ({tabId,format,quality}) => {
+    const image = await testEngine.captureScreenshot(tabId,false,false,{format,quality,region:{x:0,y:0,width:96,height:72}});
+    const bitmap = await createImageBitmap(await(await fetch(image.dataUrl)).blob());
+    try {
+      return {data:image.dataUrl,mime:image.mimeType,quality:image.quality,width:bitmap.width,height:bitmap.height};
+    } finally { bitmap.close(); }
+  },{tabId,format,quality});
+  const webp = await capture('webp');
+  assert.match(webp.data,/^data:image\/webp;base64,/);
+  const bytes = Buffer.from(webp.data.split(',')[1],'base64');
+  assert.equal(bytes.subarray(0,4).toString(),'RIFF');
+  assert.equal(bytes.subarray(8,12).toString(),'WEBP');
+  assert.deepEqual([webp.width,webp.height],[96,72]);
+  const jpeg = await capture('jpeg',0);
+  assert.equal(jpeg.quality,0);
+  assert.match(jpeg.data,/^data:image\/jpeg;base64,/);
+  assert.deepEqual([jpeg.width,jpeg.height],[96,72]);
+});
 if (!chatOnly && !pixelOnly && !transferOnly && !screencastOnly && !environmentOnly && !connectionsOnly && !inspectionOnly && process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
 await check('a slow ensure_page emits a navigation timeout and removes the provisional tab', async () => {
   const result = await worker.evaluate(async ({url, slowUrl}) => {

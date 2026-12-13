@@ -3,7 +3,7 @@
  * active tabs; renderer capture is always retained as a bounded fallback.
  */
 export function buildScreenshotCandidates({ format = "png", quality = 82, fullPage = false, clip = null, preferRenderer = false } = {}) {
-  const imageFormat = format === "jpeg" ? "jpeg" : "png";
+  const imageFormat = ["jpeg", "webp"].includes(format) ? format : "png";
   const withQuality = imageFormat === "jpeg" ? { quality } : {};
   const surface = [];
   const add = (list, candidate) => {

@@ -1911,7 +1911,7 @@
     {
       "path": "lib/protocol.js",
       "bytes": 45648,
-      "sha256": "fd21ea95dd3245c9aeda2cca57d84377453fae97aeb787aecf5a2f1c796bf2ce"
+      "sha256": "3cab0eeca25d2c39b65014bdd7acb48089a9255956654277374d9a4e7a5ae531"
     },
     {
       "path": "lib/reconnect-backoff.js",
@@ -1965,8 +1965,8 @@
     },
     {
       "path": "lib/screenshot-candidates.js",
-      "bytes": 3506,
-      "sha256": "3d545ab99efa3828c200f74469a9c1b3fb224ba23e4955e900ef2d1484f70c86"
+      "bytes": 3522,
+      "sha256": "3c47fde03652014c114cf01c3ec2b5c07d0df98e7c9c91af2659df78a7a73c2a"
     },
     {
       "path": "lib/semantic-observations.js",
@@ -2050,8 +2050,8 @@
     },
     {
       "path": "service-worker.js",
-      "bytes": 783214,
-      "sha256": "854ca15cf3a61d1921940a7419536e24a237abde92a0c91981b84235ca5238fb"
+      "bytes": 783531,
+      "sha256": "d0a24d3d76e5ba1f2bb96e2241604f83e72a7e1bf8783f4be406874397db5556"
     },
     {
       "path": "sidepanel.css",
@@ -2078,7 +2078,7 @@
   "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "282b1ba7c82b6876e8d9f62ac444577b263def314862cc93282aad10cbe3fbb3",
+  "tree_digest": "e804c775735390e94e2433c82d6d893a470cf197be1f1ee3de84568bd8509051",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.31",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

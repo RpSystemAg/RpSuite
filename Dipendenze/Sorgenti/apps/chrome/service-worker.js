@@ -4655,7 +4655,7 @@ async function executeStep(state, step) {
         throw codedError("screenshot_annotation_viewport_only", "Interactive annotation requires a viewport screenshot.");
       }
       const marks = annotate ? await gatherScreenshotTargets(tabId, step.maxMarks) : null;
-      const image = await captureScreenshot(tabId, Boolean(step.fullPage), Boolean(step.lazyLoad), { region: step.region || null, scale: Number(step.scale || 0) || 0, format: step.format, quality: step.quality, maxPixels: step.maxPixels || step.max_pixels, exactViewport: Boolean(step.exactViewport || step.expectedViewport), expectedViewport: step.expectedViewport || null, deadlineAt: captureDeadlineAt, visualStrict });
+      const image = await captureScreenshot(tabId, Boolean(step.fullPage), Boolean(step.lazyLoad), { region: step.region || null, scale: Number(step.scale || 0) || 0, format: annotate ? "png" : step.format, quality: step.quality, maxPixels: step.maxPixels || step.max_pixels, exactViewport: Boolean(step.exactViewport || step.expectedViewport), expectedViewport: step.expectedViewport || null, deadlineAt: captureDeadlineAt, visualStrict });
       const coordinateContext = await registerVisualCaptureContext(tabId, image);
       const annotations = marks ? await annotateViewportScreenshot(tabId, image, coordinateContext, marks) : null;
       const viewport = step.expectedViewport ? await verifiedViewportEvidence(tabId, step.expectedViewport, { failClosed: true }) : null;
@@ -8457,7 +8457,7 @@ async function measureCapturedImage(base64Data, format = "png") {
   if (!base64Data || typeof createImageBitmap !== "function") return { width: null, height: null, verified: false };
   let bitmap = null;
   try {
-    const response = await fetch(`data:image/${format === "jpeg" ? "jpeg" : "png"};base64,${base64Data}`);
+    const response = await fetch("data:image/" + format + ";base64," + base64Data);
     const blob = await response.blob();
     bitmap = await promiseWithTimeout(
       createImageBitmap(blob),
@@ -8473,7 +8473,7 @@ async function measureCapturedImage(base64Data, format = "png") {
 }
 
 async function capturedShotEvidence(shot, details = {}) {
-  const actualFormat = String(details.actualFormat || "png") === "jpeg" ? "jpeg" : "png";
+  const actualFormat = ["jpeg", "webp"].includes(details.actualFormat) ? details.actualFormat : "png";
   const dimensions = await measureCapturedImage(shot?.data || "", actualFormat);
   return { shot, ...details, actualFormat, actualWidth: dimensions.width, actualHeight: dimensions.height, actualDimensionsVerified: dimensions.verified };
 }
@@ -8570,10 +8570,11 @@ async function captureScreenshot(tabId, fullPage = false, lazyLoad = false, opti
   const pixels = plannedWidth * plannedHeight;
   const format = requestedFormat === "jpeg" || requestedFormat === "jpg"
     ? "jpeg"
-    : requestedFormat === "png"
-      ? "png"
+    : ["png", "webp"].includes(requestedFormat)
+      ? requestedFormat
       : (pixels >= SCREENSHOT_LARGE_PIXEL_THRESHOLD ? "jpeg" : "png");
-  const quality = Math.max(35, Math.min(92, Number(options.quality || 82)));
+  const quality = Math.round(Math.max(0, Math.min(100, Number(options.quality ?? 82))));
+  if (format === "jpeg" && !Number.isFinite(quality)) throw codedError("screenshot_quality_invalid", "JPEG quality must be a number from 0 to 100.");
   // An explicit region is the reference "zoom": photograph this rectangle,
   // optionally magnified, instead of the whole viewport. It wins over the
   // full-page and perception clips because the caller named it.
@@ -8612,7 +8613,10 @@ async function captureScreenshot(tabId, fullPage = false, lazyLoad = false, opti
     deadlineAt,
     expectedViewport: exactViewport ? (options.expectedViewport || { width: Math.ceil(metrics.viewportWidth), height: Math.ceil(metrics.viewportHeight) }) : null,
   });
-  const actualFormat = captured.actualFormat === "jpeg" ? "jpeg" : "png";
+  const actualFormat = captured.actualFormat;
+  if (requestedFormat === "webp" && actualFormat !== "webp") {
+    throw codedError("screenshot_webp_unavailable", "Chrome did not produce the requested WebP screenshot.");
+  }
   const capturedCssX = Number(captured.params?.clip?.x ?? metrics.pageX ?? 0);
   const capturedCssY = Number(captured.params?.clip?.y ?? metrics.pageY ?? 0);
   const capturedCssWidth = Number(captured.params?.clip?.width || metrics.viewportWidth || plannedWidth);
@@ -8650,7 +8654,7 @@ async function captureScreenshot(tabId, fullPage = false, lazyLoad = false, opti
   return {
     tabId,
     dataUrl: `data:image/${actualFormat};base64,${captured.shot.data}`,
-    mimeType: actualFormat === "jpeg" ? "image/jpeg" : "image/png",
+    mimeType: "image/" + actualFormat,
     format: actualFormat,
     quality: actualFormat === "jpeg" ? quality : null,
     width,
