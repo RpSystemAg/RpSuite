@@ -15,15 +15,8 @@ final class PRSTUDIO_UC_Local_Capabilities {
     }
 
     public static function dispatch_exact(string $capability, array $args) {
-        $action = self::action_for($capability);
-        if ('' === $action) return new WP_Error('local_capability_unknown','Unknown local capability.',array('status'=>404));
-        // The authenticated MCP command/gateway must inject owner hash. This
-        // cannot be supplied by an untrusted manifest or page content.
-        if (empty($args['_prstudio_owner_hash']) || !preg_match('/^[a-f0-9]{64}$/D',(string)$args['_prstudio_owner_hash'])) {
-            return new WP_Error('local_owner_required','Authenticated Local client owner is required.',array('status'=>403));
-        }
-        if(!class_exists('PRSTUDIO_UC_Bridge')) return new WP_Error('local_bridge_unavailable','Local dispatcher unavailable.',array('status'=>503));
-        return PRSTUDIO_UC_Bridge::dispatch_local($action,$args);
+        // Keep historical capability IDs resolvable, but never perform a native handoff.
+        return new WP_Error('prstudio_native_executor_retired','Native Local capabilities are retired.',array('status'=>410,'retryable'=>false,'executed'=>false,'mutated'=>false));
     }
     // Capability Registry executors are real callable methods; Gateway passes
     // the authoritative capability metadata and owner, not a caller-supplied opcode.

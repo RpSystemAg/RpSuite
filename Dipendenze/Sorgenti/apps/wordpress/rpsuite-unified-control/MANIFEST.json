@@ -9785,8 +9785,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-admin.php",
-      "bytes": 14972,
-      "sha256": "ce44535e05e6342ca145024d07cd575e6f39fb2ba4e7e3af19cc0d75651e3d0c"
+      "bytes": 12142,
+      "sha256": "09522ecdc06cb7b3865c7a2db889cc7bbba167fa861bfda873d4625ac704dde0"
     },
     {
       "path": "includes/class-prstudio-uc-agency-action-executor.php",
@@ -10090,13 +10090,13 @@
     },
     {
       "path": "includes/class-prstudio-uc-local-capabilities.php",
-      "bytes": 2126,
-      "sha256": "a65271959865d9e8a58249d368fa737781bacee8e63b935109c11b71e2d24db7"
+      "bytes": 1594,
+      "sha256": "2f6f1772e2f851c6f1d164f645fe07a4d7e85f67021e45d1076f2de90cb696a6"
     },
     {
       "path": "includes/class-prstudio-uc-local-recovery-entrypoint.php",
-      "bytes": 3049,
-      "sha256": "914a6e0fffecef0f896d37b4bdd092c5ed30eba14748ddc6c04b07ff415ff00e"
+      "bytes": 554,
+      "sha256": "f9d5b7004c04929b5ea017a0c5c4c59e0acc96bad1ac6fcb6be197de083f03f5"
     },
     {
       "path": "includes/class-prstudio-uc-log-orchestrator.php",

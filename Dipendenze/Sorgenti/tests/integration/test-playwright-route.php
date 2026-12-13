@@ -382,3 +382,18 @@ foreach (['local.playwright.launch','local.fs.read','local.process.start','deskt
         && $blocked->data['status'] === 410 && $blocked->data['executed'] === false && $blocked->data['mutated'] === false,
         'Local dispatch fails closed before queue or simulation for ' . $retiredAction);
 }
+
+// Retired native ingress must remain closed even through old CLI and catalog entrypoints.
+require_once $root . '/includes/class-prstudio-uc-local-recovery-entrypoint.php';
+require_once $root . '/includes/class-prstudio-uc-local-capabilities.php';
+foreach ([PRSTUDIO_UC_Local_Recovery_Entrypoint::execute(['capability'=>'files.read']),
+    PRSTUDIO_UC_Local_Capabilities::dispatch_exact('local.workflow.execute',[]),
+    PRSTUDIO_UC_Local_Capabilities::execute(['_prstudio_owner_hash'=>str_repeat('a',64)],['id'=>'local.skill.list'])] as $blocked) {
+    check_playwright($blocked instanceof WP_Error && $blocked->code==='prstudio_native_executor_retired'
+        && $blocked->data['status']===410 && !$blocked->data['executed'] && !$blocked->data['mutated'],
+        'retired native compatibility ingress cannot execute or mutate');
+}
+$adminSource=file_get_contents($root.'/includes/class-prstudio-uc-admin.php');
+check_playwright(!str_contains($adminSource,'127.0.0.1:19487')&&!str_contains($adminSource,'rpsuite-ping-connect')
+    &&str_contains($adminSource,'prstudio_uc_pairing_code')&&str_contains($adminSource,"'prstudio_native_executor_retired'"),
+    'admin pairing stays direct and stale native Ping cannot mint a pairing code');

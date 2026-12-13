@@ -9,7 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * P32 deliberately removes operational history, diagnostics and maintenance
  * controls from wp-admin. Runtime state remains available to the suite through
- * its typed MCP/capability surfaces; this page is only for connecting ChatGPT and pairing Chrome; Local runs outside wp-admin.
+ * its typed MCP/capability surfaces; this page is only for connecting ChatGPT and pairing Chrome directly.
  */
 final class PRSTUDIO_UC_Admin {
 	private const P32_MIGRATION_OPTION = 'prstudio_uc_p32_minimal_dashboard_migrated';
@@ -98,9 +98,8 @@ final class PRSTUDIO_UC_Admin {
 			wp_send_json_error( array( 'code' => 'admin_required' ), 403 );
 		}
 		check_ajax_referer( 'prstudio_uc_ping_local', 'nonce' );
-		$code = PRSTUDIO_UC_Auth::create_pairing_code();
-		if ( '' === $code ) { wp_send_json_error( array( 'code' => 'pairing_unavailable' ), 503 ); }
-		wp_send_json_success( array( 'code' => $code, 'site_url' => home_url( '/' ), 'api_base' => rest_url( 'prstudio-unified/v1' ) ) );
+		// Stale admin tabs cannot request credentials for the retired native bridge.
+		wp_send_json_error( array( 'code' => 'prstudio_native_executor_retired', 'executed' => false, 'mutated' => false ), 410 );
 	}
 
 
@@ -180,21 +179,15 @@ final class PRSTUDIO_UC_Admin {
 
 			<h1>PR STUDIO — Collegamenti</h1>
 			<?php self::render_file_recovery(); ?>
-			<p class="lead">Il flusso resta quello abituale: usa lo stesso indirizzo RpSuite e il codice pairing per collegare Chrome; usa lo stesso indirizzo RpSuite in ChatGPT. Local Core viene gestito dall’applicazione Windows e dal bridge browser, non da questa pagina. Il gateway è standalone rispetto al bootstrap WordPress, quindi non devi configurare tunnel, API key o un secondo endpoint.</p>
+			<p class="lead">Il flusso resta quello abituale: usa lo stesso indirizzo RpSuite e il codice pairing per collegare Chrome; usa lo stesso indirizzo RpSuite in ChatGPT. Il browser si associa direttamente a WordPress, senza applicazioni native o servizi sul PC. Il gateway è standalone rispetto al bootstrap WordPress, quindi non devi configurare tunnel, API key o un secondo endpoint.</p>
 
 			<?php if ( $code ) : ?>
 				<div class="notice notice-success inline"><p><strong>Codice pairing generato.</strong> Scade tra 10 minuti.</p></div>
 			<?php endif; ?>
 
-			<section class="prstudio-connect-card">
-			<h2>1. Ping: collega WordPress a RpSuite</h2>
-			<p>Installa RpSuite Local e l'estensione, poi usa questo pulsante: il pairing WordPress avviene automaticamente nel browser autorizzato.</p>
-			<button type="button" class="button button-primary" id="prstudio-uc-ping-local">Ping - Collega RpSuite</button>
-			<span id="prstudio-uc-ping-status" role="status" aria-live="polite"></span>
-		</section>
 		<div class="prstudio-connect-grid">
 				<section class="prstudio-connect-card">
-					<h2>3. Collega ChatGPT (con autorizzazione del tuo account)</h2>
+					<h2>2. Collega ChatGPT (con autorizzazione del tuo account)</h2>
 					<p>Questo è l’unico indirizzo RpSuite da copiare. Usalo in ChatGPT Plus per <strong>RpConnector</strong>; puoi incollare lo stesso indirizzo anche nel campo URL WordPress dell’estensione, che ne usa automaticamente l’origine del sito per il pairing.</p>
 					<div class="prstudio-value">
 						<code id="prstudio-mcp-url"><?php echo esc_html( $mcp_url ); ?></code>
@@ -204,7 +197,7 @@ final class PRSTUDIO_UC_Admin {
 				</section>
 
 				<section class="prstudio-connect-card">
-					<h2>2. Recupero manuale del pairing</h2>
+					<h2>1. Collega l’estensione Chrome</h2>
 					<p>Genera il codice temporaneo e, nell’estensione PR STUDIO, incolla lo stesso indirizzo RpSuite mostrato sopra più questo codice pairing. Il codice scade dopo 10 minuti.</p>
 					<?php if ( $code ) : ?>
 						<div class="prstudio-value">
@@ -225,51 +218,7 @@ final class PRSTUDIO_UC_Admin {
 		</div>
 		<script>
 		(() => {
-			const ping = document.getElementById('prstudio-uc-ping-local');
-			const pingStatus = document.getElementById('prstudio-uc-ping-status');
-			if (ping && pingStatus) ping.addEventListener('click', async () => {
-				const localOrigin = 'http://127.0.0.1:19487';
-				const localWindow = window.open(localOrigin + '/setup?rp_onboard=1', 'rpsuite_local_onboard');
-				if (!localWindow) { pingStatus.textContent = 'Consenti la finestra Local per completare il Ping.'; return; }
-				ping.disabled = true;
-				pingStatus.textContent = 'Preparazione collegamento...';
-				let ready = false;
-				let sent = false;
-				let payload = null;
-				const sendWhenReady = () => {
-					if (!ready || !payload || sent) return;
-					sent = true;
-					localWindow.postMessage({ type: 'rpsuite-ping-connect', payload }, localOrigin);
-					payload = null;
-					pingStatus.textContent = 'Richiesta inviata a RpSuite Local.';
-				};
-				const onMessage = (event) => {
-					if (event.origin !== localOrigin || event.source !== localWindow) return;
-					if (event.data?.type === 'rpsuite-local-ready') { ready = true; sendWhenReady(); }
-					if (event.data?.type === 'rpsuite-ping-result') {
-						pingStatus.textContent = event.data.ok ? 'Local e WordPress collegati.' : 'Ping non riuscito: ' + String(event.data.code || 'errore');
-						ping.disabled = false;
-						window.removeEventListener('message', onMessage);
-					}
-				};
-				window.addEventListener('message', onMessage);
-				try {
-					const body = new URLSearchParams({ action: 'prstudio_uc_ping_local', nonce: <?php echo wp_json_encode( wp_create_nonce( 'prstudio_uc_ping_local' ) ); ?> });
-					const response = await fetch(<?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>, {
-						method: 'POST', credentials: 'same-origin', body, cache: 'no-store'
-					});
-					const data = await response.json();
-					if (!response.ok || !data.success || !data.data?.code) throw new Error('wordpress_ping_unauthorized');
-					payload = { ...data.data, admin_origin: window.location.origin };
-					sendWhenReady();
-				} catch(error) {
-					payload = null;
-					pingStatus.textContent = 'Ping non disponibile: ' + String(error?.message || 'errore');
-					ping.disabled = false;
-					window.removeEventListener('message', onMessage);
-				}
-			});
-			// Retire the obsolete dashboard-only Local credential without contacting Local.
+			// Remove only the obsolete cached dashboard credential; no network request.
 			try { window.localStorage.removeItem('prstudioLocalCoreWordPressLinkV1'); } catch (_) {}
 			document.querySelectorAll('[data-copy-target]').forEach((button) => {
 				button.addEventListener('click', async () => {
