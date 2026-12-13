@@ -23,16 +23,42 @@ $invoke=static function(string $tool,array $args,array $auth)use($rpc):array {
     return $wire['result']??[];
 };
 $caps=['browserFamily'=>'chrome','deviceRole'=>'browser_executor','browserTaskExecutor'=>true];
-$device=PRSTUDIO_UC_Store::create_device('JPEG fixture browser',$caps)['device_id'];
-$task=PRSTUDIO_UC_Store::create_task('playwright_screenshot_page',['_mcp_owner_hash'=>$owner],$device);
-$taskId=$task['task_uuid'];
-$claimed=PRSTUDIO_UC_Store::claim_next($device);
-PRSTUDIO_UC_Store::mark_running($taskId,$claimed['lease_token'],$device);
-$artifact=PRSTUDIO_UC_Artifacts::store($device,'data:image/jpeg;base64,'.base64_encode($raw),['task_id'=>$taskId]);
+$paired=PRSTUDIO_UC_Store::create_device('JPEG fixture browser',$caps);
+$device=$paired['device_id'];
+$otherDevice=PRSTUDIO_UC_Store::create_device('Other fixture browser',$caps);
+$browserRequest=static function(string $method,string $route,string $key,array $body=[]):WP_REST_Response {
+    $request=new WP_REST_Request($method,'/prstudio-unified/v1'.$route);
+    $request->set_header('X-PRStudio-Device-Key',$key);
+    $request->set_body_params($body);
+    return rest_do_request($request);
+};
+$submitted=$invoke('prstudio_command',['operation'=>'browser_screenshot','read_only'=>true,
+    'args'=>['device_id'=>$device,'tab_id'=>81,'format'=>'jpeg']],$auth);
+$taskId=(string)($submitted['structuredContent']['task_id']??'');
+verify_image_wire(wp_is_uuid($taskId)&&empty($submitted['isError']),'public MCP submits a screenshot job to the explicitly selected browser');
+$unauthorized=$browserRequest('GET','/tasks/next','invalid-device-key');
+verify_image_wire($unauthorized->get_status()===401,'an invalid device key cannot access the extension queue');
+$foreignQueue=$browserRequest('GET','/tasks/next',$otherDevice['device_key']);
+verify_image_wire($foreignQueue->get_status()===200&&empty($foreignQueue->get_data()['task']),'a different browser cannot claim the screenshot job');
+$claim=$browserRequest('GET','/tasks/next',$paired['device_key']);
+$claimed=$claim->get_data()['task']??[];
+verify_image_wire($claim->get_status()===200&&($claimed['task_uuid']??'')===$taskId&&$claimed['action']==='playwright_screenshot_page'
+    &&(int)$claimed['arguments']['tab_id']===81&&$claimed['arguments']['format']==='jpeg',
+    'the selected browser receives the original job with its exact tab and format over REST');
+$lease=$claimed['lease_token'];
+$running=$browserRequest('POST',"/tasks/$taskId/running",$paired['device_key'],['lease_token'=>$lease]);
+verify_image_wire($running->get_status()===200,'the selected browser can acknowledge the leased job');
+$stored=$browserRequest('POST','/artifact/screenshot',$paired['device_key'],[
+    'task_id'=>$taskId,'image'=>'data:image/jpeg;base64,'.base64_encode($raw)]);
+$artifact=$stored->get_data();
 verify_image_wire(is_array($artifact)&&$artifact['sha256']===$digest,'private screenshot store keeps the exact capture hash');
-PRSTUDIO_UC_Job_Engine::complete_browser_task($taskId,$claimed['lease_token'],[
+$result=[
     'verified'=>true,'ok'=>true,'tabId'=>81,'stepType'=>'screenshot','artifact'=>$artifact,'image'=>null,
-],$device);
+];
+$foreignCompletion=$browserRequest('POST',"/tasks/$taskId/complete",$otherDevice['device_key'],['lease_token'=>$lease,'result'=>$result]);
+verify_image_wire($foreignCompletion->get_status()===409,'a different browser cannot complete the job with the original lease');
+$completed=$browserRequest('POST',"/tasks/$taskId/complete",$paired['device_key'],['lease_token'=>$lease,'result'=>$result]);
+verify_image_wire($completed->get_status()===200,'the selected browser completes the original job through REST');
 $wire=$invoke('prstudio_job',['job_id'=>$taskId],$auth);
 $pixel=$wire['content'][1]??[];
 verify_image_wire(($pixel['type']??'')==='image'&&$pixel['mimeType']==='image/jpeg'&&base64_decode($pixel['data'],true)===$raw,
