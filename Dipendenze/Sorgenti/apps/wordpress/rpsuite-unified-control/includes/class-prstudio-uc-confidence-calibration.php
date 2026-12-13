@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) && ! defined( 'PRSTUDIO_UC_TESTING' ) ) { exit; }
  * blocca mai l'esecuzione; ridimensiona la confidenza che i livelli superiori
  * usano per decidere quanto verificare e come riportare.
  *
- * Storage: request-scoped only. Durable calibration belongs to Local Core;
+ * Storage: request-scoped only. The caller owns durable calibration;
  * WordPress must not accumulate model-learning history in wp_options.
  */
 final class PRSTUDIO_UC_Confidence_Calibration {

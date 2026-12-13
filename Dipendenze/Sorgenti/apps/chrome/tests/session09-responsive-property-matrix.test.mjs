@@ -2,20 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {normalizeResponsiveMatrixViewports,compareResponsiveViewportEvidence} from '../lib/responsive-contract.js';
 import {actionToSteps} from '../lib/protocol.js';
-import {officialArgumentsForStep} from '../lib/playwright-official-lane.js';
 function generator(seed=20261009){return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32)}
 const rand=generator();
 const num=(lo,hi)=>lo+Math.floor(rand()*(hi-lo+1));
 
-test('2000 viewport dimensions preserve exact size and parity across both execution lanes',()=>{
+test('2000 viewport dimensions preserve exact size in the resident executor',()=>{
  for(let n=0;n<2000;n++){
   const viewport={width:num(240,7680),height:num(240,7680),mobile:rand()>.5,deviceScaleFactor:0.5+Math.floor(rand()*8)*0.5};
   const normalized=normalizeResponsiveMatrixViewports({viewport})[0];
   assert.equal(normalized.width,viewport.width);
   assert.equal(normalized.height,viewport.height);
   const resident=actionToSteps('playwright_set_viewport',{viewport})[0];
-  const official=officialArgumentsForStep('playwright_set_viewport',{viewport},resident);
-  assert.deepEqual([resident.value.width,resident.value.height],[official.width,official.height]);
+  assert.deepEqual(resident.value,normalized);
+  assert.equal(resident.value.mobile,viewport.mobile);
+  assert.equal(resident.value.deviceScaleFactor,viewport.deviceScaleFactor);
  }
 });
 

@@ -246,9 +246,6 @@ async function main() {
   try {
     const extension = path.join(folder, 'extension');
     await fs.cp(source, extension, { recursive: true });
-    const bridge = path.join(extension, 'lib/rp-playwright-extension-bridge.js');
-    await fs.writeFile(bridge, (await fs.readFile(bridge, 'utf8'))
-      .replace('com.rpsuite.browser_bridge', 'com.rpsuite.isolated_restart_fixture'));
     await fs.appendFile(path.join(extension, 'service-worker.js'), '\nexport { startRuntime };\n');
     await fs.appendFile(path.join(extension, 'service-worker-bootstrap.js'),
       '\nimport { startRuntime } from "./service-worker.js"; globalThis.rpCrawlTest = { startRuntime };\n');

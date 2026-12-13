@@ -6,7 +6,7 @@ if ( ! defined( 'ABSPATH' ) && ! defined( 'PRSTUDIO_UC_TESTING' ) ) { exit; }
  *
  * RpSuite 2.0.0 intentionally does not persist traces, metrics or replay
  * payloads on WordPress. Callers still receive timing/fingerprint data, but
- * durable observability belongs to Local Core / external infrastructure.
+ * durable observability belongs to external infrastructure.
  */
 final class PRSTUDIO_UC_Observability {
     public const VERSION = '2.0.0';

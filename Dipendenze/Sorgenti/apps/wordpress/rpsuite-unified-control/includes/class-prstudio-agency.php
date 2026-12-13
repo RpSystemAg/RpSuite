@@ -330,7 +330,7 @@ final class PRSTUDIO_Agency {
 		if ( 'schedule' === $mode ) { $schedule = is_array( $args['schedule'] ?? null ) ? $args['schedule'] : array(); $schedule['action'] = $action; $schedule['payload'] = $payload; return self::schedule_upsert( $schedule ); }
 		$has_plan = self::payload_has_executable_plan( $payload ); // Optional in 0.3.9: server synthesis fills the plan when absent.
 		// Legacy Agency queue mode is deliberately coerced to same-request execution.
-		// Durable continuation belongs to the unified Local Core / Store path, never wp_options.
+		// Durable continuation belongs to the resident task store, never wp_options.
 		$created = self::create_job( $action, $payload, (string) ( $args['idempotency_key'] ?? '' ), (int) ( $args['priority'] ?? 10 ), 'running' );
 		if ( ! empty( $created['idempotent_reuse'] ) ) {
 			$prior = $created['job'];

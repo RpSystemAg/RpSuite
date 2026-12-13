@@ -35,7 +35,7 @@ export function createRuntimeState(task) {
 export function resumableState(saved, serverTask) {
   const serverHostType = String(serverTask.remote_host_type || serverTask.remoteHostType || "") || null;
   // Task UUIDs are only unique within a control plane. Never merge persisted
-  // execution state across WordPress and Local Core merely because the UUID
+  // execution state across different issuers merely because the UUID
   // string happens to be the same.
   const incomingJob = String(serverTask.job_uuid || "");
   const incomingObjective = String(serverTask.objective_id || incomingJob || "");
@@ -673,13 +673,13 @@ export function actionToSteps(action, args = {}) {
   const direct = {
     playwright_status: [{ type: "agent_status" }],
     playwright_evaluate: [{ type: "javascript_exec", tabId: tabArg(args), ...observationArgs(args), resultRef: args.result_ref || args.resultRef || '', script: String(args.expression ?? args.script ?? args.source ?? args.code ?? args.function ?? ""), timeoutMs: boundedTimeout(args.timeout_ms ?? args.timeout, 30000, 120000), risk: "identity", postcondition: args.postcondition || args.verify || null }],
-    playwright_new_page: [{ type: "open_tab", url: args.url || "about:blank", expectedOrigin: args.expected_origin || "", waitUntil: args.wait_until || "interactive" }],
+    playwright_new_page: [{ type: "open_tab", url: args.url || "about:blank", expectedOrigin: args.expected_origin || "", waitUntil: args.wait_until || "interactive", timeoutMs: boundedTimeout(args.timeout_ms ?? args.timeoutMs ?? args.timeout, 45000, 120000) }],
     playwright_close_page: [{ type: "close_tab", tabId: tabArg(args) }],
     playwright_list_pages: [{ type: "list_tabs", tabId: tabArg(args), activate: Boolean(args.activate) }],
     playwright_adopt_tabs: [{ type: "adopt_tabs", tabIds: args.tab_ids || [], origin: args.origin || "", urlContains: args.url_contains || "", titleContains: args.title_contains || "", limit: Number(args.limit || 5), laneId: args._prstudio_lane_id || args.lane_id || "" }],
     playwright_release_lane_tabs: [{ type: "release_lane_tabs", laneId: args._prstudio_lane_id || args.lane_id || "" }],
     local_studio_run: [{ type: "local_studio", tabId: tabArg(args), operation: args.operation || "status", payload: args.payload || args, laneId: args._prstudio_lane_id || args.lane_id || "" }],
-    playwright_goto: [{ type: "navigate", tabId: tabArg(args), url: args.url, expectedOrigin: args.expected_origin || "", waitUntil: args.wait_until || "interactive" }],
+    playwright_goto: [{ type: "navigate", tabId: tabArg(args), url: args.url, expectedOrigin: args.expected_origin || "", waitUntil: args.wait_until || "interactive", timeoutMs: boundedTimeout(args.timeout_ms ?? args.timeoutMs ?? args.timeout, 45000, 120000) }],
     playwright_reload: [{ type: "reload", tabId: tabArg(args), action: args.action ?? "reload", ignoreCache: args.ignore_cache === true }],
     playwright_go_back: [{ type: "history", direction: "back", tabId: tabArg(args) }],
     playwright_go_forward: [{ type: "history", direction: "forward", tabId: tabArg(args) }],

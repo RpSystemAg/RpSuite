@@ -6,7 +6,7 @@ if ( ! defined( 'ABSPATH' ) && ! defined( 'PRSTUDIO_UC_TESTING' ) ) { exit; }
  *
  * RpSuite 2.0.0 no longer keeps log generations, NDJSON streams or browser
  * ingestion history under wp-content. The API remains for compatibility, while
- * durable logs belong to Local Core / the caller.
+ * durable logs belong to the caller.
  */
 final class PRSTUDIO_UC_Log_Orchestrator {
     public const VERSION = '2.0.0';

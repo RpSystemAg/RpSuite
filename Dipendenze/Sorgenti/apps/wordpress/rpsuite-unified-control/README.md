@@ -16,7 +16,7 @@ Authenticated requested mutations do not require a second application-level risk
 
 ## Browser
 
-Browser tasks are forwarded as Command IR to RpSuite Browser, which compiles deterministic macros resident-side. `browser_evaluate` (CDP `Runtime.evaluate`) and `browser_cdp` are available through the same normal `prstudio_command` surface; they do not require capability discovery, BrowserKing, an external model API key or Local Core.
+Browser tasks are forwarded as Command IR to RpSuite Browser, which compiles deterministic macros resident-side. `browser_evaluate` (CDP `Runtime.evaluate`) and `browser_cdp` are available through the same normal `prstudio_command` surface; they do not require capability discovery, BrowserKing, an external model API key or an external workstation runtime.
 ## 2026-09-23 transport hotfix
 
 The standalone MCP gateway now retries same-host WordPress handoffs through a bounded loopback transport only after a transport-level failure (`HTTP 0`). The fallback preserves the canonical Host/SNI and TLS verification and never bypasses a real HTTP response. This fixes hosting environments where the public site is reachable externally but server-to-self hairpin DNS/routing is unavailable.

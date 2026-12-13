@@ -1529,7 +1529,7 @@ final class PRSTUDIO_UC_Store {
 				if ( 1 !== (int) $updated ) { $wpdb->query( 'ROLLBACK' ); return null; }
 				// 2.0.0 does not duplicate terminal jobs into a durable dead-letter
 				// snapshot table. The terminal job row itself is retained for five
-				// minutes and then collected; Local Core/external storage owns history.
+				// minutes and then collected; external storage owns retained history.
 				$event_type = 'job.dead_letter';
 				$event_payload = array( 'failure_class'=>'attempts_exhausted', 'attempts'=>$next_attempts );
 			} else {
@@ -1766,7 +1766,7 @@ final class PRSTUDIO_UC_Store {
 			array( '%s', '%s', '%s', '%s' )
 		);
 		// Active execution evidence is bounded too: keep only the newest 64
-		// events per task/job stream. Durable audit history belongs to Local Core.
+		// events per task/job stream. Durable audit history is not retained by this bounded stream.
 		$insert_id = (int) $wpdb->insert_id;
 		if ( $insert_id > 0 && 0 === ( $insert_id % 16 ) ) {
 			$table = self::events_table();

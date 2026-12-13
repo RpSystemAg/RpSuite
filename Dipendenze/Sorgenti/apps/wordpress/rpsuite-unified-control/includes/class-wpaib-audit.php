@@ -3,7 +3,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 /**
  * Compatibility facade for the retired WordPress-resident audit history.
- * Durable auditing belongs to Local Core/external infrastructure. RpSuite keeps
+ * Durable auditing belongs to external infrastructure. RpSuite keeps
  * no per-action history in the WordPress database.
  */
 final class WPAIB_Audit {

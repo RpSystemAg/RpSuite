@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import { actionToSteps } from '../lib/protocol.js';
-import { officialActionForStep, officialArgumentsForStep } from '../lib/playwright-official-lane.js';
 import {
   normalizeResponsiveMatrixViewports,
   compareResponsiveViewportEvidence,
@@ -11,24 +10,29 @@ import {
 
 const source = fs.readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
 
-test('Playwright compatibility receives step-specific timing and valid readiness states', () => {
+test('Resident navigation preserves step-specific timing and readiness', () => {
   const navigation = {type:'navigate', url:'https://example.com', waitUntil:'interactive', timeoutMs:4000};
-  const args = officialArgumentsForStep('browser_batch', {wait_until:'load', timeout_ms:20000}, navigation);
-  assert.equal(args.wait_until, 'domcontentloaded');
-  assert.equal(args.timeout_ms, 4000);
-  const waitRequest = {url:'https://example.com', tab_id:5, timeout_ms:3500, wait_until:'commit'};
-  const [wait] = actionToSteps('playwright_wait_for_url', waitRequest);
-  const waitArgs = officialArgumentsForStep('playwright_wait_for_url', waitRequest, wait);
-  assert.equal(waitArgs.timeout_ms, 3500);
-  assert.equal(waitArgs.wait_until, 'commit');
+  const [batch] = actionToSteps('browser_batch', {steps:[navigation]});
+  assert.equal(batch.waitUntil, 'interactive');
+  assert.equal(batch.timeoutMs, 4000);
+  const [direct] = actionToSteps('playwright_goto', {url:navigation.url,tab_id:5,timeout_ms:4000,wait_until:'interactive'});
+  assert.equal(direct.waitUntil, 'interactive');
+  assert.equal(direct.timeoutMs, 4000);
+  const [opened] = actionToSteps('playwright_new_page', {url:navigation.url,timeout_ms:4200});
+  assert.equal(opened.timeoutMs,4200);
+  const [wait] = actionToSteps('playwright_wait_for_url', {url:navigation.url,tab_id:5,timeout_ms:3500});
+  assert.equal(wait.timeoutMs,3500);
+  assert.match(source,/return waitForUrlEvent\(tabId, step.url \|\| "", step.timeoutMs \|\| 30000\)/);
 });
 
-test('a batch preserves triple click instead of sending it to the double click executor', () => {
-  const step = {type:'click', button:'right', clickCount:3};
-  assert.equal(officialActionForStep('browser_batch', step), 'playwright_click');
-  const args = officialArgumentsForStep('browser_batch', {}, step);
-  assert.equal(args.click_count, 3);
-  assert.equal(args.button, 'right');
+test('a resident batch preserves triple click instead of downgrading it', () => {
+  const [step] = actionToSteps('browser_batch',{steps:[{type:'click',button:'right',clickCount:3,selector:'#target'}]});
+  assert.equal(step.type,'click');
+  assert.equal(step.clickCount,3);
+  assert.equal(step.button,'right');
+  const [direct] = actionToSteps('playwright_click',{tab_id:5,selector:'#target',button:'right',click_count:3});
+  assert.equal(direct.clickCount,3);
+  assert.equal(direct.button,'right');
 });
 
 test('normalizes one viewport (the previously silently ignored live shape)', () => {
@@ -105,17 +109,17 @@ test('production viewport verification uses the fail-closed independent comparis
   }
 });
 
-test('single viewport propagates unchanged through resident CDP and official compatibility lanes', () => {
+test('single viewport propagates unchanged through the resident CDP executor', () => {
   const request={viewport:{width:390,height:844}};
   const cdp=actionToSteps('playwright_set_viewport',request);
   assert.equal(cdp.length,1);
   assert.equal(cdp[0].type,'emulation');
   assert.deepEqual([cdp[0].value.width,cdp[0].value.height],[390,844]);
-  const official=officialArgumentsForStep('playwright_set_viewport',request,{type:'emulation',command:'viewport',value:{width:390,height:844}});
-  assert.deepEqual([official.width,official.height],[390,844]);
-  assert.equal(official.mobile,false);
+  assert.deepEqual(cdp[0].value,normalizeResponsiveMatrixViewports(request)[0]);
+  assert.equal(cdp[0].value.mobile,false);
+  assert.match(source,/await applyEmulation\(tabId, step.command, step.value\)/);
   assert.throws(()=>actionToSteps('playwright_set_viewport',{width:390}));
-  assert.throws(()=>officialArgumentsForStep('playwright_set_viewport',{viewport:{width:390}}, {type:'emulation',command:'viewport'}));
+  assert.throws(()=>actionToSteps('playwright_set_viewport',{viewport:{width:390}}));
   // No eager viewport validation may affect normal navigation.
   assert.equal(actionToSteps('playwright_goto',{url:'https://example.com'})[0].type,'ensure_page');
 });

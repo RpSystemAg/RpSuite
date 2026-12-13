@@ -64,7 +64,7 @@ final class PRSTUDIO_Report {
 	}
 
 	public static function retry_outbox(): void {
-		// Legacy cleanup only. Durable retry belongs to Local Core/caller, not wp_options.
+		// Legacy cleanup only. The caller owns durable retry, not wp_options.
 		delete_option( 'prstudio_report_outbox' );
 	}
 

@@ -4,7 +4,7 @@ if ( ! defined( 'ABSPATH' ) && ! defined( 'PRSTUDIO_UC_TESTING' ) ) { exit; }
  * Request-scoped intervention view.
  *
  * Cross-session intervention history is intentionally not stored on WordPress
- * in RpSuite 2.0.0. Local Core/caller may retain durable history externally.
+ * in RpSuite 2.0.0. The caller may retain durable history externally.
  */
 final class PRSTUDIO_UC_Interventions {
     public const VERSION = '2.0.0';

@@ -71,7 +71,7 @@ final class PRSTUDIO_UC_Editorial_Autonomy {
     }
 
     private static function with_mutex( callable $callback ) {
-        // Editorial campaign state is request-scoped in 2.0.0; Local Core owns durable orchestration.
+        // Editorial campaign state is request-scoped; the caller owns durable orchestration.
         if ( function_exists( 'delete_option' ) ) { delete_option( self::MUTEX_OPTION ); }
         return $callback();
     }

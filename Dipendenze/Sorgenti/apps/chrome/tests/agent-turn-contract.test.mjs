@@ -28,7 +28,6 @@ assert.equal(readOnlyUnknown.do_not_replay_mutation,false);
 const sw=fs.readFileSync(new URL('../service-worker.js',import.meta.url),'utf8');
 assert.match(sw,/postActionObservationRequest\(args\)/);
 assert.match(sw,/turnObservation/);
-assert.match(sw,/createAgentTurnReceipt\(args, state/);
 assert.match(sw,/capturePostActionObservation\(state.arguments \|\| \{\}, state\)\.catch/);
 assert.match(sw,/createAgentTurnReceipt\(state.arguments \|\| \{\}, state, prior, turnObservation\)/);
 assert.ok(sw.indexOf('capturePostActionObservation(state.arguments || {}, state)') < sw.indexOf('queueTerminalDelivery(state, "complete"'));

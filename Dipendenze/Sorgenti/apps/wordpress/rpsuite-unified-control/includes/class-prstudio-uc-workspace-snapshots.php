@@ -1,6 +1,6 @@
 <?php
 if ( ! defined( 'ABSPATH' ) && ! defined( 'PRSTUDIO_UC_TESTING' ) ) { exit; }
-/** Workspace snapshots are request-scoped on WordPress. Durable checkpoints belong to Local Core. */
+/** Workspace snapshots are request-scoped on WordPress. Durable checkpoints are not stored by this request-scoped class. */
 final class PRSTUDIO_UC_Workspace_Snapshots {
     public const VERSION='2.0.0';
     private static array $rows=array();

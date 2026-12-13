@@ -1,5 +1,4 @@
-// Deterministic application readback for mutations executed through the
-// RP Local Agent / official Playwright lane.
+// Deterministic application readback for browser mutation evidence.
 //
 // The Durable Supervisor must never treat a transport receipt as proof that a
 // page accepted a mutation. This module converts bounded, post-dispatch browser

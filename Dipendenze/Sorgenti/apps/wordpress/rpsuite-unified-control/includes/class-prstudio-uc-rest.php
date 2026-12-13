@@ -275,7 +275,7 @@ final class PRSTUDIO_UC_REST {
 	 * Role, parent delegation, extension/profile and browser-family bindings are
 	 * control-plane facts and must not be promoted, removed or changed by a
 	 * heartbeat.  This also prevents a generic paired device from escalating
-	 * itself to local_agent/browser_executor by reporting forged capabilities.
+	 * itself to a privileged executor by reporting forged capabilities.
 	 */
 	private static function merge_heartbeat_capabilities( array $device, array $reported ): array {
 		$stored = (array) ( $device['capabilities'] ?? array() );

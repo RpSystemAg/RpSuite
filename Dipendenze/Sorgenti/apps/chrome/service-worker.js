@@ -2692,8 +2692,7 @@ async function executeTask(serverTask) {
       }
     }
 
-    // The queued WordPress route now offers the SAME optional readback as the
-    // resident Native Messaging route. A failed observation does not transform
+    // The resident WordPress task route offers optional readback. A failed observation does not transform
     // an already performed mutation into a failed/retriable action.
     const turnObservation = await capturePostActionObservation(state.arguments || {}, state).catch(() => ({ status: "unavailable", reason: "post_observation_failed" }));
     if (postActionObservationRequest(state.arguments || {})) {

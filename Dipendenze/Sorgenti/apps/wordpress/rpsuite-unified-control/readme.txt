@@ -103,7 +103,7 @@ For explicit Chrome/Edge/real-browser requests, the Browser Extension controls d
 * Updates ChatGPT Apps/OAuth documentation for current Scan Tools, tool-snapshot update and persistent offline_access behavior.
 
 = 1.2.0 =
-* Adds optional PR STUDIO Local Core pairing (loopback port + one-time code) without removing the existing ChatGPT or Chrome WordPress connections.
+* Historical pairing extension (retired in the current release); ChatGPT and Chrome WordPress connections remain supported.
 * Browser wire protocol remains 3.0.0; existing 1.1.0 Browser identity remains accepted while 1.2.0 is preferred.
 
 = 1.1.0 =

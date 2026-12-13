@@ -5,7 +5,7 @@ if ( ! defined( 'ABSPATH' ) && ! defined( 'PRSTUDIO_UC_TESTING' ) ) { exit; }
  * RpSuite 2.0.0 WordPress storage policy.
  *
  * WordPress is an execution surface, not the durable RpSuite archive. Durable
- * operational history belongs to Local Core. WordPress may keep configuration,
+ * operational history is not retained here. WordPress may keep configuration,
  * active queue state and exactly one temporary pre-change rollback container.
  * Verified procedural knowledge is a bounded exception: it is reusable knowledge,
  * not an execution/audit history, and is stored under the protected private root.
