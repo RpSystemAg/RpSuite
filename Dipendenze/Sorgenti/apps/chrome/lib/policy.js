@@ -71,6 +71,7 @@ export const INTERNAL_CDP_METHODS = Object.freeze([
   "Overlay.enable", "Overlay.hideHighlight", "Overlay.highlightRect",
   "Page.captureScreenshot", "Page.enable", "Page.disable", "Page.getNavigationHistory", "Page.navigate",
   "Page.navigateToHistoryEntry", "Page.printToPDF", "Page.handleJavaScriptDialog",
+  "IO.read", "IO.close",
   "Page.screencastFrameAck", "Page.startScreencast", "Page.stopScreencast",
   "Performance.enable", "Performance.getMetrics",
   "Profiler.disable", "Profiler.enable", "Profiler.startPreciseCoverage",

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-if (PHP_SAPI!=='cli' || $argc!==3) exit(2);
+if (PHP_SAPI!=='cli' || !in_array($argc,[3,4],true)) exit(2);
 require $argv[1];
 if (wp_get_environment_type()!=='local' || !in_array(wp_parse_url(home_url(),PHP_URL_HOST),['localhost','127.0.0.1','[::1]'],true)) {
     throw new RuntimeException('Disposable loopback WordPress only');
@@ -201,6 +201,38 @@ verify_image_wire(empty($borrowed['structuredContent']['browser_evidence_deliver
 $videoPath=PRSTUDIO_UC_Artifacts::root().DIRECTORY_SEPARATOR.$videoReceipt['artifact_id'].'.webm';
 file_put_contents($videoPath,'corrupt');
 verify_image_wire(isset($readResource($videoUri,$auth)['error']),'MCP refuses a modified recording');
+if ($argc===4) {
+    $pdf=file_get_contents($argv[3]);
+    $pdfHash=hash('sha256',$pdf);
+    $options=['landscape'=>true,'scale'=>0.8,'max_pages'=>1,'margins'=>['top'=>0.8],'header'=>'QA <header>','footer'=>'QA footer'];
+    $submittedPdf=$invoke('prstudio_command',['operation'=>'browser_pdf','read_only'=>true,
+        'args'=>array_merge(['device_id'=>$device,'tab_id'=>81],$options)],$auth);
+    $pdfJob=(string)($submittedPdf['structuredContent']['task_id']??'');
+    $pdfClaim=$browserRequest('GET','/tasks/next',$paired['device_key'])->get_data()['task']??[];
+    verify_image_wire(wp_is_uuid($pdfJob)&&($pdfClaim['task_uuid']??'')===$pdfJob&&$pdfClaim['action']==='playwright_pdf'
+        &&array_intersect_key($pdfClaim['arguments'],$options)==$options,'RpConnector sends PDF layout options on the leased job');
+    $pdfLease=$pdfClaim['lease_token'];
+    $browserRequest('POST',"/tasks/$pdfJob/running",$paired['device_key'],['lease_token'=>$pdfLease]);
+    $uploadPdf=static function(string $bytes,string $sha)use($browserRequest,$pdfJob,$pdfLease,$paired):WP_REST_Response {
+        return $browserRequest('POST','/artifact/browser-evidence',$paired['device_key'],['task_id'=>$pdfJob,'lease_token'=>$pdfLease,
+            'mime_type'=>'application/pdf','data'=>base64_encode($bytes),'sha256'=>$sha]);
+    };
+    verify_image_wire($uploadPdf($pdf,str_repeat('0',64))->get_status()===409,'PDF upload rejects a wrong digest');
+    $truncated="%PDF-1.4\n";
+    verify_image_wire($uploadPdf($truncated,hash('sha256',$truncated))->get_status()===400,'PDF upload rejects incomplete framing');
+    $savedPdf=$uploadPdf($pdf,$pdfHash);
+    $pdfReceipt=$savedPdf->get_data();
+    verify_image_wire($savedPdf->get_status()===200&&$pdfReceipt['verified']&&$pdfReceipt['sha256']===$pdfHash,'leased PDF persists exact Chromium bytes');
+    $closedPdf=$browserRequest('POST',"/tasks/$pdfJob/complete",$paired['device_key'],
+        ['lease_token'=>$pdfLease,'result'=>['verified'=>true,'ok'=>true,'tabId'=>81,'pdfArtifact'=>$pdfReceipt]]);
+    $pdfWire=$invoke('prstudio_job',['job_id'=>$pdfJob],$auth);
+    $pdfDelivery=$pdfWire['structuredContent']['browser_evidence_delivery'][0]??[];
+    verify_image_wire($closedPdf->get_status()===200&&($pdfDelivery['available']??false)&&$pdfDelivery['sha256']===$pdfHash,'the original PDF job delivers the authenticated resource');
+    $pdfUri=$pdfDelivery['uri'];
+    $pdfResource=$readResource($pdfUri,$auth)['result']['contents'][0]??[];
+    verify_image_wire(($pdfResource['mimeType']??'')==='application/pdf'&&base64_decode($pdfResource['blob'],true)===$pdf,'MCP resources/read returns original PDF bytes');
+    verify_image_wire(isset($readResource($pdfUri,$another)['error']),'another OAuth client cannot read the PDF');
+}
 PRSTUDIO_UC_Artifacts::delete_current($device);
 wp_delete_attachment($id,true);
 PRSTUDIO_UC_Store::revoke_device($device);

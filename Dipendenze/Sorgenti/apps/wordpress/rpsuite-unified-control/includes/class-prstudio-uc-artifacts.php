@@ -57,6 +57,7 @@ final class PRSTUDIO_UC_Artifacts {
 			'image/webp' => 'webp',
 			'video/webm' => 'webm',
 			'application/json' => 'trace',
+			'application/pdf' => 'pdf',
 			default => 'png',
 		};
 	}
@@ -66,6 +67,7 @@ final class PRSTUDIO_UC_Artifacts {
 			'webp' => 'image/webp',
 			'webm' => 'video/webm',
 			'trace' => 'application/json',
+			'pdf' => 'application/pdf',
 			default => 'image/png',
 		};
 	}
@@ -135,9 +137,9 @@ final class PRSTUDIO_UC_Artifacts {
 			'ttl_seconds' => self::TTL,
 			'keep_per_device' => self::KEEP_PER_DEVICE,
 			'keep_per_evidence_type' => self::KEEP_PER_DEVICE,
-			'max_artifacts_per_device' => 3 * self::KEEP_PER_DEVICE,
+			'max_artifacts_per_device' => 4 * self::KEEP_PER_DEVICE,
 			'accepted_mime_types' => array( 'image/png', 'image/jpeg', 'image/webp' ),
-			'browser_evidence_mime_types' => array( 'video/webm', 'application/json' ),
+			'browser_evidence_mime_types' => array( 'video/webm', 'application/json', 'application/pdf' ),
 			'storage' => 'system_temp_ephemeral',
 		);
 	}
@@ -148,13 +150,13 @@ final class PRSTUDIO_UC_Artifacts {
 		// A final screenshot must not evict an unread recording or trace.
 		// Preserve the existing screenshot quota and apply it independently to each evidence type.
 		$keep = max( 1, $keep );
-		$counts = array( 'image'=>0, 'video/webm'=>0, 'application/json'=>0 );
+		$counts = array( 'image'=>0, 'video/webm'=>0, 'application/json'=>0, 'application/pdf'=>0 );
 		$valid = array();
 		foreach ( array_values( array_unique( $ids ) ) as $id ) {
 			$meta = self::read_meta( $id );
 			if ( ! is_array( $meta ) || ( $meta['device_uuid'] ?? '' ) !== $device_uuid ) { continue; }
 			$mime = (string) ( $meta['mime_type'] ?? '' );
-			$group = in_array( $mime, array( 'video/webm', 'application/json' ), true ) ? $mime : 'image';
+			$group = isset($counts[$mime]) ? $mime : 'image';
 			if ( $counts[$group] >= $keep ) {
 				self::unlink_artifact( $id, $meta );
 				continue;
@@ -221,11 +223,13 @@ final class PRSTUDIO_UC_Artifacts {
 
 	/** Binary evidence is never treated as an image or rendered as active content. */
 	public static function store_browser_evidence( string $device_uuid, string $mime, string $encoded, string $expected_sha, array $context ) {
-		if ( ! in_array( $mime, array('video/webm','application/json'), true ) || strlen($encoded)>4*ceil(self::MAX_BYTES/3) || ! preg_match('/^[a-f0-9]{64}$/D',$expected_sha) ) return new WP_Error('prstudio_evidence_input','Invalid evidence type, size or digest.',array('status'=>400));
+		if ( ! in_array( $mime, array('video/webm','application/json','application/pdf'), true ) || strlen($encoded)>4*ceil(self::MAX_BYTES/3) || ! preg_match('/^[a-f0-9]{64}$/D',$expected_sha) ) return new WP_Error('prstudio_evidence_input','Invalid evidence type, size or digest.',array('status'=>400));
 		$raw=base64_decode($encoded,true);
 		if (!is_string($raw)||strlen($raw)<1||strlen($raw)>self::MAX_BYTES||!hash_equals($expected_sha,hash('sha256',$raw))) return new WP_Error('prstudio_evidence_integrity','Invalid evidence bytes or digest.',array('status'=>409));
 		if ('video/webm'===$mime) {
 			if (substr($raw,0,4)!=="\x1a\x45\xdf\xa3" || false===strpos(substr($raw,0,256),'webm') || false===strpos(substr($raw,0,1024),'V_VP8')) return new WP_Error('prstudio_evidence_webm','Expected a VP8 WebM container.',array('status'=>400));
+		} elseif ('application/pdf'===$mime) {
+			if (!str_starts_with($raw,'%PDF-') || !preg_match('/%%EOF[\x09\x0a\x0c\x0d\x20]*$/D',substr($raw,-128))) return new WP_Error('prstudio_evidence_pdf','Expected complete PDF framing.',array('status'=>400));
 		} else {
 			$doc=json_decode($raw,true,32);
 			if (!is_array($doc)||true!==($doc['redacted']??false)||!is_array($doc['traceEvents']??null)||count($doc['traceEvents'])>10000||array_diff(array_keys($doc),array('traceEvents','redacted','sourceEventCount'))) return new WP_Error('prstudio_evidence_trace','Expected a bounded redacted trace.',array('status'=>400));
@@ -253,11 +257,11 @@ final class PRSTUDIO_UC_Artifacts {
 		return $meta+array('expires_gmt'=>gmdate('c',time()+self::TTL),'persisted'=>true,'verified'=>true);
 	}
 
-	/** Read exact recording/trace bytes through an independently authorized owner. */
+	/** Read exact binary evidence through an independently authorized owner. */
 	public static function read_browser_evidence(string $id, callable $authorize) {
 		if(!preg_match('/^[a-f0-9]{32}$/D',$id)) return new WP_Error('prstudio_evidence_id','Invalid evidence id.',array('status'=>400));
 		$meta=self::read_meta($id);
-		if(!is_array($meta)||'browser_evidence'!==($meta['capture_mode']??null)||!in_array($meta['mime_type']??null,array('video/webm','application/json'),true)||!$authorize($meta)) return new WP_Error('prstudio_evidence_unavailable','Evidence is absent or not authorized.',array('status'=>404));
+		if(!is_array($meta)||'browser_evidence'!==($meta['capture_mode']??null)||!in_array($meta['mime_type']??null,array('video/webm','application/json','application/pdf'),true)||!$authorize($meta)) return new WP_Error('prstudio_evidence_unavailable','Evidence is absent or not authorized.',array('status'=>404));
 		$path=self::image_path_from_meta($id,$meta);
 		$mtime=@filemtime($path);
 		if(false===$mtime||$mtime<time()-self::TTL) return new WP_Error('prstudio_evidence_expired','Evidence expired.',array('status'=>410));
@@ -372,9 +376,9 @@ final class PRSTUDIO_UC_Artifacts {
 		$path = self::image_path_from_meta( $id, $meta );
 		if ( ! is_file( $path ) ) { return new WP_Error( 'prstudio_artifact_missing', 'Screenshot non trovato.', array( 'status'=>404 ) ); }
 		$mime = is_array( $meta ) ? (string) ( $meta['mime_type'] ?? '' ) : '';
-		$evidence = in_array($mime,array('video/webm','application/json'),true);
-		if (in_array(pathinfo($path,PATHINFO_EXTENSION),array('webm','trace'),true) && (!$evidence||!hash_equals((string)($meta['sha256']??''),(string)@hash_file('sha256',$path)))) return new WP_Error('prstudio_artifact_integrity','Evidence integrity check failed.',array('status'=>409));
-		if ( ! in_array( $mime, array( 'image/png', 'image/jpeg', 'image/webp', 'video/webm', 'application/json' ), true ) ) { $mime = self::mime_for_extension( pathinfo( $path, PATHINFO_EXTENSION ) ); }
+		$evidence = in_array($mime,array('video/webm','application/json','application/pdf'),true);
+		if (in_array(pathinfo($path,PATHINFO_EXTENSION),array('webm','trace','pdf'),true) && (!$evidence||!hash_equals((string)($meta['sha256']??''),(string)@hash_file('sha256',$path)))) return new WP_Error('prstudio_artifact_integrity','Evidence integrity check failed.',array('status'=>409));
+		if ( !$evidence && !in_array($mime,array('image/png','image/jpeg','image/webp'),true) ) { $mime = self::mime_for_extension( pathinfo( $path, PATHINFO_EXTENSION ) ); }
 		nocache_headers();
 		header( 'X-Content-Type-Options: nosniff' );
 		header( 'Referrer-Policy: no-referrer' );
@@ -382,7 +386,7 @@ final class PRSTUDIO_UC_Artifacts {
 		header( "Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox" );
 		header( 'Content-Type: ' . $mime );
 		header( 'Content-Length: ' . filesize( $path ) );
-		header( $evidence ? 'Content-Disposition: attachment; filename="rpsuite-evidence.' . ('application/json'===$mime?'json':'webm') . '"' : 'Content-Disposition: inline; filename="prstudio-screenshot.' . self::extension_for_mime( $mime ) . '"' );
+		header( $evidence ? 'Content-Disposition: attachment; filename="rpsuite-evidence.' . ('application/json'===$mime?'json':self::extension_for_mime($mime)) . '"' : 'Content-Disposition: inline; filename="prstudio-screenshot.' . self::extension_for_mime( $mime ) . '"' );
 		readfile( $path );
 		exit;
 	}

@@ -1150,7 +1150,7 @@ final class PRSTUDIO_UC_MCP_V5 {
     private static function find_browser_evidence_receipts($value,int $depth=0):array {
         if(!is_array($value)||$depth>12)return array();
         $out=array();
-        foreach(array('recordingArtifact','traceArtifact') as $key){
+        foreach(array('recordingArtifact','traceArtifact','pdfArtifact') as $key){
             $r=$value[$key]??null;
             if(is_array($r)&&true===($r['verified']??false)&&true===($r['persisted']??false)&&preg_match('/^[a-f0-9]{32}$/D',(string)($r['artifact_id']??'')))$out[(string)$r['artifact_id']]=$r;
         }
@@ -1163,7 +1163,7 @@ final class PRSTUDIO_UC_MCP_V5 {
 
     private static function tool_success( $value, string $tool_name = '', string $correlation_id = '', array $auth = array(), array $request_args = array() ): array {
         $receipt=array();$evidence_receipts=array();
-        if (in_array($tool_name,array('browser_screenshot','browser_screenshot_element','browser_snapshot','browser_observation_bundle','prstudio_command','prstudio_job','prstudio_job_get','prstudio_recover'),true)) {
+        if (in_array($tool_name,array('browser_screenshot','browser_screenshot_element','browser_snapshot','browser_observation_bundle','browser_pdf','prstudio_command','prstudio_job','prstudio_job_get','prstudio_recover'),true)) {
             $receipt=self::find_visual_receipt($value);
             $evidence_receipts=self::find_browser_evidence_receipts($value);
         }
@@ -1880,7 +1880,14 @@ final class PRSTUDIO_UC_MCP_V5 {
         $tools[]=self::tool('browser_compare_baseline','Browser compare visual baseline','Use this to compare the current rendered page against a stored visual baseline.',self::obj(array_merge($tab,array('name'=>self::str('Baseline name.'))),array(),false),self::annotations(true,false,true,true));
         $tools[]=self::tool('browser_baseline_audit','Browser read-only baseline audit','Run the Browser Agent baseline audit without mutating the site. It captures verification evidence across requested viewports and never depends on JS coverage.',self::obj(array_merge($tab,array('url'=>self::str('Optional URL to audit.'),'viewports'=>array('type'=>'array','items'=>self::any_object('Viewport with width and height.'),'maxItems'=>12))),array(),false),self::annotations(true,false,true,true));
         $tools[]=self::tool('browser_visual_baseline_create','Browser create visual baseline','Create or replace a Browser Agent visual-baseline artifact for later comparison. This mutates only RpSuite evidence state, never the site.',self::obj(array_merge($tab,array('name'=>self::str('Optional baseline name.'),'url'=>self::str('Optional URL to capture.'))),array(),false),self::annotations(false,false,true,true));
-        $tools[]=self::tool('browser_pdf','Browser PDF','Use this to capture a PDF artifact of the live page from the owned browser tab.',self::obj(array_merge($tab,array('landscape'=>self::bool('Landscape orientation.'),'print_background'=>self::bool('Include backgrounds.'))),array(),false),self::annotations(true,false,true,true));
+        $pdf_margins=array_fill_keys(array('top','right','bottom','left'),self::number('Margin in inches.',0,2));
+        $tools[]=self::tool('browser_pdf','Browser PDF','Print a bounded PDF of the controlled tab and read the authorized binary evidence resource from the completed job.',self::obj(array_merge($tab,array(
+            'landscape'=>self::bool('Landscape orientation.'),'print_background'=>self::bool('Include backgrounds.'),
+            'scale'=>self::number('Output scale.',0.1,2),'margins'=>self::obj($pdf_margins,array(),false),
+            'header'=>array_merge(self::str('Plain text header.'),array('maxLength'=>200)),
+            'footer'=>array_merge(self::str('Plain text footer.'),array('maxLength'=>200)),
+            'max_pages'=>self::integer('Print from page 1 up to this limit. Default 20.',1,50)
+        )),array(),false),self::annotations(true,false,true,true));
         $tools[]=self::tool('browser_wait_network','Browser wait for network','Use this to wait for a matching live request or response without reloading the page.',self::obj(array_merge($tab,array('kind'=>self::str('request or response.',array('enum'=>array('request','response'))),'pattern'=>self::str('URL wildcard/pattern.'),'timeout_ms'=>self::integer('Timeout milliseconds.',1,120000))),array('kind','pattern'),false),self::annotations(true,false,true,true));
         $tools[]=self::tool('browser_geolocation','Browser geolocation','Use this to emulate a geolocation in the owned tab for local/UI verification.',self::obj(array_merge($tab,array('latitude'=>array('type'=>'number','minimum'=>-90,'maximum'=>90),'longitude'=>array('type'=>'number','minimum'=>-180,'maximum'=>180),'accuracy'=>array('type'=>'number','minimum'=>0,'maximum'=>100000))),array('latitude','longitude'),false),self::annotations(true,false,true,true));
         $tools[]=self::tool('browser_locale','Browser locale','Use this to emulate a locale in the owned tab.',self::obj(array_merge($tab,array('locale'=>self::str('Locale such as it-IT.'))),array('locale'),false),self::annotations(true,false,true,true));

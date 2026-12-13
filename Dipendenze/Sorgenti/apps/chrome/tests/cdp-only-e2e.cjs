@@ -23,8 +23,9 @@ function serveBaselineArtifact(req, res) {
       const body=JSON.parse(Buffer.concat(chunks).toString('utf8')),bytes=Buffer.from(body.data,'base64');
       const sha256=require('node:crypto').createHash('sha256').update(bytes).digest('hex');
       assert.equal(body.sha256,sha256);assert.equal(body.lease_token,'fixture-lease');assert.equal(body.task_id,'fixture-task');
-      assert.equal(body.mime_type,'video/webm');assert.equal(bytes.subarray(0,4).toString('hex'),'1a45dfa3');
-      evidenceUploads.push({bytes,sha256});res.end(JSON.stringify({artifact_id:sha256.slice(0,32),mime_type:body.mime_type,sha256,bytes:bytes.length,persisted:true,verified:true}));
+      if (body.mime_type==='application/pdf') assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
+      else { assert.equal(body.mime_type,'video/webm'); assert.equal(bytes.subarray(0,4).toString('hex'),'1a45dfa3'); }
+      evidenceUploads.push({bytes,sha256,mime:body.mime_type});res.end(JSON.stringify({artifact_id:sha256.slice(0,32),mime_type:body.mime_type,sha256,bytes:bytes.length,persisted:true,verified:true}));
     });return true;
   }
   if (req.url !== '/artifact/screenshot') return false;
@@ -419,6 +420,27 @@ if (environmentOnly) await check('trusted-only overrides leave the tab unchanged
   assert.equal((await reset()).reset,1);
   assert.equal((await reset()).reset,0);
   assert.equal(await media(),before);
+});
+if (environmentOnly) await check('browser PDF streams bounded bytes and returns the verified evidence receipt', async () => {
+  const origin = new URL(url).origin;
+  await worker.evaluate(origin => chrome.storage.local.set({prstudioConfig:{apiBase:origin,siteUrl:origin,deviceKey:'fixture'}}),origin);
+  const print = args => worker.evaluate(({tabId,args}) => {
+    const [step] = testEngine.actionToSteps('playwright_pdf',{tab_id:tabId,...args});
+    return testEngine.executeStep({tabId,arguments:{},taskId:'fixture-task',leaseToken:'fixture-lease'},step);
+  },{tabId,args});
+  try {
+    await assert.rejects(print({scale:3}), /valid PDF scale/);
+    await assert.rejects(print({margins:{top:10}}), /valid PDF scale/);
+    const result = await print({landscape:true,scale:0.8,max_pages:1,margins:{top:0.8},header:'QA <header>',footer:'QA footer'});
+    assert.equal(result.pdfArtifact?.verified,true,JSON.stringify(result));
+    const upload = evidenceUploads.find(item => item.mime==='application/pdf');
+    assert.equal(result.pdfArtifact.sha256,upload.sha256);
+    assert.equal(result.bytes,upload.bytes.length);
+    assert.match(upload.bytes.toString('latin1'),/\/Type\s*\/Page\b/);
+    fs.writeFileSync(path.join(scratch,'mcp-pdf-fixture.pdf'),upload.bytes);
+  } finally {
+    await worker.evaluate(() => chrome.storage.local.remove('prstudioConfig'));
+  }
 });
 if (environmentOnly) await check('viewport confirms pixel ratio and orientation and restores the original device state', async () => {
   const update = value => worker.evaluate(({tabId,value}) => testEngine.executeStep(

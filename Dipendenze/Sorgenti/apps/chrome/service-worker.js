@@ -4314,9 +4314,7 @@ async function executeStep(state, step) {
     }
     case "pdf": {
       const tabId = await resolveTabId(state, step);
-      await attachDebugger(tabId);
-      const printed = await cdp(tabId, "Page.printToPDF", { landscape: Boolean(step.landscape), printBackground: step.printBackground !== false });
-      return { tabId, available: true, format: "pdf", bytes: Math.floor((printed.data?.length || 0) * 0.75), sha256: await sha256Text(printed.data || ""), contentOmitted: true };
+      return printBrowserPdf(tabId, step, state);
     }
     case "network_report": {
       const tabId = await resolveTabId(state, step);
@@ -12060,6 +12058,62 @@ function screenshotPayloadBytes(dataUrl = "") {
 function releaseScreenshotBuffer(image) {
   if (!image || typeof image !== "object") return;
   if (typeof image.dataUrl === "string") image.dataUrl = "";
+}
+
+async function printBrowserPdf(tabId, step, state) {
+  const { scale = 1, maxPages = 20, margins = {}, header = "", footer = "" } = step;
+  const edges = { top: "marginTop", right: "marginRight", bottom: "marginBottom", left: "marginLeft" };
+  if (!Number.isFinite(scale) || scale < 0.1 || scale > 2 || !Number.isInteger(maxPages) || maxPages < 1 || maxPages > 50
+    || !margins || typeof margins !== "object" || Array.isArray(margins)
+    || Object.entries(margins).some(([edge, value]) => !Object.hasOwn(edges, edge) || !Number.isFinite(value) || value < 0 || value > 2)
+    || [header, footer].some(text => typeof text !== "string" || text.length > 200 || /[\u0000-\u001f\u007f]/.test(text))) {
+    throw codedError("browser_pdf_options_invalid", "Choose valid PDF scale, page limit, margins and plain text labels.");
+  }
+  const template = text => '<span style="font-size:9px;margin:0 0.4in">' + text.replace(/[<>&]/g, char => ({
+    "<": "&lt;", ">": "&gt;", "&": "&amp;",
+  })[char]) + "</span>";
+  await ensureHostPermissionForTab(tabId);
+  const identity = await currentCdpDocumentIdentity(tabId);
+  const { stream } = await cdp(tabId, "Page.printToPDF", {
+    landscape: step.landscape === true, printBackground: step.printBackground !== false,
+    scale, pageRanges: "1-" + maxPages, transferMode: "ReturnAsStream",
+    ...Object.fromEntries(Object.entries(margins).map(([edge, value]) => [edges[edge], value])),
+    ...(header || footer ? { displayHeaderFooter: true, headerTemplate: template(header), footerTemplate: template(footer) } : {}),
+  });
+  if (typeof stream !== "string" || !stream) throw codedError("browser_pdf_stream_unavailable", "Chromium did not return a bounded PDF stream.");
+  const limit = 6 * 1024 * 1024;
+  const chunks = [];
+  let length = 0;
+  try {
+    for (let reads = 0; ; reads++) {
+      if (reads > 48) throw codedError("browser_pdf_too_large", "PDF exceeds the read budget.");
+      throwIfTaskAborted();
+      const { data = "", base64Encoded, eof } = await cdp(tabId, "IO.read", { handle: stream, size: 128 * 1024 });
+      if ((data && base64Encoded !== true) || !data && !eof || data.length > 4 * Math.ceil(128 * 1024 / 3)) {
+        throw codedError("browser_pdf_stream_invalid", "Chromium returned an invalid PDF stream chunk.");
+      }
+      const bytes = Uint8Array.from(atob(data), char => char.charCodeAt(0));
+      length += bytes.length;
+      if (length > limit) throw codedError("browser_pdf_too_large", "PDF exceeds the 6 MiB evidence limit.");
+      chunks.push(bytes);
+      if (eof) break;
+    }
+  } finally {
+    await cdp(tabId, "IO.close", { handle: stream }).catch(() => {});
+  }
+  const pdf = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) { pdf.set(chunk, offset); offset += chunk.length; }
+  const decoder = new TextDecoder();
+  if (decoder.decode(pdf.subarray(0, 5)) !== "%PDF-" || !/%%EOF\s*$/.test(decoder.decode(pdf.subarray(-128)))) {
+    throw codedError("browser_pdf_stream_invalid", "Chromium did not return a complete PDF.");
+  }
+  if ((await currentCdpDocumentIdentity(tabId)).documentKey !== identity.documentKey) {
+    throw codedError("browser_pdf_document_changed", "The controlled document changed during PDF export.");
+  }
+  const pdfArtifact = await storeBrowserEvidence(pdf, "application/pdf", state);
+  return { tabId, available: pdfArtifact.verified, format: "pdf", maxPages,
+    bytes: pdfArtifact.bytes, sha256: pdfArtifact.sha256, pdfArtifact, verified: pdfArtifact.verified };
 }
 
 async function storeBrowserEvidence(bytes, mime, state) {

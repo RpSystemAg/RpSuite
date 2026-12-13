@@ -53,8 +53,9 @@ Use these operations with prstudio_command.
 | browser_scroll | mode=container, exact CSS selector in the main document, and scroll_top and/or scroll_left in CSS pixels |
 | browser_inspect_pseudo_state | tab_id, target_ref or selector, and pseudo_states |
 | browser_video / browser_trace | tab_id and action=start or stop. On stop, retain the original session_id when supplied. |
+| browser_pdf | tab_id, optional landscape, scale, margins in inches, plain text header/footer and max_pages from 1 to 50. Default prints up to 20 pages. |
 
-Read video and trace resources using the URI returned in browser_evidence_delivery from the original completed job and the same authenticated MCP binding. Confirm the declared size and SHA-256 against the bytes read.
+Read PDF, video and trace resources using the URI returned in browser_evidence_delivery from the original completed job and the same authenticated MCP binding. Confirm the declared size and SHA-256 against the bytes read. Report the page limit if the PDF may omit pages.
 
 Chrome and Edge reserve locale and time zone emulation for trusted DevTools clients. Treat `emulation_internationalization_unavailable` as terminal. Keep regional tests within the browser profile's current settings or the target application's own regional controls.
 
