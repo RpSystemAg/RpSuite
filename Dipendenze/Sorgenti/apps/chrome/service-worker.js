@@ -4463,6 +4463,9 @@ async function executeStep(state, step) {
     case "page_snapshot":
     case "computed_styles": {
       const tabId = await resolveTabId(state, step);
+      if (step.type === "computed_styles" && ["matched", "listeners"].includes(step.view)) {
+        return inspectLiveDomNode(tabId, step);
+      }
       let result = await runDomAction(tabId, step.type, step);
       if (["extract_text", "page_snapshot"].includes(step.type) && result?.observation?.mode !== "diff") {
         const currentUrl = String(result?.url || (await chrome.tabs.get(tabId)).url || "");
@@ -5298,6 +5301,62 @@ async function resolveHostPermissionChallenge(message = {}) {
   await appendLog("host_permission.resolved", { taskId: active?.taskId || "", tabId, pattern }).catch(() => {});
   startRuntime("host_permission_granted").catch(logError);
   return { ok: true, resolved: true, resumed: true, pattern, tabId };
+}
+
+async function inspectLiveDomNode(tabId, step) {
+  const { element } = await runDomAction(tabId, "locate", step);
+  const backendNodeId = Number(element?.backendDOMNodeId || 0);
+  if (!backendNodeId) throw codedError("semantic_target_stale", "The inspected node has no live CDP identity.");
+  const sessionId = String(element.cdpSessionId || "");
+  const send = (method, params) => sessionId
+    ? debuggerSessionCommandWithTimeout(tabId, sessionId, method, params, 8000)
+    : debuggerCommandWithTimeout(tabId, method, params, 8000, "dom_inspection_timeout");
+  const targetRef = element.targetRef || element.target_ref || null;
+  const selector = element.selector || null;
+  if (step.view === "listeners") {
+    const objectGroup = "rpsuite-inspection-" + crypto.randomUUID();
+    try {
+      const lookup = await send("DOM.resolveNode", { backendNodeId, objectGroup });
+      const objectId = lookup?.object?.objectId;
+      if (!objectId) throw codedError("semantic_target_stale", "The inspected node is no longer available.");
+      const { listeners = [] } = await send("DOMDebugger.getEventListeners", { objectId, depth: 1, pierce: false });
+      return { tabId, targetRef, selector, scope: "exact_node", count: listeners.length, truncated: listeners.length > 100,
+        listeners: listeners.slice(0, 100).map(row => ({
+          type: String(row.type).slice(0, 128), capture: Boolean(row.useCapture), passive: Boolean(row.passive),
+          once: Boolean(row.once), lineNumber: row.lineNumber, columnNumber: row.columnNumber,
+        })) };
+    } finally {
+      await send("Runtime.releaseObjectGroup", { objectGroup }).catch(() => {});
+    }
+  }
+
+  await send("DOM.enable", {});
+  await send("CSS.enable", {});
+  await send("DOM.getDocument", { depth: 0 });
+  const { nodeIds } = await send("DOM.pushNodesByBackendIdsToFrontend", { backendNodeIds: [backendNodeId] });
+  const nodeId = nodeIds?.[0];
+  if (!nodeId) throw codedError("semantic_target_stale", "The CSS target is no longer attached.");
+  const styles = await send("CSS.getMatchedStylesForNode", { nodeId });
+  const names = new Set((Array.isArray(step.properties) ? step.properties : []).slice(0, 100).map(String));
+  const declarations = style => (style?.cssProperties || []).filter(row => row.name && (names.size === 0 || names.has(row.name)))
+    .slice(0, 20).map(row => ({
+      name: row.name.slice(0, 128), value: /url\s*\(/i.test(row.value) ? "[URL omitted]" : String(row.value ?? "").slice(0, 256),
+      important: Boolean(row.important), disabled: Boolean(row.disabled),
+    }));
+  const rule = row => ({
+    selectors: (row.matchingSelectors || []).slice(0, 12).map(index =>
+      String(row.rule?.selectorList?.selectors?.[index]?.text || "").slice(0, 300)),
+    origin: row.rule?.origin || "",
+    declarations: declarations(row.rule?.style),
+  });
+  const matches = styles.matchedCSSRules || [];
+  const pseudo = styles.pseudoElements || [];
+  return { tabId, targetRef, selector, scope: "exact_node", ruleCount: matches.length, pseudoElementCount: pseudo.length,
+    inline: declarations(styles.inlineStyle), matched: matches.slice(-30).map(rule),
+    pseudoElements: pseudo.slice(0, 12).map(row => ({
+      type: row.pseudoType, matched: (row.matches || []).slice(-12).map(rule),
+    })), limits: { rules: 30, pseudoElements: 12, rulesPerPseudo: 12, declarationsPerRule: 20 },
+  };
 }
 
 async function callCdpDomPrimitive(tabId, action, args = {}, element = null) {

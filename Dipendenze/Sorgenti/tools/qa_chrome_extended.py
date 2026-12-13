@@ -19,6 +19,7 @@ MODES={
     'screencast':'RPSUITE_TEST_SCREENCAST',
     'render-environment':'RPSUITE_TEST_RENDER_ENVIRONMENT',
     'connections':'RPSUITE_TEST_CONNECTIONS',
+    'node-inspection':'RPSUITE_TEST_NODE_INSPECTION',
     'crawl-worker':'RPSUITE_TEST_CRAWL_RESTART','crawl-browser':None,
 }
 INTERFACES={mode:'chrome-'+('resident-cdp' if mode=='cdp' else mode)+'-fixture' for mode in MODES}

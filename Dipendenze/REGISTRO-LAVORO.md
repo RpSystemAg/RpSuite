@@ -41,3 +41,5 @@
 2026-12-13: la vista connections di browser_network osserva TLS sul traffico HTTPS della stessa origine e conta messaggi e bytes di WebSocket/SSE durante un campione di 250-5000 ms, senza esportare payload, URL delle risorse, header di handshake o cookie. Chrome 159.0.8154.58 isolato: PASS per traffico WebSocket bidirezionale ed SSE. Node 212/212 PASS, inclusi campi TLS sintetici, isolamento di origine e rifiuto dopo interruzione. TLS live e HSTS del browser non attestati. Pacchetti rebuilt.60 invariati.
 
 - Fix CI 49088860359 (capability-inventory): aggiornato il descrittore statico MCP prstudio_command con lo stesso testo compatto dell'endpoint live, senza alterare il test di parità.
+
+2026-12-13: browser_computed_styles espone matched CSS, stile inline, pseudo-elementi e metadati dei listener sul nodo CDP identificato. Conservati la modalità computed e il binding nel frame corretto; le funzioni handler e gli ID degli oggetti runtime restano esclusi. Chrome 159.0.8154.58 isolato: PASS per variabile CSS, ::before e listener capture/passive/once su Shadow DOM chiuso. Node 212/212 PASS. Nessuna modifica ai pacchetti rebuilt.60.

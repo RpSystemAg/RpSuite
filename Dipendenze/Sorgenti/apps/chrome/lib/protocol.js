@@ -658,7 +658,7 @@ export function actionToSteps(action, args = {}) {
     accessibility_tree: [{ type: "accessibility_snapshot", tabId: tabArg(args), ...observationArgs(args) }],
     dom_snapshot: [{ type: "dom_snapshot", tabId: tabArg(args), ...observationArgs(args) }],
     query_selector: [{ type: "page_snapshot", tabId: tabArg(args), ...observationArgs(args), includeInteractive: false }],
-    computed_styles: [{ type: "computed_styles", ...s, properties: args.properties || [] }],
+    computed_styles: [{ type: "computed_styles", ...s, properties: args.properties || [], view: args.view }],
     inspect: [{ type: "page_snapshot", tabId: tabArg(args), ...observationArgs(args), includeInteractive: true }],
     headers: [{ type: "headers", tabId: tabArg(args) }],
     network_log: [{ type: "network_report", tabId: tabArg(args) }],

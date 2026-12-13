@@ -6,6 +6,7 @@ const crawlFixture = require('./crawl-recovery-fixture.cjs');
 const chatFixture = require('./chat-continuation-fixture.cjs');
 const chatOnly = process.env.RPSUITE_TEST_CHAT_CONTINUATION === 'only';
 const pixelOnly = process.env.RPSUITE_TEST_PIXEL_GRID === 'only';
+const inspectionOnly = process.env.RPSUITE_TEST_NODE_INSPECTION === 'only';
 const connectionsOnly = process.env.RPSUITE_TEST_CONNECTIONS === 'only';
 const environmentOnly = process.env.RPSUITE_TEST_RENDER_ENVIRONMENT === 'only';
 const screencastOnly = process.env.RPSUITE_TEST_SCREENCAST === 'only';
@@ -389,7 +390,38 @@ if (connectionsOnly) await check('connection diagnostics count WebSocket and SSE
   assert.equal(sse.received.bytes, Buffer.byteLength('SSE_PAYLOAD_MUST_STAY_LOCAL'));
   assert.doesNotMatch(JSON.stringify(result), /PAYLOAD_MUST_STAY_LOCAL|fixture-websocket|fixture-sse/);
 });
-if (!chatOnly && !pixelOnly && !transferOnly && !screencastOnly && !environmentOnly && !connectionsOnly && process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
+if (inspectionOnly) await check('live CDP inspection reports exact closed-shadow CSS and listener metadata', async () => {
+  await call('dom_snapshot', {selector:'h1'});
+  await page.evaluate(() => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = host.attachShadow({mode:'closed'});
+    const style = document.createElement('style');
+    style.textContent = '.probe { --probe-tint: purple; color: var(--probe-tint); } .probe::before { content:"Synthetic"; color:blue; }';
+    const button = document.createElement('button');
+    button.id = 'closed-inspection-button';
+    button.className = 'probe';
+    button.textContent = 'Closed inspection';
+    button.addEventListener('keydown', function privateCallbackMarker() {}, {passive:true,capture:true,once:true});
+    root.append(style,button);
+  });
+  const inspect = (view, properties = []) => worker.evaluate(({tabId,view,properties}) => testEngine.executeStep(
+    {tabId,arguments:{}}, {type:'computed_styles',selector:'#closed-inspection-button',view,properties}
+  ), {tabId,view,properties});
+  const styles = await inspect('matched', ['--probe-tint','color','content']);
+  assert.ok(styles.ruleCount > 0, JSON.stringify(styles));
+  assert.ok(styles.matched.some(rule => rule.declarations.some(decl => decl.name === '--probe-tint' && decl.value.trim() === 'purple')));
+  assert.ok(styles.pseudoElements.some(row => row.type === 'before' && row.matched.some(rule =>
+    rule.declarations.some(decl => decl.name === 'content' && decl.value.includes('Synthetic')))));
+  const handlers = await inspect('listeners');
+  assert.equal(handlers.targetRef, styles.targetRef);
+  assert.equal(styles.selector, '#closed-inspection-button');
+  assert.equal(handlers.selector, styles.selector);
+  const listener = handlers.listeners.find(row => row.type === 'keydown');
+  assert.deepEqual([listener.capture,listener.passive,listener.once], [true,true,true]);
+  assert.doesNotMatch(JSON.stringify(handlers), /privateCallbackMarker|objectId|functionDeclaration/);
+});
+if (!chatOnly && !pixelOnly && !transferOnly && !screencastOnly && !environmentOnly && !connectionsOnly && !inspectionOnly && process.env.RPSUITE_TEST_CRAWL_RESTART !== 'only') {
 await check('a slow ensure_page emits a navigation timeout and removes the provisional tab', async () => {
   const result = await worker.evaluate(async ({url, slowUrl}) => {
     const warm = await testEngine.executeStep({taskId:'initial-window',arguments:{_prstudio_lane_id:'initial-window'}}, {type:'open_tab',url});
