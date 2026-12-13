@@ -1,6 +1,6 @@
 # RpSuite — installazione browser e WordPress
 
-> Migrazione in corso: viene rimosso esclusivamente il runtime nativo PC. RpConnector-ChatGPT.zip è nuovamente disponibile nella posizione canonica, rigenerato dai sorgenti del connettore. Plugin WordPress ed estensione Chrome rimangono componenti obbligatori; i rispettivi pacchetti sono da ricostruire senza i residui del runtime ritirato. Stato del sistema completo: BLOCKED. Non installare pacchetti non ancora collaudati.
+> Migrazione in corso: viene rimosso esclusivamente il runtime nativo PC. I componenti obbligatori sono stati ripristinati nelle posizioni canoniche: RpConnector-ChatGPT.zip, RpSuite-WordPress.zip, BrowserExtension e ZIP Chrome Web Store. Gli archivi WordPress e Chrome sono ricostruiti dai sorgenti correnti e verificati byte per byte, ma NON sono una release certificata: l'audit ha ancora rilevato rispettivamente 2226 e 306 occorrenze del runtime ritirato. Stato del sistema completo: BLOCKED. Non installare o aggiornare con queste build finché audit, sicurezza e QA non risultano superati.
 
 ## Architettura prevista
 
