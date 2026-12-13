@@ -1,6 +1,6 @@
 """Independent candidate CodeQL scan and exact-source pre-publication gate.
 
-Scope: Python Local Agent sources. No Code Scanning alert is dismissed,
+Scope: browser extension JavaScript and TypeScript sources. No Code Scanning alert is dismissed,
 no query suppression is installed, and a passing run is not whole-system security.
 """
 import argparse
@@ -12,8 +12,8 @@ import subprocess as sp
 from tempfile import TemporaryDirectory
 
 PATH=".github/workflows/candidate-codeql.yml"
-NAME="Candidate Local Agent CodeQL"
-SCOPE="apps/windows/agent"
+NAME="Candidate Browser Extension CodeQL"
+SCOPE="apps/chrome"
 ROOT=Path(__file__).resolve().parents[1]
 
 def require(ok,message):
@@ -26,7 +26,7 @@ def collect(directory,source):
     require(re.fullmatch(r"[a-f0-9]{40}",source),"invalid source")
     require(sp.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip()==source,"wrong checkout")
     files=sorted(directory.rglob("*.sarif"))
-    require(len(files)==1,"expected one Python CodeQL SARIF")
+    require(len(files)==1,"expected one browser extension CodeQL SARIF")
     data=json.loads(files[0].read_text(encoding="utf-8"))
     require(data.get("version")=="2.1.0" and isinstance(data.get("runs"),list) and data["runs"],"invalid SARIF")
     findings=[]
@@ -75,7 +75,7 @@ def verify_candidate(repo,source):
         require(actual==stored and actual["findings"]==0,"candidate CodeQL evidence not clean")
     current=latest()
     require(current["id"]==run_id and current["run_attempt"]==run["run_attempt"] and current["conclusion"]=="success","CodeQL run changed")
-    print("CANDIDATE_LOCAL_AGENT_CODEQL_PASS",source,run_id)
+    print("CANDIDATE_BROWSER_EXTENSION_CODEQL_PASS",source,run_id)
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)

@@ -28,12 +28,12 @@ class CodeQLGateTests(unittest.TestCase):
                 g.select_run([{"workflow_runs":[dict(self.run,head_branch=ref)]}],self.sha)
     def test_findings_not_suppressed_and_malformed_scan_denied(self):
         with tempfile.TemporaryDirectory() as d,patch("qa_codeql_gate.sp.check_output",return_value=self.sha):
-            path=Path(d);sarif=path/"python.sarif"
+            path=Path(d);sarif=path/"javascript.sarif"
             with self.assertRaises(ValueError):g.collect(path,self.sha)
             data={"version":"2.1.0","runs":[{"tool":{"driver":{"name":"CodeQL"}},"results":[]}]}
             def save():sarif.write_text(json.dumps(data),encoding="utf-8")
             save();self.assertEqual(g.collect(path,self.sha)["findings"],0)
-            data["runs"][0]["results"]=[{"ruleId":"py/path-injection","suppressions":[{"kind":"inSource"}]}]
+            data["runs"][0]["results"]=[{"ruleId":"js/path-injection","suppressions":[{"kind":"inSource"}]}]
             save();self.assertEqual(g.collect(path,self.sha)["findings"],1)
             data["runs"][0]["invocations"]=[{"executionSuccessful":False}]
             save()

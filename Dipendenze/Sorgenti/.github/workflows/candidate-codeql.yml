@@ -1,4 +1,4 @@
-name: Candidate Local Agent CodeQL
+name: Candidate Browser Extension CodeQL
 on:
   workflow_dispatch:
   push:
@@ -21,12 +21,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Initialize CodeQL for exact Local Agent source
+      - name: Initialize CodeQL for exact browser extension source
         uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3
         with:
-          languages: python
+          languages: javascript-typescript
           build-mode: none
-          source-root: Dipendenze/Sorgenti/apps/windows/agent
+          source-root: Dipendenze/Sorgenti/apps/chrome
       - name: Analyze without altering public default-setup alert state
         uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3
         with:
