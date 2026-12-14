@@ -12,7 +12,7 @@
     },
     "COMPONENT-MANIFEST.json": {
       "size": 74034,
-      "sha256": "b658c87b154d5d50f35287296409a6badc0b5651503e94cfb1cc39f607366c43"
+      "sha256": "8c49ef30045c03601a3c2316adb6dc16107df8667042b648ae6abea68ae4d82d"
     },
     "LICENSE": {
       "size": 1077,
@@ -1327,8 +1327,8 @@
       "sha256": "bf0c14b7079001264f96e53987c52d9d058c324552e27c51b034c590e1b43e85"
     },
     "lib/cdp-dom-primitives.js": {
-      "size": 17917,
-      "sha256": "a9b89f3a5b30921940d1316d71282cd1f5f9444df8740beb6b02a759155cdf40"
+      "size": 19041,
+      "sha256": "19d47e692aff285e5c8b4bc1e78b11bebc72eaad95c2d7653e0f8775c178c74c"
     },
     "lib/cdp-first-engine.js": {
       "size": 8711,
@@ -1455,8 +1455,8 @@
       "sha256": "efc400d092cdbbcda58088468d18f93c0db7c4828eefa16cec68651217ab546d"
     },
     "lib/protocol.js": {
-      "size": 49929,
-      "sha256": "5392d09c1aec2ff3133284f28580e896208e182f2559180e940e6743376b556b"
+      "size": 50001,
+      "sha256": "94e2930025d4b6a72eb557d308143dafb92fadd3bb604787c0b867bc6e18302c"
     },
     "lib/reconnect-backoff.js": {
       "size": 2666,
@@ -1567,8 +1567,8 @@
       "sha256": "5cf0fac76e0d5e7dbafddd826af0c7d44ae60232aedc32e766f660b208be2f0a"
     },
     "service-worker.js": {
-      "size": 774466,
-      "sha256": "409dbc90794d83b45ad587667f9e36073f090b38a291dcbafc8b9b8962b1ada0"
+      "size": 778722,
+      "sha256": "75113a652d1abb462a9e6c39a6b556289a08de9adfc4d5290e5f70efbb3f2f02"
     },
     "sidepanel.css": {
       "size": 3583,

@@ -27,6 +27,22 @@ export function cdpBoundDomPrimitive(action, args = {}) {
       ariaSelected: element.getAttribute?.('aria-selected') };
   };
   if (!root.isConnected && root.nodeType !== 9) return { ok: false, error: 'semantic_target_stale' };
+  if (action === 'selector_condition') {
+    let matches;
+    try { matches = doc.querySelectorAll(args.selector); }
+    catch { return { ok: false, error: 'browser_wait_invalid_selector' }; }
+    if (matches.length > 1) return { ok: false, error: 'browser_wait_ambiguous_selector' };
+    const target = matches[0];
+    if (!target) return { ok: true, matched: args.condition === 'hidden', presence: 'absent' };
+    const style = win.getComputedStyle(target);
+    const visible = style.visibility === 'visible' && target.getClientRects().length > 0
+      && (typeof target.checkVisibility !== 'function' || target.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+    const presence = visible ? 'visible' : 'hidden';
+    if (args.condition === 'hidden') return { ok: true, matched: !visible, presence };
+    const normalize = text => String(text).replace(/\s+/gu, ' ').trim();
+    const text = visible && typeof target.innerText === 'string' ? target.innerText : '';
+    return { ok: true, matched: visible && normalize(text.slice(0, 16384)).includes(args.expectedText), presence };
+  }
   if (action === 'scroll_container') {
     let matches;
     try { matches = doc.querySelectorAll(args.selector); }

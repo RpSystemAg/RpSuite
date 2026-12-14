@@ -3807,6 +3807,7 @@ function waitForUrlEvent(tabId, expectedUrl, timeoutMs = 30000) {
 }
 
 async function waitForCdpSelector(tabId, step = {}) {
+  if (step.condition !== undefined) return waitForOwnedSelectorCondition(tabId, step);
   const deadline = Date.now() + Math.max(250, Math.min(60000, Number(step.timeoutMs || 30000)));
   do {
     const located = await locateViaCdp(tabId, cdpDomArgs(step, "locate"));
@@ -3815,6 +3816,37 @@ async function waitForCdpSelector(tabId, step = {}) {
     await sleep(Math.min(100, Math.max(0, deadline - Date.now())));
   } while (Date.now() < deadline);
   throw codedError("element_not_found", "Elemento non trovato entro il timeout CDP.");
+}
+
+async function waitForOwnedSelectorCondition(tabId, step) {
+  const { selector, condition, expectedText } = step;
+  const cleanedText = typeof expectedText === "string" && expectedText.length <= 512
+    ? expectedText.replace(/\s+/gu, " ").trim() : "";
+  if (!["hidden", "text"].includes(condition) || typeof selector !== "string" || !selector.trim() || selector.length > 4096
+    || (step.selectorType && !["auto", "css"].includes(step.selectorType))
+    || step.targetRef || step.coordinates || step.role || step.label || step.name || step.text || step.xpath
+    || (condition === "text" ? !cleanedText : expectedText !== undefined)) {
+    throw codedError("browser_wait_invalid_condition", "Choose an exact CSS selector and expected text only for a text wait.");
+  }
+  await ensureHostPermissionForTab(tabId);
+  const identity = await currentCdpDocumentIdentity(tabId);
+  const deadlineAt = Date.now() + Math.max(250, Math.min(60000, step.timeoutMs || 30000));
+  let observedPresence;
+  do {
+    throwIfTaskAborted();
+    if ((await currentCdpDocumentIdentity(tabId)).documentKey !== identity.documentKey) {
+      throw codedError("browser_wait_document_changed", "The controlled document changed during the wait.");
+    }
+    const observation = await callCdpDomPrimitive(tabId, "selector_condition", { selector, condition, expectedText: cleanedText });
+    if (observation.matched && observedPresence === observation.presence && Date.now() < deadlineAt
+      && (await currentCdpDocumentIdentity(tabId)).documentKey === identity.documentKey && Date.now() < deadlineAt) {
+      return { tabId, condition, matched: true, presence: observation.presence,
+        verificationStrength: "stable_dom_condition", applicationAccepted: true };
+    }
+    observedPresence = observation.matched ? observation.presence : undefined;
+    await abortableSleep(Math.min(100, Math.max(0, deadlineAt - Date.now())),taskAbortController?.signal);
+  } while (Date.now() < deadlineAt);
+  throw codedError("browser_wait_condition_timeout", "The requested selector condition did not settle before timeout.");
 }
 
 async function waitForSpaReady(tabId, timeoutMs = 30000, selector = "") {
@@ -4116,6 +4148,9 @@ async function executeStep(state, step) {
     }
     case "wait_selector": {
       const tabId = await resolveTabId(state, step);
+      if (step.condition !== undefined && executionMode === VISUAL_STRICT_MODE) {
+        throw codedError("VISUAL_STRICT_BLOCKED", "DOM conditions require the normal browser lane.");
+      }
       return waitForCdpSelector(tabId, step);
     }
     case "click":
@@ -4255,6 +4290,7 @@ async function executeStep(state, step) {
       const captureDeadlineAt = Math.min(deadlineAt - SCREENSHOT_UPLOAD_TIMEOUT_MS, Date.now() + SCREENSHOT_CAPTURE_TIMEOUT_MS);
       const annotate = step.annotate === true;
       const comparison = screenshotComparisonOptions(step.comparison);
+      if (annotate && visualStrict) throw codedError("VISUAL_STRICT_BLOCKED", "DOM-backed screenshot annotations require the normal browser lane.");
       if (annotate && (step.fullPage || step.lazyLoad || step.region)) {
         throw codedError("screenshot_annotation_viewport_only", "Interactive annotation requires a viewport screenshot.");
       }
@@ -4282,7 +4318,7 @@ async function executeStep(state, step) {
           baseline = found.row;
         }
       }
-      const marks = annotate ? await gatherScreenshotTargets(tabId, step.maxMarks) : null;
+      const marks = annotate ? await gatherScreenshotTargets(tabId, step.maxMarks, captureDeadlineAt) : null;
       const image = await captureScreenshot(tabId, Boolean(step.fullPage), Boolean(step.lazyLoad), { region: step.region || null, scale: Number(step.scale || 0) || 0, format: annotate || comparison ? "png" : step.format, quality: step.quality, maxPixels: step.maxPixels || step.max_pixels, exactViewport: Boolean(comparison || step.exactViewport || step.expectedViewport), expectedViewport: step.expectedViewport || null, deadlineAt: captureDeadlineAt, visualStrict });
       const coordinateContext = await registerVisualCaptureContext(tabId, image);
       let pixelComparison = null;
@@ -5583,7 +5619,7 @@ function mapCssBoxToScreenshot(box = null, context = null) {
   return { x: Number(box.x || 0) * sx + ox, y: Number(box.y || 0) * sy + oy, width: Number(box.width || 0) * sx, height: Number(box.height || 0) * sy };
 }
 
-async function gatherScreenshotTargets(tabId, maxMarks) {
+async function gatherScreenshotTargets(tabId, maxMarks, deadlineAt) {
   const max = maxMarks ?? 30;
   if (!Number.isInteger(max) || max < 1 || max > 80) {
     throw codedError("screenshot_annotation_limit_invalid", "Choose from 1 to 80 screenshot annotations.");
@@ -5592,9 +5628,28 @@ async function gatherScreenshotTargets(tabId, maxMarks) {
   const scope = { documentKey: identity.documentKey, domVersion: aggregateRuntimeDomVersion(tabId), max };
   const dims = await pageDimensions(tabId);
   const page = await runDomAction(tabId, "page_snapshot", { includeInteractive: true, maxItems: 120, maxBytes: 64000, maxChars: 256 });
+  const targets = (page.interactive || []).filter(candidate => candidate.targetRef && !candidate.cdpSessionId
+    && (!candidate.frameId || candidate.frameId === identity.frameId)
+    && candidate.backendDOMNodeId && candidate.boundingBox && candidate.disabled !== true);
+  const candidates = [];
+  for (let offset = 0; offset < targets.length && candidates.length < max + 8; offset += 8) {
+    throwIfTaskAborted();
+    const remaining = screenshotTimeoutRemainingMs(deadlineAt, 2100, "annotation_hit_test");
+    const checked = await promiseWithTimeout(Promise.all(targets.slice(offset, offset + 8).map(async candidate => {
+      const box = candidate.boundingBox;
+      const left = Math.max(0,box.x), top = Math.max(0,box.y);
+      const right = Math.min(dims.viewportWidth,box.x + box.width);
+      const bottom = Math.min(dims.viewportHeight,box.y + box.height);
+      if (right - left < 2 || bottom - top < 2) return null;
+      const point = { x: (left + right) / 2, y: (top + bottom) / 2 };
+      const hit = await validateCdpElementHitPoint(tabId,candidate,point);
+      return hit.verified === true ? candidate : null;
+    })), remaining, () => codedError("screenshot_annotation_hit_test_timeout", "Screenshot target visibility could not be established in time."));
+    candidates.push(...checked.filter(Boolean));
+  }
   return { ...scope, identity: page.cdpEngine?.documentKey,
     viewport: { width: dims.viewportWidth, height: dims.viewportHeight },
-    scroll: { x: dims.pageX, y: dims.pageY }, candidates: page.interactive || [] };
+    scroll: { x: dims.pageX, y: dims.pageY }, candidates };
 }
 
 async function annotateViewportScreenshot(tabId, image, context, sample) {
@@ -5624,8 +5679,15 @@ async function annotateViewportScreenshot(tabId, image, context, sample) {
       if (width < 2 || height < 2) continue;
       const number = marks.length + 1;
       const badgeWidth = Math.ceil(ctx.measureText(String(number)).width) + 10;
-      const labelX = Math.max(0, Math.min(x, bitmap.width - badgeWidth));
-      const labelY = Math.max(0, Math.min(y - 18, bitmap.height - 18));
+      const alignedX = Math.max(0, Math.min(x, bitmap.width - badgeWidth));
+      const alignedY = Math.max(0, Math.min(y, bitmap.height - 18));
+      const label = [
+        { x: alignedX, y: y - 18 }, { x: alignedX, y: y + height },
+        { x: x - badgeWidth, y: alignedY }, { x: x + width, y: alignedY },
+      ].find(position => position.x >= 0 && position.y >= 0
+        && position.x + badgeWidth <= bitmap.width && position.y + 18 <= bitmap.height);
+      if (!label) continue;
+      const {x:labelX,y:labelY} = label;
       ctx.strokeStyle = rgba;
       ctx.strokeRect(x, y, width, height);
       ctx.fillStyle = rgba;
@@ -5643,7 +5705,7 @@ async function annotateViewportScreenshot(tabId, image, context, sample) {
     image.dataUrl = "data:image/png;base64," + evidenceBase64(new Uint8Array(await blob.arrayBuffer()));
     image.format = "png";
     image.mimeType = "image/png";
-    return { marks, coordinates: "screenshot_pixel", maxMarks: sample.max, source: "visible_same_target_cdp_nodes" };
+    return { marks, coordinates: "screenshot_pixel", maxMarks: sample.max, source: "visible_same_target_cdp_nodes", hitTested: true };
   } finally {
     bitmap.close();
   }
