@@ -232,9 +232,20 @@ def collect_batch(identity, run, mode):
                                 "idempotency_key": "setup-" + nonce,
                                 "args": {"device_id": device, "url": url, "expected_final_url": url, "wait_until": "complete"}})
                             result = wait_job(initial)["result"]
-                            pages = [p for p in context.pages if p.url == url]
-                            require(len(pages) == 1 and result["url"] == url, "setup page not independently observed")
-                            return pages[0], result["tabId"]
+                            require(result["url"] == url, "setup job returned a different URL")
+                            # HTTP polling does not service synchronous Playwright's event
+                            # queue. Observe the already-created page; never dispatch again.
+                            deadline = time.monotonic() + 10
+                            while True:
+                                pages = [p for p in context.pages if not p.is_closed() and p.url == url]
+                                require(len(pages) <= 1, "setup page duplicated")
+                                if pages and pages[0].title() == nonce:
+                                    require(pages[0].locator("h1").inner_text(timeout=3000) == nonce,
+                                            "setup fixture marker differs")
+                                    return pages[0], result["tabId"]
+                                require(time.monotonic() < deadline,
+                                        "setup page not independently observed before deadline")
+                                panel.wait_for_timeout(100)
 
                         def observe(page):
                             if page.is_closed():
