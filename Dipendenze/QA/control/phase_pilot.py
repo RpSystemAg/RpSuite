@@ -74,11 +74,16 @@ def main():
         found[key]=row
     if set(found)!=set(expected):raise ValueError("incomplete pilot receipts")
     ok=[v for v in found.values() if v["execution_ok"] and v["independent_oracle_ok"] and v["no_file_mutation"]]
-    report={"source":factory.head(),"source_tree_sha256":receipt["inputs"]["rpsuite_source"]["sha256"],
+    package=receipt["inputs"]["rpsuite"]
+    receipt_bytes=(inputs/"inputs.json").read_bytes()
+    (a.out/"input-receipt.json").write_bytes(receipt_bytes)
+    report={"source":factory.head(),"package_source_sha":package["source"],
+       "package_sha256":package["sha256"],"package_path":package["path"],
+       "input_receipt_sha256":hashlib.sha256(receipt_bytes).hexdigest(),
        "plan_sha256":hashlib.sha256(plan.read_bytes()).hexdigest(),"log_sha256":hashlib.sha256(log.read_bytes()).hexdigest(),
        "selected":len(selected),"successful_phase_observations":len(ok),"failed":len(selected)-len(ok),
        "seconds":round(time.monotonic()-started,3),"status":"PILOT_PASS" if len(ok)==len(selected) and cp.returncode==0 else "PILOT_BLOCKED",
-       "scope":"installed exact tracked source in real isolated WordPress; actual compiled phase and flow executor; audit ID bound from a prior same-flow result, no full workflow, no official acceptance",
+       "scope":"installed exact tracked canonical package in real isolated WordPress; actual compiled phase and flow executor; audit ID bound from a prior same-flow result, no full workflow, no official acceptance",
        "observations":list(found.values())}
     (a.out/"pilot-report.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n")
     print(json.dumps({k:v for k,v in report.items() if k!="observations"}))
