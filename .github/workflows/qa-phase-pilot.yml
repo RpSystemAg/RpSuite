@@ -47,8 +47,14 @@ jobs:
       - name: Actual compiled phase execution and filesystem readback
         run: python3 -B Dipendenze/QA/control/phase_pilot.py --work "$RUNNER_TEMP/qa-phase-work" --out "$RUNNER_TEMP/qa-phase-pilot" --per-family 16
       - name: Audit continuity diagnostic (separate from certification)
+        if: ${{ !cancelled() }}
         run: |
           set -o pipefail
+          mkdir -p "$RUNNER_TEMP/qa-phase-pilot"
+          if [ ! -f "$RUNNER_TEMP/qa-phase-work/fixture/wordpress/wp-load.php" ]; then
+            echo 'BLOCKED: installed fixture unavailable' | tee "$RUNNER_TEMP/qa-phase-pilot/audit-continuity.log"
+            exit 1
+          fi
           timeout 90s /usr/bin/php8.3 Dipendenze/QA/control/audit_state_probe.php "$RUNNER_TEMP/qa-phase-work/fixture/wordpress/wp-load.php" | tee "$RUNNER_TEMP/qa-phase-pilot/audit-continuity.log"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()

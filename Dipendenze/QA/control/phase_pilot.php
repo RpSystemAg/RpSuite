@@ -82,9 +82,18 @@ try{
                     'arguments'=>['path'=>$rel],'save_as'=>'audit_start'];
             }
             $flow_steps[]=$step;
-            PRSTUDIO_UC_Execution_Guard::enter(['read_only'=>true]);
+            $isAudit=$cap==='legacy.data-storage.files-manage.audit-verify';
+            if($isAudit){
+                // audit_start is a write-classified fixture prerequisite. First prove that the read-only flow denies it.
+                PRSTUDIO_UC_Execution_Guard::enter(['read_only'=>true]);
+                try{$denied=$flow->invoke(null,['steps'=>$flow_steps,'idempotency_key'=>'qa-readonly-denied-'.$token,'_r89_phase_offset'=>0],$auth);}
+                finally{PRSTUDIO_UC_Execution_Guard::leave();}
+                if(!is_wp_error($denied)||$denied->get_error_code()!=='prstudio_flow_read_only_scope_forbidden')throw new RuntimeException('write setup was not rejected by read-only guard');
+            }
+            PRSTUDIO_UC_Execution_Guard::enter(['read_only'=>!$isAudit]);
             try{$result=$flow->invoke(null,['steps'=>$flow_steps,'idempotency_key'=>'qa-phase-'.$token,'_r89_phase_offset'=>0],$auth);}
             finally{PRSTUDIO_UC_Execution_Guard::leave();}
+            if(is_wp_error($result))throw new RuntimeException('flow: '.$result->get_error_code());
             $phase_index=count($flow_steps)-1;
             $row=is_array($result)?($result['results'][$phase_index]??[]):[];
             $start_row=$cap==='legacy.data-storage.files-manage.audit-verify'&&is_array($result)?($result['results'][0]??[]):[];

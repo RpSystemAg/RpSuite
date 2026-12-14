@@ -87,6 +87,7 @@
   "render-environment": [
     "render overrides validate, affect Chrome media and restore tab state",
     "trusted-only overrides leave the tab unchanged and obsolete reset markers recover",
+    "typed DOM waits distinguish visible text, absence, hidden nodes and ambiguous selectors",
     "network idle waits for a new request to finish and times out while it is pending",
     "an authorized secondary tab can close without detaching the primary browser target",
     "browser reload verifies the new document and stop cancels a pending navigation",
