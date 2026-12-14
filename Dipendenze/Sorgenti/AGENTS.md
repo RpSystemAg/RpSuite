@@ -1,3 +1,9 @@
+## Regola inderogabile del proprietario — autonomia di RpConnector e dell’estensione
+
+RpConnector e l’estensione browser sono i componenti principali. Il loro canale di controllo, autenticazione, pairing, coda, lease, risultati e artefatti deve funzionare anche con WordPress spento o mai installato. Il plugin WordPress è un’integrazione opzionale per le operazioni che richiedono WordPress. Un errore del sito deve restare circoscritto a quelle operazioni. Il percorso browser non richiede un servizio nativo sul PC.
+
+Per qualificare il requisito, collaudare un job browser completo su un ambiente senza WordPress e senza il suo database, con verifica di pairing, autorizzazione, esecuzione e lettura del risultato sullo stesso job. Conservare il sito WordPress separato dal gateway quando serve continuità in caso di guasto dell’hosting del sito.
+
 ## Regola inderogabile del proprietario: branch ufficiale unico
 
 L'unico branch di lavoro, integrazione, pubblicazione e consegna per RpSystemAg/RpSuite e RpConnectorSystem. Vale per ChatGPT, Codex, Copilot, qualsiasi agente AI e collaboratore. Ogni modifica, sorgente, pacchetto, documentazione e prova QA deve confluire nel branch ufficiale. Vietato creare nuovi branch locali o remoti, tag anche tecnici o temporanei, release parallele, cartelle di distribuzione provvisoria o build di collaudo separate. Vietato usare PR da branch alternativi come consegna. Non lasciare risultati in worktree, commit distaccati, artifact CI o archivi alternativi come unica copia. I test possono usare ambienti isolati ma non costituiscono una distribuzione alternativa.
