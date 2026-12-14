@@ -11,7 +11,7 @@ from release import (
 
 
 ROOT_FILES = frozenset({
-    ".gitattributes", "LICENSE", "README.md",
+    ".gitattributes", "AGENTS.md", "LICENSE", "README.md",
     "RpSuite-WordPress.zip", CHATGPT_ARCHIVE,
 })
 ROOT_DIRECTORIES = frozenset({".github", "BrowserExtension", "Dipendenze"})

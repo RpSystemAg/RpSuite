@@ -12,10 +12,28 @@ test('retired or unknown executor is rejected before resolving a target',()=>{
   sandbox.assertResidentExecutionEngine({},{});sandbox.assertResidentExecutionEngine({}, {execution_engine:'page_runtime_compat'});
   assert.equal(fs.existsSync(new URL('../lib/playwright-official-lane.js',import.meta.url)),false);
 });
-test('old issuer receipts cannot be replayed or reassigned to the WordPress device',async()=>{
-  const start=worker.indexOf('async function terminalDeliveryConfig('),end=worker.indexOf('async function deliverTerminalEntry(',start);
-  assert.ok(start>=0&&end>start);let calls=0;
-  const sandbox={getConfig:async()=>{calls++;return {deviceKey:'fixture'}}};vm.createContext(sandbox);vm.runInContext(worker.slice(start,end),sandbox);
-  assert.equal(await sandbox.terminalDeliveryConfig('retired'),null);assert.equal(calls,0);
-  assert.equal((await sandbox.terminalDeliveryConfig('wordpress')).deviceKey,'fixture');assert.equal(calls,1);
+test('terminal receipts are delivered only to their original issuer, never to a replacement control plane',async()=>{
+  const start=worker.indexOf('function pairedHostType('),end=worker.indexOf('async function flushTerminalOutbox(',start);
+  assert.ok(start>=0&&end>start);
+  const wordpress={hostType:'wordpress',apiBase:'https://wp.fixture.invalid',deviceId:'wp-device',deviceKey:'fixture-wp'};
+  const gateway={hostType:'rpconnector',apiBase:'https://gateway.fixture.invalid',deviceId:'gateway-device',deviceKey:'fixture-gateway'};
+  let config=wordpress;const calls=[];
+  const sandbox={getConfig:async()=>config,codedError:(code,message,data)=>Object.assign(Error(message),{code,data}),apiWithConfig:async(...args)=>{calls.push(args);return {ok:true};}};
+  vm.createContext(sandbox);vm.runInContext(worker.slice(start,end),sandbox);
+  const entry=(host,issuer)=>({remoteHostType:host,remoteIssuer:issuer,taskId:'fixture-task',leaseToken:'fixture-lease',kind:'complete',payload:{verified:true}});
+  const wp=entry('wordpress',sandbox.pairedIssuer(wordpress)),resident=entry('rpconnector',sandbox.pairedIssuer(gateway));
+  const rejected=async(receipt)=>{const count=calls.length;await assert.rejects(sandbox.deliverTerminalEntry(receipt),e=>e.code==='TERMINAL_CONTROL_PLANE_UNAVAILABLE');assert.equal(calls.length,count);};
+  await rejected(entry('retired','old-issuer'));await rejected(resident);
+  assert.equal((await sandbox.deliverTerminalEntry(wp)).ok,true);
+  config=gateway;await rejected(wp);await rejected(entry('rpconnector',null));
+  await rejected(entry('rpconnector',sandbox.pairedIssuer({...gateway,apiBase:'https://other.fixture.invalid'})));
+  await rejected(entry('rpconnector',sandbox.pairedIssuer({...gateway,deviceId:'other-device'})));
+  config={...gateway,authExpired:true};await rejected(resident);
+  config=null;await rejected(resident);
+  config=gateway;assert.equal((await sandbox.deliverTerminalEntry(resident)).ok,true);
+  assert.equal(calls.length,2);
+  for(const [index,expected] of [wordpress,gateway].entries()){
+    const [target,path,request]=calls[index];assert.equal(target,expected);assert.equal(path,'/tasks/fixture-task/complete');
+    assert.equal(request.method,'POST');assert.equal(request.body.lease_token,'fixture-lease');assert.equal(request.body.result.verified,true);
+  }
 });
