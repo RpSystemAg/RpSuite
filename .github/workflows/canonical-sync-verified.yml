@@ -5,7 +5,11 @@ on:
     branches: [RpConnectorSystem]
     paths:
       - '.github/workflows/canonical-sync-verified.yml'
+      - 'Dipendenze/Sorgenti/apps/chrome/**'
+      - '!Dipendenze/Sorgenti/apps/chrome/tests/**'
       - 'Dipendenze/Sorgenti/apps/chrome/tests/crawl-recovery-fixture.cjs'
+      - 'Dipendenze/Sorgenti/apps/wordpress/**'
+      - 'Dipendenze/Sorgenti/integrations/chatgpt/**'
       - 'Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-file-audit-state.php'
       - 'Dipendenze/Sorgenti/tests/integration/test-file-audit-state.php'
 
@@ -117,7 +121,7 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/RpConnectorSystem" --jq .object.sha)" = "$delivered"
           echo "Published exact canonical snapshot $delivered" >> "$GITHUB_STEP_SUMMARY"
           # GITHUB_TOKEN pushes do not trigger ordinary push workflows.
-          for workflow in qa-factory.yml qa-phase-pilot.yml distribution.yml check.yml; do
+          for workflow in qa-factory.yml qa-phase-pilot.yml distribution.yml check.yml qa-operational.yml; do
             test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/RpConnectorSystem" --jq .object.sha)" = "$delivered"
             gh workflow run "$workflow" --ref RpConnectorSystem
           done

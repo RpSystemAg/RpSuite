@@ -16,6 +16,9 @@ FROZEN_SOURCE = "f45b0a16216def612b82920efc75857ec66a168d"
 FROZEN_TOTAL = 25829
 FROZEN_DIGEST = "7c2eda77edf4e738161518996221ad40623f4289111e922aa5f1c0ec058b5873"
 OPEN = "operation:commands|browser_open"
+CLICK = "operation:commands|browser_click"
+OPEN_DEFINITION = "d0b3ea00fee8932e09436fc28c67efd872c7a16586d1de893f95a2eaa96040d9"
+CLICK_DEFINITION = "985cd94dda4f9eda0c81c1725f430a83a5e7e52761a8bc4f47edce4957227b39"
 OPEN_CHECKS = ["effect", "negative", "persistence", "replay"]
 MODES = ("no-wordpress", "wordpress-offline")
 WORKFLOW = ".github/workflows/qa-operational.yml"
@@ -99,7 +102,25 @@ def validate_frozen(value):
 
 def frozen_catalog(root):
     require(git(root, "rev-parse", "HEAD") == FROZEN_SOURCE, "wrong frozen source")
-    return validate_frozen({k: v["checks"] for k, v in inventory(root).items()})
+    details = inventory(root)
+    validate_frozen({k: v["checks"] for k, v in details.items()})
+    return details
+
+
+def frozen_from_git():
+    """Reconstruct immutable contract definitions without trusting a run artifact."""
+    import io
+    import tarfile
+    directory = "Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control"
+    raw = sp.check_output(["git", "-C", str(REPO), "archive", FROZEN_SOURCE,
+                           directory + "/contract", directory + "/capabilities",
+                           directory + "/runtime/workflows"], timeout=120)
+    with tempfile.TemporaryDirectory() as temp:
+        with tarfile.open(fileobj=io.BytesIO(raw)) as archive:
+            archive.extractall(temp, filter="data")
+        details = inventory(Path(temp) / "Dipendenze/Sorgenti")
+    validate_frozen({k: v["checks"] for k, v in details.items()})
+    return details
 
 
 def package_identity():
@@ -177,40 +198,106 @@ def open_evidence(row, identity, run, mode):
     return nonce, job["job_id"], row["negative"]["job_id"]
 
 
-def summarize(operations, frozen, observations, identity, run, blocked=None):
+def click_evidence(row, identity, run, mode):
+    # The prerequisite open proves the target binding; it never substitutes
+    # for the independent click observation or its own terminal job.
+    open_evidence(row, identity, run, mode)
+    click = row["click"]
+    require(click["operation"] == CLICK and re.fullmatch(r"[a-f0-9]{32}", click["execution_id"]),
+            "wrong click identity")
+    job = click["original"]
+    require(re.fullmatch(r"browser_[a-f0-9-]{36}", job["job_id"])
+            and job["job_id"] != row["original"]["job_id"]
+            and job["status"] == "completed" and job["terminal"] is True
+            and job["executed"] is True and job["tab_id"] == row["original"]["tab_id"],
+            "click was not dispatched to the authorized tab")
+    require(click["before"] == "0" and click["after"] == "1"
+            and click["after_negative"] == "1" and click["http_clicks"] == 1,
+            "click effect missing or duplicated")
+    require(click["replay"] == job and click["after_restart"] == job,
+            "click replay or durable job differs")
+    require(click["foreign_status"] in (403, 404) and click["conflict_status"] == 409,
+            "click authorization or idempotency conflict failed")
+    negative = click["negative"]
+    require(re.fullmatch(r"browser_[a-f0-9-]{36}", negative["job_id"])
+            and negative["job_id"] != job["job_id"] and negative["terminal"] is True
+            and negative["status"] == "failed" and negative["code"] == "ELEMENT_NOT_FOUND",
+            "missing element not denied explicitly")
+    return click["execution_id"], job["job_id"], negative["job_id"]
+
+
+# Reviewed exact-contract adapters. Adding a producer alone cannot earn credit.
+# Each adapter owns its exact identity, contract digest, required checks and
+# independent oracle. No generic event-to-PASS path exists.
+ADAPTERS = {
+    OPEN: ("canonical-browser-open-v1", OPEN_DEFINITION, OPEN_CHECKS, open_evidence),
+    CLICK: ("canonical-browser-click-v1", CLICK_DEFINITION, OPEN_CHECKS, click_evidence),
+}
+# Future real-client/interface adapters are separately reviewed and never inherit
+# an operation's PASS. Until implemented they remain explicitly MISSING.
+INTERFACE_ADAPTERS = {}
+
+
+def summarize(operations, frozen, observations, identity, run, blocked=None, frozen_details=None):
     validate_frozen(frozen)
     passed = {}
     errors = []
-    observed = {}
+    statuses = {}
+    all_ids = set()
     require(set(observations) <= set(MODES), "unreviewed scenario")
-    for mode in MODES:
-        row = observations.get(mode)
-        if row is None:
+    for key, (adapter, expected_definition, checks, verifier) in ADAPTERS.items():
+        if key not in operations:
             continue
-        try:
-            observed[mode] = open_evidence(row, identity, run, mode)
-        except (ValueError, KeyError, TypeError, AttributeError) as error:
-            errors.append(mode + ": " + str(error))
-    if (identity and not blocked and not errors and set(observed) == set(MODES)
-            and OPEN in operations and operations[OPEN]["checks"] == OPEN_CHECKS):
-        ids = [x for evidence in observed.values() for x in evidence]
-        if len(set(ids)) == len(ids):
-            passed[OPEN] = {"adapter": "canonical-browser-open-v1",
-                            "scenarios": list(MODES), "scope": "public MCP, isolated Chromium",
-                            "evidence_sha256": {m: digest(observations[m]) for m in MODES}}
-        else:
-            errors.append("reused execution or job identity")
+        if operations[key]["definition_sha256"] != expected_definition or operations[key]["checks"] != checks:
+            statuses[key] = "BLOCKED"
+            errors.append(key + ": contract changed; adapter review required")
+            continue
+        if blocked or not identity:
+            statuses[key] = "BLOCKED" if blocked else "MISSING"
+            continue
+        verified = {}
+        for mode in MODES:
+            row = observations.get(mode)
+            if row is None or (key == CLICK and "click" not in row):
+                if row and key == CLICK and row.get("click_error"):
+                    errors.append(key + "/" + mode + ": " + row["click_error"])
+                    statuses[key] = "FAIL"
+                continue
+            try:
+                verified[mode] = verifier(row, identity, run, mode)
+            except (ValueError, KeyError, TypeError, AttributeError) as error:
+                errors.append(key + "/" + mode + ": " + str(error))
+                statuses[key] = "FAIL"
+        if set(verified) != set(MODES) or statuses.get(key) == "FAIL":
+            statuses.setdefault(key, "PARTIAL" if verified else "MISSING")
+            continue
+        ids = [x for evidence in verified.values() for x in evidence]
+        if len(set(ids)) != len(ids) or set(ids) & all_ids:
+            statuses[key] = "FAIL"
+            errors.append(key + ": reused execution or job identity")
+            continue
+        all_ids.update(ids)
+        statuses[key] = "PASS"
+        passed[key] = {"adapter": adapter, "scenarios": list(MODES),
+                       "scope": "public MCP, isolated Chromium",
+                       "evidence_sha256": {m: digest(observations[m] if key == OPEN
+                                                     else observations[m]["click"]) for m in MODES}}
     ledger = []
     for key, definition in sorted(operations.items()):
-        status = "PASS" if key in passed else (
-            "FAIL" if key == OPEN and errors else
-            "BLOCKED" if key == OPEN and blocked else
-            "PARTIAL" if key == OPEN and observations else "MISSING")
+        status = statuses.get(key, "MISSING")
         ledger.append({"key": key, **definition, "status": status, "evidence": passed.get(key)})
     missing_frozen = sorted(frozen.keys() - operations.keys())
     changed_frozen = sorted(k for k in frozen.keys() & operations.keys()
                             if frozen[k] != operations[k]["checks"])
-    frozen_pass = sum(k in frozen and k not in changed_frozen for k in passed)
+    changed_definitions = sorted(k for k in frozen.keys() & operations.keys()
+                                 if frozen_details is not None
+                                 and frozen_details[k] != operations[k])
+    frozen_pass = sum(k in frozen and k not in changed_frozen
+                      and k not in changed_definitions for k in passed)
+    # This additional metric does not replace or shrink the frozen denominator.
+    nonexecuting = (["contract", "negative"], ["instruction-contract", "client-execution"])
+    executable = {k for k, v in operations.items() if v["checks"] not in nonexecuting}
+    executable_frozen = {k for k, v in frozen.items() if v not in nonexecuting}
     counts = dict(Counter(x["status"] for x in ledger))
     by_kind = {}
     for row in ledger:
@@ -219,6 +306,13 @@ def summarize(operations, frozen, observations, identity, run, blocked=None):
     # Interface acceptance is separate, and never inherits an operation PASS.
     # A reviewed real-client adapter is required before any of these can pass.
     critical = {key: "MISSING" for key in CRITICAL}
+    for key, verifier in INTERFACE_ADAPTERS.items():
+        require(key in critical, "unknown critical interface adapter")
+        try:
+            critical[key] = "PASS" if verifier(observations, identity, run) else "MISSING"
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            critical[key] = "FAIL"
+            errors.append(key + ": " + str(error))
     report = {
         "schema": 1, "scope": "exact public-operation E2E; not ChatGPT release acceptance",
         "run": run, "identity": identity, "catalog_sha256": digest(operations),
@@ -229,13 +323,20 @@ def summarize(operations, frozen, observations, identity, run, blocked=None):
         "frozen": {"total": FROZEN_TOTAL, "pass": frozen_pass,
                    "percent": round(100 * frozen_pass / FROZEN_TOTAL, 6),
                    "remaining_50": max(0, (FROZEN_TOTAL + 1) // 2 - frozen_pass),
-                   "removed": missing_frozen, "changed_requirements": changed_frozen},
+                   "removed": missing_frozen, "changed_requirements": changed_frozen,
+                   "changed_definitions": changed_definitions,
+                   "definition_sha256": digest(frozen_details) if frozen_details is not None else None},
+        "executable_subset": {"current_total": len(executable),
+                              "current_pass": len(executable & passed.keys()),
+                              "frozen_total": len(executable_frozen),
+                              "frozen_pass": sum(k in executable_frozen and k not in changed_frozen
+                                                 and k not in changed_definitions for k in passed)},
         "by_kind": {k: dict(v) for k, v in by_kind.items()},
-        "critical_interfaces": critical, "actual_chatgpt_acceptance": "MISSING",
+        "critical_interfaces": critical, "actual_chatgpt_acceptance": critical["acceptance-chatgpt"],
         "blocked_reason": blocked, "evidence_errors": errors,
         "ledger_sha256": digest(ledger), "gate": "BLOCKED"}
     if (len(passed) == len(operations) and frozen_pass == FROZEN_TOTAL
-            and not missing_frozen and not changed_frozen and not blocked and not errors
+            and not missing_frozen and not changed_frozen and not changed_definitions and not blocked and not errors
             and all(x == "PASS" for x in critical.values())
             and report["actual_chatgpt_acceptance"] == "PASS"):
         report["gate"] = "PASS"
@@ -250,7 +351,8 @@ def run_identity():
 
 def measure(out, baseline):
     out.mkdir(parents=True, exist_ok=False)
-    frozen = frozen_catalog(baseline)
+    details = frozen_catalog(baseline)
+    frozen = {k: v["checks"] for k, v in details.items()}
     operations = inventory(ROOT)
     run = run_identity()
     identity, blocked, observations = None, None, {}
@@ -267,8 +369,9 @@ def measure(out, baseline):
                 # Do not publish raw OAuth exceptions or credentials.
                 blocked = "real browser scenario incomplete: " + mode + ": " + type(error).__name__
                 continue
-    report, ledger = summarize(operations, frozen, observations, identity, run, blocked)
+    report, ledger = summarize(operations, frozen, observations, identity, run, blocked, details)
     write(out / "frozen.json", frozen)
+    write(out / "frozen-catalog.json", details)
     write(out / "observations.json", observations)
     write(out / "ledger.json", ledger)
     write(out / "report.json", report)
@@ -284,8 +387,11 @@ def verify_report(out, expected_run):
             "missing exact hosted evidence or blocked run")
     identity = package_identity()
     operations = inventory(ROOT)
+    details = frozen_from_git()
+    require(read(out / "frozen-catalog.json") == details, "frozen definitions differ from immutable source")
     report, ledger = summarize(operations, read(out / "frozen.json"),
-                               read(out / "observations.json"), identity, expected_run)
+                               read(out / "observations.json"), identity, expected_run,
+                               frozen_details=details)
     require(report == stored and ledger == read(out / "ledger.json"),
             "operational report or evidence differs from independent recomputation")
     return report

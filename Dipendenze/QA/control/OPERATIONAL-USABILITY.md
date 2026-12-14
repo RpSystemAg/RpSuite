@@ -36,3 +36,7 @@ da esecuzioni reali; la macchina non ammette dichiarazioni PASS esterne.
 I test non accedono alla produzione. Non cambiano i pacchetti canonici,
 l'architettura o i gate precedenti. Ogni blocco di layout/pacchetto impedisce
 il collaudo operativo; un artefatto mancante non attribuisce alcun credito.
+
+## Estensione del verificatore
+
+Gli adapter sono registrati per identità esatta, digest della definizione contrattuale, requisiti e oracolo. Aggiunto browser_click, con contatore DOM e richieste POST indipendenti, replay, negazione, isolamento e lettura del job dopo riavvio; non eredita PASS da browser_open. Le interfacce critiche richiedono adapter distinti. Il ledger registra anche la differenza delle definizioni congelate, ricostruite dal Git immutabile dal verificatore hosted. La metrica delle identità eseguibili è separata e non sostituisce la coorte originale. La sincronizzazione canonica esistente conserva i gate e rilancia anche la campagna operativa dopo il push dei pacchetti; il rilascio resta bloccato fino a prove reali.

@@ -15,7 +15,7 @@ class OperationalVerifierTests(unittest.TestCase):
         self.run = {"source": "a" * 40, "run_id": "1", "attempt": "1"}
         self.frozen = {q.OPEN: q.OPEN_CHECKS, "operation:commands|other": q.OPEN_CHECKS}
         self.operations = {k: {"checks": v, "component": "commands", "role": "execute",
-                               "definition_sha256": "c" * 64} for k, v in self.frozen.items()}
+                               "definition_sha256": q.OPEN_DEFINITION if k == q.OPEN else "c" * 64} for k, v in self.frozen.items()}
 
     def row(self, mode, letter):
         nonce = letter * 32
@@ -72,6 +72,16 @@ class OperationalVerifierTests(unittest.TestCase):
         self.assertEqual(report["frozen"]["total"], 2)
         self.assertEqual(report["frozen"]["removed"], ["operation:commands|other"])
         self.assertEqual(report["frozen"]["changed_requirements"], [q.OPEN])
+
+    def test_click_never_inherits_open_and_has_own_contract(self):
+        self.operations[q.CLICK] = {"checks": q.OPEN_CHECKS, "component": "commands",
+                                    "role": "execute", "definition_sha256": q.CLICK_DEFINITION}
+        report, ledger = self.report({m: self.row(m, c) for m, c in zip(q.MODES, "ab")})
+        self.assertEqual(report["current"]["pass"], 1)
+        self.assertEqual(next(r for r in ledger if r["key"] == q.CLICK)["status"], "MISSING")
+        self.operations[q.OPEN]["definition_sha256"] = "0" * 64
+        report, _ = self.report({m: self.row(m, c) for m, c in zip(q.MODES, "ab")})
+        self.assertEqual(report["current"]["pass"], 0)
 
     def test_frozen_digest_fail_closed(self):
         with self.assertRaises(ValueError):

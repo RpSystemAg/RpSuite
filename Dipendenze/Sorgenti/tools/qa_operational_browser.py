@@ -21,7 +21,7 @@ import urllib.error
 import urllib.parse
 from zipfile import ZipFile
 
-from qa_operational import ROOT, REPO, OPEN, digest, require, file_digest
+from qa_operational import ROOT, REPO, OPEN, CLICK, digest, require, file_digest
 
 _spec = importlib.util.spec_from_file_location(
     "resident_http_fixture", ROOT / "tests/integration/test-resident-browser-gateway.py")
@@ -61,13 +61,21 @@ def site(nonce):
                                  else "/unexpected/" + nonce)
                 self.end_headers()
                 return
-            body = ("<!doctype html><title>" + nonce + "</title><h1>" + nonce + "</h1>").encode()
+            body = ("<!doctype html><title>" + nonce + "</title><h1>" + nonce
+                    + "</h1><button id='action'>Increment</button><output id='count'>0</output>"
+                    + "<script>document.getElementById('action').onclick=()=>{"
+                    + "const c=document.getElementById('count');c.textContent=String(Number(c.textContent)+1);"
+                    + "fetch('/clicked/" + nonce + "',{method:'POST'});};</script>").encode()
             self.send_response(200)
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+        def do_POST(self):
+            hits.append(self.path)
+            self.send_response(204)
+            self.end_headers()
         def log_message(self, *args):
             pass
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -112,6 +120,12 @@ def job_view(value):
     return {"job_id": value["job_id"], "status": value["status"],
             "terminal": value["terminal"], "tab_id": value["result"]["tabId"],
             "url": value["result"]["url"]}
+
+
+def click_view(value):
+    return {"job_id": value["job_id"], "status": value["status"],
+            "terminal": value["terminal"], "tab_id": value["result"]["tabId"],
+            "executed": value["result"].get("executed")}
 
 
 def collect(identity, run, mode):
@@ -229,6 +243,42 @@ def collect(identity, run, mode):
                         browser_observation = [{"url": p.url, "title": p.title(),
                                                 "text": p.locator("h1").inner_text()} for p in pages]
                         positive_hits = list(hits)
+                        click, click_error = None, None
+                        try:
+                            require(len(pages) == 1, "click prerequisite tab ambiguous")
+                            page = pages[0]
+                            before = page.locator("#count").inner_text()
+                            click_id = secrets.token_hex(16)
+                            click_args = {"operation": "browser_click",
+                                          "idempotency_key": "click-" + click_id,
+                                          "args": {"device_id": device, "tab_id": original["tab_id"],
+                                                   "selector": "#action"}}
+                            clicked = click_view(wait_job(call("prstudio_command", click_args)))
+                            page.locator("#count").wait_for(state="visible")
+                            until = time.monotonic() + 5
+                            while hits.count("/clicked/" + nonce) < 1 and time.monotonic() < until:
+                                time.sleep(.1)
+                            after = page.locator("#count").inner_text()
+                            denied, _, _ = rpc("prstudio_command", {**click_args,
+                                "idempotency_key": "foreign-click-" + click_id}, foreign)
+                            conflict, _, _ = rpc("prstudio_command", {**click_args,
+                                "args": {**click_args["args"], "selector": "#missing"}})
+                            clicked_replay = click_view(wait_job(call("prstudio_command", click_args)))
+                            missing = wait_job(call("prstudio_command", {**click_args,
+                                "idempotency_key": "negative-click-" + click_id,
+                                "args": {**click_args["args"], "selector": "#missing"}}), allow_failure=True)
+                            after_negative = page.locator("#count").inner_text()
+                            click = {"operation": CLICK, "execution_id": click_id,
+                                     "original": clicked, "replay": clicked_replay,
+                                     "before": before, "after": after, "after_negative": after_negative,
+                                     "http_clicks": hits.count("/clicked/" + nonce),
+                                     "foreign_status": denied, "conflict_status": conflict,
+                                     "negative": {"job_id": missing["job_id"], "status": missing["status"],
+                                                  "terminal": missing["terminal"],
+                                                  "code": missing.get("error", {}).get("code")}}
+                        except Exception as error:
+                            # Never replay an uncertain click. Keep independent open evidence.
+                            click_error = type(error).__name__
                         negative_args = {**args, "idempotency_key": "negative-" + nonce,
                             "args": {**args["args"], "url": origin + "/negative/" + nonce}}
                         negative = wait_job(call("prstudio_command", negative_args), allow_failure=True)
@@ -242,7 +292,14 @@ def collect(identity, run, mode):
                 service = start(log)
                 after_pid = service.pid
                 persisted = job_view(call("prstudio_job", {"job_id": original["job_id"]}))
-                return {"schema": 1, "operation": OPEN, "mode": mode, "identity": identity, "run": run,
+                if click is not None:
+                    try:
+                        click["after_restart"] = click_view(call("prstudio_job",
+                                                                {"job_id": click["original"]["job_id"]}))
+                    except Exception as error:
+                        click_error = type(error).__name__
+                        click = None
+                receipt = {"schema": 1, "operation": OPEN, "mode": mode, "identity": identity, "run": run,
                         "nonce": nonce, "origin": origin, "requested_url": args["args"]["url"],
                         "expected_final_url": target, "original": original, "replay": replay,
                         "after_restart": persisted, "browser_observation": browser_observation,
@@ -252,6 +309,11 @@ def collect(identity, run, mode):
                         "installed_before": extension_digest, "installed_after": digest(tree(extension)),
                         "gateway_pid_before": before_pid, "gateway_pid_after": after_pid,
                         "wordpress_configured": configured}
+                if click is not None:
+                    receipt["click"] = click
+                if click_error:
+                    receipt["click_error"] = click_error
+                return receipt
             finally:
                 service.terminate()
                 service.wait(timeout=10)
