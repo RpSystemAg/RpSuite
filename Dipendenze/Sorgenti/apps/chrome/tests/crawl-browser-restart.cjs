@@ -142,12 +142,20 @@ async function scenario(executable, extension, profile, mode) {
   };
   const issuer = http.createServer(async (request, response) => {
     const route = new URL(request.url, 'http://127.0.0.1').pathname;
+    if (route.startsWith('/wp-admin/') || route === '/wp-login.php' || route === '/danger') {
+      hits[route] = (hits[route] || 0) + 1;
+      events.push(route);
+      response.end('Unsafe fixture route must never be reached');
+      return;
+    }
     if (route === '/crawl-first' || route === '/crawl-next') {
       hits[route] = (hits[route] || 0) + 1;
       events.push(route);
       response.setHeader('Content-Type', 'text/html');
       response.end('<!doctype html><title>Fixture</title>' +
-        (route === '/crawl-first' ? '<a href="/crawl-next">Next</a>' : '<p>Final page</p>'));
+        (route === '/crawl-first' ?
+          '<a href="/wp-admin/plugins.php">Admin</a><a href="/wp-login.php?action=logout&amp;_wpnonce=fixture">Logout</a>' +
+          '<a href="/danger?add-to-cart=123">Mutation</a><a href="/crawl-next">Next</a>' : '<p>Final page</p>'));
       return;
     }
     if (route === '/robots.txt') {
@@ -218,6 +226,10 @@ async function scenario(executable, extension, profile, mode) {
       const report = terminal[0].body.result.observation.data;
       assert.equal(report.resumed_from_page_count, 1);
       assert.equal(report.successful_count, 2);
+      assert.equal(report.scope_excluded_link_count, 3);
+      assert.equal(report.crawl_scope_policy, 'public-link-safety-v1');
+      assert.ok(report.discovered_links.every(url => !/wp-admin|wp-login|add-to-cart/.test(url)));
+      assert.deepEqual(hits, { '/crawl-first': 1, '/crawl-next': 1 });
     } else {
       assert.deepEqual(events, mode === 'revoked_during_resume'
         ? ['/crawl-first', 'strict_heartbeat'] : ['/crawl-first']);

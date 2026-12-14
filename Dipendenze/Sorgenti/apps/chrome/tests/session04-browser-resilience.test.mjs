@@ -1,6 +1,14 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import { boundedCrawlerOptions, parseRobotsRules, robotsPathAllowed } from '../lib/resilience.js';
+import { boundedCrawlerOptions, publicCrawlUrl, parseRobotsRules, robotsPathAllowed } from '../lib/resilience.js';
+const origin = 'https://fixture.test';
+for (const path of ['/wp-admin/plugins.php','/sub/WP-ADMIN/edit.php','/%2577p-admin%252fplugins.php',
+  '/wp-login.php?action=logout&_wpnonce=synthetic','/products?add-to-cart=123',
+  '/products?%2561ction=delete','/mio-account/','/carrello/','/checkout/',
+  '/wp-json/wc/store/v1/cart','/product?token=synthetic','https://user:pass@fixture.test/public',
+  'javascript:alert(1)']) assert.equal(publicCrawlUrl(path, origin), null, path);
+assert.equal(publicCrawlUrl('/shop/?page=2#section', origin), origin + '/shop/?page=2');
+assert.equal(publicCrawlUrl('/categoria-prodotto/vini/', origin), origin + '/categoria-prodotto/vini/');
 
 assert.deepEqual(boundedCrawlerOptions({max_pages: 'invalid', max_depth: 0, concurrency: 999, delay_ms: -3, allow_cross_origin: 'false'}), {
   maxPages: 25, maxDepth: 0, concurrency: 4, delayMs: 100, allowCrossOrigin: false,
