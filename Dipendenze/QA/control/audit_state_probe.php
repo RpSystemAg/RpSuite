@@ -62,6 +62,12 @@ try {
     $start = audit_call('audit_start', ['path' => $root]);
     $id = is_array($start) ? ($start['audit_id'] ?? '') : '';
     need_audit(is_string($id) && preg_match('/^fs-[a-f0-9-]{12}$/D', $id) === 1 && ($start['root'] ?? null) === $root && ($start['files'] ?? null) === 3 && ($start['_control_outcome']['verified'] ?? null) === true, 'audit_start receipt');
+    // Same WordPress administrator, different verified MCP owner: no fallback.
+    PRSTUDIO_UC_Execution_Guard::enter_authorization(['client_id'=>'qa-foreign-'.wp_generate_uuid4(),'scope'=>'prstudio.read']);
+    try {
+        need_audit(audit_error(audit_call('audit_verify', ['audit_id' => $id])) === 'prstudio_file_audit_not_found', 'foreign audit owner disclosed');
+        need_audit(audit_error(audit_call('audit_start', ['path' => $root])) === 'prstudio_file_audit_owner_required', 'insufficient MCP scope accepted');
+    } finally { PRSTUDIO_UC_Execution_Guard::leave_authorization(); }
     $clean = audit_call('audit_verify', ['audit_id' => $id]);
     need_audit(audit_compare($clean, $id, audit_expected_diff($before, $before)), 'clean audit oracle');
     need_audit(audit_fingerprint($root) === $before, 'clean audit mutated fixture');

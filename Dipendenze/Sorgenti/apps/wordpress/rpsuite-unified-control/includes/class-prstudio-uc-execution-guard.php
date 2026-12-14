@@ -6,6 +6,7 @@ final class PRSTUDIO_UC_Execution_Guard {
  // Entered only by the MCP HTTP handler after OAuth/signature verification; never populated from command arguments.
  public static function enter_authorization(array $auth): void {self::$authorization[]=$auth;}
  public static function leave_authorization(): void {array_pop(self::$authorization);}
+ public static function has_authorization(): bool {return !empty(self::$authorization);}
  public static function authorized_context(bool $write=false): ?array {
   if(!self::$authorization)return null;$auth=end(self::$authorization);$scopes=preg_split('/\s+/',(string)($auth['scope']??''));
   if(empty($auth['client_id'])||!in_array($write?'prstudio.write':'prstudio.read',$scopes,true))return null;

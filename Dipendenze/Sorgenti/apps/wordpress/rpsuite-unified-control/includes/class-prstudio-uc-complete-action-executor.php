@@ -8,6 +8,7 @@ if ( ! defined( 'ABSPATH' ) && ! defined( 'PRSTUDIO_UC_TESTING' ) ) { exit; }
  * It owns only catalog actions that previously had no statically provable full chain.
  */
 require_once __DIR__.'/class-prstudio-uc-execution-guard.php';
+require_once __DIR__.'/class-prstudio-uc-file-audit-state.php';
 final class PRSTUDIO_UC_Complete_Action_Executor {
 	private static array $request_runtime = array();
 	private static function action_scheduler_ready(): bool {
@@ -757,6 +758,79 @@ final class PRSTUDIO_UC_Complete_Action_Executor {
 		$files = self::list_files( $path, self::MAX_SCAN_FILES ); $out = array(); foreach ( $files as $rel ) { $abs = self::abs_path( $rel, true ); $out[ $rel ] = array( 'bytes' => filesize( $abs ), 'sha256' => hash_file( 'sha256', $abs ) ); } ksort( $out ); return $out;
 	}
 
+    /** Audit snapshots are complete within the bounded WordPress installation scope. */
+    private static function file_audit_manifest(string $path): array {
+        $base = realpath(ABSPATH);
+        $requested = self::abs_path($path, true);
+        $resolved = realpath($requested);
+        if ($base === false || $resolved === false || is_link($requested)) { throw new RuntimeException('Invalid audit root'); }
+        $base = rtrim(wp_normalize_path($base), '/');
+        $root = rtrim(wp_normalize_path($resolved), '/');
+        $normalize = static fn($value) => DIRECTORY_SEPARATOR === '\\' ? strtolower($value) : $value;
+        $within = static fn($value, $parent) => $normalize($value) === $normalize($parent) || str_starts_with($normalize($value), $normalize($parent) . '/');
+        if (!$within($root, $base)) { throw new RuntimeException('Audit root outside WordPress installation'); }
+        $relative = $normalize($root) === $normalize($base) ? '' : substr($root, strlen($base)+1);
+        $paths = self::list_files($relative, self::MAX_SCAN_FILES+1);
+        if (count($paths) > self::MAX_SCAN_FILES) { throw new RuntimeException('Audit file limit exceeded; snapshot incomplete'); }
+        $manifest = array();
+        foreach ($paths as $rel) {
+            $abs = self::abs_path($rel, true);
+            $real = realpath($abs);
+            if ($real === false || is_link($abs) || !$within(wp_normalize_path($real), $root)) { throw new RuntimeException('Audit file scope changed'); }
+            clearstatcache(true, $abs);
+            $before = stat($abs);
+            $sha = hash_file('sha256', $abs);
+            clearstatcache(true, $abs);
+            $after = stat($abs);
+            if (!is_array($before) || !is_array($after) || !is_string($sha)) { throw new RuntimeException('Audit file read failed'); }
+            foreach (array('dev','ino','size','mtime','ctime') as $field) {
+                if ($before[$field] !== $after[$field]) { throw new RuntimeException('Audit file changed during snapshot'); }
+            }
+            $manifest[$rel] = array('bytes'=>$after['size'],'sha256'=>$sha);
+        }
+        ksort($manifest);
+        return array('root'=>$relative,'files'=>$manifest);
+    }
+
+    private static function route_file_audit(string $action, array $args, string $path) {
+        $session = sanitize_key((string)self::v($args,'audit_id',self::v($args,'id','')));
+        if ($action === 'audit_start') {
+            $snapshot = self::file_audit_manifest($path ?: 'wp-content');
+            $started = PRSTUDIO_UC_File_Audit_State::start($snapshot['root'],$snapshot['files']);
+            return is_wp_error($started) ? $started : self::mutation($started,true);
+        }
+        if (!$session) { return new WP_Error('prstudio_file_audit_id_required','audit_id obbligatorio.',array('status'=>400)); }
+        $entry = PRSTUDIO_UC_File_Audit_State::get($session,in_array($action,array('audit_run_batch','audit_export'),true));
+        if (is_wp_error($entry)) { return $entry; }
+        if ($action === 'audit_status') {
+            return self::verified_no_change(array('audit_id'=>$session,'root'=>$entry['root'],'created_at'=>$entry['created_at'],'files'=>count($entry['last'])),'file_audit_status');
+        }
+        $snapshot = self::file_audit_manifest($entry['root']);
+        if ($snapshot['root'] !== $entry['root']) { return new WP_Error('prstudio_file_audit_scope_changed','Audit root changed.',array('status'=>409)); }
+        $current = $snapshot['files'];
+        if ($action === 'audit_run_batch') {
+            $saved = PRSTUDIO_UC_File_Audit_State::update_last($session,$entry,$current);
+            return is_wp_error($saved) ? $saved : self::mutation(array('audit_id'=>$session,'files'=>count($current),'runtime_state_updated'=>true),true);
+        }
+        $baseline = $entry['baseline'];
+        $added = array_diff_key($current,$baseline);
+        $removed = array_diff_key($baseline,$current);
+        $changed = array();
+        foreach (array_intersect_key($current,$baseline) as $k=>$v) {
+            if ($v['sha256'] !== $baseline[$k]['sha256']) { $changed[$k] = array('before'=>$baseline[$k],'after'=>$v); }
+        }
+        $result = array('audit_id'=>$session,'added'=>$added,'removed'=>$removed,'changed'=>$changed,'verified'=>!$added&&!$removed&&!$changed);
+        if ($action === 'audit_export') {
+            $export_path = (string)self::v($args,'destination','wp-content/uploads/prstudio-file-audit-'.$session.'.json');
+            $wr = self::write_text($export_path,wp_json_encode($result,JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES));
+            if (is_wp_error($wr)) { return $wr; }
+            $result['export_path'] = $export_path;
+            $result['export_sha256'] = hash_file('sha256',self::abs_path($export_path,true));
+            return self::mutation($result,is_file(self::abs_path($export_path,true)));
+        }
+        return self::verified_no_change($result,'file_audit_verify');
+    }
+
 	private static function route_files_manage( string $action, array $args ) {
 		$path = (string) self::v( $args, 'path', self::v( $args, 'source', '' ) ); $dest = (string) self::v( $args, 'destination', self::v( $args, 'dest', '' ) );
 		if ( in_array( $action, array( 'copy', 'move', 'rename' ), true ) ) {
@@ -774,7 +848,7 @@ final class PRSTUDIO_UC_Complete_Action_Executor {
 		if ( 'archive' === $action ) { if ( ! class_exists( 'ZipArchive' ) ) { return new WP_Error( 'prstudio_zip_unavailable', 'Estensione ZipArchive non disponibile.', array( 'status' => 503 ) ); } $src = self::abs_path( $path, true ); $target_rel = $dest ?: ( self::rel_path( $src ) . '.zip' ); $target = self::abs_path( $target_rel, false ); $zip = new ZipArchive(); if ( true !== $zip->open( $target, ZipArchive::CREATE | ZipArchive::OVERWRITE ) ) { return new WP_Error( 'prstudio_archive_open_failed', 'Impossibile creare archivio ZIP.', array( 'status' => 500 ) ); } $count = 0; if ( is_file( $src ) ) { $zip->addFile( $src, basename( $src ) ); $count = 1; } else { foreach ( self::list_files( self::rel_path( $src ), self::MAX_SCAN_FILES ) as $rel ) { $abs = self::abs_path( $rel, true ); $local = ltrim( substr( wp_normalize_path( $abs ), strlen( trailingslashit( wp_normalize_path( $src ) ) ) ), '/' ); $zip->addFile( $abs, $local ); $count++; } } $zip->close(); return self::mutation( array( 'archive' => self::rel_path( $target ), 'files' => $count, 'sha256' => hash_file( 'sha256', $target ) ), file_exists( $target ) && filesize( $target ) > 0 ); }
 		if ( 'extract' === $action ) { if ( ! class_exists( 'ZipArchive' ) ) { return new WP_Error( 'prstudio_zip_unavailable', 'Estensione ZipArchive non disponibile.', array( 'status' => 503 ) ); } $src = self::abs_path( $path, true ); $dst = self::abs_path( $dest ?: dirname( self::rel_path( $src ) ), false ); $zip = new ZipArchive(); if ( true !== $zip->open( $src ) ) { return new WP_Error( 'prstudio_extract_open_failed', 'Archivio ZIP non leggibile.', array( 'status' => 400 ) ); } if ( $zip->numFiles > self::MAX_SCAN_FILES ) { $zip->close(); return new WP_Error( 'prstudio_extract_too_many_files', 'Archivio oltre il limite di file.', array( 'status' => 413 ) ); } $result = self::safe_extract_zip( $zip, $dst ); $zip->close(); if ( is_wp_error( $result ) ) { return $result; } return self::mutation( array( 'archive' => self::rel_path( $src ), 'destination' => self::rel_path( $dst ), 'extracted' => true, 'files_written' => (int) ( $result['files_written'] ?? 0 ) ), true ); }
 		if ( 'validate_yaml_files' === $action ) { $files = self::list_files( $path ?: 'wp-content', self::limit( $args, 100, 500 ), array( 'yaml', 'yml' ) ); if ( ! function_exists( 'yaml_parse' ) && ! class_exists( 'Symfony\\Component\\Yaml\\Yaml' ) ) { return new WP_Error( 'prstudio_yaml_parser_unavailable', 'Parser YAML non disponibile; installare ext-yaml o Symfony YAML.', array( 'status' => 503, 'files_found' => count( $files ) ) ); } $items=array();$ok=true; foreach($files as $rel){$text=file_get_contents(self::abs_path($rel,true));try{$parsed=function_exists('yaml_parse')?@yaml_parse($text):Symfony\Component\Yaml\Yaml::parse($text);$valid=false!==$parsed;$items[]=array('path'=>$rel,'valid'=>$valid);$ok=$ok&&$valid;}catch(Throwable $e){$items[]=array('path'=>$rel,'valid'=>false,'error'=>$e->getMessage());$ok=false;}} return self::verified_no_change(array('files'=>$items,'valid'=>$ok,'count'=>count($items)),'yaml_validation'); }
-		if ( str_starts_with( $action, 'audit_' ) ) { $session = sanitize_key( (string) self::v( $args, 'audit_id', self::v( $args, 'id', '' ) ) ); if ( 'audit_start' === $action ) { $session='fs-'.substr(wp_generate_uuid4(),0,12); $root_path=$path?:'wp-content'; $manifest=self::directory_manifest($root_path); $r=self::update_runtime_map('file_audits',$session,array('root'=>$root_path,'created_at'=>gmdate(DATE_ATOM),'baseline'=>$manifest,'last'=>$manifest)); return self::mutation(array('audit_id'=>$session,'root'=>$root_path,'files'=>count($manifest)),$r['verified']); } if(!$session){return new WP_Error('prstudio_file_audit_id_required','audit_id obbligatorio.',array('status'=>400));} $cfg=self::runtime_config();$entry=$cfg['file_audits'][$session]??null;if(!is_array($entry)){return new WP_Error('prstudio_file_audit_not_found','Audit filesystem non trovato.',array('status'=>404));} if('audit_status'===$action){return self::verified_no_change(array('audit_id'=>$session,'root'=>$entry['root'],'created_at'=>$entry['created_at'],'files'=>count((array)$entry['last'])),'file_audit_status');} if('audit_run_batch'===$action){$current=self::directory_manifest((string)$entry['root']);$entry['last']=$current;$entry['last_run_at']=gmdate(DATE_ATOM);$saved=self::update_runtime_map('file_audits',$session,$entry);return self::mutation(array('audit_id'=>$session,'files'=>count($current),'runtime_state_updated'=>(bool)($saved['verified']??false)),(bool)($saved['verified']??false));} $current=self::directory_manifest((string)$entry['root']);$baseline=(array)$entry['baseline'];$added=array_diff_key($current,$baseline);$removed=array_diff_key($baseline,$current);$changed=array();foreach(array_intersect_key($current,$baseline) as $k=>$v){if($v['sha256']!==$baseline[$k]['sha256'])$changed[$k]=array('before'=>$baseline[$k],'after'=>$v);} $result=array('audit_id'=>$session,'added'=>$added,'removed'=>$removed,'changed'=>$changed,'verified'=>!$added&&!$removed&&!$changed); if('audit_export'===$action){$export_path=(string)self::v($args,'destination','wp-content/uploads/prstudio-file-audit-'.$session.'.json');$wr=self::write_text($export_path,wp_json_encode($result,JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES));if(is_wp_error($wr))return $wr;$result['export_path']=$export_path;$result['export_sha256']=hash_file('sha256',self::abs_path($export_path,true));return self::mutation($result,is_file(self::abs_path($export_path,true)));} return self::verified_no_change($result,'file_audit_verify'); }
+		if ( str_starts_with( $action, 'audit_' ) ) { return self::route_file_audit($action,$args,$path); }
 		return new WP_Error( 'prstudio_files_action_unhandled', 'Azione filesystem non gestita.', array( 'status' => 500 ) );
 	}
 

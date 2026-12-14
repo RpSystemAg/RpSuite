@@ -31,6 +31,7 @@ def main():
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(php_lint, php_files))
     print(f'Validated syntax of {len(python_files)} Python and {len(php_files)} PHP files', flush=True)
+    run(PHP, '-n', INTEGRATION / 'test-file-audit-state.php')
     state = os.environ.get('RPSUITE_QA_STATE')
     report = os.environ.get('RPSUITE_QA_REPORT')
     report_args = ['--report', report] if report else []

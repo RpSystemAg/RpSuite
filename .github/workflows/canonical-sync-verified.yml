@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/canonical-sync-verified.yml'
       - 'Dipendenze/Sorgenti/apps/chrome/tests/crawl-recovery-fixture.cjs'
+      - 'Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-file-audit-state.php'
+      - 'Dipendenze/Sorgenti/tests/integration/test-file-audit-state.php'
 
 permissions:
   contents: read
