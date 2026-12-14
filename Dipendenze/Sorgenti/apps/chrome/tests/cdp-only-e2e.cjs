@@ -617,6 +617,38 @@ if (environmentOnly) await check('interaction profiling measures the native acti
   assert.ok(measurement.metricDeltas.ScriptDurationMs >= 70,JSON.stringify(measurement));
   assert.equal(await page.evaluate(() => document.getElementById('interaction-profile').dataset.clicks),'1');
 });
+if (environmentOnly) await check('native click waits through a transient layout shift and blocks continuous movement', async () => {
+  const click = async continuous => worker.evaluate(async ({tabId,continuous}) => {
+    await chrome.scripting.executeScript({target:{tabId},args:[continuous],func:continuous=>{
+      document.getElementById('stability-fixture')?.remove();
+      const marker=document.createElement('button');
+      marker.id='stability-fixture';
+      marker.textContent='Stable target';
+      marker.dataset.clicks='0';
+      marker.style.cssText='position:fixed;left:200px;top:220px;z-index:2000';
+      marker.addEventListener('click',()=>{marker.dataset.clicks=String(Number(marker.dataset.clicks)+1);});
+      marker.addEventListener('pointerenter',()=>{
+        marker.animate([{transform:'translateX(0)'},{transform:'translateX(80px)'}],
+          {duration:1250,iterations:continuous?Infinity:1,fill:'forwards',direction:'alternate'});
+      },{once:true});
+      document.body.append(marker);
+    }});
+    const state={tabId,arguments:{},taskId:'stability-fixture'};
+    const [step]=testEngine.actionToSteps('playwright_click',{tab_id:tabId,selector:'#stability-fixture'});
+    let result;
+    try { result=await testEngine.executeStepWithRetry(state,step); }
+    catch(error) { result={executed:error?.details?.executed,error:error?.code,reason:error?.details?.reason}; }
+    const [read]=await chrome.scripting.executeScript({target:{tabId},func:()=>Number(document.getElementById('stability-fixture').dataset.clicks)});
+    return {result,count:read.result};
+  },{tabId,continuous});
+  const settled=await click(false);
+  assert.equal(settled.count,1,JSON.stringify(settled.result));
+  const moving=await click(true);
+  assert.equal(moving.count,0,JSON.stringify(moving.result));
+  assert.equal(moving.result.executed,false);
+  assert.equal(moving.result.reason,'cdp_target_not_stable');
+  await page.evaluate(()=>document.getElementById('stability-fixture').remove());
+});
 if (environmentOnly) await check('heap diagnostics observe real retained allocation as aggregate bytes and reject navigation', async () => {
   const memory = sampleMs => worker.evaluate(({tabId,sampleMs}) => testEngine.executeStep({tabId,arguments:{}},
     {type:'core_web_vitals',tabId,view:'memory',sampleMs}), {tabId,sampleMs});
@@ -830,6 +862,24 @@ if (residentEndpoint) await check('real extension pairs, opens a tab and returns
   assert.ok(Number.isInteger(reopened.result.tabId) && reopened.result.tabId!==owned);
   const replacement=await execute('browser_screenshot',{device_id:deviceId,tab_id:reopened.result.tabId,format:'png'});
   assert.equal(replacement.structuredContent.browser_evidence_delivery?.[0]?.available,true);
+  const redirected=await execute('browser_navigate',{device_id:deviceId,tab_id:reopened.result.tabId,
+    url:url+'redirect',expected_final_url:url+'redirected'},'authorized-redirect');
+  assert.equal(redirected.structuredContent.result.tabId,reopened.result.tabId);
+  assert.equal(redirected.structuredContent.result.url,url+'redirected');
+  assert.equal(redirected.structuredContent.result.redirected,true);
+  assert.equal(redirected.structuredContent.result.modelFeedback.action.verified,true);
+  const mismatch=(await waitJob(await submit('browser_navigate',{device_id:deviceId,tab_id:reopened.result.tabId,
+    url:url+'redirect',expected_final_url:url+'another-destination'},'mismatched-redirect'))).structuredContent;
+  assert.equal(mismatch.status,'failed');
+  assert.equal(mismatch.error.code,'NAVIGATION_FAILED');
+  assert.equal(mismatch.error.retryable,false);
+  assert.equal(mismatch.error.details.actualUrl,url+'redirected');
+  assert.equal(mismatch.error.details.do_not_repeat_mutation,true);
+  const missing=(await waitJob(await submit('browser_computed_styles',{device_id:deviceId,tab_id:reopened.result.tabId,
+    view:'node',selector:'#missing-privacy-fixture'}))).structuredContent;
+  assert.equal(missing.status,'failed');
+  assert.equal(missing.error.code,'ELEMENT_NOT_FOUND');
+  assert.equal(missing.error.executed,false);
 
   let pageArgs={device_id:deviceId,url:new URL('/rp-recovery-product-sitemap.xml',url).href,page_size:100};
   const inventory=[];

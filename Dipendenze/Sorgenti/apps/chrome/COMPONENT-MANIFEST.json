@@ -1630,8 +1630,8 @@
     },
     {
       "path": "lib/browser-failure-taxonomy.js",
-      "bytes": 7408,
-      "sha256": "63cdd89dc906e6d0da0d2d3e9a34cc160be12a212f2d73d05001feb279f5f9f0"
+      "bytes": 7929,
+      "sha256": "29c5ccd0b3e42f037a826f28ce7dd18effeedbc03acedab081aa6010722fa8b9"
     },
     {
       "path": "lib/browser-neutrality.js",
@@ -1655,8 +1655,8 @@
     },
     {
       "path": "lib/cdp-dom-primitives.js",
-      "bytes": 19041,
-      "sha256": "19d47e692aff285e5c8b4bc1e78b11bebc72eaad95c2d7653e0f8775c178c74c"
+      "bytes": 19405,
+      "sha256": "b7b5a8d9ab56f93d0e601ec39cc9f3366bc987ea4dedaab31976322b8504038d"
     },
     {
       "path": "lib/cdp-first-engine.js",
@@ -1815,8 +1815,8 @@
     },
     {
       "path": "lib/protocol.js",
-      "bytes": 50255,
-      "sha256": "fcd05943fbd4e5a9de385e220dd7a536e249377aa2a7cfbd3ca715179ed7cf6f"
+      "bytes": 50461,
+      "sha256": "34d8150048e24b5db2d800f6644ea8614e95b7d16b77bb3d4c1a05fa9101a712"
     },
     {
       "path": "lib/reconnect-backoff.js",
@@ -1955,8 +1955,8 @@
     },
     {
       "path": "service-worker.js",
-      "bytes": 785716,
-      "sha256": "65753c89ac00aa017a87ac9a194ef0e8aeaea3d716d4d1ade140feb59e3c23b6"
+      "bytes": 788154,
+      "sha256": "49bd3f066ada05b3493255eca47a58bdc6b9b7a0987cb882cff192565ecc83e5"
     },
     {
       "path": "sidepanel.css",
@@ -1983,7 +1983,7 @@
   "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "c5fb1ddd2faf05a772e77c081b663f5958a9ce155ca726da5808d49612aa65fb",
+  "tree_digest": "b281e6d7a4a42ce9f8d5620cd456a9c148ec6a09b64ce7944f007e8f0de92908",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.31",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

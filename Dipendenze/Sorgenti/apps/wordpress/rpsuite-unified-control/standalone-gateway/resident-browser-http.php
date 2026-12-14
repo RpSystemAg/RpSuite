@@ -63,8 +63,8 @@ function rpsg_browser_device_request(array $state, string $route): never {
 function rpsg_browser_operations(): array {
     return [
         'browser_tabs'=>['playwright_list_pages',true,[]],
-        'browser_open'=>['playwright_new_page',false,['url','wait_until','timeout_ms']],
-        'browser_navigate'=>['playwright_goto',false,['tab_id','url','wait_until','timeout_ms']],
+        'browser_open'=>['playwright_new_page',false,['url','expected_final_url','wait_until','timeout_ms']],
+        'browser_navigate'=>['playwright_goto',false,['tab_id','url','expected_final_url','wait_until','timeout_ms']],
         'browser_reload'=>['playwright_reload',false,['tab_id','action','ignore_cache']],
         'browser_close'=>['playwright_close_page',false,['tab_id']],
         'browser_screenshot'=>['playwright_screenshot_page',true,['tab_id','format','quality','full_page','region','scale','max_pixels','annotate','max_marks','comparison']],
@@ -95,6 +95,9 @@ function rpsg_browser_resident_instructions(): string {
     return 'RpConnector controls the paired browser directly. Use prstudio_command operation=browser.pairing.create to issue a one-time pairing code and browser.devices to discover the paired device and exact operations. '
         .'Device online means the extension contacted the gateway recently. Use browser_tabs on that device to check owned tabs. '
         .'For every browser operation provide args.device_id. For a new tab use browser_open with args.url and a stable idempotency_key, then keep the returned tab_id and device_id together. '
+        .'If several devices are online, resolve the intended device from browser.devices and use browser_tabs on that device before any interaction. Never infer the executor from a tab ID. '
+        .'For a known redirect, browser_open and browser_navigate accept exactly one authorized expected_final_url. For a mismatched destination, read the actual URL on the original job before dispatching more input. '
+        .'For ELEMENT_NOT_FOUND, SEMANTIC_TARGET_STALE or CDP_TARGET_NOT_STABLE, obtain a fresh observation on the same authorized tab before choosing the next action. '
         .'Follow the original browser_ job ID with prstudio_job. For NETWORK_TIMEOUT inspect error.timeoutStage and reconcile the original action effect before another mutation. '
         .'For CONTROLLED_TAB_CLOSED or TAB_NOT_CONTROLLED, refresh browser_tabs. If a new tab is needed, open it as a new authorized operation with its own idempotency key and use only the verified new tab ID. '
         .'For sitemap inventories use browser_sitemap_crawl with the exact sitemap URL and device_id. Poll each original job, read result.observation.data, and follow next_arguments until has_more is false. Require inventory_complete and a consistent fingerprint. Sitemap inclusion alone does not verify the HTTP status of an individual URL. '
@@ -167,6 +170,14 @@ function rpsg_browser_mcp_result(array $state,string $clientId,string $tool,arra
         if (!is_array($target)||!in_array($target['scheme']??null,['http','https'],true)||empty($target['host'])
             ||isset($target['user'])||isset($target['pass'])) {
             throw new RpsgResidentBrowserError('browser_url_required',400,'Supply an HTTP(S) URL without embedded credentials.');
+        }
+    }
+    if (array_key_exists('expected_final_url',$arguments)) {
+        $finalUrl=$arguments['expected_final_url'];
+        $target=is_string($finalUrl)&&strlen($finalUrl)<=4096?parse_url($finalUrl):false;
+        if (!is_array($target)||!in_array($target['scheme']??null,['http','https'],true)||empty($target['host'])
+            ||isset($target['user'])||isset($target['pass'])) {
+            throw new RpsgResidentBrowserError('browser_destination_invalid',400,'Supply the exact final HTTP(S) URL without embedded credentials.');
         }
     }
     if ($operation==='browser_sitemap_crawl') {

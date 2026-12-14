@@ -37,6 +37,22 @@ test('browser close, stale ownership and timeout receipts have distinct recovery
   }
 });
 
+test('element preconditions and committed navigation mismatches carry no replay authority', () => {
+  for (const raw of ['element_not_found', 'cdp_target_not_stable', 'semantic_target_stale', 'semantic_target_ambiguous']) {
+    const outcome = normalizeBrowserFailure({ code: raw, retryable: true, details: { preDispatch: true } });
+    assert.equal(outcome.code, raw.toUpperCase());
+    assert.equal(outcome.httpStatus, 409);
+    assert.equal(outcome.retryable, false);
+  }
+  const nav = normalizeBrowserFailure({ code: 'navigation_effect_unverified', retryable: true,
+    details: { executed: true, do_not_repeat_mutation: true } });
+  assert.equal(nav.code, 'NAVIGATION_FAILED');
+  assert.equal(nav.retryable, false);
+  const url = 'https://example.test/actual';
+  assert.equal(actionToSteps('playwright_goto', { tab_id: 7, url: 'https://example.test/start', expected_final_url: url })[0].expectedFinalUrl, url);
+  assert.equal(actionToSteps('playwright_new_page', { url: 'https://example.test/start', expected_final_url: url })[0].expectedFinalUrl, url);
+});
+
 const reads = [
   'Page.getLayoutMetrics',
   'Page.getFrameTree',

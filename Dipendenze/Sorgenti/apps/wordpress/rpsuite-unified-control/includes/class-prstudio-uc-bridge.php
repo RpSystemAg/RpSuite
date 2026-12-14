@@ -192,7 +192,12 @@ final class PRSTUDIO_UC_Bridge {
 		// ambiguous pool needs an explicit executor before any action is queued.
 		$preferred_devices = $online_devices ?: $dispatchable_devices;
 		if ( '' === $requested_device_hint && 1 < count( $preferred_devices ) ) {
-			return new WP_Error( 'prstudio_browser_executor_ambiguous', 'Più Browser Executor soddisfano la richiesta: specificare device_id/profilo in modo deterministico.', array( 'status'=>409, 'retryable'=>false, 'devices'=>PRSTUDIO_UC_Store::public_devices( $preferred_devices ) ) );
+			return new WP_Error( 'prstudio_browser_executor_ambiguous', 'Più Browser Executor soddisfano la richiesta: selezionare il dispositivo che ha restituito la scheda.', array(
+				'status'=>409, 'retryable'=>false, 'pre_dispatch'=>true, 'executed'=>false, 'mutated'=>false,
+				'required_arguments'=>array( 'device_id' ),
+				'devices'=>PRSTUDIO_UC_Store::public_devices( $preferred_devices ),
+				'next_action'=>array( 'tool'=>'browser_status', 'arguments'=>array( 'limit'=>10 ) ),
+			) );
 		}
 		$selected_device = $preferred_devices ? (array) $preferred_devices[0] : null;
 		// "my browser" / "existing tab" is family-neutral, but the family may be
