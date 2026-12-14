@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/qa-phase-pilot.yml'
       - 'Dipendenze/QA/control/phase_pilot.*'
+      - 'Dipendenze/QA/control/audit_state_probe.php'
+      - 'Dipendenze/RELEASE-SOURCE.txt'
+      - 'RpSuite-WordPress.zip'
       - 'Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-mcp-v5.php'
       - 'Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/MANIFEST.json'
       - 'Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/FILE-INTEGRITY.json'
@@ -40,8 +43,13 @@ jobs:
             sudo apt-get install -y --no-install-recommends php8.3-cli php8.3-mysql php8.3-curl php8.3-xml php8.3-mbstring php8.3-zip php8.3-gd php8.3-intl
           fi
           /usr/bin/php8.3 -l Dipendenze/QA/control/phase_pilot.php
+          /usr/bin/php8.3 -l Dipendenze/QA/control/audit_state_probe.php
       - name: Actual compiled phase execution and filesystem readback
         run: python3 -B Dipendenze/QA/control/phase_pilot.py --work "$RUNNER_TEMP/qa-phase-work" --out "$RUNNER_TEMP/qa-phase-pilot" --per-family 16
+      - name: Audit continuity diagnostic (separate from certification)
+        run: |
+          set -o pipefail
+          timeout 90s /usr/bin/php8.3 Dipendenze/QA/control/audit_state_probe.php "$RUNNER_TEMP/qa-phase-work/fixture/wordpress/wp-load.php" | tee "$RUNNER_TEMP/qa-phase-pilot/audit-continuity.log"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
