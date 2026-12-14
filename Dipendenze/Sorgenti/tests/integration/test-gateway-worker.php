@@ -17,7 +17,8 @@ register_shutdown_function(static function () use ($root): void {
     }
     rmdir($root);
 });
-foreach (['index.php', 'gateway-job-receipts.php', 'mcp-http.php'] as $file) {
+foreach (['index.php', 'gateway-job-receipts.php', 'mcp-http.php', 'resident-gateway-auth.php',
+    'resident-browser-http.php', 'resident-browser-broker.php', 'resident-browser-evidence.php'] as $file) {
     if (!copy($argv[1] . '/standalone-gateway/' . $file, $ingress . '/' . $file)) {
         throw new RuntimeException('Cannot create isolated gateway fixture');
     }
