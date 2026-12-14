@@ -14,6 +14,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -54,7 +55,7 @@ def request(url, data=None, headers=None, form=False):
         return response.status, response.headers, data
 
 
-def run_test(php, browser, directory, wordpress_offline):
+def run_test(php, browser, directory, wordpress_offline, gateway=GATEWAY, extension=None):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -72,14 +73,14 @@ def run_test(php, browser, directory, wordpress_offline):
 
     def provision(command, *args):
         return json.loads(subprocess.check_output(
-            [php, str(GATEWAY / "provision-resident-gateway.php"), command, f"--document-root={GATEWAY}", *args],
+            [php, str(gateway / "provision-resident-gateway.php"), command, f"--document-root={gateway}", *args],
             env=env, creationflags=NO_WINDOW,
         ))
 
     provision("init", f"--public-url={endpoint}")
     with (directory / "gateway.log").open("w") as log:
         service = subprocess.Popen(
-            [php, "-S", f"127.0.0.1:{port}", "-t", str(GATEWAY), str(GATEWAY / "index.php")],
+            [php, "-S", f"127.0.0.1:{port}", "-t", str(gateway), str(gateway / "index.php")],
             env=env, stdout=log, stderr=log, creationflags=NO_WINDOW,
         )
         try:
@@ -156,7 +157,10 @@ def run_test(php, browser, directory, wordpress_offline):
                                   RPSUITE_TEST_RESIDENT_TOKEN=owner,
                                   RPSUITE_TEST_RESIDENT_FOREIGN_TOKEN=foreign,
                                   RPSUITE_TEST_RESIDENT_PAIRING=pair["code"])
-                browser_test = subprocess.run(["node", str(ROOT / "apps/chrome/tests/cdp-only-e2e.cjs")],
+                command = ["node", str(ROOT / "apps/chrome/tests/cdp-only-e2e.cjs")]
+                if extension is not None:
+                    command.append(str(extension))
+                browser_test = subprocess.run(command,
                                               env=chrome_env, timeout=150, creationflags=NO_WINDOW,
                                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
                 print(browser_test.stdout, end="", flush=True)
@@ -190,9 +194,24 @@ def main():
     parser.add_argument("--php", required=True)
     parser.add_argument("--browser")
     parser.add_argument("--wordpress-offline", action="store_true")
+    parser.add_argument("--packaged", action="store_true", help="Run the same proof against the two canonical archives")
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="rpconnector-standalone-") as directory:
-        run_test(options.php, options.browser, Path(directory), options.wordpress_offline)
+        work = Path(directory)
+        if options.packaged:
+            dependencies = ROOT.parent
+            version = json.loads((ROOT.parent.parent / "BrowserExtension/manifest.json").read_bytes())["version"]
+            for archive, prefix in (("RpConnector-Gateway.zip", "standalone-gateway"),
+                                    (f"RpSuite-Chrome-{version}.zip", "BrowserExtension")):
+                with zipfile.ZipFile(dependencies / archive) as package:
+                    verify(bool(package.namelist()) and all(name.startswith(prefix + "/") and
+                           all(part not in {".", ".."} for part in name.split("/")) and "\\" not in name
+                           for name in package.namelist()), f"{archive} has the canonical package layout")
+                    package.extractall(work)
+            run_test(options.php, options.browser, work, options.wordpress_offline,
+                     work / "standalone-gateway", work / "BrowserExtension")
+        else:
+            run_test(options.php, options.browser, work, options.wordpress_offline)
 
 
 if __name__ == "__main__":

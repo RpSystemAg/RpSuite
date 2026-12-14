@@ -689,22 +689,31 @@ if (residentEndpoint) await check('real extension pairs, opens a tab and returns
     body:JSON.stringify({code,capabilities:{browserFamily:'chrome',browserTaskExecutor:true}})});
   assert.equal(pairReplay.status,401);
   assert.equal((await pairReplay.json()).error,'browser_pairing_rejected');
-  const execute=async (operation,args,write=false)=>{
+  const submit=async (operation,args,key)=>{
+    const write=Boolean(key);
     const initial=await call('prstudio_command',{operation,read_only:!write,args,
-      ...(write?{idempotency_key:'resident-qa-'+operation}:{})});
+      ...(write?{idempotency_key:'resident-qa-'+key}:{})});
     assert.equal(initial.isError,false,JSON.stringify(initial.structuredContent));
+    assert.match(initial.structuredContent.job_id,/^browser_/);
+    await worker.evaluate(()=>{void testEngine.__test.startRuntime('fixture_browser_wake');});
+    return initial;
+  };
+  const waitJob=async initial=>{
     const job=initial.structuredContent.job_id;
-    assert.match(job,/^browser_/);
     const until=Date.now()+32000;
     let result=initial;
     while(!result.structuredContent.terminal&&Date.now()<until){
       await wait(result.structuredContent.poll_after_ms||1000);
       result=await call('prstudio_job',{job_id:job});
     }
+    return result;
+  };
+  const execute=async (operation,args,key)=>{
+    const result=await waitJob(await submit(operation,args,key));
     assert.equal(result.structuredContent.status,'completed',JSON.stringify(result.structuredContent));
     return result;
   };
-  const opened=await execute('browser_open',{device_id:paired.deviceId,url},true);
+  const opened=await execute('browser_open',{device_id:paired.deviceId,url},'original-open');
   const owned=opened.structuredContent.result.tabId;
   assert.ok(Number.isInteger(owned));
   const screenshot=await execute('browser_screenshot',{device_id:paired.deviceId,tab_id:owned,format:'png'});
@@ -719,6 +728,80 @@ if (residentEndpoint) await check('real extension pairs, opens a tab and returns
   assert.equal(resource.wire.result.contents[0].blob,image.data);
   assert.equal((await rpc('resources/read',{uri:receipt.uri},other)).status,404);
   assert.equal((await call('prstudio_job',{job_id:screenshot.structuredContent.job_id},other)).isError,true);
+
+  const deviceId=paired.deviceId;
+  const waiting=await submit('browser_wait',{device_id:deviceId,tab_id:owned,mode:'selector',
+    selector:'#resident-closure-probe-missing',timeout_ms:20000});
+  const taskId=waiting.structuredContent.task_id;
+  const activeUntil=Date.now()+16000;
+  let inFlight=false;
+  while(!inFlight&&Date.now()<activeUntil){
+    inFlight=await worker.evaluate(async ({taskId,owned})=>{
+      const active=await testEngine.__test.getActiveTask();
+      return active?.taskId===taskId && active?.tabId===owned && active?.phase==='in_flight';
+    },{taskId,owned});
+    if(!inFlight) await wait(100);
+  }
+  if(!inFlight){
+    const observed=(await call('prstudio_job',{job_id:waiting.structuredContent.job_id})).structuredContent;
+    assert.fail('wait did not reach the real worker before tab closure: '+JSON.stringify(
+      {status:observed.status,error:observed.error,checkpoint:observed.checkpoint?.last_completed_step}));
+  }
+  await worker.evaluate(async owned=>{
+    const originalFetch=globalThis.fetch;
+    globalThis.fixtureClosureFailureCount=0;
+    globalThis.fixtureRestoreClosureFetch=()=>{globalThis.fetch=originalFetch;};
+    globalThis.fetch=(input,init)=>{
+      const route=new URL(String(input)).searchParams.get('browser');
+      if(route?.endsWith('/fail')){
+        globalThis.fixtureClosureFailureCount+=1;
+        return Promise.resolve(new Response('{}',{status:503}));
+      }
+      return originalFetch(input,init);
+    };
+    await chrome.tabs.remove(owned);
+  },owned);
+  try {
+    const deferUntil=Date.now()+6000;
+    let queued=false;
+    while(!queued&&Date.now()<deferUntil){
+      queued=await worker.evaluate(async taskId=>{
+        const storage=await chrome.storage.local.get(null);
+        return globalThis.fixtureClosureFailureCount>0 && Object.values(storage).some(rows=>Array.isArray(rows)
+          && rows.some(row=>row?.taskId===taskId && row?.payload?.code==='CONTROLLED_TAB_CLOSED' && row?.attempts>=1));
+      },taskId);
+      if(!queued) await wait(100);
+    }
+    assert.equal(queued,true,'gateway outage leaves the original failure in durable storage');
+  } finally {
+    await worker.evaluate(()=>globalThis.fixtureRestoreClosureFetch());
+  }
+  await worker.evaluate(()=>{void testEngine.__test.startRuntime('fixture_gateway_recovered');});
+  const closed=(await waitJob(waiting)).structuredContent;
+  assert.equal(closed.job_id,waiting.structuredContent.job_id);
+  assert.equal(closed.status,'failed');
+  assert.equal(closed.error.code,'CONTROLLED_TAB_CLOSED');
+  assert.equal(closed.error.retryable,false);
+  assert.equal(closed.error.executed,null);
+  assert.equal(closed.error.details.tabId,owned);
+  assert.equal(Object.hasOwn(closed.error,'evidence'),false);
+
+  const stale=(await waitJob(await submit('browser_screenshot',{device_id:deviceId,tab_id:owned,format:'png'}))).structuredContent;
+  assert.equal(stale.status,'failed');
+  assert.equal(stale.error.code,'TAB_NOT_CONTROLLED');
+  assert.equal(stale.error.retryable,false);
+  assert.equal(stale.browser_evidence_delivery?.some(item=>item.available)??false,false);
+
+  const deadline=(await waitJob(await submit('browser_open',{device_id:deviceId,url:url+'fixture-slow-deadline',
+    wait_until:'interactive',timeout_ms:1200},'slow-navigation'))).structuredContent;
+  assert.equal(deadline.status,'failed');
+  assert.equal(deadline.error.code,'NETWORK_TIMEOUT',JSON.stringify(deadline.error));
+  assert.equal(deadline.error.timeoutStage,'navigation');
+  assert.equal(deadline.error.retryable,false);
+  const reopened=(await execute('browser_open',{device_id:deviceId,url},'replacement-open')).structuredContent;
+  assert.ok(Number.isInteger(reopened.result.tabId) && reopened.result.tabId!==owned);
+  const replacement=await execute('browser_screenshot',{device_id:deviceId,tab_id:reopened.result.tabId,format:'png'});
+  assert.equal(replacement.structuredContent.browser_evidence_delivery?.[0]?.available,true);
 });
 if (inspectionOnly) await check('live CDP inspection reports exact closed-shadow CSS and listener metadata', async () => {
   await call('dom_snapshot', {selector:'h1'});
@@ -979,6 +1062,8 @@ await check('a slow ensure_page emits a navigation timeout and removes the provi
   }, {url, slowUrl:url + 'fixture-slow-deadline'});
   assert.equal(result.failure?.code, 'NETWORK_TIMEOUT', JSON.stringify(result));
   assert.equal(result.failure?.details?.phase, 'navigation_readiness');
+  assert.equal(result.failure?.timeoutStage, 'navigation');
+  assert.equal(result.failure?.retryable, false);
   assert.equal(result.tabId, null);
   assert.equal(result.leaked, false);
 });

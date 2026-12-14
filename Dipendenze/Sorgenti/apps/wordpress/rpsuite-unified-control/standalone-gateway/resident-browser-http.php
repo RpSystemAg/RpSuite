@@ -91,7 +91,13 @@ function rpsg_browser_operations(): array {
 }
 
 function rpsg_browser_resident_instructions(): string {
-    return 'RpConnector controls the paired browser directly. Use prstudio_command operation=browser.pairing.create to issue a one-time pairing code and browser.devices to discover the paired device and exact operations. For every browser operation provide args.device_id. For a new tab use browser_open with args.url and a stable idempotency_key. Reuse its tab_id with the same device_id. Follow browser_ job IDs with prstudio_job. Read the original image block or rpsuite://resident-evidence resource from the completed job using the same OAuth connection. A dispatch alone does not establish a page effect. WordPress capabilities are available through the optional WordPress integration. ';
+    return 'RpConnector controls the paired browser directly. Use prstudio_command operation=browser.pairing.create to issue a one-time pairing code and browser.devices to discover the paired device and exact operations. '
+        .'Device online means the extension contacted the gateway recently. Use browser_tabs on that device to check owned tabs. '
+        .'For every browser operation provide args.device_id. For a new tab use browser_open with args.url and a stable idempotency_key, then keep the returned tab_id and device_id together. '
+        .'Follow the original browser_ job ID with prstudio_job. For NETWORK_TIMEOUT inspect error.timeoutStage and reconcile the original action effect before another mutation. '
+        .'For CONTROLLED_TAB_CLOSED or TAB_NOT_CONTROLLED, refresh browser_tabs. If a new tab is needed, open it as a new authorized operation with its own idempotency key and use only the verified new tab ID. '
+        .'Read the original image block or rpsuite://resident-evidence resource from the completed job using the same OAuth connection. A dispatch alone does not establish a page effect. '
+        .'WordPress capabilities are available through the optional WordPress integration. ';
 }
 
 function rpsg_browser_mcp_route(string $tool, array $arguments): ?array {

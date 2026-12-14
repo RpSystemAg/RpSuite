@@ -705,7 +705,7 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
       "CONTROLLED_TAB_CLOSED", "The controlled tab was closed. Reconcile any earlier effects before proceeding.",
       { tabId: id, phase: active.phase, stepIndex: active.stepIndex, ownershipLossReason: reason },
     ));
-    const entry = await queueTerminalDelivery(active, "fail", { ...failure, executed: null, mutated: null })
+    const entry = await queueTerminalDelivery(active, "fail", { ...failure, executed: null, mutated: null }, { closeActiveTab: true })
       .catch((error) => { logError(error); return null; });
     if (!entry) return;
     await clearActiveTask();
@@ -2503,6 +2503,12 @@ async function recoverSavedTask() {
   const saved = await getActiveTask();
   if (!saved?.taskId) return { action: "none" };
   if (!matchesPairedIssuer(await getConfig(), saved)) return { action: "preserve_cancel", reason: "previous_task_issuer_requires_reconciliation" };
+  if (saved.phase === "terminal_pending" && saved.closedTabReceiptQueued === true) {
+    // The marker and outbox receipt were written together. The original task
+    // must not resume even if the gateway has not yet acknowledged the failure.
+    await clearActiveTask();
+    return { action: "terminal", reason: "closed_tab_receipt_queued" };
+  }
   const disposition = recoveryDisposition(saved);
   if (disposition.action === "uncertain_side_effect") {
     const crawl = await readCrawlBoundary(saved);
@@ -2727,6 +2733,7 @@ async function executeTask(serverTask) {
     }
     await cleanupTaskRuntime(state);
     runtimeCleaned = true;
+    throwIfTaskAborted(executionGeneration);
     state.phase = "terminal_pending";
     await saveActiveTask(state);
     const completionEntry = await queueTerminalDelivery(state, "complete", state.checkpoint?.last_result || { ok: true });
@@ -13472,7 +13479,7 @@ async function getOrderedRemoteConfigs(options = {}) {
   if (options.wordpressOnly && pairedHostType(config) !== "wordpress") return [];
   return config?.deviceKey && !config?.authExpired ? [config] : [];
 }
-async function queueTerminalDelivery(state, kind, payload = {}) {
+async function queueTerminalDelivery(state, kind, payload = {}, { closeActiveTab = false } = {}) {
   const taskId = String(state?.taskId || state?.task_id || state?.task_uuid || "");
   const leaseToken = String(state?.leaseToken || state?.lease_token || "");
   const terminalKind = String(kind || "");
@@ -13498,7 +13505,9 @@ async function queueTerminalDelivery(state, kind, payload = {}) {
   // retain the receipt durably and retry it; never create a second task ledger.
   const next = current.filter((item) => String(item?.deliveryId || `${item?.remoteHostType || ""}:${item?.taskId || ""}`) !== entry.deliveryId);
   next.push(entry);
-  await chrome.storage.local.set({ [STORAGE_KEYS.TERMINAL_OUTBOX]: next.slice(-100) });
+  const patch = { [STORAGE_KEYS.TERMINAL_OUTBOX]: next.slice(-100) };
+  if (closeActiveTab) patch[STORAGE_KEYS.ACTIVE] = { ...state, phase: "terminal_pending", closedTabReceiptQueued: true };
+  await chrome.storage.local.set(patch);
   return entry;
 }
 

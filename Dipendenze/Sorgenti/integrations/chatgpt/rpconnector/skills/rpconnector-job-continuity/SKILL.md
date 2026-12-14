@@ -1,10 +1,10 @@
 ---
 name: rpconnector-job-continuity
-description: Diagnose durable WordPress gateway jobs, audit cross-surface RpSuite releases, validate callable operation registries and verify the paired Chrome extension.
+description: Reconcile durable RpConnector browser jobs and verify the paired Chrome or Edge extension. Diagnose WordPress jobs when its optional integration is configured.
 ---
 # RpConnector: continuity, independent audit and release safety
 
-Use the existing authenticated RpConnector App/MCP binding and discover the paired WordPress site and authorized Chrome extension, profile and tab. Never substitute a different connector or hard-code a customer, path, browser profile or domain.
+Use the existing authenticated RpConnector App/MCP binding and discover the authorized Chrome or Edge device. In resident mode, the same gateway handles browser OAuth, pairing, jobs and evidence without WordPress. Discover the optional site only for WordPress operations. Never substitute a different connector or hard-code a customer, path, browser profile or domain.
 
 ## App reauthentication and uncertain jobs
 If the ChatGPT tool wrapper returns `UNAUTHORIZED` or explicitly requests reauthentication, the current App call cannot establish gateway health or queue state. Preserve the same App binding and any original job handle. After the account owner reauthenticates, verify read-only gateway capacity and capability discovery before resuming. Reconcile previously dispatched work via its original handle. A public anonymous 401 and healthy OAuth metadata do not establish the state of the authenticated connection.
@@ -13,7 +13,7 @@ If the ChatGPT tool wrapper returns `UNAUTHORIZED` or explicitly requests reauth
 Retrieve live schemas from `prstudio_tool_manual`, `prstudio_capability_search` and `prstudio_capability_describe`. Call discovery and lifecycle tools directly with their advertised names and top-level arguments. When a receipt returns the legacy continuation `prstudio_job_get`, call `prstudio_job` with the original `job_id`. `prstudio_command` executes explicitly selected `operation`, `operation_kind`, `domain`, `entity`, `targets` and `args`; `objective` is audit context only. Fail closed on unresolved operation IDs. A preflight is never an execution, a connected session is never an E2E success and a compiled artifact is never an installed release.
 
 ## Durable execution and reconciliation
-Use `prstudio_recover(operation="gateway.capacity.inspect", read_only=true)` before new commands. Distinguish total persistent records, live execution slots, backlog, deadlines and queued continuations. Use the ORIGINAL job/task handle for all polling and honor `poll_after_ms`/`not_before`. Read immutable effects and site receipts before repeat mutations; treat `execution_result_unverified` as unresolved. Do not delete or replay dispatched jobs. Compare gateway persistence with the separate WordPress durable task store. Historical failed tasks are not necessarily active work. Confirm no eligible undispatched tasks and check any dead letters, consumer freshness and scheduled jobs.
+On the resident gateway use `prstudio_health` and `prstudio_command(operation="browser.devices", read_only=true)`. On a legacy gateway use `prstudio_recover(operation="gateway.capacity.inspect", read_only=true)` when advertised. Distinguish live execution slots, backlog, deadlines and queued continuations. Poll the original job handle and honor `poll_after_ms` and `not_before`. Read effects from the original work before repeating any mutation. Treat `execution_result_unverified` as unresolved. Compare with the WordPress durable task store only for work that uses it.
 
 A fresh intentional browser action must not be confused with a transport retry. Where the live contract accepts an explicit idempotency_key, use a unique key for each genuinely new, separately authorized action; reuse the original key and handle only for reconciliation of the same logical action. Never assume request_id alone changes the gateway fingerprint. Never use new keys to replay an uncertain mutation. For browser work, keep the same objective and target binding across the mission. Verify fresh observation, viewport, frame identity and hit test before a click; after the click verify the resulting page, screenshot or expected postcondition. Do not bypass referrer, ownership, stale-capture or consent guards. Use bounded batches only when the live batch contract and target binding permit them.
 
@@ -35,6 +35,12 @@ Use actual exposed agent or workflow capabilities only, with their exact schemas
 Before WordPress, Chrome or ChatGPT replacement, inventory exact artifacts and identity, reconcile in-flight jobs, and verify an independent recovery path. Preserve the WordPress database, Chrome profile and ChatGPT binding. Run browser and WooCommerce write tests on disposable data. Verify Chrome pairing, lease-based execution, authenticated artifact delivery, recovery and release hashes on the exact build.
 
 ## Browser actions across gateway jobs
+
+Device online means the gateway recently heard from the extension. For tab readiness, submit a read-only `browser_tabs` job with the original `device_id` and inspect the returned tab IDs in the current browser context.
+
+- `NETWORK_TIMEOUT`: read the original `prstudio_job`. Inspect `timeoutStage`, the result and checkpoint. A timeout receiving a response can follow a dispatched action. Reconcile its observable effect before issuing another mutation.
+- `CONTROLLED_TAB_CLOSED`: the original tab is gone. Keep its failure receipt with the original job ID and reconcile any earlier effects. If the task requires a working tab, issue one new `browser_open` on the same device with the authorized URL and a new idempotency key. Read its terminal result and use the new tab ID for subsequent jobs.
+- `TAB_NOT_CONTROLLED`: check `browser_tabs` on the same device and use only a valid controlled tab. To operate on an existing personal tab, follow the extension's explicit consent flow. A fresh opening does not authorize replay of a failed or uncertain job.
 
 Select Browser Studio diagnostics directly with `prstudio_command` and `read_only:true`. Use `browser.studio.page_health`, `browser.studio.debug_capture`, `browser.studio.inspect_element`, `browser.studio.responsive_matrix` or `browser.studio.site_scan`. Set `args.url` to open a new suite-owned tab or pass `args.tab_id` from this lane. Set `args.reload:true` for debug with reload and `args.query` for element inspection. Retain the returned tab ID and poll the original job through completion. These actions use the extension without opening its panel or changing the profile dropdown. Prefer a suite-owned tab when a personal tab is outside the current lane.
 
