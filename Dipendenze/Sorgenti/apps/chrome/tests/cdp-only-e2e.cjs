@@ -808,10 +808,38 @@ if (inspectionOnly) await check('annotated screenshot contains live target marks
     {type:'screenshot',tabId,annotate:true,maxMarks:20,format:'png',...step}),{tabId,step});
   try {
     await assert.rejects(screenshot({fullPage:true}), /requires a viewport screenshot/);
+    await page.evaluate(() => {
+      const covered=document.createElement('button');
+      covered.id='covered-annotation-fixture';
+      covered.textContent='Covered annotation fixture';
+      covered.style.cssText='position:fixed;left:300px;top:125px;width:180px;height:40px';
+      const shield=document.createElement('div');
+      shield.id='annotation-shield-fixture';
+      shield.style.cssText='position:fixed;left:290px;top:120px;width:200px;height:50px;z-index:10000;background:#777';
+      document.body.append(covered,shield);
+    });
     const out = await screenshot({});
     assert.equal(out.artifact?.verified,true,JSON.stringify(out.artifact));
     assert.equal(out.artifact.sha256,baselineUploads.at(-1)?.sha256);
-    const mark = out.annotations.marks.find(row => row.role === 'button');
+    assert.equal(out.annotations.hitTested,true);
+    assert.ok(out.annotations.marks.every(mark => mark.label.y+mark.label.height<=mark.box.y
+      || mark.box.y+mark.box.height<=mark.label.y || mark.label.x+mark.label.width<=mark.box.x
+      || mark.box.x+mark.box.width<=mark.label.x));
+    const targetBounds = await page.evaluate(() => {
+      const {x,y}=document.getElementById('covered-annotation-fixture').getBoundingClientRect();
+      return {x,y};
+    });
+    const includesTarget = capture => {
+      const transform = capture.coordinateContext.cssToScreenshot;
+      const left = targetBounds.x * transform.scaleX + transform.offsetX;
+      const top = targetBounds.y * transform.scaleY + transform.offsetY;
+      return capture.annotations.marks.some(mark => Math.abs(mark.box.x-left)<3 && Math.abs(mark.box.y-top)<3);
+    };
+    assert.equal(includesTarget(out),false);
+    await page.evaluate(() => document.getElementById('annotation-shield-fixture').remove());
+    const visible = await screenshot({});
+    assert.ok(includesTarget(visible),JSON.stringify(visible.annotations));
+    const mark = visible.annotations.marks.find(row => row.role === 'button');
     assert.match(mark?.target_ref || '',/^cdp_/);
     assert.ok(mark.number > 0 && mark.box.width > 0);
     const located = await worker.evaluate(({tabId,reference}) => testEngine.resolveCdpElementRef(tabId,reference),
@@ -827,6 +855,10 @@ if (inspectionOnly) await check('annotated screenshot contains live target marks
     },{data:baselineUploads.at(-1).image,label:mark.label});
     assert.deepEqual(pixel,[32,228,172,255]);
   } finally {
+    await page.evaluate(() => {
+      document.getElementById('annotation-shield-fixture')?.remove();
+      document.getElementById('covered-annotation-fixture')?.remove();
+    });
     await worker.evaluate(() => chrome.storage.local.remove('prstudioConfig'));
   }
 });
