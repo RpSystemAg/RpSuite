@@ -421,6 +421,26 @@ if (environmentOnly) await check('trusted-only overrides leave the tab unchanged
   assert.equal((await reset()).reset,0);
   assert.equal(await media(),before);
 });
+if (environmentOnly) await check('typed DOM waits distinguish visible text, absence, hidden nodes and ambiguous selectors', async () => {
+  const condition = args => worker.evaluate(({tabId,args}) => {
+    const [step]=testEngine.actionToSteps('playwright_wait_for_selector',{tab_id:tabId,...args});
+    return testEngine.executeStep({tabId,arguments:{}},step);
+  },{tabId,args});
+  await page.evaluate(() => {
+    const el=document.createElement('span');
+    el.id='wait-condition-fixture';
+    el.textContent='Pending';
+    document.body.prepend(el);
+    setTimeout(()=>{el.textContent='Ready   for QA';},300);
+  });
+  const text=await condition({selector:'#wait-condition-fixture',wait_condition:'text',expected_text:'Ready for QA',timeout_ms:4000});
+  assert.equal(text.presence,'visible');
+  await page.evaluate(()=>{ document.getElementById('wait-condition-fixture').hidden=true; });
+  await assert.rejects(condition({selector:'#wait-condition-fixture',wait_condition:'text',expected_text:'Ready for QA',timeout_ms:400}), /did not settle/);
+  assert.equal((await condition({selector:'#wait-condition-fixture',wait_condition:'hidden',timeout_ms:2000})).presence,'hidden');
+  assert.equal((await condition({selector:'#does-not-exist',wait_condition:'hidden',timeout_ms:2000})).presence,'absent');
+  await assert.rejects(condition({selector:'html, body',wait_condition:'hidden',timeout_ms:2000}), /CDP primitive failed/);
+});
 if (environmentOnly) await check('network idle waits for a new request to finish and times out while it is pending', async () => {
   const idle = (timeout,quietMs=500) => worker.evaluate(({tabId,timeout,quietMs}) => {
     const [step] = testEngine.actionToSteps('playwright_wait_for_load_state',

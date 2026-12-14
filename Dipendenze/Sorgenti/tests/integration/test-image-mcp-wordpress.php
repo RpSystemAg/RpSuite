@@ -47,16 +47,20 @@ foreach ([
     ['browser_core_web_vitals',['view'=>'memory','sample_ms'=>250]],
     ['browser_screenshot',['comparison'=>['mode'=>'baseline']]],
     ['browser_wait',['mode'=>'load','state'=>'network_idle','quiet_ms'=>500]],
+    ['browser_wait',['mode'=>'text','selector'=>'#fixture','expected_text'=>'Ready for QA']],
+    ['browser_wait',['mode'=>'hidden','selector'=>'#fixture']],
 ] as [$operation,$options]) {
     $job=$invoke('prstudio_command',['operation'=>$operation,'read_only'=>true,
         'args'=>array_merge(['device_id'=>$device,'tab_id'=>81],$options)],$auth);
     $jobId=(string)($job['structuredContent']['task_id']??'');
     $jobClaim=$browserRequest('GET','/tasks/next',$paired['device_key'])->get_data()['task']??[];
     $routed=$options;
+    $mode=$routed['mode']??null;
     unset($routed['mode']);
+    if(in_array($mode,['text','hidden'],true))$routed['wait_condition']=$mode;
     verify_image_wire(wp_is_uuid($jobId)&&($jobClaim['task_uuid']??'')===$jobId
         &&array_intersect_key($jobClaim['arguments'],$routed)==$routed
-        &&($operation!=='browser_wait'||$jobClaim['action']==='playwright_wait_for_load_state'),
+        &&($operation!=='browser_wait'||$jobClaim['action']===($mode==='load'?'playwright_wait_for_load_state':'playwright_wait_for_selector')),
         $operation.' carries its diagnostic arguments through the connector and original browser job');
     $jobRunning=$browserRequest('POST',"/tasks/$jobId/running",$paired['device_key'],['lease_token'=>$jobClaim['lease_token']]);
     $closed=$browserRequest('POST',"/tasks/$jobId/complete",$paired['device_key'],

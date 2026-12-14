@@ -1762,7 +1762,8 @@ final class PRSTUDIO_UC_MCP_V5 {
             'ignore_cache'=>self::bool('Bypass the cache for reload.')
         ))),self::annotations(false,false,false,true));
         $tools[]=self::tool('browser_wait','Wait in browser','Wait for a selector, URL or load state without re-navigating.',self::obj(array_merge($selector,array(
-            'mode'=>self::str('selector, url or load.',array('enum'=>array('selector','url','load'))),'url'=>self::str('Expected URL/pattern.'),
+            'mode'=>self::str('selector, hidden, text, url or load.',array('enum'=>array('selector','hidden','text','url','load'))),'url'=>self::str('Expected URL/pattern.'),
+            'expected_text'=>array_merge(self::str('With mode=text, wait for this visible text within one exact CSS selector.'),array('minLength'=>1,'maxLength'=>512)),
             'state'=>self::str('With mode=load use interactive, complete or network_idle. The latter watches same-origin requests newly seen on the main target.'),
             'quiet_ms'=>self::integer('Consecutive quiet time for network_idle. Default 500.',250,3000),
             'timeout_ms'=>self::integer('Maximum wait in milliseconds.',1,120000)
@@ -4242,6 +4243,7 @@ final class PRSTUDIO_UC_MCP_V5 {
         $mode=sanitize_key((string)($args['mode']??'selector'));unset($args['mode']);
         if('url'===$mode)return self::browser_dispatch('playwright_wait_for_url',$args);
         if('load'===$mode)return self::browser_dispatch('playwright_wait_for_load_state',$args);
+        if(in_array($mode,array('hidden','text'),true))$args['wait_condition']=$mode;
         return self::browser_dispatch('playwright_wait_for_selector',$args);
     }
     private static function job_for_auth( string $job_id, array $auth ): ?array {

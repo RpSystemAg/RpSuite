@@ -3807,6 +3807,7 @@ function waitForUrlEvent(tabId, expectedUrl, timeoutMs = 30000) {
 }
 
 async function waitForCdpSelector(tabId, step = {}) {
+  if (step.condition !== undefined) return waitForOwnedSelectorCondition(tabId, step);
   const deadline = Date.now() + Math.max(250, Math.min(60000, Number(step.timeoutMs || 30000)));
   do {
     const located = await locateViaCdp(tabId, cdpDomArgs(step, "locate"));
@@ -3815,6 +3816,37 @@ async function waitForCdpSelector(tabId, step = {}) {
     await sleep(Math.min(100, Math.max(0, deadline - Date.now())));
   } while (Date.now() < deadline);
   throw codedError("element_not_found", "Elemento non trovato entro il timeout CDP.");
+}
+
+async function waitForOwnedSelectorCondition(tabId, step) {
+  const { selector, condition, expectedText } = step;
+  const cleanedText = typeof expectedText === "string" && expectedText.length <= 512
+    ? expectedText.replace(/\s+/gu, " ").trim() : "";
+  if (!["hidden", "text"].includes(condition) || typeof selector !== "string" || !selector.trim() || selector.length > 4096
+    || (step.selectorType && !["auto", "css"].includes(step.selectorType))
+    || step.targetRef || step.coordinates || step.role || step.label || step.name || step.text || step.xpath
+    || (condition === "text" ? !cleanedText : expectedText !== undefined)) {
+    throw codedError("browser_wait_invalid_condition", "Choose an exact CSS selector and expected text only for a text wait.");
+  }
+  await ensureHostPermissionForTab(tabId);
+  const identity = await currentCdpDocumentIdentity(tabId);
+  const deadlineAt = Date.now() + Math.max(250, Math.min(60000, step.timeoutMs || 30000));
+  let observedPresence;
+  do {
+    throwIfTaskAborted();
+    if ((await currentCdpDocumentIdentity(tabId)).documentKey !== identity.documentKey) {
+      throw codedError("browser_wait_document_changed", "The controlled document changed during the wait.");
+    }
+    const observation = await callCdpDomPrimitive(tabId, "selector_condition", { selector, condition, expectedText: cleanedText });
+    if (observation.matched && observedPresence === observation.presence && Date.now() < deadlineAt
+      && (await currentCdpDocumentIdentity(tabId)).documentKey === identity.documentKey && Date.now() < deadlineAt) {
+      return { tabId, condition, matched: true, presence: observation.presence,
+        verificationStrength: "stable_dom_condition", applicationAccepted: true };
+    }
+    observedPresence = observation.matched ? observation.presence : undefined;
+    await abortableSleep(Math.min(100, Math.max(0, deadlineAt - Date.now())),taskAbortController?.signal);
+  } while (Date.now() < deadlineAt);
+  throw codedError("browser_wait_condition_timeout", "The requested selector condition did not settle before timeout.");
 }
 
 async function waitForSpaReady(tabId, timeoutMs = 30000, selector = "") {
@@ -4116,6 +4148,9 @@ async function executeStep(state, step) {
     }
     case "wait_selector": {
       const tabId = await resolveTabId(state, step);
+      if (step.condition !== undefined && executionMode === VISUAL_STRICT_MODE) {
+        throw codedError("VISUAL_STRICT_BLOCKED", "DOM conditions require the normal browser lane.");
+      }
       return waitForCdpSelector(tabId, step);
     }
     case "click":

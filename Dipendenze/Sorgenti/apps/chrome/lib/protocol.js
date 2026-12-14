@@ -687,7 +687,8 @@ export function actionToSteps(action, args = {}) {
       timeoutMs: boundedTimeout(args.timeout_ms ?? args.timeoutMs ?? args.timeout, 30000, 120000),
       quietMs: args.quiet_ms, selector: args.selector || args.ready_selector || "" }],
     playwright_wait_for_url: [{ type: "wait_url", tabId: tabArg(args), url: args.url || args.pattern || "", timeoutMs: boundedTimeout(args.timeout_ms ?? args.timeoutMs ?? args.timeout, 30000, 120000) }],
-    playwright_wait_for_selector: [{ type: "wait_selector", ...s, timeoutMs: boundedTimeout(args.timeout_ms ?? args.timeoutMs ?? args.timeout, 30000, 120000) }],
+    playwright_wait_for_selector: [{ type: "wait_selector", ...s, condition: args.wait_condition, expectedText: args.expected_text,
+      timeoutMs: boundedTimeout(args.timeout_ms ?? args.timeoutMs ?? args.timeout, 30000, 120000) }],
     // button and clickCount reach the input layer, which has always supported
     // them. Without this a right click (context menu) and a triple click
     // (select a field's whole value before replacing it) were unreachable.

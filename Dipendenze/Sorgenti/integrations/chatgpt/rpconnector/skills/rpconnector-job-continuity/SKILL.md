@@ -71,6 +71,8 @@ For container scrolling, read `before`, `requested`, `after`, `offsetsMatched` a
 
 A network idle wait reports a quiet window for same-origin requests seen on the main target since subscription. It excludes long-lived EventSource and WebSocket traffic. Verify expected UI or data separately when completion depends on it.
 
+Use `browser_wait` with `mode:hidden` for one CSS target that becomes hidden or absent. Use `mode:text` with the exact CSS selector and `expected_text` for case-sensitive visible text after whitespace normalization. Both stay on the original document in the normal browser lane. Inspect the current tab if the document changes or the target is ambiguous.
+
 If repeated observations show the same target, state and error, check the last action receipt for dispatch and effect. For an obscured control, inspect or dismiss the specific overlay using an authorized action. For a changing page, wait for the relevant state or navigation. If dispatch occurred or may have occurred, inspect the effect before issuing another mutation. Escalate when the next valid step depends on user input or authentication.
 
 For a browser interaction, first bind a suite-owned tab and its lane. Use `browser_observation_bundle` with `include_screenshot:true` for rendered evidence and visible controls. If the page has a loading view, overlay or closed search control, wait for the relevant readiness signal or open the observed control, then observe again before typing. For sensitive or authenticated pages, keep operations in the existing authorized browser lane.
