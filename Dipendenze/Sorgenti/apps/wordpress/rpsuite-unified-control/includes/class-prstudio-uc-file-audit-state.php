@@ -110,6 +110,27 @@ final class PRSTUDIO_UC_File_Audit_State {
         return self::lookup(self::load(), $id, $owner);
     }
 
+    /** Read-back of the exact active status receipt, not a new filesystem audit.
+     * The existing owner, scope and expiry checks remain the authority.
+     */
+    public static function verify_status_receipt(string $id, array $data): bool {
+        if (($data['audit_id'] ?? null) !== $id || !preg_match('/^fs-[a-f0-9]{12}$/D', $id)) { return false; }
+        try {
+            $entry = self::get($id);
+            if (!is_array($entry)) { return false; }
+            $control = $data['_control_outcome'] ?? array();
+            return ($data['root'] ?? null) === $entry['root']
+                && ($data['created_at'] ?? null) === $entry['created_at']
+                && ($data['files'] ?? null) === count($entry['last'])
+                && ($control['executed'] ?? null) === true
+                && ($control['mutated'] ?? null) === false
+                && ($control['verified'] ?? null) === true
+                && ($control['reason'] ?? '') === 'file_audit_status';
+        } catch (Throwable $error) {
+            return false;
+        }
+    }
+
     public static function update_last(string $id, array $expected, array $manifest) {
         $guard = PRSTUDIO_UC_Execution_Guard::assert_write();
         if (is_wp_error($guard)) { return $guard; }

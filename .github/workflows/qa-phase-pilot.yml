@@ -8,6 +8,7 @@ on:
       - 'Dipendenze/QA/control/phase_pilot.*'
       - 'Dipendenze/QA/control/audit_state_probe.php'
       - 'Dipendenze/QA/control/audit_phase_pair.*'
+      - 'Dipendenze/QA/control/audit_status_pilot.*'
       - 'Dipendenze/RELEASE-SOURCE.txt'
       - 'RpSuite-WordPress.zip'
       - 'Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-mcp-v5.php'
@@ -63,6 +64,10 @@ jobs:
           /usr/bin/php8.3 -l Dipendenze/QA/control/audit_phase_pair.php
           timeout 180s /usr/bin/php8.3 Dipendenze/QA/control/audit_phase_pair.php "$RUNNER_TEMP/qa-phase-work/fixture/wordpress/wp-load.php" "$RUNNER_TEMP/qa-phase-pilot/pilot-plan.json" | tee "$RUNNER_TEMP/qa-phase-pilot/audit-pair.log"
           python3 -B Dipendenze/QA/control/audit_phase_pair.py --plan "$RUNNER_TEMP/qa-phase-pilot/pilot-plan.json" --log "$RUNNER_TEMP/qa-phase-pilot/audit-pair.log" --out "$RUNNER_TEMP/qa-phase-pilot/audit-pair-report.json"
+      - name: Real compiled audit-status pilot with persisted-state readback
+        run: |
+          /usr/bin/php8.3 -l Dipendenze/QA/control/audit_status_pilot.php
+          python3 -B Dipendenze/QA/control/audit_status_pilot.py --work "$RUNNER_TEMP/qa-phase-work" --out "$RUNNER_TEMP/qa-phase-pilot"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

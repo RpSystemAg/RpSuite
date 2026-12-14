@@ -36,14 +36,19 @@ function auth($id,$scope='prstudio.read prstudio.write'){if(PRSTUDIO_UC_Executio
 $old=['fixture/a.txt'=>['bytes'=>1,'sha256'=>hash('sha256','a')]];$new=['fixture/a.txt'=>['bytes'=>1,'sha256'=>hash('sha256','b')]];
 auth('owner-a');$s=PRSTUDIO_UC_File_Audit_State::start('fixture',$old);$id=$s['audit_id']??'';need(is_string($id)&&preg_match('/^fs-[a-f0-9]{12}$/D',$id)===1,'start receipt');
 $r=PRSTUDIO_UC_File_Audit_State::get($id);need($r['baseline']===$old&&$r['last']===$old,'initial baseline');$snapshot=$GLOBALS['transient'];
-auth('owner-b');need(code(PRSTUDIO_UC_File_Audit_State::get($id))==='prstudio_file_audit_not_found','foreign owner denied');need($GLOBALS['transient']===$snapshot,'foreign read non-mutating');
+$status=['audit_id'=>$id,'root'=>$r['root'],'created_at'=>$r['created_at'],'files'=>1,'_control_outcome'=>['executed'=>true,'mutated'=>false,'verified'=>true,'reason'=>'file_audit_status']];
+need(PRSTUDIO_UC_File_Audit_State::verify_status_receipt($id,$status),'status exact read-back');
+foreach(['audit_id'=>'fs-000000000000','root'=>'other','created_at'=>'invalid','files'=>2] as $k=>$v){need(!PRSTUDIO_UC_File_Audit_State::verify_status_receipt($id,array_replace($status,[$k=>$v])),'status rejects changed '.$k);}
+$bad=$status;$bad['_control_outcome']['mutated']=true;need(!PRSTUDIO_UC_File_Audit_State::verify_status_receipt($id,$bad),'status rejects mutation flag');
+need($GLOBALS['transient']===$snapshot,'status read-back is non-mutating');
+auth('owner-b');need(!PRSTUDIO_UC_File_Audit_State::verify_status_receipt($id,$status),'status foreign owner denied');need(code(PRSTUDIO_UC_File_Audit_State::get($id))==='prstudio_file_audit_not_found','foreign owner denied');need($GLOBALS['transient']===$snapshot,'foreign read non-mutating');
 auth('owner-a','prstudio.read');need(code(PRSTUDIO_UC_File_Audit_State::start('fixture',$old))==='prstudio_file_audit_owner_required','read scope cannot start despite WP admin');need(PRSTUDIO_UC_File_Audit_State::get($id)===$r,'same owner read scope');
 auth('owner-a','prstudio.write');need(code(PRSTUDIO_UC_File_Audit_State::get($id))==='prstudio_file_audit_owner_required','write-only scope cannot read');
 auth('owner-a');PRSTUDIO_UC_Execution_Guard::enter(['read_only'=>true]);need(code(PRSTUDIO_UC_File_Audit_State::update_last($id,$r,$new))==='prstudio_executor_write_forbidden','read-only guard');PRSTUDIO_UC_Execution_Guard::leave();
 need(PRSTUDIO_UC_File_Audit_State::update_last($id,$r,$new)===true,'last state update');$updated=PRSTUDIO_UC_File_Audit_State::get($id);need($updated['baseline']===$old&&$updated['last']===$new&&$updated['expires']===$r['expires'],'baseline and fixed expiry unchanged');
 need(code(PRSTUDIO_UC_File_Audit_State::update_last($id,$r,$old))==='prstudio_file_audit_state_conflict','stale write CAS denied');need(PRSTUDIO_UC_File_Audit_State::get($id)===$updated,'state unchanged after conflict');
 $GLOBALS['wpdb']->busy=true;need(code(PRSTUDIO_UC_File_Audit_State::start('fixture',$old))==='prstudio_file_audit_state_busy','lock busy fails closed');$GLOBALS['wpdb']->busy=false;
-$GLOBALS['transient'][$id]['expires']=time()-1;need(code(PRSTUDIO_UC_File_Audit_State::get($id))==='prstudio_file_audit_not_found','expired entry not disclosed');
+$GLOBALS['transient'][$id]['expires']=time()-1;need(!PRSTUDIO_UC_File_Audit_State::verify_status_receipt($id,$status),'status expired receipt denied');need(code(PRSTUDIO_UC_File_Audit_State::get($id))==='prstudio_file_audit_not_found','expired entry not disclosed');
 $GLOBALS['transient']=[];for($i=0;$i<128;$i++){ $x=PRSTUDIO_UC_File_Audit_State::start('fixture',$old);if(is_wp_error($x))throw new RuntimeException('unexpected quota'); }need(code(PRSTUDIO_UC_File_Audit_State::start('fixture',$old))==='prstudio_file_audit_state_limit','global active limit');
 $GLOBALS['transient']=[];need(code(PRSTUDIO_UC_File_Audit_State::start('fixture',['large'=>str_repeat('x',4194305)]))==='prstudio_file_audit_state_write_failed','oversized state rejected');
 $GLOBALS['transient']=['bad'=>'entry'];try{PRSTUDIO_UC_File_Audit_State::get($id);throw new LogicException('corruption accepted');}catch(RuntimeException $e){need($e->getMessage()==='Invalid active audit entry','corruption fails closed');}

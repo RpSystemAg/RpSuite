@@ -2254,6 +2254,7 @@ final class PRSTUDIO_UC_MCP_V5 {
             'legacy.data-storage.files-manage.read'=>array('/files-manage','read'),
             'legacy.content-seo.global-search.search-files'=>array('/global-search','search_files'),
             'legacy.data-storage.files-manage.audit-verify'=>array('/files-manage','audit_verify'),
+            'legacy.data-storage.files-manage.audit-status'=>array('/files-manage','audit_status'),
         );
         $target=$targets[$step['name']??'']??null;
         if(!$target||($value['ok']??null)!==true||($value['terminal']??null)!==true||($value['status']??'')!=='completed'||($value['fast_path']??null)!==true||($value['verification']['ok']??null)!==true)return false;
@@ -2268,6 +2269,12 @@ final class PRSTUDIO_UC_MCP_V5 {
             foreach(array('dry_run','simulation','degraded','continuation_required','client_continuation','error') as $flag){
                 if(!empty($node[$flag]))return false;
             }
+        }
+        if($target[1]==='audit_status'){
+            return ($receipt['provider']??'')==='prstudio_complete_native'
+                && is_string($args['audit_id']??null)
+                && class_exists('PRSTUDIO_UC_File_Audit_State')
+                && PRSTUDIO_UC_File_Audit_State::verify_status_receipt($args['audit_id'],$data);
         }
         if($target[1]==='audit_verify'){
             $control=$data['_control_outcome']??array();
