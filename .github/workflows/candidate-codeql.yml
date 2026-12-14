@@ -6,6 +6,7 @@ on:
     paths:
       - "Dipendenze/Sorgenti/**"
       - ".github/workflows/candidate-codeql.yml"
+      - ".github/workflows/canonical-sync-verified.yml"
 
 permissions:
   contents: read

@@ -71,7 +71,7 @@ try{
             }elseif($cap==='legacy.data-storage.files-manage.read'){
                 $args=['path'=>$rel,'offset'=>0,'length'=>strlen($content)];
             }elseif($cap==='legacy.data-storage.files-manage.audit-verify'){
-                $args=['audit_id'=>'${audit_start.result.audit_id}'];
+                $args=['audit_id'=>'${audit_start.result.result.audit_id}'];
             }else throw new RuntimeException('unreviewed capability');
             $compiled=PRSTUDIO_UC_Enterprise_Workflows::compile($id,[],[$pid=>$args]);
             $step=$compiled['phases'][$ord]??null;

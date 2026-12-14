@@ -1,0 +1,120 @@
+name: Verified canonical synchronization
+on:
+  workflow_dispatch:
+  push:
+    branches: [RpConnectorSystem]
+    paths:
+      - '.github/workflows/canonical-sync-verified.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: canonical-sync-RpConnectorSystem
+  cancel-in-progress: false
+
+jobs:
+  qualify:
+    if: github.repository == 'RpSystemAg/RpSuite' && github.ref == 'refs/heads/RpConnectorSystem' && github.actor == 'RpSystemAg'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24
+      - name: Source and contract checks
+        working-directory: Dipendenze/Sorgenti
+        run: python -B tools/check.py
+      - name: Real isolated Chromium in both dependency modes
+        working-directory: Dipendenze/Sorgenti
+        run: |
+          python -m pip --isolated install --only-binary=:all: --require-hashes -r tools/qa-browser-requirements.txt
+          python -m playwright install --with-deps chromium
+          browser=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          test -x "$browser"
+          python -B tests/integration/test-resident-browser-gateway.py --php "$(command -v php)" --browser "$browser"
+          python -B tests/integration/test-resident-browser-gateway.py --php "$(command -v php)" --browser "$browser" --wordpress-offline
+          python -B tests/integration/test_chrome_packaged_runtime.py
+          python -B tools/qa_chrome_extended.py
+      - name: No retired runtime
+        run: python -B Dipendenze/Sorgenti/tools/check_retired_runtime.py .
+
+  synchronize:
+    needs: qualify
+    if: github.repository == 'RpSystemAg/RpSuite' && github.ref == 'refs/heads/RpConnectorSystem' && github.actor == 'RpSystemAg'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: RpConnectorSystem
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Exact source and canonical in-place build
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git branch --show-current)" = RpConnectorSystem
+          test -z "$(git status --porcelain)"
+          python -B Dipendenze/Sorgenti/tools/release.py --canonical --output "$GITHUB_WORKSPACE"
+          python -B Dipendenze/Sorgenti/tools/check_delivery_layout.py "$GITHUB_WORKSPACE"
+          test "$(tr -d '\r\n' < Dipendenze/RELEASE-SOURCE.txt)" = "$GITHUB_SHA"
+          sha256sum --check --strict Dipendenze/SHA256SUMS.txt > "$RUNNER_TEMP/canonical-sha256.log"
+      - name: Stage only canonical paths, preserve evidence and audit
+        run: |
+          python -B - <<'PY'
+          import hashlib, os
+          from pathlib import Path
+          registry=Path('Dipendenze/REGISTRO-LAVORO.md')
+          source=os.environ['GITHUB_SHA']
+          run=os.environ['GITHUB_RUN_ID']
+          with registry.open('ab') as f:
+              f.write(('\n2026-12-14: sincronizzazione canonica hosted dal sorgente '+source+'; run '+run+'; source checks, Chromium isolato nelle due configurazioni WordPress, layout e hash PASS. Non certificazione integrale, nessun deploy. QA Factory e pilot devono completarsi sul commit di distribuzione.\n').encode())
+          sums=Path('Dipendenze/SHA256SUMS.txt')
+          lines=sums.read_text(encoding='utf-8').splitlines()
+          target='  Dipendenze/REGISTRO-LAVORO.md'
+          assert sum(x.endswith(target) for x in lines)==1
+          new=hashlib.sha256(registry.read_bytes()).hexdigest()+target
+          sums.write_text('\n'.join(new if x.endswith(target) else x for x in lines)+'\n',encoding='utf-8',newline='\n')
+          PY
+          git add -A -- BrowserExtension RpSuite-WordPress.zip RpConnector-ChatGPT.zip Dipendenze/RpConnector-Gateway.zip ':(glob)Dipendenze/RpSuite-Chrome-*.zip' Dipendenze/RELEASE-SOURCE.txt Dipendenze/SHA256SUMS.txt Dipendenze/REGISTRO-LAVORO.md
+          python -B - <<'PY'
+          import re, subprocess
+          paths=subprocess.check_output(['git','diff','--cached','--name-only','-z']).decode().split('\0')
+          exact={'RpSuite-WordPress.zip','RpConnector-ChatGPT.zip','Dipendenze/RpConnector-Gateway.zip','Dipendenze/RELEASE-SOURCE.txt','Dipendenze/SHA256SUMS.txt','Dipendenze/REGISTRO-LAVORO.md'}
+          assert all(not x or x in exact or x.startswith('BrowserExtension/') or re.fullmatch(r'Dipendenze/RpSuite-Chrome-(?:WebStore-)?[0-9.]+\.zip',x) for x in paths), paths
+          assert 'Dipendenze/RELEASE-SOURCE.txt' in paths
+          assert not subprocess.check_output(['git','diff','--name-only','-z'])
+          assert not subprocess.check_output(['git','ls-files','--others','--exclude-standard','-z'])
+          PY
+          python -B Dipendenze/Sorgenti/tools/check_retired_runtime.py .
+          sha256sum --check --strict Dipendenze/SHA256SUMS.txt > "$RUNNER_TEMP/canonical-sha256.log"
+      - name: Fast-forward only and verify remote commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          remote=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/RpConnectorSystem" --jq .object.sha)
+          test "$remote" = "$GITHUB_SHA"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Synchronize verified canonical packages from $GITHUB_SHA"
+          gh auth setup-git
+          git push origin HEAD:refs/heads/RpConnectorSystem
+          delivered=$(git rev-parse HEAD)
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/RpConnectorSystem" --jq .object.sha)" = "$delivered"
+          echo "Published exact canonical snapshot $delivered" >> "$GITHUB_STEP_SUMMARY"
+          # GITHUB_TOKEN pushes do not trigger ordinary push workflows.
+          for workflow in qa-factory.yml qa-phase-pilot.yml distribution.yml check.yml; do
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/RpConnectorSystem" --jq .object.sha)" = "$delivered"
+            gh workflow run "$workflow" --ref RpConnectorSystem
+          done
