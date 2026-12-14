@@ -235,7 +235,7 @@ def observations(path):
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         if line.startswith("PASS "):
             counts["PASS"] += 1
-        for marker in ("OBSERVATION", "SHADOW", "SHADOW_SUMMARY", "QA_RUNTIME", "QA_HTTP", "QA_PHASE_BATCH"):
+        for marker in ("OBSERVATION", "SHADOW", "SHADOW_SUMMARY", "QA_RUNTIME", "QA_HTTP", "QA_PHASE_BATCH", "QA_AUDIT_PAIR"):
             if not line.startswith(marker + " "):
                 continue
             counts[marker] += 1
@@ -245,6 +245,8 @@ def observations(path):
                     failures.append(obj.get("op", obj.get("test", marker)))
                 if isinstance(obj.get("op"), str):
                     subjects.add(obj["op"])
+            if marker == "QA_AUDIT_PAIR" and isinstance(obj.get("op"), str):
+                subjects.add(obj["op"])
             if marker == "SHADOW_SUMMARY" and (obj.get("failed") != 0 or obj.get("passed") != obj.get("total") or not obj.get("total")):
                 failures.append(marker)
     return dict(counts), failures, sorted(subjects)
@@ -308,7 +310,11 @@ def campaign(source, work, out, group, php):
             state = work / (stem + ".json")
             if group in qa_phase_batch.GROUPS:
                 plan=qa_phase_batch.write_plan(ROOT,work,group,head())
-                run(stem,script,wp/"wp-load.php",plan)
+                if group in qa_phase_batch.AUDIT_GROUPS:
+                    require(run(stem,script,wp/"wp-load.php",plan),"paired audit execution failed")
+                    qa_phase_batch.verify_audit_log(json.loads(plan.read_text())["phases"],out/(stem+".log"),head())
+                else:
+                    run(stem,script,wp/"wp-load.php",plan)
             elif group == "http-reports":
                 hits = []
                 class Handler(http.server.BaseHTTPRequestHandler):

@@ -69,8 +69,7 @@ function snapshot_pair(string $root):array{
 function state_pair():string{return hash('sha256',serialize(get_transient(PAIR_STATE)));}
 function err_pair($v):?string{return is_wp_error($v)?$v->get_error_code():null;}
 function out_pair($v){return is_wp_error($v)?['error'=>['code'=>$v->get_error_code()]]:$v;}
-if($argc===4){
-    need_pair($argv[3]==='--verify','child mode');
+if($argc===4 && $argv[3]==='--verify'){
     $batch=json_decode(file_get_contents($planPath),true,512,JSON_THROW_ON_ERROR);
     need_pair(is_array($batch['rows'])&&count($batch['rows'])>=1&&count($batch['rows'])<=32&&$batch['pid']!==getmypid(),'child batch');
     foreach($batch['rows'] as $x){
@@ -93,7 +92,13 @@ if($argc===4){
 }
 $plan=json_decode(file_get_contents($planPath),true,512,JSON_THROW_ON_ERROR);
 $phases=array_values(array_filter($plan['phases'],static fn($p)=>$p['name']===PAIR_CAP&&$p['scenario_signature']===PAIR_SIG));
-need_pair(count($phases)>=1&&count($phases)<=32,'bounded pilot');
+$bulk=$argc===4&&$argv[3]==='--bulk';
+need_pair($argc===3||$bulk,'parent mode');
+need_pair(count($phases)>=1&&count($phases)<=($bulk?627:32),'bounded phase group');
+need_pair(!$bulk||count($phases)===count($plan['phases']),'unreviewed phase in audit group');
+need_pair(count(array_unique(array_column($phases,'key')))===count($phases),'duplicate phase');
+function run_pair_batch(array $phases,string $source,string $runner,string $wpLoad,bool $bulk):void{
+if($bulk){$empty=get_transient(PAIR_STATE);need_pair($empty===false||$empty===[],'bulk requires fresh isolated audit state');}
 $root='wp-content/qa-audit-pair-'.wp_generate_uuid4();need_pair(mkdir(ABSPATH.$root,0700),'root mkdir');
 $rows=[];$temp=null;
 try{
@@ -108,11 +113,27 @@ try{
         $rows[]=['phase'=>$p,'root'=>$dir,'owner'=>$owner,'start'=>$start,'before'=>$before];
     }
     $temp=tempnam($runner,'qa-audit-pair-');need_pair(is_string($temp),'temp plan');
-    $data=json_encode(['source'=>$plan['source'],'pid'=>getmypid(),'rows'=>$rows],JSON_THROW_ON_ERROR);
+    $data=json_encode(['source'=>$source,'pid'=>getmypid(),'rows'=>$rows],JSON_THROW_ON_ERROR);
     need_pair(file_put_contents($temp,$data)===strlen($data),'child plan');
-    $proc=proc_open([PHP_BINARY,__FILE__,$wpLoad,$temp,'--verify'],[0=>['pipe','r'],1=>['pipe','w'],2=>['redirect',1]],$pipes);
+    $command=[PHP_BINARY,'-d','memory_limit=768M'];
+    $prepend=ini_get('auto_prepend_file');
+    if($prepend!==false&&$prepend!==''){
+        need_pair(realpath($prepend)===realpath(dirname(__DIR__,2).'/Sorgenti/tools/qa_xdebug.php'),'unexpected coverage prepend');
+        $command[]='-d';$command[]='auto_prepend_file='.$prepend;
+    }
+    $proc=proc_open(array_merge($command,[__FILE__,$wpLoad,$temp,'--verify']),[0=>['pipe','r'],1=>['pipe','w'],2=>['redirect',1]],$pipes);
     need_pair(is_resource($proc),'child launch');fclose($pipes[0]);$output=stream_get_contents($pipes[1]);fclose($pipes[1]);$exit=proc_close($proc);
     echo $output;need_pair($exit===0,'child failed');
+    if($bulk){
+        // Disposable factory database only: cleanup after both processes finish.
+        // Never evict unrelated state; the actual product quota and TTL remain intact.
+        $active=get_transient(PAIR_STATE);
+        need_pair(is_array($active),'audit state lost before cleanup');
+        $expected=array_map(static fn($r)=>$r['start']['audit_id'],$rows);
+        $actual=array_keys($active);sort($expected);sort($actual);
+        need_pair($expected===$actual,'unexpected audit state; refuse cleanup');
+        need_pair(delete_transient(PAIR_STATE)&&get_transient(PAIR_STATE)===false,'isolated fixture cleanup failed');
+    }
 }finally{
     if(is_string($temp)&&is_file($temp))unlink($temp);
     foreach($phases as $p){
@@ -123,3 +144,5 @@ try{
     }
     rmdir(ABSPATH.$root);
 }
+}
+foreach(array_chunk($phases,32) as $chunk){run_pair_batch($chunk,$plan['source'],$runner,$wpLoad,$bulk);}

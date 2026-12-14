@@ -1,4 +1,4 @@
-"""Exact per-phase evidence for two reviewed native read families.
+"""Exact per-phase evidence for reviewed native read and paired-process audit families.
 Each phase executes separately; shared signature only limits admission.
 """
 from collections import Counter
@@ -6,7 +6,14 @@ import hashlib,json,re,sqlite3
 from pathlib import Path
 import qa_functional_plan as functional
 import qa_inventory
-GROUPS={f"phase-files-{i}":f"test-phase-files-shard-{i}.php" for i in range(4)}
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"QA/control"))
+import audit_phase_pair as audit
+FILE_GROUPS={f"phase-files-{i}":f"test-phase-files-shard-{i}.php" for i in range(4)}
+AUDIT_GROUPS={f"phase-audit-{i}":"test-phase-audit-pair.php" for i in range(8)}
+GROUPS={**FILE_GROUPS,**AUDIT_GROUPS}
+AUDIT_COUNT=5011
+AUDIT_SCOPE="isolated canonical WordPress package; per-phase compiled positive and unknown-ID negative in fresh PHP process, owner isolation, exact dirty diff and unchanged read state; not HTTP or a whole workflow"
 FAMILIES={
  "legacy.content-seo.global-search.search-files":("55463b448d84d35f082159a863e52578f78e5c885c1bf7abbcbbf683275e7ad0",3501),
  "legacy.data-storage.files-manage.read":("d8bfd796b056fea70dbb50cdaf610ecf0431da6b0cbfaf1ebf8f0b20093a22d6",1825),
@@ -29,7 +36,17 @@ def partitions(db):
         d=json.loads(raw[0])
         need(d.get("arguments")=={} and d.get("read_only") is True and d.get("mutation") is False
              and d.get("destructive") is False and d.get("evidence_required") is True,"unreviewed phase semantics")
-    return {group:chosen[i::len(GROUPS)] for i,group in enumerate(GROUPS)}
+    audits=sorted((p for p in phases if p["kind"]=="capability" and p["name"]==audit.CAP and p["scenario_signature"]==audit.SIG),key=lambda p:p["key"])
+    need(len(audits)==AUDIT_COUNT and len({p["key"] for p in audits})==AUDIT_COUNT,"audit cohort drift")
+    need(not {p["key"] for p in chosen}&{p["key"] for p in audits},"overlapping cohorts")
+    for p in audits:
+        raw=db.execute("SELECT definition FROM phase WHERE workflow_id=? AND ordinal=?",(p["workflow"],p["ordinal"])).fetchone()
+        need(raw is not None,"missing audit phase definition")
+        d=json.loads(raw[0])
+        need(d.get("arguments")=={} and d.get("read_only") is True and d.get("mutation") is False
+             and d.get("destructive") is False and d.get("evidence_required") is True,"unreviewed audit semantics")
+    return {**{group:chosen[i::len(FILE_GROUPS)] for i,group in enumerate(FILE_GROUPS)},
+            **{group:audits[i::len(AUDIT_GROUPS)] for i,group in enumerate(AUDIT_GROUPS)}}
 def write_plan(root,work,group,source):
     need(group in GROUPS and re.fullmatch(r"[a-f0-9]{40}",source),"invalid batch identity")
     dbpath=work/"phase-catalog.sqlite3";qa_inventory.create(root,dbpath)
@@ -89,17 +106,46 @@ def verify_event(event,phase,source,used):
         "negative_execution_id":neg["execution_id"]},{"check":"independent-oracle","fixture_sha256":expected,
         "after_sha256":event["after_sha256"]}],"definition_sha256":phase["definition_sha256"],
         "scenario_signature":phase["scenario_signature"]}
+def verify_audit_log(expected,log,source,used=None,ids=None):
+    if used is None:used=set()
+    if ids is None:ids=set()
+    wanted={p["key"]:p for p in expected};out={}
+    need(len(wanted)==len(expected) and bool(expected),"duplicate or empty audit plan")
+    for line in log.read_text(encoding="utf-8").splitlines():
+        if not line.startswith(audit.MARK):continue
+        event=json.loads(line[len(audit.MARK):]);key=event["op"];phase=wanted.pop(key,None)
+        need(phase is not None and key not in out,"unexpected or duplicate audit receipt")
+        receipt=audit.verify_event(event,phase,source,used,ids)
+        out[key]={"scope":AUDIT_SCOPE,"proofs":[
+            {"check":"execution","execution_id":receipt["positive_execution_id"],
+             "negative_execution_id":receipt["negative_execution_id"],"audit_id":receipt["audit_id"],
+             "parent_pid":event["parent_pid"],"child_pid":event["child_pid"]},
+            {"check":"independent-oracle","before_sha256":functional.sha(event["parent_before"]),
+             "dirty_after_sha256":functional.sha(event["dirty_after"]),
+             "state_sha256":event["state_before"]}],
+            "definition_sha256":phase["definition_sha256"],"scenario_signature":phase["scenario_signature"]}
+    need(not wanted and len(out)==len(expected),"missing audit receipts")
+    return out
+
 def verify_all(db,wp,artifacts,source):
     need(wp.get("source")==source and wp.get("status")=="SCOPED_PASS","factory not complete")
-    batches=partitions(db);out={};used=set()
+    batches=partitions(db);out={};used=set();ids=set()
     for group,expected in batches.items():
         name=GROUPS[group].removesuffix(".php");group_report=wp["results"][group]
         need(group_report["source"]==source and group_report["group"]==group and group_report["status"]=="SCOPED_PASS","group identity or state")
         row=group_report["phases"][name]
-        need(row["exit"]==0 and not row["failed_observations"] and row["markers"].get("QA_PHASE_BATCH")==len(expected)
+        marker="QA_AUDIT_PAIR" if group in AUDIT_GROUPS else "QA_PHASE_BATCH"
+        need(row["exit"]==0 and not row["failed_observations"] and row["markers"].get(marker)==len(expected)
              and row["log"]==name+".log","batch receipt count")
         path=artifacts/("coverage-wordpress-"+group)/"proof-logs"/row["log"]
         need(path.is_file() and digest(path)==row["sha256"],"batch log digest")
+        if group in AUDIT_GROUPS:
+            verified=verify_audit_log(expected,path,source,used,ids)
+            need(not verified.keys()&out.keys(),"duplicate audit phase")
+            for key,rule in verified.items():
+                rule.update(group=group,log_sha256=row["sha256"],source=source)
+                out[key]=rule
+            continue
         wanted={p["key"]:p for p in expected}
         for line in path.read_text(encoding="utf-8").splitlines():
             if not line.startswith(MARKER):continue
@@ -107,5 +153,5 @@ def verify_all(db,wp,artifacts,source):
             need(phase is not None and key not in out,"unexpected or duplicate phase receipt")
             rule=verify_event(event,phase,source,used);rule.update(group=group,log_sha256=row["sha256"],source=source);out[key]=rule
         need(not wanted,"missing per-phase receipts")
-    need(len(out)==sum(n for _,n in FAMILIES.values()) and len(used)==2*len(out),"incomplete batch evidence")
+    need(len(out)==sum(n for _,n in FAMILIES.values())+AUDIT_COUNT and len(used)==2*len(out) and len(ids)==AUDIT_COUNT,"incomplete batch evidence")
     return out
