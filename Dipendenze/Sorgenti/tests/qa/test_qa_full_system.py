@@ -32,6 +32,8 @@ class FullSystemTests(unittest.TestCase):
             self.assertNotIn('interface:'+retired,keys)
         self.assertIn('interface:release-installation',keys)
         self.assertIn('interface:connector-skills',keys)
+        self.assertEqual(keys['interface:resident-browser-autonomy'],('canonical-no-wordpress-job-and-artifact','wordpress-operation-fails-in-isolation','inflight-and-new-browser-job-through-wordpress-outage','client-isolation-and-lease-recovery'))
+        self.assertFalse(q.confirmed_rule('interface:resident-browser-autonomy',{},Path('.'),keys['interface:resident-browser-autonomy']))
     def test_chrome_fixture_proofs_cover_every_reviewed_scenario(self):
         from qa_chrome_extended import names, INTERFACES
         rules = q.reviewed_rules()

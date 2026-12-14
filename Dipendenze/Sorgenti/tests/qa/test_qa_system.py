@@ -30,6 +30,32 @@ class SystemTests(unittest.TestCase):
             self.assertEqual(result,{path.name:hashlib.sha256(data).hexdigest()
                                      for path,data in paths.items()})
 
+    def test_release_receipt_requires_all_five_canonical_package_hashes(self):
+        with tempfile.TemporaryDirectory() as d:
+            base=Path(d)
+            log=base/"canonical-packages.log"
+            log.write_text("fixture verification\n",encoding="utf-8")
+            actual={
+                "RpSuite-WordPress.zip":"a"*64, q.CHATGPT_ARCHIVE:"b"*64,
+                q.RESIDENT_GATEWAY_ARCHIVE:"c"*64,
+                "RpSuite-Chrome-2.0.31.zip":"d"*64,
+                f"{q.CHROME_STORE_PREFIX}2.0.31.zip":"e"*64,
+            }
+            report={"source":"test-commit","scope":q.SCOPE,"group":"release","cases":{},
+                    "extras":{"canonical-packages":{"exit":0,"sha256":hashlib.sha256(log.read_bytes()).hexdigest()}},
+                    "status":"SCOPED_PASS","packages":actual}
+            with patch.object(q.factory,"head",return_value="test-commit"),patch.object(q,"assignment",return_value={"release":[]}),patch.object(q,"canonical_package_hashes",return_value=actual):
+                (base/"report.json").write_text(json.dumps(report))
+                self.assertEqual(q.check_report(base,"release")["packages"],actual)
+                for bad in ({k:v for k,v in actual.items() if k!=q.RESIDENT_GATEWAY_ARCHIVE},
+                            dict(actual,**{q.RESIDENT_GATEWAY_ARCHIVE:"0"*64}),
+                            dict(actual,**{"extra.zip":"f"*64})):
+                    (base/"report.json").write_text(json.dumps(dict(report,packages=bad)))
+                    with self.assertRaises(ValueError):q.check_report(base,"release")
+    def test_resident_browser_both_dependency_modes_required(self):
+        self.assertIn("resident-browser-no-wordpress",q.EXTRAS["browser-real"])
+        self.assertIn("resident-browser-wordpress-offline",q.EXTRAS["browser-real"])
+
     def test_all_registered_cases_assigned_once(self):
         groups=q.assignment()
         names=[n for group in groups.values() for n in group]

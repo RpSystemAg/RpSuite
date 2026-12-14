@@ -20,6 +20,7 @@ from qa_iteration import group_subset
 from release import CHROME_STORE_PREFIX, REPOSITORY_ROOT, RESIDENT_GATEWAY_ARCHIVE
 
 ROOT=runner.ROOT
+CANONICAL_PACKAGE_COUNT=5
 BASE_GROUPS={
     "catalog": ("capability-inventory","compiler-aliases","compound-routing","retired-compiler","qa-self"),
     "security": ("admission","oauth-refresh"),
@@ -31,7 +32,7 @@ BASE_GROUPS={
 }
 EXTRAS={
     "catalog": ("inventory","discovery","contract-boundaries"),
-    "browser-real": ("chrome-packaged-runtime","chrome-extended"),
+    "browser-real": ("chrome-packaged-runtime","chrome-extended","resident-browser-no-wordpress","resident-browser-wordpress-offline"),
     "release": ("canonical-packages",),
 }
 GROUPS=tuple(BASE_GROUPS)+tuple("chrome-"+str(i) for i in range(4))+("browser-real",)
@@ -39,6 +40,7 @@ GAPS={
     "shadow": "Every one of 95 effects must be independently tested; external provider modes remain distinct.",
     "wordpress": "Full capability families, real checkout, and provider-specific fixtures beyond current tests.",
     "browser": "All declared CDP/Playwright operations and actual Chrome extension, including independent resident task receipt verification; not only JS fixtures.",
+    "resident-autonomy": "Canonical connector, gateway and extension without WordPress, plus in-flight continuity during a WordPress outage and isolated failure of WordPress operations.",
     "security": "Full OAuth/HTTP admission with real installed plugin and cross-client negative cases.",
     "resilience": "Real process crash, reboot, concurrent leases, timeout and retry coverage for each effect class.",
     "workflow": "Real execution of independent workflow families; dry-run is not effect verification.",
@@ -62,7 +64,7 @@ def canonical_package_hashes():
     packages=[REPOSITORY_ROOT/"RpSuite-WordPress.zip",REPOSITORY_ROOT/CHATGPT_ARCHIVE,dependencies/RESIDENT_GATEWAY_ARCHIVE]
     packages.extend(sorted(dependencies.glob("RpSuite-Chrome-[0-9]*.zip")))
     packages.extend(sorted(dependencies.glob(f"{CHROME_STORE_PREFIX}*.zip")))
-    factory.require(len(packages)==5 and len({path.name for path in packages})==5,
+    factory.require(len(packages)==CANONICAL_PACKAGE_COUNT and len({path.name for path in packages})==CANONICAL_PACKAGE_COUNT,
                     "canonical package inventory")
     return {path.name:factory.sha(path) for path in packages}
 def check_report(out, group):
@@ -87,7 +89,7 @@ def check_report(out, group):
     if group=="release":
         packages=r.get("packages",{})
         actual=canonical_package_hashes()
-        factory.require(packages==actual and len(actual)==4,"package inventory or hash mismatch")
+        factory.require(packages==actual and len(actual)==CANONICAL_PACKAGE_COUNT,"package inventory or hash mismatch")
     factory.require(r["status"]=="SCOPED_PASS","system group failed")
     return r
 def run(group,out):
@@ -131,6 +133,13 @@ def run(group,out):
         elif group=="browser-real":
             cmd("chrome-packaged-runtime",[py,"-B","tests/integration/test_chrome_packaged_runtime.py"],180)
             cmd("chrome-extended",[py,"-B","tools/qa_chrome_extended.py"],1500)
+            from playwright.sync_api import sync_playwright
+            with sync_playwright() as pw:
+                browser=Path(pw.chromium.executable_path)
+            factory.require(browser.is_file(),"Chromium executable unavailable")
+            resident=[py,"-B","tests/integration/test-resident-browser-gateway.py","--php",php,"--browser",str(browser)]
+            cmd("resident-browser-no-wordpress",resident,300)
+            cmd("resident-browser-wordpress-offline",resident+["--wordpress-offline"],300)
         elif group=="release":
             cmd("canonical-packages",[py,"-B","tools/check_delivery_layout.py",str(REPOSITORY_ROOT)],300)
             r["packages"]=canonical_package_hashes()

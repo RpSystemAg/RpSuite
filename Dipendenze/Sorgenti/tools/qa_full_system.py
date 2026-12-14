@@ -23,6 +23,7 @@ INTERFACES={
     'gateway-registration': 'standalone gateway HTTP registration, denial and durable registry restart',
     'gateway-code-exchange': 'standalone gateway actual token endpoint, synthetic approved code, PKCE and single-use',
     'gateway-refresh': 'standalone gateway actual refresh, retry, owner isolation, restart and revocation',
+    'resident-browser-autonomy': 'canonical RpConnector and extension operate independently without WordPress and during WordPress outages',
     'wordpress-registration': 'installed WordPress REST registration and independent SQL readback',
     'connector-portable': 'portable plugin ZIP, manifest, skills and absence of embedded connection',
     'connector-discovery': 'actual HTTPS protected resource, issuer discovery, PKCE metadata and configured ZIP',
@@ -249,6 +250,7 @@ def required_obligations(db,files):
             'gateway-registration':('registered-and-denied','restart-persistence'),
             'gateway-code-exchange':('pkce-client-resource-denial','single-use'),
             'gateway-refresh':('rotation-retry-isolation-restart','revocation'),
+            'resident-browser-autonomy':('canonical-no-wordpress-job-and-artifact','wordpress-operation-fails-in-isolation','inflight-and-new-browser-job-through-wordpress-outage','client-isolation-and-lease-recovery'),
             'wordpress-registration':tuple('redirect-denial-'+str(i) for i in range(5))+('ipv4-registration','ipv6-registration','approved-origin','registry-readback','cleanup'),
         }.get(name,('independent-integration-proof',))
         yield 'interface:'+name,'interface','integration',checks
