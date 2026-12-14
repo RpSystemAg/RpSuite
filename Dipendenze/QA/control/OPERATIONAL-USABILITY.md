@@ -40,3 +40,7 @@ il collaudo operativo; un artefatto mancante non attribuisce alcun credito.
 ## Estensione del verificatore
 
 Gli adapter sono registrati per identità esatta, digest della definizione contrattuale, requisiti e oracolo. Aggiunto browser_click, con contatore DOM e richieste POST indipendenti, replay, negazione, isolamento e lettura del job dopo riavvio; non eredita PASS da browser_open. Le interfacce critiche richiedono adapter distinti. Il ledger registra anche la differenza delle definizioni congelate, ricostruite dal Git immutabile dal verificatore hosted. La metrica delle identità eseguibili è separata e non sostituisce la coorte originale. La sincronizzazione canonica esistente conserva i gate e rilancia anche la campagna operativa dopo il push dei pacchetti; il rilascio resta bloccato fino a prove reali.
+
+## Estensione operativa Chromium/Edge
+
+Aggiunti sette adapter separati per navigazione, compilazione, pressione tasto, ricaricamento, scroll, chiusura e inventario delle schede. Ogni prova usa una scheda e un nonce indipendenti, l'interfaccia MCP, un oracolo DOM/HTTP separato, replay, negazione dell'altro client e lettura dopo riavvio. La matrice hosted produce evidenze distinte per Chromium e Microsoft Edge, con verifica dell'identità del browser; il gate richiede entrambi. Nessun credito se Edge non permette il caricamento dell'estensione canonica. L'accettazione dell'app ChatGPT reale resta distinta e bloccata se la build installata non è attestata o la lane non autorizza operazioni; non viene sostituita da una chiamata MCP sintetica.

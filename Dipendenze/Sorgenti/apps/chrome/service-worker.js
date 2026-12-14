@@ -6843,6 +6843,7 @@ function assertNavigationDestination(tab, requestedUrl, finalUrl) {
     tabId: tab?.id || null, requestedUrl, expectedFinalUrl: finalUrl || null, actualUrl, evidence,
     navigationOutcome: tab?.pendingUrl ? "still_loading" : "destination_mismatch",
     executed: true, readback_required_before_retry: true, do_not_repeat_mutation: true,
+    next_action: { action: "page_snapshot", arguments: { tab_id: tab?.id || null } },
   }).value);
   return evidence;
 }

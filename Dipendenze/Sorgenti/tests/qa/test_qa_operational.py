@@ -31,7 +31,7 @@ class OperationalVerifierTests(unittest.TestCase):
                 "foreign_status": 404, "conflict_status": 409,
                 "negative": {"job_id": "browser_" + ("d" if letter == "a" else "e") * 36,
                              "status": "failed", "terminal": True, "code": "NAVIGATION_FAILED"},
-                "foreign_page_requests": 0, "browser_engine": "Chrome/159",
+                "foreign_page_requests": 0, "browser_engine": "Chrome/159", "browser_user_agent": "Chrome/159",
                 "installed_before": "f" * 64, "installed_after": "f" * 64,
                 "gateway_pid_before": 1, "gateway_pid_after": 2,
                 "wordpress_configured": mode == "wordpress-offline"}
@@ -82,6 +82,22 @@ class OperationalVerifierTests(unittest.TestCase):
         self.operations[q.OPEN]["definition_sha256"] = "0" * 64
         report, _ = self.report({m: self.row(m, c) for m, c in zip(q.MODES, "ab")})
         self.assertEqual(report["current"]["pass"], 0)
+
+    def test_engine_cannot_be_substituted(self):
+        self.assertTrue(q.engine_matches("Chrome/159", "Chrome/159 Edg/159", "edge"))
+        self.assertFalse(q.engine_matches("Chrome/159", "Chrome/159", "edge"))
+        self.assertFalse(q.engine_matches("Chrome/159", "Chrome/159 Edg/159", "chromium"))
+        self.assertFalse(q.engine_matches("Chrome/159", "", "chromium"))
+
+    def test_extra_adapter_does_not_inherit_open(self):
+        for name, definition in q.EXTRA_DEFINITIONS.items():
+            self.operations[q.EXTRA_PREFIX + name] = {
+                "checks": q.OPEN_CHECKS, "component": "commands",
+                "role": "execute", "definition_sha256": definition}
+        report, ledger = self.report({m: self.row(m, c) for m, c in zip(q.MODES, "ab")})
+        self.assertEqual(report["current"]["pass"], 1)
+        self.assertTrue(all(r["status"] == "MISSING" for r in ledger
+                            if r["key"].removeprefix(q.EXTRA_PREFIX) in q.EXTRA_DEFINITIONS))
 
     def test_frozen_digest_fail_closed(self):
         with self.assertRaises(ValueError):

@@ -1002,6 +1002,13 @@
           "oracle": "real-isolated-mv3-render-environment"
         },
         {
+          "check": "native click waits through a transient layout shift and blocks continuous movement",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-render-environment"
+        },
+        {
           "check": "heap diagnostics observe real retained allocation as aggregate bytes and reject navigation",
           "kind": "system-extra",
           "group": "browser-real",

@@ -188,7 +188,8 @@ def open_evidence(row, identity, run, mode):
     require(row["negative"]["code"] in ("NAVIGATION_FAILED", "NAVIGATION_URL_MISMATCH"),
             "unexpected negative outcome")
     require(row["foreign_page_requests"] == 0, "unauthorized effect")
-    require(row["browser_engine"].startswith(("Chromium/", "Chrome/")), "actual Chromium identity absent")
+    require(engine_matches(row["browser_engine"], row.get("browser_user_agent", ""), run.get("engine", "chromium")),
+            "actual browser identity absent or differs")
     require(row["installed_before"] == row["installed_after"]
             == identity["extension_inventory_sha256"], "installed extension differs from canonical archive")
     require(row["gateway_pid_before"] != row["gateway_pid_after"],
@@ -226,12 +227,124 @@ def click_evidence(row, identity, run, mode):
     return click["execution_id"], job["job_id"], negative["job_id"]
 
 
+
+EXTRA_DEFINITIONS = {
+    "browser_navigate": "ef8d50adebf0d5a958034c706ece3f97d94cd5f6cfc6f57d50511859259d082a",
+    "browser_fill": "19425339b01092b73d7dae8e0ebed44002a0c6bb3fc844446630bd212dc03e88",
+    "browser_press": "66bf5541471860038420d01cb89dbe90767d4a4512c9154b74831fbea219718f",
+    "browser_reload": "343712b15bce9e7b6d2a5aa705a1e29bc2a74c7ae2a611025641b0bd30dc6f75",
+    "browser_scroll": "df565c4595774e31749149222da6a28214fe201751640c3a8991c152e247edb3",
+    "browser_close": "79d0ad7b6e7590327a0a12d113252da4eb7519d25061fbbe59af79924b10bb7b",
+    "browser_tabs": "c13b51389de0271fae1228f21850991c017c3adb5e7435e30c075042869cd569"
+}
+EXTRA_PREFIX = "operation:commands|"
+
+
+def engine_matches(product, user_agent, engine):
+    return (isinstance(product, str) and product.startswith(("Chromium/", "Chrome/", "Edg/"))
+            and isinstance(user_agent, str) and "Chrome/" in user_agent
+            and (("Edg/" in user_agent) if engine == "edge" else ("Edg/" not in user_agent)))
+
+
+def extra_evidence(row, identity, run, mode, name):
+    """Derive qualification from each operation's actual job and page oracle."""
+    batch = row["extra"]
+    require(batch["identity"] == identity and batch["run"] == run and batch["mode"] == mode,
+            "foreign extra batch")
+    require(batch["installed_before"] == batch["installed_after"]
+            == identity["extension_inventory_sha256"], "extension bytes changed")
+    require(engine_matches(batch["browser_engine"], batch["browser_user_agent"], run.get("engine", "chromium")),
+            "wrong browser engine")
+    require(batch["browser_family"] == ("edge" if run.get("engine") == "edge" else "chrome"),
+            "paired browser family differs")
+    require(batch["wordpress_configured"] is (mode == "wordpress-offline")
+            and batch["gateway_pid_before"] != batch["gateway_pid_after"],
+            "dependency mode or persistence not verified")
+    case = batch["cases"][name]
+    require(case["operation"] == EXTRA_PREFIX + name, "wrong case")
+    nonce = case["nonce"]
+    require(re.fullmatch(r"[a-f0-9]{32}", nonce), "invalid case nonce")
+    origin = batch["origin"]
+    require(re.fullmatch(r"http://127\.0\.0\.1:[1-9][0-9]{0,4}", origin), "wrong local origin")
+    url = origin + "/case/" + nonce
+    tab = case["tab_id"]
+    job = case["original"]
+    require(type(tab) is int and tab > 0 and job["terminal"] is True
+            and job["status"] == "completed" and re.fullmatch(r"browser_[a-f0-9-]{36}", job["job_id"]),
+            "invalid terminal job")
+    require(case["replay"] == job == case["after_restart"], "replayed or persisted job differs")
+    require(case["foreign_status"] in (403, 404), "foreign owner was not denied")
+    require(case["before"]["url"] == url, "wrong prerequisite page")
+    before, after, final = case["before"], case["after"], case["final"]
+    result = job["result"]
+    require(final == after, "effect changed after replay or denial")
+    require(case["sentinel_unchanged"] is True, "other owned tab changed")
+    ids = [nonce, job["job_id"]]
+    if name != "browser_tabs":
+        negative = case["negative"]
+        allowed = ("ELEMENT_NOT_FOUND",) if name in ("browser_fill", "browser_press") else (
+            "TAB_NOT_CONTROLLED", "CONTROLLED_TAB_CLOSED")
+        require(negative["status"] == "failed" and negative["terminal"] is True
+                and negative["code"] in allowed
+                and re.fullmatch(r"browser_[a-f0-9-]{36}", negative["job_id"]),
+                "negative scenario not rejected")
+        ids.append(negative["job_id"])
+        require(case["conflict_status"] == 409, "idempotency conflict not denied")
+        require(result.get("tabId") == tab, "job returned different tab")
+    else:
+        require(case["negative"] == {"foreign_status": case["foreign_status"]}, "wrong tabs denial")
+    if name == "browser_navigate":
+        target = origin + "/target/" + nonce
+        require(after["url"] == target == result.get("url") and after["title"] == nonce
+                and case["redirect_hits"] == case["target_hits"] == 1, "navigation did not reach intended page")
+    elif name == "browser_fill":
+        require(before["value"] == "initial" and after["value"] == "value-" + nonce
+                and after["input_events"] > before["input_events"] and after["url"] == url,
+                "actual input value or native input effect differs")
+    elif name == "browser_press":
+        require(before["presses"] == 0 and after["presses"] == 1 and case["press_hits"] == 1
+                and after["url"] == url, "key event missing or duplicated")
+    elif name == "browser_reload":
+        require(before["document_marker"] != after["document_marker"]
+                and before["document_marker"] and after["document_marker"]
+                and after["url"] == url and case["case_hits"] == 2,
+                "reload did not replace the real document exactly once")
+    elif name == "browser_scroll":
+        require(before["scroll"] == [0, 0] and after["scroll"] == [35, 120]
+                and before["viewport"] == after["viewport"] and after["url"] == url,
+                "container offset or viewport differs")
+    elif name == "browser_close":
+        require(before["present"] is True and after["present"] is False
+                and result.get("closed") is True and result.get("verifiedAbsent") is True,
+                "owned tab not safely closed")
+    elif name == "browser_tabs":
+        require(before == after and case["owned_urls_before"] == case["owned_urls_after"]
+                and case["owned_urls_before"], "list operation changed actual pages")
+        tabs = result.get("tabs")
+        require(isinstance(tabs, list) and result.get("count") == len(tabs)
+                and sorted(t["url"] for t in tabs) == case["owned_urls_before"]
+                and any(t.get("tabId") == tab or t.get("id") == tab for t in tabs),
+                "owned tab inventory differs from independent page oracle")
+    else:
+        raise ValueError("unreviewed operation")
+    require(len(ids) == len(set(ids)), "reused case identity")
+    return tuple(ids)
+
+
+def make_extra_verifier(name):
+    def verify(row, identity, run, mode):
+        return extra_evidence(row, identity, run, mode, name)
+    return verify
+
+
 # Reviewed exact-contract adapters. Adding a producer alone cannot earn credit.
 # Each adapter owns its exact identity, contract digest, required checks and
 # independent oracle. No generic event-to-PASS path exists.
 ADAPTERS = {
     OPEN: ("canonical-browser-open-v1", OPEN_DEFINITION, OPEN_CHECKS, open_evidence),
     CLICK: ("canonical-browser-click-v1", CLICK_DEFINITION, OPEN_CHECKS, click_evidence),
+    **{EXTRA_PREFIX + name: ("canonical-" + name + "-v1", definition, OPEN_CHECKS, make_extra_verifier(name))
+       for name, definition in EXTRA_DEFINITIONS.items()},
 }
 # Future real-client/interface adapters are separately reviewed and never inherit
 # an operation's PASS. Until implemented they remain explicitly MISSING.
@@ -258,6 +371,16 @@ def summarize(operations, frozen, observations, identity, run, blocked=None, fro
         verified = {}
         for mode in MODES:
             row = observations.get(mode)
+            if key == OPEN and row and row.get("open_error"):
+                statuses[key] = "FAIL"
+                errors.append(key + "/" + mode + ": " + row["open_error"])
+                continue
+            extra_name = key.removeprefix(EXTRA_PREFIX)
+            if key not in (OPEN, CLICK) and (not row or extra_name not in row.get("extra", {}).get("cases", {})):
+                if row and row.get("extra", {}).get("errors", {}).get(extra_name):
+                    statuses[key] = "FAIL"
+                    errors.append(key + "/" + mode + ": " + row["extra"]["errors"][extra_name])
+                continue
             if row is None or (key == CLICK and "click" not in row):
                 if row and key == CLICK and row.get("click_error"):
                     errors.append(key + "/" + mode + ": " + row["click_error"])
@@ -280,8 +403,9 @@ def summarize(operations, frozen, observations, identity, run, blocked=None, fro
         statuses[key] = "PASS"
         passed[key] = {"adapter": adapter, "scenarios": list(MODES),
                        "scope": "public MCP, isolated Chromium",
-                       "evidence_sha256": {m: digest(observations[m] if key == OPEN
-                                                     else observations[m]["click"]) for m in MODES}}
+                       "evidence_sha256": {m: digest(observations[m] if key == OPEN else
+                          observations[m]["click"] if key == CLICK else observations[m]["extra"]["cases"][key.removeprefix(EXTRA_PREFIX)])
+                           for m in MODES}}
     ledger = []
     for key, definition in sorted(operations.items()):
         status = statuses.get(key, "MISSING")
@@ -343,18 +467,18 @@ def summarize(operations, frozen, observations, identity, run, blocked=None, fro
     return report, ledger
 
 
-def run_identity():
-    return {"source": git(REPO, "rev-parse", "HEAD"),
+def run_identity(engine):
+    return {"source": git(REPO, "rev-parse", "HEAD"), "engine": engine,
             "run_id": os.environ.get("GITHUB_RUN_ID", "local"),
             "attempt": os.environ.get("GITHUB_RUN_ATTEMPT", "local")}
 
 
-def measure(out, baseline):
+def measure(out, baseline, engine="chromium"):
     out.mkdir(parents=True, exist_ok=False)
     details = frozen_catalog(baseline)
     frozen = {k: v["checks"] for k, v in details.items()}
     operations = inventory(ROOT)
-    run = run_identity()
+    run = run_identity(engine)
     identity, blocked, observations = None, None, {}
     try:
         identity = package_identity()
@@ -362,13 +486,17 @@ def measure(out, baseline):
         blocked = "canonical distribution not qualified: " + type(error).__name__ + ": " + str(error)
     if identity:
         from qa_operational_browser import collect
+        from qa_operational_actions import collect_batch
         for mode in MODES:
+            observations[mode] = {}
             try:
-                observations[mode] = collect(identity, run, mode)
+                observations[mode].update(collect(identity, run, mode))
             except Exception as error:
-                # Do not publish raw OAuth exceptions or credentials.
-                blocked = "real browser scenario incomplete: " + mode + ": " + type(error).__name__
-                continue
+                observations[mode]["open_error"] = type(error).__name__
+            try:
+                observations[mode]["extra"] = collect_batch(identity, run, mode)
+            except Exception as error:
+                observations[mode]["extra"] = {"cases": {}, "errors": {name: type(error).__name__ for name in EXTRA_DEFINITIONS}}
     report, ledger = summarize(operations, frozen, observations, identity, run, blocked, details)
     write(out / "frozen.json", frozen)
     write(out / "frozen-catalog.json", details)
@@ -416,21 +544,27 @@ def hosted(repo, source):
             "latest operational certification run is not successful")
     base = f"repos/{repo}/actions/runs/{run['id']}"
     jobs = gh_json(base + "/jobs?filter=latest&per_page=100")
-    require(jobs["total_count"] == 1 and len(jobs["jobs"]) == 1
-            and jobs["jobs"][0]["name"] == JOB and jobs["jobs"][0]["conclusion"] == "success",
-            "operational job failed, skipped or missing")
+    expected_names = {JOB + " (chromium)", JOB + " (edge)"}
+    require(jobs["total_count"] == 2 and len(jobs["jobs"]) == 2
+            and {j["name"] for j in jobs["jobs"]} == expected_names
+            and all(j["conclusion"] == "success" for j in jobs["jobs"]),
+            "browser certification job failed, skipped or missing")
     metadata = gh_json(base + "/artifacts?per_page=100")
-    artifacts = [a for a in metadata["artifacts"] if a["name"] == ARTIFACT and not a["expired"]]
-    require(len(artifacts) == 1, "missing or ambiguous operational evidence artifact")
-    expected = {"source": source, "run_id": str(run["id"]), "attempt": str(run["run_attempt"])}
-    with tempfile.TemporaryDirectory() as temp:
-        sp.run(["gh", "run", "download", str(run["id"]), "--repo", repo, "--name", ARTIFACT,
-                "--dir", temp], check=True, timeout=120)
-        report = verify_report(Path(temp), expected)
+    reports = []
+    for engine in ("chromium", "edge"):
+        name = ARTIFACT + "-" + engine
+        artifacts = [a for a in metadata["artifacts"] if a["name"] == name and not a["expired"]]
+        require(len(artifacts) == 1, "missing or ambiguous operational evidence artifact")
+        expected = {"source": source, "run_id": str(run["id"]), "attempt": str(run["run_attempt"]),
+                    "engine": engine}
+        with tempfile.TemporaryDirectory() as temp:
+            sp.run(["gh", "run", "download", str(run["id"]), "--repo", repo, "--name", name,
+                    "--dir", temp], check=True, timeout=120)
+            reports.append(verify_report(Path(temp), expected))
     current = latest()
     require((current["id"], current["run_attempt"], current["conclusion"]) ==
             (run["id"], run["run_attempt"], "success"), "run changed during verification")
-    require(report["gate"] == "PASS", "operational release BLOCKED")
+    require(all(report["gate"] == "PASS" for report in reports), "operational release BLOCKED")
     print("OPERATIONAL_USABILITY_PASS", source)
 
 
@@ -440,12 +574,13 @@ def main():
     m = sub.add_parser("measure")
     m.add_argument("--out", type=Path, required=True)
     m.add_argument("--baseline", type=Path, required=True)
+    m.add_argument("--engine", choices=("chromium", "edge"), default="chromium")
     h = sub.add_parser("verify-hosted")
     h.add_argument("--repo", required=True)
     h.add_argument("--source", required=True)
     args = parser.parse_args()
     if args.action == "measure":
-        return measure(args.out, args.baseline)
+        return measure(args.out, args.baseline, args.engine)
     hosted(args.repo, args.source)
     return 0
 

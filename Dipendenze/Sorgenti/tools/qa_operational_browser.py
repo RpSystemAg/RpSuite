@@ -208,7 +208,7 @@ def collect(identity, run, mode):
                 require(pairing["endpoint"] == endpoint, "wrong pairing endpoint")
                 with sync_playwright() as pw:
                     context = pw.chromium.launch_persistent_context(str(work / "profile"),
-                        channel="chromium", headless=True,
+                        channel="msedge" if run.get("engine") == "edge" else "chromium", headless=False,
                         args=[f"--disable-extensions-except={extension}", f"--load-extension={extension}",
                               "--no-first-run", "--no-default-browser-check"])
                     try:
@@ -232,7 +232,9 @@ def collect(identity, run, mode):
                                 "args": {"device_id": device, "url": origin + "/redirect/" + nonce,
                                          "expected_final_url": target, "wait_until": "complete"}}
                         original = job_view(wait_job(call("prstudio_command", args)))
-                        browser_engine = context.new_cdp_session(panel).send("Browser.getVersion")["product"]
+                        version_info = context.new_cdp_session(panel).send("Browser.getVersion")
+                        browser_engine = version_info["product"]
+                        browser_user_agent = version_info["userAgent"]
                         foreign_args = {**args, "idempotency_key": "foreign-" + nonce,
                                         "args": {**args["args"], "url": origin + "/foreign/" + nonce}}
                         foreign_status, _, _ = rpc("prstudio_command", foreign_args, foreign)
@@ -306,6 +308,7 @@ def collect(identity, run, mode):
                         "http_requests": positive_hits, "foreign_status": foreign_status,
                         "conflict_status": conflict_status, "negative": negative_view,
                         "foreign_page_requests": foreign_page_requests, "browser_engine": browser_engine,
+                        "browser_user_agent": browser_user_agent,
                         "installed_before": extension_digest, "installed_after": digest(tree(extension)),
                         "gateway_pid_before": before_pid, "gateway_pid_after": after_pid,
                         "wordpress_configured": configured}
