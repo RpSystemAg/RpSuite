@@ -206,6 +206,31 @@ export function dedupeMetricRows(rows = []) {
   return out;
 }
 
+// Public audits must not follow administrative, authentication or known action
+// links discovered in an authenticated browser. This is a conservative filter,
+// not a claim that arbitrary application GET routes are side-effect-free.
+export const PUBLIC_CRAWL_SCOPE_VERSION = "public-link-safety-v1";
+export function publicCrawlUrl(raw, base) {
+  try {
+    const url = new URL(String(raw || ""), base);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return null;
+    const decode = value => {
+      let result = String(value);
+      for (let i = 0; i < 4 && /%[0-9a-f]{2}/i.test(result); i++) result = decodeURIComponent(result);
+      if (/%[0-9a-f]{2}/i.test(result) || /[\u0000-\u001f\u007f]/u.test(result)) throw new Error("unsafe_encoded_url");
+      return result.toLowerCase();
+    };
+    const pathname = decode(url.pathname).replace(/\\/g, "/");
+    if (/[?#]/.test(pathname)) return null;
+    if (/(?:^|\/)(?:wp-admin|wp-json|wp-login\.php|wp-cron\.php|xmlrpc\.php|wp-signup\.php|wp-activate\.php|checkout|cart|carrello|my-account|mio-account|order-pay|order-received|logout|customer-logout)(?:\/|$)/i.test(pathname)) return null;
+    for (const key of url.searchParams.keys()) {
+      if (/^(?:_wpnonce|_ajax_nonce|nonce|action|add-to-cart|remove_item|undo_item|wc-ajax|wc-api|rest_route|preview|customize_changeset_uuid|redirect_to|token|access_token|session|session_id|password|secret|auth|key|logout)$/i.test(decode(key))) return null;
+    }
+    url.hash = "";
+    return url.href;
+  } catch { return null; }
+}
+
 export function boundedCrawlerOptions(args = {}) {
   const nested = args?.browser && typeof args.browser === 'object' && !Array.isArray(args.browser) ? args.browser : {};
   const input = { ...nested, ...args };

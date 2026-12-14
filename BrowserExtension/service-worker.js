@@ -37,7 +37,7 @@ import {
   EXECUTOR_BUILD_ID,
 } from "./lib/executor-meta.js";
 import { adaptivePollDelay, failingTaskBackoffMs } from "./lib/enterprise-runtime.js";
-import { selectOwnedTabCandidate, normalizeMetricGrid, extractMetricRowsFromPayload, dedupeMetricRows, boundedCrawlerOptions, parseRobotsRules, robotsPathAllowed, extractSearchConsoleInspection } from "./lib/resilience.js";
+import { selectOwnedTabCandidate, normalizeMetricGrid, extractMetricRowsFromPayload, dedupeMetricRows, boundedCrawlerOptions, publicCrawlUrl, PUBLIC_CRAWL_SCOPE_VERSION, parseRobotsRules, robotsPathAllowed, extractSearchConsoleInspection } from "./lib/resilience.js";
 import { RUNTIME_CONTRACT_ACTIONS, hasRuntimeContractAction, isSensitiveRuntimeContractAction } from "./lib/runtime-capabilities.js";
 import { normalizeGscDimensions, unsupportedGscDimensions, gscDimensionAliases, headerMatchesGscDimension, labelMatchesGscDimension, inferGscDimensionFromHeaders, validateGscDimensionRows, shouldNavigateSearchConsole, mergeGscDimensionCollections, normalizeGscProperty, gscPropertyMatches, gscPropertyLabels } from "./lib/gsc-session.js";
 import { DEBUGGER_PROTOCOL_CANDIDATES, attachWithProtocolFallback } from "./lib/cdp-protocol.js";
@@ -10261,6 +10261,7 @@ async function robotsAllowsUrl(url, requestedTimeoutMs = 5_000) {
 }
 
 async function crawlWorkerPage(state, url, depth) {
+  if (publicCrawlUrl(url) !== url) return { url: null, depth, accessible: false, degraded: true, reason: 'crawl_url_excluded', links: [] };
   const startedAt = performance.now();
   const windowId = await ensureAgentWindow();
   const tab = await chrome.tabs.create({ windowId, url, active: false });
@@ -10273,6 +10274,9 @@ async function crawlWorkerPage(state, url, depth) {
     const loadedUrl = (await chrome.tabs.get(tabId)).url;
     if (!loadedUrl || new URL(loadedUrl).origin !== requestedOrigin) {
       return { url, depth, accessible: false, degraded: true, reason: 'cross_origin_redirect', links: [] };
+    }
+    if (!publicCrawlUrl(loadedUrl)) {
+      return { url, depth, accessible: false, degraded: true, reason: 'crawl_redirect_excluded', links: [] };
     }
     if (loadedUrl !== url) {
       const robots = await robotsDecisionForUrl(loadedUrl);
@@ -10380,6 +10384,8 @@ async function deliverCrawlReport(report, exportRequested) {
     orphan_count: report.orphan_count,
     error_count: report.errors.length,
     partial: report.partial,
+    crawl_scope_policy: report.crawl_scope_policy,
+    scope_excluded_link_count: report.scope_excluded_link_count,
     pages: report.pages.slice(0, 8).map(page => ({ url: String(page.url).slice(0, 1024), depth: page.depth, error: page.error?.code, accessible: page.accessible, reason: page.reason })),
     report_bytes: bytes.length,
     inline_complete: false,
@@ -10442,7 +10448,8 @@ async function readCrawlBoundary(state) {
 async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
   const generation = taskExecutionGeneration;
   const checkCancellation = () => { if (state?.leaseToken) throwIfTaskAborted(generation); };
-  const seed = validateNavigationUrl(seedUrl);
+  const seed = publicCrawlUrl(validateNavigationUrl(seedUrl));
+  if (!seed) throw codedError('crawl_url_excluded', 'La scansione pubblica non ammette URL amministrativi, autenticati o di azione.');
   const nested = args?.browser && typeof args.browser === 'object' && !Array.isArray(args.browser) ? args.browser : {};
   const crawlerArgs = { ...nested, ...args };
   const inventoryFromSitemap = Boolean(crawlerArgs.inventory_from_sitemap || crawlerArgs.inventoryFromSitemap || crawlerArgs.definitive_kpi || crawlerArgs.definitiveKpi);
@@ -10452,7 +10459,7 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
   const seedOrigin = new URL(seed).origin;
   const owner = options.maxPages > 1 ? await crawlBoundaryOwner(state) : null;
   const saved = state?.crawlResumeAttempt ? await readCrawlBoundary(state) : null;
-  if (state?.crawlResumeAttempt && (!saved || saved.seed !== seed)) {
+  if (state?.crawlResumeAttempt && (!saved || saved.seed !== seed || saved.scopeVersion !== PUBLIC_CRAWL_SCOPE_VERSION)) {
     throw codedError('crawl_resume_unavailable', 'La ripresa richiede lo stesso checkpoint e la stessa pagina iniziale.');
   }
   const inventory = new Set(saved?.inventory);
@@ -10477,11 +10484,18 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
         sitemapEvidence = { action: 'playwright_sitemap_crawl', seed_url: candidate, count: 0, urls: [], errors: [{ url: candidate, error: serializeError(error) }], verified: false };
       }
     }
-    for (const raw of sitemapEvidence?.urls || []) {
-      try {
-        const parsed = new URL(raw); parsed.hash = '';
-        if (parsed.origin === seedOrigin && inventory.size < options.maxPages) inventory.add(parsed.href);
-      } catch {}
+    const sitemapUrls = sitemapEvidence?.urls || [];
+    const allowedSitemapUrls = [];
+    let sitemapScopeExcluded = 0;
+    for (const raw of sitemapUrls) {
+      const target = publicCrawlUrl(raw);
+      if (!target || new URL(target).origin !== seedOrigin) { sitemapScopeExcluded++; continue; }
+      allowedSitemapUrls.push(target);
+      if (inventory.size < options.maxPages) inventory.add(target);
+    }
+    if (sitemapEvidence && sitemapScopeExcluded) {
+      sitemapEvidence = { ...sitemapEvidence, urls: allowedSitemapUrls, count: allowedSitemapUrls.length,
+        complete: false, partial: true, scope_excluded: sitemapScopeExcluded };
     }
     if (inventory.size) inventorySource = 'same_origin_sitemap';
   }
@@ -10498,6 +10512,7 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
   const edgeLimit = Math.min(50000, Math.max(10000, options.maxPages * 100));
   let edgesTruncated = saved?.edgesTruncated || false;
   let discoveredTruncated = saved?.discoveredTruncated || false;
+  let scopeExcludedLinks = saved?.scopeExcludedLinks || 0;
   let currentConcurrency = saved?.currentConcurrency || options.concurrency;
   const concurrencyHistory = saved?.concurrencyHistory || [{ at: Date.now(), concurrency: currentConcurrency, reason: 'initial' }];
   let checkpointEnabled = Boolean(owner);
@@ -10514,6 +10529,10 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
     while (queue.length && batch.length < currentConcurrency && visited.size < options.maxPages) {
       const item = queue.shift();
       if (!item || visited.has(item.url)) continue;
+      if (publicCrawlUrl(item.url) !== item.url || (!options.allowCrossOrigin && new URL(item.url).origin !== seedOrigin)) {
+        scopeExcludedLinks++;
+        continue;
+      }
       visited.add(item.url);
       batch.push(item);
     }
@@ -10541,14 +10560,9 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
       if (page.error) errors.push({ url: page.url, error: page.error });
       if (page.accessible === false || page.error) continue;
       for (const link of links) {
-        let target;
-        try {
-          const parsed = new URL(String(link.url || ''), page.url || seed);
-          parsed.hash = '';
-          if (!['http:', 'https:'].includes(parsed.protocol)) continue;
-          if (!options.allowCrossOrigin && parsed.origin !== seedOrigin) continue;
-          target = parsed.href;
-        } catch { continue; }
+        const target = publicCrawlUrl(link.url, page.url || seed);
+        if (!target) { scopeExcludedLinks++; continue; }
+        if (!options.allowCrossOrigin && new URL(target).origin !== seedOrigin) continue;
         if (discovered.size < edgeLimit) discovered.add(target);
         else if (!discovered.has(target)) discoveredTruncated = true;
         const source = String(page.url || page.requested_url || seed);
@@ -10570,7 +10584,8 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
     if (queue.length && visited.size < options.maxPages) {
       if (checkpointEnabled) {
         const checkpoint = { owner, attempt: state.inFlight.attemptId, expires: Date.now() + 30 * 60_000,
-          seed, inventory: [...inventory], inventorySource, sitemapEvidence, queue, visited: [...visited],
+          seed, scopeVersion: PUBLIC_CRAWL_SCOPE_VERSION, scopeExcludedLinks,
+          inventory: [...inventory], inventorySource, sitemapEvidence, queue, visited: [...visited],
           pages, errors, discovered: [...discovered], edges, edgesTruncated, discoveredTruncated, currentConcurrency, concurrencyHistory };
         const encoded = JSON.stringify(checkpoint);
         if (encoded.length <= CRAWL_BOUNDARY_BYTES && new TextEncoder().encode(encoded).length <= CRAWL_BOUNDARY_BYTES) {
@@ -10594,6 +10609,8 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
   const nodes = [...inventory].map((url) => ({ url, inbound_links: Number(inbound.get(url) || 0) }));
   const orphanUrls = nodes.filter((node) => node.url !== homeUrl && node.inbound_links === 0).map((node) => node.url);
   const successfulCount = pages.filter((page) => page.accessible === true && !page.error).length;
+  const partial = successfulCount < pages.length || queue.length > 0 || edgesTruncated || discoveredTruncated
+      || (inventoryFromSitemap && sitemapEvidence?.complete !== true);
 
   const report = {
     action: 'playwright_link_crawl',
@@ -10613,8 +10630,9 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
     visited_count: visited.size,
     resumed_from_page_count: resumedPages,
     successful_count: successfulCount,
-    partial: successfulCount < pages.length || queue.length > 0 || edgesTruncated || discoveredTruncated
-      || (inventoryFromSitemap && sitemapEvidence?.complete !== true),
+    partial,
+    crawl_scope_policy: PUBLIC_CRAWL_SCOPE_VERSION,
+    scope_excluded_link_count: scopeExcludedLinks,
     discovered_links: [...discovered],
     discovered_count: discovered.size,
     discovered_truncated: discoveredTruncated,
@@ -10629,7 +10647,7 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
     kpi_runtime_links_included: true,
     errors,
     bounded: true,
-    verified: successfulCount > 0 && errors.length === 0,
+    verified: successfulCount > 0 && errors.length === 0 && !partial,
   };
   return deliverCrawlReport(report, crawlerArgs.export_json === true);
 }
