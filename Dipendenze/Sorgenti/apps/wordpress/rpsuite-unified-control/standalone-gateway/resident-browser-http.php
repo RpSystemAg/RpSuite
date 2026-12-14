@@ -1,0 +1,163 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__.'/resident-browser-broker.php';
+require_once __DIR__.'/resident-browser-evidence.php';
+
+function rpsg_browser_broker(): RpsgResidentBrowserBroker {
+    return new RpsgResidentBrowserBroker(rpsg_state_dir());
+}
+
+function rpsg_browser_body(int $limit = 262144): array {
+    $raw = file_get_contents('php://input',false,null,0,$limit+1);
+    if (!is_string($raw) || strlen($raw)>$limit) rpsg_fail('browser_body_too_large','Browser request exceeds its body limit.',413);
+    $body = json_decode($raw,true,32);
+    if (!is_array($body)) rpsg_fail('browser_body_invalid','A JSON object is required.',400);
+    return $body;
+}
+
+function rpsg_browser_device_request(array $state, string $route): never {
+    $origin = (string)($_SERVER['HTTP_ORIGIN']??'');
+    if ($origin!=='' && !preg_match('/^chrome-extension:\/\/[a-p]{32}$/D',$origin)) {
+        rpsg_fail('browser_origin_invalid','This endpoint accepts requests from a paired extension.',403);
+    }
+    if ($origin!=='') {
+        header('Access-Control-Allow-Origin: '.$origin);
+        header('Access-Control-Allow-Headers: Content-Type, X-PRStudio-Device-Key');
+        header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
+        header('Vary: Origin');
+    }
+    $method = (string)($_SERVER['REQUEST_METHOD']??'GET');
+    if ($method==='OPTIONS') { http_response_code(204); exit; }
+    $broker = rpsg_browser_broker();
+    $key = (string)($_SERVER['HTTP_X_PRSTUDIO_DEVICE_KEY']??'');
+    try {
+        if ($method==='POST' && $route==='pair') {
+            if (!rpsg_pair_rate_allowed($state)) rpsg_fail('slow_down','Too many pairing attempts.',429);
+            $body=rpsg_browser_body(16384);
+            $paired=$broker->pair(is_string($body['code']??null)?$body['code']:'',is_string($body['name']??null)?$body['name']:'Browser',(array)($body['capabilities']??[]));
+            rpsg_json($paired+['ok'=>true,'api_base'=>rpsg_self_url($state),'canonical_url'=>rpsg_self_url($state)]);
+        }
+        if ($method==='POST' && $route==='/device/heartbeat') {
+            rpsg_json($broker->heartbeatDevice($key,(array)(rpsg_browser_body(65536)['capabilities']??[])));
+        }
+        if ($method==='GET' && $route==='/tasks/next') rpsg_json($broker->claim($key));
+        if ($method==='GET' && $route==='/artifact/screenshot') {
+            $broker->heartbeatDevice($key);
+            rpsg_json(['writable'=>is_writable(rpsg_state_dir()),'headroom_ok'=>true,'max_artifact_bytes'=>RPSG_BROWSER_EVIDENCE_BYTES]);
+        }
+        if ($method==='POST' && in_array($route,['/artifact/screenshot','/artifact/browser-evidence'],true)) {
+            rpsg_json(rpsg_browser_store_evidence($broker,$key,$route,rpsg_browser_body(8500000)));
+        }
+        if (preg_match('#^/tasks/([0-9a-f-]{36})(?:/(running|heartbeat|checkpoint|complete|fail|cancel))?$#D',$route,$match)) {
+            $operation=$match[2]??'';
+            if ($method==='GET' && $operation==='') rpsg_json($broker->deviceTask($key,$match[1]));
+            if ($method==='POST' && $operation!=='') rpsg_json($broker->deviceTransition($key,$match[1],$operation,rpsg_browser_body()));
+        }
+        rpsg_fail('browser_route_missing','Unsupported browser device route.',404);
+    } catch (RpsgResidentBrowserError $error) {
+        rpsg_fail($error->errorCode,$error->getMessage(),$error->httpStatus);
+    }
+}
+
+function rpsg_browser_operations(): array {
+    return [
+        'browser_tabs'=>['playwright_list_pages',true,[]],
+        'browser_open'=>['playwright_new_page',false,['url','wait_until','timeout_ms']],
+        'browser_navigate'=>['playwright_goto',false,['tab_id','url','wait_until','timeout_ms']],
+        'browser_reload'=>['playwright_reload',false,['tab_id','action','ignore_cache']],
+        'browser_close'=>['playwright_close_page',false,['tab_id']],
+        'browser_screenshot'=>['playwright_screenshot_page',true,['tab_id','format','quality','full_page','region','scale','max_pixels','annotate','max_marks','comparison']],
+        'browser_pdf'=>['playwright_pdf',true,['tab_id','landscape','print_background','scale','margins','header','footer','max_pages']],
+        'browser_dom'=>['playwright_dom_snapshot',true,['tab_id','view','selector','properties','max_bytes','max_items','max_chars','offset','interactive_offset','expected_fingerprint']],
+        'browser_accessibility'=>['playwright_accessibility_snapshot',true,['tab_id','selector','max_items','max_bytes','offset']],
+        'browser_computed_styles'=>['computed_styles',true,['tab_id','selector','target_ref','properties','view']],
+        'browser_core_web_vitals'=>['playwright_core_web_vitals',true,['tab_id','view','sample_ms']],
+        'browser_wait'=>['playwright_wait_for_selector',true,['tab_id','mode','selector','expected_text','state','url','quiet_ms','timeout_ms']],
+        'browser_scroll'=>['playwright_scroll',false,['tab_id','selector','mode','scroll_left','scroll_top','x','y','to','profile_interaction']],
+        'browser_click'=>['playwright_click',false,['tab_id','selector','target_ref','button','click_count','profile_interaction']],
+        'browser_fill'=>['playwright_fill',false,['tab_id','selector','target_ref','value','profile_interaction']],
+        'browser_press'=>['playwright_press',false,['tab_id','selector','target_ref','key','profile_interaction']],
+    ];
+}
+
+function rpsg_browser_resident_instructions(): string {
+    return 'RpConnector controls the paired browser directly. Use prstudio_command operation=browser.pairing.create to issue a one-time pairing code and browser.devices to discover the paired device and exact operations. For every browser operation provide args.device_id. For a new tab use browser_open with args.url and a stable idempotency_key. Reuse its tab_id with the same device_id. Follow browser_ job IDs with prstudio_job. Read the original image block or rpsuite://resident-evidence resource from the completed job using the same OAuth connection. A dispatch alone does not establish a page effect. WordPress capabilities are available through the optional WordPress integration. ';
+}
+
+function rpsg_browser_mcp_route(string $tool, array $arguments): ?array {
+    if (in_array($tool,['prstudio_job','prstudio_cancel','prstudio_recover'],true)) {
+        $id=$arguments['job_id']??null;
+        if (is_string($id) && preg_match('/^browser_[a-f0-9-]{36}$/D',$id)) return ['job',$tool==='prstudio_cancel'];
+        return null;
+    }
+    if ($tool!=='prstudio_command') return null;
+    $operation=$arguments['operation']??'';
+    if (!is_string($operation)) return null;
+    if ($operation==='browser.pairing.create') return [$operation,true];
+    if ($operation==='browser.devices') return [$operation,false];
+    $definition=rpsg_browser_operations()[$operation]??null;
+    if ($definition) return [$operation,!$definition[1]];
+    if (str_starts_with($operation,'browser_') || str_starts_with($operation,'browser.') || ($arguments['domain']??'')==='browser') {
+        return ['browser_unsupported',false];
+    }
+    return null;
+}
+
+function rpsg_browser_mcp_result(array $state,string $clientId,string $tool,array $request,array $route): array {
+    [$operation,$write]=$route;
+    $tenant='rpconnector';
+    $owner=rpsg_hash($state,'resident-browser-owner:'.$clientId);
+    $broker=rpsg_browser_broker();
+    if ($operation==='browser_unsupported') throw new RpsgResidentBrowserError('browser_action_unsupported',400,'Choose an operation from the independent browser catalog.');
+    if ($operation==='job') {
+        $id=substr($request['job_id'],8);
+        $job=$tool==='prstudio_cancel'?$broker->cancel($tenant,$owner,$id):$broker->job($tenant,$owner,$id);
+        return rpsg_browser_job_result($job,$owner);
+    }
+    if (!empty($request['commands']) || !empty($request['workflow_id']) || ($write && rpsg_read_only_requested($request))) {
+        throw new RpsgResidentBrowserError('browser_route_contract',409,'Submit one exact authorized browser operation.');
+    }
+    if (rpsg_simulation_requested($request)) return rpsg_tool_result(['ok'=>true,'status'=>'planned','terminal'=>true,'operation'=>$operation,'executed'=>false]);
+    $args=is_array($request['args']??null)?$request['args']:[];
+    if ($operation==='browser.pairing.create') {
+        return rpsg_tool_result(['ok'=>true,'terminal'=>true,'status'=>'pairing_ready','endpoint'=>rpsg_self_url($state)]
+            +$broker->issuePairing($tenant,$owner));
+    }
+    if ($operation==='browser.devices') {
+        return rpsg_tool_result(['ok'=>true,'terminal'=>true,'status'=>'completed','devices'=>$broker->devices($tenant,$owner),
+            'browser_operations'=>array_keys(rpsg_browser_operations())]);
+    }
+    [$action,,$fields]=rpsg_browser_operations()[$operation];
+    $device=$args['device_id']??null;
+    if (!is_string($device) || !preg_match('/^[a-f0-9-]{36}$/D',$device)) {
+        throw new RpsgResidentBrowserError('browser_device_required',400,'Supply the paired device_id from browser.devices.');
+    }
+    $arguments=array_intersect_key($args,array_flip($fields));
+    if (!in_array($operation,['browser_tabs','browser_open'],true) && (!is_int($arguments['tab_id']??null)||$arguments['tab_id']<1)) {
+        throw new RpsgResidentBrowserError('browser_tab_required',400,'Supply the authorized tab_id.');
+    }
+    if (in_array($operation,['browser_open','browser_navigate'],true)) {
+        $url=$arguments['url']??null;
+        $target=is_string($url)&&strlen($url)<=4096?parse_url($url):false;
+        if (!is_array($target)||!in_array($target['scheme']??null,['http','https'],true)||empty($target['host'])
+            ||isset($target['user'])||isset($target['pass'])) {
+            throw new RpsgResidentBrowserError('browser_url_required',400,'Supply an HTTP(S) URL without embedded credentials.');
+        }
+    }
+    if ($operation==='browser_wait') {
+        $mode=$arguments['mode']??'selector';
+        unset($arguments['mode']);
+        if (!in_array($mode,['selector','hidden','text','load','url'],true)) throw new RpsgResidentBrowserError('browser_wait_mode_invalid',400,'Unsupported wait condition.');
+        if ($mode==='load') $action='playwright_wait_for_load_state';
+        if ($mode==='url') $action='playwright_wait_for_url';
+        if (in_array($mode,['hidden','text'],true)) $arguments['wait_condition']=$mode;
+    }
+    $arguments['_prstudio_lane_id']='lane_'.substr($owner,0,32);
+    $arguments['_mcp_operation_context']=['read_only'=>!$write];
+    $idempotency=$request['idempotency_key']??'';
+    if (!is_string($idempotency) || ($write && $idempotency==='')) {
+        throw new RpsgResidentBrowserError('browser_idempotency_required',400,'Supply a stable idempotency_key for this write.');
+    }
+    return rpsg_browser_job_result($broker->submit($tenant,$owner,$device,$action,$arguments,$idempotency),$owner);
+}

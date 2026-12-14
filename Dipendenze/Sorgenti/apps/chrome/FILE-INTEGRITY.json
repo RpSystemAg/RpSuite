@@ -11,8 +11,8 @@
       "sha256": "6124e7acc8a6224229290d70b80d5429f4aab869acd05c89f96ab875389844bc"
     },
     "COMPONENT-MANIFEST.json": {
-      "size": 74034,
-      "sha256": "8c49ef30045c03601a3c2316adb6dc16107df8667042b648ae6abea68ae4d82d"
+      "size": 74035,
+      "sha256": "4ed73f36a9a3d684a16843222ce886ffb99af9e37bd3e1ecbbf2c1a471ee328d"
     },
     "LICENSE": {
       "size": 1077,
@@ -1455,8 +1455,8 @@
       "sha256": "efc400d092cdbbcda58088468d18f93c0db7c4828eefa16cec68651217ab546d"
     },
     "lib/protocol.js": {
-      "size": 50001,
-      "sha256": "94e2930025d4b6a72eb557d308143dafb92fadd3bb604787c0b867bc6e18302c"
+      "size": 50255,
+      "sha256": "fcd05943fbd4e5a9de385e220dd7a536e249377aa2a7cfbd3ca715179ed7cf6f"
     },
     "lib/reconnect-backoff.js": {
       "size": 2666,
@@ -1547,8 +1547,8 @@
       "sha256": "716204852cae6f56c36283dce3943cc720f8c8390f5f3f8825955ef90d2e24dc"
     },
     "lib/wp-rest-url.js": {
-      "size": 680,
-      "sha256": "5399427e335893d8269409da3f6d0b2e41987710635917bc4caf72673448553e"
+      "size": 1839,
+      "sha256": "056556494c9d39fb9d9cd845a5065bd9569232d4d90ebf6daf481d13c83c7f5c"
     },
     "manifest.json": {
       "size": 1758,
@@ -1567,8 +1567,8 @@
       "sha256": "5cf0fac76e0d5e7dbafddd826af0c7d44ae60232aedc32e766f660b208be2f0a"
     },
     "service-worker.js": {
-      "size": 778722,
-      "sha256": "75113a652d1abb462a9e6c39a6b556289a08de9adfc4d5290e5f70efbb3f2f02"
+      "size": 781188,
+      "sha256": "1aa70ce9def67275e0a292488820970e07383c11145964b5a9799d479a38c810"
     },
     "sidepanel.css": {
       "size": 3583,

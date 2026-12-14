@@ -3,7 +3,7 @@ import { createParser as createXmlParser } from "./lib/sax.js";
 import { buildModelBrowserFeedback } from "./lib/model-browser-feedback.js";
 import { postActionObservationRequest, createAgentTurnReceipt,
   initializeMutationVerification, recordMutationVerification } from "./lib/agent-turn-contract.js";
-import { composeWordPressRestUrl } from "./lib/wp-rest-url.js";
+import { composeStandaloneGatewayUrl, composeWordPressRestUrl, isStandaloneGatewayUrl } from "./lib/wp-rest-url.js";
 import { executeBrowserProfileStep } from "./lib/browser-profile-api.js";
 import { cdpBoundDomPrimitive } from "./lib/cdp-dom-primitives.js";
 import {
@@ -369,13 +369,14 @@ function ensureWorkerRuntimeReady() {
     await reconcileAgentOwnership().catch(logError);
     await pruneCrawlBoundary().catch(logError);
     await cleanupExtensionStorageHistory().catch(logError);
-    // WordPress pairing is the only control-plane identity. No native bootstrap.
+    // The paired gateway remains the sole issuer of remote browser tasks.
     return { ok: true };
   })();
   return runtimeReadyPromise;
 }
 
 async function startRuntime(reason = "worker_wake", options = {}) {
+  if (pairingInProgress) return { ok: true, skipped: "pairing_in_progress" };
   if (!await hasBrowserWindows()) { clearResidentTabConsents(); return { ok: false, skipped: "browser_windows_closed", continuationRequired: false }; }
   if (runtimeWakePromise) {
     pendingRuntimeWake = mergeWakeRequest(pendingRuntimeWake, { reason, options });
@@ -1830,32 +1831,49 @@ async function exportBrowserStudioState() {
 }
 // ---- End RpSuite Browser Studio ---------------------------------------------
 
+let pairingInProgress = false;
+
 async function pairDevice(siteUrl, code, name = "Chrome personale") {
+  if (pairingInProgress) throw codedError("pairing_in_progress", "Associazione già in corso.");
+  pairingInProgress = true;
+  try {
+    return await bindPairedGateway(siteUrl, code, name);
+  } finally {
+    pairingInProgress = false;
+    startRuntime("pairing_finished").catch(logError);
+  }
+}
+
+async function bindPairedGateway(siteUrl, code, name) {
   const parsedInput = parseUserUrl(siteUrl);
   if (!parsedInput) throw codedError("site_url_invalid", `Indirizzo del sito non valido: ${describeUrlInput(siteUrl, null)}.`);
   const normalized = normalizeSiteUrl(siteUrl);
   const canonicalInput = parsedInput.url;
   const canonicalPath = String(canonicalInput.pathname || "").replace(/\/+$/, "");
-  const restoredCanonicalMcp = /\/wp-json\/prstudio-unified\/v1\/mcp$/i.test(canonicalPath);
-  // The historical REST MCP URL is the only user-facing RpSuite identity.
-  // Older/bad-RC inputs (including the physical standalone PHP URL) are
-  // normalized back to it instead of becoming a second connector identity.
-  const canonicalUrl = restoredCanonicalMcp
-    ? `${canonicalInput.origin}${canonicalPath}`
-    : `${normalized}/wp-json/prstudio-unified/v1/mcp`;
-  // Pair on the same canonical URL. The pre-bootstrap gateway validates the
-  // pairing identity and delegates only device issuance internally.
-  // Keep the historical Browser pairing contract: /wp-json/prstudio-unified/v1/pair.
-  // The public MCP URL remains unchanged; only the pairing request is sent to
-  // the WordPress REST pairing route that actually owns device issuance.
-  // Resolve the private device-issuance route from the user-facing canonical
-  // MCP URL *before* normalizeSiteUrl() collapses the input to its origin.
-  // This preserves the historical configuration (the user still enters /mcp)
-  // while pairing directly against WordPress /pair.
-  const pairingEndpoint = resolveWordPressPairingEndpoint(canonicalInput);
+  const standalone = isStandaloneGatewayUrl(canonicalInput);
+  const hostType = standalone ? "rpconnector" : "wordpress";
+  const canonicalUrl = standalone ? canonicalInput.href
+    : /\/wp-json\/prstudio-unified\/v1\/mcp$/i.test(canonicalPath)
+      ? `${canonicalInput.origin}${canonicalPath}` : `${normalized}/wp-json/prstudio-unified/v1/mcp`;
+  const pairingEndpoint = standalone ? composeStandaloneGatewayUrl(canonicalUrl, "pair").href
+    : resolveWordPressPairingEndpoint(canonicalInput);
   const pairingCode = String(code || "").trim();
   if (!pairingCode || pairingCode.length > 512) throw codedError("pairing_code_invalid", "Codice pairing mancante o non valido.");
-  const previous = await getConfig();
+  await stopPolling("pairing_refresh");
+  if (remoteDrainPromise) await remoteDrainPromise;
+  const previousConfig = await getConfig();
+  if ((await getActiveTask())?.taskId || taskAbortController) {
+    throw codedError("pairing_active_task", "Attendi la conclusione del task del dispositivo associato prima di cambiare o rinnovare il pairing.");
+  }
+  if (previousConfig?.deviceKey) {
+    await flushTerminalOutbox();
+    const snapshot = await chrome.storage.local.get(STORAGE_KEYS.TERMINAL_OUTBOX);
+    if ((snapshot[STORAGE_KEYS.TERMINAL_OUTBOX] || []).some(entry => matchesPairedIssuer(previousConfig, entry))) {
+      throw codedError("pairing_pending_receipt", "Il dispositivo associato ha ancora una ricevuta terminale da consegnare.");
+    }
+  }
+  const previous = pairedHostType(previousConfig) === hostType && previousConfig?.siteUrl === normalized
+    && (!standalone || previousConfig.apiBase === canonicalUrl) ? previousConfig : null;
   const pairingController = new AbortController();
   const pairingTimeout = setTimeout(() => pairingController.abort("pairing_timeout"), 15000);
   let response;
@@ -1888,14 +1906,16 @@ async function pairDevice(siteUrl, code, name = "Chrome personale") {
   if (!data.device_key || data.device_key.length > 8192 || !data.device_id || data.device_id.length > 191) throw codedError("pairing_credentials_invalid", "Credenziali di pairing non valide.");
   const apiBaseUrl = new URL(data.api_base, normalized);
   if (apiBaseUrl.username || apiBaseUrl.password) throw codedError("pairing_api_credentials_forbidden", "api_base non può contenere credenziali.");
-  if (apiBaseUrl.origin !== new URL(normalized).origin) throw codedError("pairing_api_origin_mismatch", "api_base deve appartenere alla stessa origine WordPress.");
+  if (apiBaseUrl.origin !== normalized) throw codedError("pairing_api_origin_mismatch", "api_base deve appartenere all’origine associata.");
+  if (standalone && apiBaseUrl.href !== canonicalUrl) {
+    throw codedError("pairing_api_endpoint_mismatch", "Il gateway deve restituire l’endpoint index.php effettivamente associato.");
+  }
   normalizeSiteUrl(apiBaseUrl.origin);
   const remoteCompatibility = remoteCompatibilityTelemetry(data);
-  await stopPolling("pairing_refresh");
   const config = {
-    hostType: "wordpress",
+    hostType,
     siteUrl: normalized,
-    canonicalUrl: String(data.canonical_url || canonicalUrl),
+    canonicalUrl: standalone ? canonicalUrl : String(data.canonical_url || canonicalUrl),
     installationId: String(data.installation_id || previous?.installationId || ""),
     pairingGeneration: Number(data.pairing_generation || previous?.pairingGeneration || 0),
     apiBase: apiBaseUrl.href.replace(/\/$/, ""),
@@ -1909,15 +1929,14 @@ async function pairDevice(siteUrl, code, name = "Chrome personale") {
     remoteCompatibility,
     suiteVersion: SUITE_VERSION,
     serverCapabilities: data.server_capabilities || previous?.serverCapabilities || null,
-    webPush: data.web_push || previous?.webPush || null,
+    webPush: standalone ? null : data.web_push || previous?.webPush || null,
     pushPublicKey: previous?.pushPublicKey || "",
     pushSubscriptionEndpoint: previous?.pushSubscriptionEndpoint || "",
   };
   await chrome.storage.local.set({ [STORAGE_KEYS.CONFIG]: config });
   const push = await ensureWordPressPushSubscription({ config, force: true, skipHeartbeat: true }).catch((error) => ({ ok: false, error: serializeError(error) }));
   await setBadge("ON", "#176b32");
-  startRuntime("pairing_completed", { wordpressFirst: true }).catch(logError);
-  return { ok: true, deviceId: config.deviceId, apiBase: config.apiBase, canonicalUrl: config.canonicalUrl, renewed: Boolean(previous?.deviceId), push };
+  return { ok: true, hostType, deviceId: config.deviceId, apiBase: config.apiBase, canonicalUrl: config.canonicalUrl, renewed: Boolean(previous?.deviceId), push };
 }
 
 
@@ -2111,7 +2130,9 @@ function capabilities(serverCapabilities = null) {
 
 async function ensureWordPressPushSubscription(options = {}) {
   let config = options.config || await getConfig();
-  if (!config?.deviceKey || config.authExpired) return { ok: false, registered: false, reason: "wordpress_not_paired" };
+  if (!config?.deviceKey || config.authExpired || pairedHostType(config) !== "wordpress") {
+    return { ok: false, registered: false, reason: "wordpress_not_paired" };
+  }
   let webPush = config.webPush || null;
   if (!webPush?.enabled || !webPush?.public_key) {
     if (options.skipHeartbeat) return { ok: false, registered: false, reason: "web_push_config_missing" };
@@ -2137,7 +2158,8 @@ async function ensureWordPressPushSubscription(options = {}) {
     });
     if (registered?.ok === false) throw codedError("PUSH_SUBSCRIPTION_REJECTED", "Il server ha rifiutato la subscription Web Push.", registered);
   }
-  const latest = await getConfig() || config;
+  const latest = await getConfig();
+  if (pairedIssuer(latest) !== pairedIssuer(config)) return { ok: false, registered: false, reason: "pairing_changed" };
   latest.webPush = { ...(webPush || {}), subscription_registered: true };
   latest.pushPublicKey = String(result.publicKey || "");
   latest.pushSubscriptionEndpoint = endpoint;
@@ -2163,7 +2185,8 @@ async function heartbeatDevice(signal = undefined, configOverride = null, option
     pollRuntimeLiveness.lastHeartbeatError = "";
     const key = STORAGE_KEYS.CONFIG;
     const stored = await chrome.storage.local.get(key);
-    const latestConfig = stored?.[key] || config;
+    const latestConfig = stored?.[key];
+    if (pairedIssuer(latestConfig) !== pairedIssuer(config)) return { skipped: true, reason: "pairing_changed" };
     if (heartbeat?.server_capabilities) latestConfig.serverCapabilities = heartbeat.server_capabilities;
     if (heartbeat?.web_push) latestConfig.webPush = heartbeat.web_push;
     latestConfig.serverCapabilitiesAt = succeededAt;
@@ -2194,13 +2217,13 @@ async function heartbeatDevice(signal = undefined, configOverride = null, option
 
 async function heartbeatControlPlaneDevice() {
   const config = await getControlPlaneConfig();
-  if (!config?.deviceKey) return { ok: false, results: [], reason: "wordpress_not_paired" };
+  if (!config?.deviceKey) return { ok: false, results: [], reason: "not_paired" };
   try {
     const result = await heartbeatDevice(undefined, config, { skipPushEnsure: true });
     await ensureWordPressPushSubscription().catch(() => {});
     return { ok: Boolean(result?.ok), results: [result] };
   } catch (error) {
-    return { ok: false, results: [{ ok: false, hostType: "wordpress", error: serializeError(error) }] };
+    return { ok: false, results: [{ ok: false, hostType: pairedHostType(config), error: serializeError(error) }] };
   }
 }
 
@@ -2208,7 +2231,7 @@ async function resumeSavedTaskAfterWake() {
   const saved = await getActiveTask();
   if (taskAbortController) return { ok: true, resumed: false, blocked: true, reason: "task_already_executing" };
   if (!saved?.taskId) return { ok: true, resumed: false, reason: "no_saved_task" };
-  if (saved.remoteHostType && saved.remoteHostType !== "wordpress") return { ok: false, resumed: false, blocked: true, reason: "previous_task_issuer_requires_reconciliation" };
+  if (!matchesPairedIssuer(await getConfig(), saved)) return { ok: false, resumed: false, blocked: true, reason: "previous_task_issuer_requires_reconciliation" };
   const disposition = await recoverSavedTask();
   if (["preserve_cancel", "anti_crash_stopped", "lease_lost", "lookup_retry_deferred"].includes(String(disposition?.action || ""))) {
     return { ok: true, resumed: false, blocked: true, reason: disposition.action };
@@ -2242,6 +2265,7 @@ async function resumeSavedTaskAfterWake() {
     ...serverTask,
     lease_token: latest.leaseToken,
     remote_host_type: latest.remoteHostType || null,
+    remote_issuer: latest.remoteIssuer || null,
   };
   if (latest.crawlResumeAttempt) {
     const sameTask = serverTask?.task_uuid === latest.taskId &&
@@ -2270,8 +2294,8 @@ async function drainRemoteQueues(reason = "worker_wake", options = {}) {
     let continuationRequired = false;
     let globalBlocked = false;
     for (const config of configs) {
-      if (globalBlocked) break;
-      const hostType = "wordpress";
+      if (globalBlocked || pairingInProgress) break;
+      const hostType = pairedHostType(config);
       let claimed = 0;
       let completed = 0;
       let queueExhausted = false;
@@ -2281,13 +2305,12 @@ async function drainRemoteQueues(reason = "worker_wake", options = {}) {
         await ensureWordPressPushSubscription({ config, skipHeartbeat: true }).catch(() => {});
         for (let index = 0; index < MAX_WAKE_TASKS_PER_HOST; index += 1) {
           const activeBeforeClaim = await getActiveTask().catch(() => null);
-          if (!shouldClaimRemoteTask(activeBeforeClaim)) { globalBlocked = true; break; }
+          if (pairingInProgress || !shouldClaimRemoteTask(activeBeforeClaim)) { globalBlocked = true; break; }
           const payload = await apiWithConfig(config, "/tasks/next", { method: "GET", timeoutMs: 12_000 });
           if (!payload?.task) { queueExhausted = true; break; }
           claimed += 1;
-          const task = { ...payload.task, remote_host_type: hostType };
+          const task = bindTaskIssuer(payload.task, config);
           const state = resumableState(null, task);
-          state.remoteHostType = hostType;
           await saveActiveTask(state);
           await appendLog("wake.task_claimed", { reason, hostType, taskId: state.taskId }).catch(() => {});
           await executeTask(task);
@@ -2390,6 +2413,7 @@ async function stopPolling(reason = "runtime_stop", timeoutMs = 10_000) {
 }
 
 async function startPolling() {
+  if (pairingInProgress) return { ok: true, skipped: "pairing_in_progress" };
   if (!await hasBrowserWindows()) { clearResidentTabConsents(); return { ok: false, skipped: "browser_windows_closed", continuationRequired: false }; }
   if (pollLoopRunning) return;
   // Claim the one polling lane synchronously, before the first await. MV3 can
@@ -2432,9 +2456,8 @@ async function startPolling() {
         );
         markPollProgress();
         if (payload?.task) {
-          const task = { ...payload.task, remote_host_type: "wordpress" };
+          const task = bindTaskIssuer(payload.task, config);
           const claimedState = resumableState(null, task);
-          claimedState.remoteHostType = "wordpress";
           await saveActiveTask(claimedState);
           errorCount = 0;
           idleCount = 0;
@@ -2484,7 +2507,7 @@ async function startPolling() {
 async function recoverSavedTask() {
   const saved = await getActiveTask();
   if (!saved?.taskId) return { action: "none" };
-  if (saved.remoteHostType && saved.remoteHostType !== "wordpress") return { action: "preserve_cancel", reason: "previous_task_issuer_requires_reconciliation" };
+  if (!matchesPairedIssuer(await getConfig(), saved)) return { action: "preserve_cancel", reason: "previous_task_issuer_requires_reconciliation" };
   const disposition = recoveryDisposition(saved);
   if (disposition.action === "uncertain_side_effect") {
     const crawl = await readCrawlBoundary(saved);
@@ -12328,6 +12351,7 @@ async function storeScreenshotArtifact(image, state, preflight = null, options =
       body: {
         image: image.dataUrl,
         task_id: state?.taskId || "",
+        lease_token: state?.leaseToken || "",
         step_index: Number(state?.stepIndex || 0),
         capture_mode: image.captureMode || "",
         full_page: Boolean(image.fullPageRequested),
@@ -13215,12 +13239,17 @@ async function restoreDynamicMasks(tabId) {
 
 async function apiWithConfig(config, path, options = {}) {
   if (!config?.apiBase || !config?.deviceKey) throw new Error("Estensione non associata");
-  if (config.hostType && config.hostType !== "wordpress") throw codedError("task_issuer_unsupported", "Only the paired WordPress control plane is supported.");
+  const hostType = pairedHostType(config);
+  if (!["wordpress", "rpconnector"].includes(hostType)) throw codedError("task_issuer_unsupported", "Tipo di gateway associato non supportato.");
   const siteOrigin = normalizeSiteUrl(config.siteUrl || config.apiBase);
   const apiBase = new URL(String(config.apiBase));
   if (apiBase.origin !== new URL(siteOrigin).origin) throw codedError("api_origin_mismatch", "L'endpoint API memorizzato non appartiene all'origine associata.");
   normalizeSiteUrl(apiBase.origin);
-  const requestUrl = composeWordPressRestUrl(apiBase.href, path);
+  if (hostType === "rpconnector" && config.canonicalUrl !== apiBase.href) {
+    throw codedError("api_endpoint_mismatch", "Il gateway non corrisponde all’endpoint associato.");
+  }
+  const requestUrl = hostType === "rpconnector" ? composeStandaloneGatewayUrl(apiBase.href, path)
+    : composeWordPressRestUrl(apiBase.href, path);
   if (requestUrl.origin !== apiBase.origin) throw codedError("api_request_origin_mismatch", "La richiesta API tentava di uscire dall'origine associata.");
   const timeoutMs = Math.max(1_000, Math.min(120_000, Number(options.timeoutMs || API_DEFAULT_TIMEOUT_MS)));
   const controller = new AbortController();
@@ -13298,10 +13327,12 @@ async function manualCleanupRuntime() {
 }
 
 async function statusPayload() {
-  const [wordpress, active, logs, agentWindowId, tabs, pollRecoveryRow] = await Promise.all([
+  const [stored, active, logs, agentWindowId, tabs, pollRecoveryRow] = await Promise.all([
     getConfig(), getActiveTask(), getLogs(), getAgentWindowId(), listOwnedTabs(), chrome.storage.local.get(STORAGE_KEYS.POLL_RECOVERY).catch(() => ({}))
   ]);
-  const config = wordpress?.deviceKey ? wordpress : null;
+  const config = stored?.deviceKey ? stored : null;
+  const hostType = pairedHostType(config);
+  const wordpress = hostType === "wordpress" ? config : null;
   const completeRegistryStatus = globalThis.__RPSUITE_COMPLETE_RUNTIME_REGISTRY__?.status
     ? await globalThis.__RPSUITE_COMPLETE_RUNTIME_REGISTRY__.status().catch((error) => ({ loaded:false, inventory_complete:false, degraded:true, error:String(error?.message||error) }))
     : { loaded:false, inventory_complete:false, degraded:true, error:'registry_reader_unavailable' };
@@ -13323,9 +13354,11 @@ async function statusPayload() {
   return {
     paired: Boolean(config?.deviceKey),
     wordpressPaired: Boolean(wordpress?.deviceKey),
-    activeRemoteHost: active?.remoteHostType || (config ? "wordpress" : null),
+    activeRemoteHost: active?.remoteHostType || (config ? hostType : null),
+    rpConnectorPaired: Boolean(config && hostType === "rpconnector"),
     wordpressDeviceId: wordpress?.deviceId || null,
-    controlPlane: { mode: 'wordpress_root_identity', taskIssuer: 'wordpress', executionPlane: 'browser_extension', registry: completeRegistryStatus },
+    controlPlane: { mode: hostType === "rpconnector" ? "standalone_rpconnector" : "wordpress_root_identity",
+      taskIssuer: config ? hostType : null, executionPlane: "browser_extension", registry: completeRegistryStatus },
     browserEngines: {
       resident_cdp: {
         available: true,
@@ -13341,7 +13374,7 @@ async function statusPayload() {
     serverCapabilities: config?.serverCapabilities || null,
     localStudioVersion: BROWSER_STUDIO_VERSION,
     localStandaloneMode: true,
-    siteUrl: config?.siteUrl || null,
+    siteUrl: hostType === "rpconnector" ? config?.canonicalUrl || null : config?.siteUrl || null,
     active: safeActive,
     pollLoopRunning,
     connectionState: liveness.connectionState,
@@ -13376,6 +13409,7 @@ async function statusPayload() {
 }
 
 async function markAuthExpiredForConfig(config, message) {
+  if (config && pairedIssuer(await getConfig()) !== pairedIssuer(config)) return;
   requestPollingStop("auth_expired");
   if (config) {
     const next = { ...config, authExpired: true, lastAuthError: String(message || "Chiave dispositivo non valida") };
@@ -13392,21 +13426,41 @@ async function markAuthExpired(message) {
 async function getConfig() {
   return (await chrome.storage.local.get(STORAGE_KEYS.CONFIG))[STORAGE_KEYS.CONFIG] || null;
 }
+function pairedHostType(config) {
+  return String(config?.hostType || "wordpress");
+}
+
+function pairedIssuer(config) {
+  return config?.deviceKey ? JSON.stringify([pairedHostType(config), config.apiBase, config.deviceId]) : "";
+}
+
+function matchesPairedIssuer(config, state) {
+  const hostType = pairedHostType(config);
+  const issuer = pairedIssuer(config);
+  if (!issuer || (state?.remoteHostType || "wordpress") !== hostType) return false;
+  return state?.remoteIssuer ? state.remoteIssuer === issuer : hostType === "wordpress";
+}
+
+function bindTaskIssuer(task, config) {
+  return { ...task, remote_host_type: pairedHostType(config), remote_issuer: pairedIssuer(config) };
+}
+
 async function getControlPlaneConfig() {
   return await getConfig();
 }
 async function getActiveRemoteConfig() {
   const stored = await chrome.storage.local.get([STORAGE_KEYS.CONFIG, STORAGE_KEYS.ACTIVE]);
-  const wordpress = stored[STORAGE_KEYS.CONFIG] || null;
+  const config = stored[STORAGE_KEYS.CONFIG] || null;
   const active = stored[STORAGE_KEYS.ACTIVE] || null;
   // Do not reassign the lease of an interrupted task from a different issuer.
-  if (active?.remoteHostType && active.remoteHostType !== "wordpress") return null;
-  return wordpress?.deviceKey && (!wordpress.hostType || wordpress.hostType === "wordpress") ? wordpress : null;
+  if (active?.taskId && !matchesPairedIssuer(config, active)) return null;
+  return config?.deviceKey && ["wordpress", "rpconnector"].includes(pairedHostType(config)) ? config : null;
 }
 
-async function getOrderedRemoteConfigs() {
-  const wordpress = await getControlPlaneConfig();
-  return wordpress?.deviceKey && !wordpress?.authExpired ? [wordpress] : [];
+async function getOrderedRemoteConfigs(options = {}) {
+  const config = await getControlPlaneConfig();
+  if (options.wordpressOnly && pairedHostType(config) !== "wordpress") return [];
+  return config?.deviceKey && !config?.authExpired ? [config] : [];
 }
 async function queueTerminalDelivery(state, kind, payload = {}) {
   const taskId = String(state?.taskId || state?.task_id || state?.task_uuid || "");
@@ -13418,13 +13472,15 @@ async function queueTerminalDelivery(state, kind, payload = {}) {
   const row = await chrome.storage.local.get(STORAGE_KEYS.TERMINAL_OUTBOX);
   const current = Array.isArray(row?.[STORAGE_KEYS.TERMINAL_OUTBOX]) ? row[STORAGE_KEYS.TERMINAL_OUTBOX] : [];
   const originHostType = String(state?.remoteHostType || state?.remote_host_type || "wordpress");
+  const remoteIssuer = String(state?.remoteIssuer || "");
   const entry = {
-    deliveryId: `${originHostType}:${taskId}`,
+    deliveryId: remoteIssuer ? JSON.stringify([remoteIssuer, taskId]) : `${originHostType}:${taskId}`,
     taskId,
     leaseToken,
     kind: terminalKind,
     payload: payload && typeof payload === "object" ? payload : {},
     remoteHostType: originHostType,
+    remoteIssuer: remoteIssuer || null,
     queuedAt: Date.now(),
     attempts: 0,
   };
@@ -13436,19 +13492,14 @@ async function queueTerminalDelivery(state, kind, payload = {}) {
   return entry;
 }
 
-async function terminalDeliveryConfig(hostType = "") {
-  if (hostType && hostType !== "wordpress") return null;
-  return getConfig();
-}
-
 async function deliverTerminalEntry(entry) {
   const originHostType = String(entry?.remoteHostType || "wordpress");
-  const config = await terminalDeliveryConfig(originHostType);
+  const config = await getConfig();
   const kind = String(entry?.kind || "");
   const body = kind === "complete"
     ? { lease_token: String(entry.leaseToken || ""), result: entry.payload || {} }
     : { lease_token: String(entry.leaseToken || ""), error: entry.payload || {} };
-  if (!config?.apiBase || !config?.deviceKey || config?.authExpired) {
+  if (!config?.apiBase || config?.authExpired || !matchesPairedIssuer(config, entry)) {
     throw codedError("TERMINAL_CONTROL_PLANE_UNAVAILABLE", "The task issuer is unavailable; terminal receipt remains in the durable outbox.", { originHostType });
   }
   return await apiWithConfig(config, `/tasks/${String(entry.taskId || "")}/${kind}`, { method: "POST", body, timeoutMs: 10_000 });
@@ -13468,7 +13519,6 @@ async function flushTerminalOutbox({ onlyTaskId = "", onlyDeliveryId = "" } = {}
       const entryDeliveryId = String(entry?.deliveryId || `${entry?.remoteHostType || ""}:${entry?.taskId || ""}`);
       if (onlyDeliveryId && entryDeliveryId !== String(onlyDeliveryId)) { retained.push(entry); continue; }
       if (!onlyDeliveryId && onlyTaskId && String(entry?.taskId || "") !== String(onlyTaskId)) { retained.push(entry); continue; }
-      if (entry?.remoteHostType && entry.remoteHostType !== "wordpress") { retained.push(entry); continue; }
       try {
         await deliverTerminalEntry(entry);
         deliveredTaskIds.push(String(entry.taskId || ""));

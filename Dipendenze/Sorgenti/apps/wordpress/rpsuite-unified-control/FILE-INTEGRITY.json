@@ -1,7 +1,7 @@
 {
   "algorithm": "SHA-256",
   "component": "control",
-  "file_count": 2197,
+  "file_count": 2202,
   "files": [
     {
       "path": ".htaccess",
@@ -10970,8 +10970,8 @@
     },
     {
       "path": "standalone-gateway/index.php",
-      "bytes": 156560,
-      "sha256": "eca8473b80046353788133726ab8be50ba25f8cee45048937d2b8399a53756a8"
+      "bytes": 159710,
+      "sha256": "9bdd7426084052a8d15ff094011313b2c464dc73bf41eeb1f5f71ecd5908abc2"
     },
     {
       "path": "standalone-gateway/mcp-http.php",
@@ -10979,9 +10979,34 @@
       "sha256": "b24fe0a46ea7f353b0c18ca21bb22738179462502d8e2f9eb9af0afe6ab98d49"
     },
     {
+      "path": "standalone-gateway/provision-resident-gateway.php",
+      "bytes": 10416,
+      "sha256": "364769dbc4ea90379dcb37240147a8c6fb7f62fc840f17ebe53df3dd97a803a7"
+    },
+    {
       "path": "standalone-gateway/public-tools.json",
       "bytes": 83224,
       "sha256": "e21f2d35bb33dc919eeec678f88d51958b660c302716683501b6ab5b7c5656d0"
+    },
+    {
+      "path": "standalone-gateway/resident-browser-broker.php",
+      "bytes": 24352,
+      "sha256": "13f2ad0ed62acfe6882f3f3bd31c3554636714751025c0f7d922919c86edd30c"
+    },
+    {
+      "path": "standalone-gateway/resident-browser-evidence.php",
+      "bytes": 6899,
+      "sha256": "ee24a5f89588165e5fe57c7232d9fa455ac3c9d60d429739995504f7e2dc9699"
+    },
+    {
+      "path": "standalone-gateway/resident-browser-http.php",
+      "bytes": 10876,
+      "sha256": "f1fc0663dbb8706a10ec5f499b6ea855ef992d37428ad93ce06ad110247c6c95"
+    },
+    {
+      "path": "standalone-gateway/resident-gateway-auth.php",
+      "bytes": 6632,
+      "sha256": "4ff1e6e9537f26702f5f4448bc4aaf73e8f0bbe136f47e8dfc03d8a32d03faec"
     },
     {
       "path": "uninstall.php",
@@ -10998,7 +11023,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "0f3622ccae50a7f453f22b1652229e7e3aa860d8f5952c541c5dcb7257ed4702",
+  "tree_digest": "66bc91815535397f580a8906fac906404f69d4eac622f47b6c6ddad64c2138c8",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.66",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

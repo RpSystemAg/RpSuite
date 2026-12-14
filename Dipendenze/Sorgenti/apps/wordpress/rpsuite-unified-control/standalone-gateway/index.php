@@ -20,19 +20,22 @@ const RPSG_MAX_STATE_BYTES = 1048576;
 const RPSG_MAX_OPERATIONAL_SCALAR_BYTES = 65536;
 
 require_once __DIR__ . '/mcp-http.php';
+require_once __DIR__ . '/resident-gateway-auth.php';
+require_once __DIR__ . '/resident-browser-http.php';
 
 if (defined('RPSG_TEST_LIBRARY') && RPSG_TEST_LIBRARY) { return; }
 
 require_once __DIR__ . DIRECTORY_SEPARATOR . 'gateway-job-receipts.php';
 require_once __DIR__ . DIRECTORY_SEPARATOR . 'gateway-capacity-recovery.php';
 $__rpsuite_compactor = __DIR__ . DIRECTORY_SEPARATOR . 'gateway-compactor.php';
-if (is_file($__rpsuite_compactor)) {
+if (!rpsg_resident_mode() && is_file($__rpsuite_compactor)) {
     require_once $__rpsuite_compactor;
     if (function_exists('rpsg_gateway_compact_once')) { try { rpsg_gateway_compact_once(); } catch (Throwable $e) { /* fail-open */ } }
 }
 unset($__rpsuite_compactor);
 
 function rpsg_state_dir(): string {
+    if (rpsg_resident_mode()) return rpsg_resident_state_dir();
     $wp_content = dirname(__DIR__, 3);
     $current = $wp_content . DIRECTORY_SEPARATOR . 'prstudio-unified-private';
     $legacy = $wp_content . DIRECTORY_SEPARATOR . 'rpsuite-private';
@@ -601,7 +604,7 @@ function rpsg_token_endpoint(array $state): never {
     if ($grant === 'refresh_token') {
         $refresh = (string)($p['refresh_token'] ?? '');
         $renewed = rpsg_rotate_refresh_local($refresh, $clientId, (string)($p['resource'] ?? ''));
-        if (($renewed['error'] ?? '') === 'not_found') { $renewed = rpsg_refresh_via_wordpress($state, $p); }
+        if (($renewed['error'] ?? '') === 'not_found' && !rpsg_resident_mode()) { $renewed = rpsg_refresh_via_wordpress($state, $p); }
         if (!empty($renewed['ok']) && is_array($renewed['response'] ?? null)) { rpsg_json($renewed['response']); }
         $error = (string)($renewed['error'] ?? 'invalid_grant');
         $message = (string)($renewed['message'] ?? 'Refresh token non valido.');
@@ -1013,6 +1016,18 @@ function rpsg_internal_headers(array $state, string $body, string $protocol, str
 }
 
 function rpsg_proxy(array $state, string $body, string $protocol, ?string $bearer = null, string $ownerBinding = ''): array {
+    if (rpsg_resident_mode()) {
+        $url=trim((string)getenv('RPSUITE_WORDPRESS_MCP_URL'));
+        $secret=trim((string)getenv('RPSUITE_WORDPRESS_BRIDGE_SECRET'));
+        $target=parse_url($url);
+        if (!is_array($target)||($target['scheme']??'')!=='https'||empty($target['host'])
+            ||isset($target['user'])||isset($target['pass'])||isset($target['fragment'])
+            ||!preg_match('/^[a-f0-9]{64}$/D',$secret)) {
+            return ['ok'=>false,'status'=>503,'error'=>'wordpress_integration_not_configured','body'=>''];
+        }
+        $state['legacy_mcp_url']=$url;
+        $state['secret']=$secret;
+    }
     $headers = $bearer !== null
         ? array_merge(['Content-Type: application/json', 'Accept: application/json, text/event-stream', 'MCP-Protocol-Version: ' . $protocol, 'Authorization: Bearer ' . $bearer], rpsg_routing_headers($body, $protocol))
         : rpsg_internal_headers($state, $body, $protocol, $ownerBinding);
@@ -1057,7 +1072,7 @@ function rpsg_authenticate(array $state, bool $write = false): string {
         rpsg_json(['error' => 'invalid_token', 'error_description' => 'Bearer token richiesto.'], 401, ['WWW-Authenticate' => 'Bearer resource_metadata="' . $meta . '"']);
     }
     $decision = rpsg_token_access($token, $write);
-    if (in_array($decision['status'], ['unknown_token','legacy_probe_required'], true)) {
+    if (!rpsg_resident_mode() && in_array($decision['status'], ['unknown_token','legacy_probe_required'], true)) {
         $decision = rpsg_learn_legacy_token($state, $token, $write);
     }
     $status = $decision['status'];
@@ -2020,6 +2035,9 @@ function rpsg_handle_mcp(array $state): never {
     $preArgs=(array)($preParams['arguments']??[]);
     $definition=$preTool !== '' ? rpsg_tool_definition($preTool) : [];
     $requiresWrite=$method==='tasks/cancel'||($method==='tools/call'&&rpsg_public_call_requires_write($preTool,$preArgs,$definition));
+    $residentRoute=rpsg_resident_mode()&&$method==='tools/call'&&$definition
+        ? rpsg_browser_mcp_route($preTool,$preArgs) : null;
+    if ($residentRoute!==null) $requiresWrite=$residentRoute[1];
     $clientId = rpsg_authenticate($state, $requiresWrite);
     header('MCP-Protocol-Version: ' . $protocol);
     if ($requestedProtocol !== '' && !in_array($requestedProtocol, $supported, true)) { rpsg_json(rpsg_rpc_error($id, -32022, 'Unsupported protocol version', ['supported' => $supported, 'requested' => $requestedProtocol]), 400); }
@@ -2029,6 +2047,20 @@ function rpsg_handle_mcp(array $state): never {
     }
     $modernError = rpsg_validate_modern_request($payload, $protocol);
     if (is_array($modernError)) { rpsg_json($modernError, 400); }
+    if ($residentRoute!==null) {
+        try {
+            rpsg_json(rpsg_rpc_result($id,rpsg_browser_mcp_result($state,$clientId,$preTool,$preArgs,$residentRoute)));
+        } catch (RpsgResidentBrowserError $error) {
+            rpsg_json(rpsg_rpc_result($id,rpsg_tool_result(['ok'=>false,'terminal'=>true,'status'=>'rejected',
+                'error'=>['code'=>$error->errorCode,'message'=>$error->getMessage()]],true)));
+        }
+    }
+    if (rpsg_resident_mode()&&$method==='resources/read'&&is_string($preParams['uri']??null)
+        &&preg_match('#^rpsuite://resident-evidence/([a-f0-9]{32})$#D',$preParams['uri'],$matched)) {
+        $evidence=rpsg_browser_read_evidence($matched[1],rpsg_hash($state,'resident-browser-owner:'.$clientId));
+        if (!$evidence) rpsg_json(rpsg_rpc_error($id,-32002,'Browser evidence expired or unavailable.'),404);
+        rpsg_json(rpsg_rpc_result($id,['contents'=>[['uri'=>$preParams['uri'],'mimeType'=>$evidence['mime_type'],'blob'=>$evidence['data']]]]));
+    }
     $requestMeta = is_array($preParams['_meta'] ?? null) ? $preParams['_meta'] : [];
     $clientCapabilities = is_array($requestMeta['io.modelcontextprotocol/clientCapabilities'] ?? null) ? $requestMeta['io.modelcontextprotocol/clientCapabilities'] : [];
     $extensions = is_array($clientCapabilities['extensions'] ?? null) ? $clientCapabilities['extensions'] : [];
@@ -2037,7 +2069,7 @@ function rpsg_handle_mcp(array $state): never {
         rpsg_json(rpsg_rpc_result($id, [
             'supportedVersions' => $supported,
             'capabilities' => ['tools' => ['listChanged' => false], 'resources'=>['listChanged'=>false], 'prompts'=>['listChanged'=>false], 'extensions' => ['io.modelcontextprotocol/tasks' => new stdClass()]],
-            'instructions' => PRSTUDIO_UC_MCP_HTTP::ORCHESTRATION . 'ChatGPT selects structured operations and owns sequencing and independent readback. Run through prstudio_command. Preserve every requested workstream and route it to the WordPress or Browser peer. Retain original execution identities across polling and recover effects before retrying.',
+            'instructions' => (rpsg_resident_mode()?rpsg_browser_resident_instructions():PRSTUDIO_UC_MCP_HTTP::ORCHESTRATION) . 'ChatGPT selects structured operations and owns sequencing and independent readback. Run through prstudio_command. Retain original execution identities across polling and recover effects before retrying.',
             'ttlMs' => 300000, 'cacheScope' => 'private',
         ]));
     }
@@ -2066,7 +2098,7 @@ function rpsg_handle_mcp(array $state): never {
     }
     if ($method === 'initialize') {
         if ($protocol === '2026-07-28') { rpsg_json(rpsg_rpc_error($id, -32601, 'initialize is not part of MCP 2026-07-28; use server/discover or call tools directly.'), 404); }
-        rpsg_json(rpsg_rpc_result($id, ['protocolVersion' => $protocol, 'capabilities' => ['tools' => ['listChanged' => false], 'resources'=>['listChanged'=>false], 'prompts'=>['listChanged'=>false]], 'serverInfo' => ['name' => 'RpSuite Standalone Gateway', 'version' => RPSG_VERSION], 'instructions' => PRSTUDIO_UC_MCP_HTTP::ORCHESTRATION . 'Use WordPress for backend operations and the authorized extension for browser work. Retain original execution identities across polling and recover effects before retrying.']));
+        rpsg_json(rpsg_rpc_result($id, ['protocolVersion' => $protocol, 'capabilities' => ['tools' => ['listChanged' => false], 'resources'=>['listChanged'=>false], 'prompts'=>['listChanged'=>false]], 'serverInfo' => ['name' => 'RpSuite Standalone Gateway', 'version' => RPSG_VERSION], 'instructions' => (rpsg_resident_mode()?rpsg_browser_resident_instructions():PRSTUDIO_UC_MCP_HTTP::ORCHESTRATION) . 'Retain original execution identities across polling and recover effects before retrying.']));
     }
     if ($method === 'notifications/initialized') { http_response_code(202); exit; }
     if ($method === 'prompts/list') {
@@ -2085,7 +2117,7 @@ function rpsg_handle_mcp(array $state): never {
         rpsg_json(isset($resource['error']) ? $resource : rpsg_rpc_result($id, $resource['result']));
     }
     if ($method === 'tools/list') {
-        $listed=rpsg_proxy_lifecycle_to_wordpress($state,$raw,$protocol,$clientId);
+        $listed=rpsg_resident_mode()?[]:rpsg_proxy_lifecycle_to_wordpress($state,$raw,$protocol,$clientId);
         $cacheHints = $protocol === '2026-07-28' ? ['ttlMs'=>0, 'cacheScope'=>'private'] : [];
         if(!empty($listed['handled'])) {
             $wire = rpsg_decode_wire_response((string)$listed['upstream']['body']);
@@ -2264,7 +2296,23 @@ function rpsg_handle_mcp(array $state): never {
 }
 
 $state = rpsg_state();
-if (!$state) { rpsg_fail('gateway_not_provisioned', 'RpSuite Gateway non inizializzato. Attiva/aggiorna una volta il plugin WordPress.', 503); }
+if (!$state) { rpsg_fail('gateway_not_provisioned', 'Initialize the RpConnector gateway before connecting a client.', 503); }
+if (rpsg_resident_mode()) {
+    $publicUrl=parse_url(rpsg_self_url($state));
+    $testLoopback=getenv('RPSUITE_GATEWAY_TEST_LOOPBACK')==='1'
+        &&($publicUrl['scheme']??'')==='http'&&($publicUrl['host']??'')==='127.0.0.1';
+    if (($state['gateway_mode']??null)!=='resident'||(($publicUrl['scheme']??'')!=='https'&&!$testLoopback)) {
+        rpsg_fail('resident_gateway_configuration_invalid','Require a provisioned HTTPS RpConnector gateway.',503);
+    }
+    if (isset($_GET['browser'])) {
+        if (!is_string($_GET['browser'])) rpsg_fail('browser_route_missing','Unsupported browser device route.',404);
+        rpsg_browser_device_request($state,$_GET['browser']);
+    }
+    if (($_GET['oauth']??null)==='authorize') rpsg_resident_authorize($state);
+    $metadataPath = parse_url((string)($_SERVER['REQUEST_URI']??''),PHP_URL_PATH);
+    if ($metadataPath==='/.well-known/oauth-authorization-server') rpsg_metadata($state,'authorization');
+    if ($metadataPath==='/.well-known/oauth-protected-resource') rpsg_metadata($state,'protected');
+}
 if (trim((string)($_GET['worker'] ?? '')) !== '') { rpsg_handle_worker($state); }
 // Reject forged Origin on every HTTP verb, including early OPTIONS preflight.
 // A 204 without CORS headers is browser-blocked but still an incorrect API verdict.
