@@ -1,12 +1,18 @@
-# RpSuite — installazione browser e WordPress
+# RpSuite — installazione di RpConnector e dell’estensione
 
-> Migrazione in corso: viene rimosso esclusivamente il runtime nativo PC. I componenti obbligatori sono stati ripristinati nelle posizioni canoniche: RpConnector-ChatGPT.zip, RpSuite-WordPress.zip, BrowserExtension, ZIP Chrome portatile e ZIP Chrome Web Store. Gli archivi WordPress e Chrome sono ricostruiti dai sorgenti correnti e verificati byte per byte, ma NON sono una release certificata: l'audit ha ancora rilevato rispettivamente 2226 e 306 occorrenze del runtime ritirato. Stato del sistema completo: BLOCKED. Non installare o aggiornare con queste build finché audit, sicurezza e QA non risultano superati.
+> Per un aggiornamento verifica provenienza, SHA-256 e ricevute QA del ramo ufficiale. L’attestazione della sorgente identifica il contenuto dei pacchetti e il gate di rilascio conferma quando sono qualificati per l’installazione.
 
-## Architettura prevista
+## Gateway RpConnector autonomo
 
-ChatGPT si collega al gateway HTTPS WordPress mediante OAuth. L'estensione Chrome si associa direttamente allo stesso WordPress mediante URL e codice di pairing. Le operazioni browser sono eseguite nelle schede autorizzate dell'estensione; quelle WordPress dal plugin. Non è previsto alcun programma, servizio o runtime nativo sul PC.
+ChatGPT si collega via OAuth al gateway HTTPS RpConnector. L’estensione Chrome o Edge si associa allo stesso gateway. Il gateway autonomo gestisce coda, risultati e artefatti browser. Per mantenere accesso al browser anche durante un guasto dell’hosting WordPress, usa un host indipendente dal sito.
 
-## Procedura dopo il collaudo della nuova build
+1. Pubblica i file del gateway autonomo sull’host PHP con HTTPS. Usa una cartella privata distinta dalla radice web e imposta `RPSUITE_GATEWAY_STATE_DIR` con il suo percorso assoluto sia per il server sia per la CLI.
+2. Esegui `php provision-resident-gateway.php init --public-url=https://gateway.example/index.php --document-root=/percorso/pubblico`. Instrada `/.well-known/oauth-authorization-server` e `/.well-known/oauth-protected-resource` allo stesso `index.php`, preservando il percorso originale.
+3. Esegui `php provision-resident-gateway.php approval --document-root=/percorso/pubblico` prima del consenso OAuth in ChatGPT. Imposta come server MCP lo stesso URL HTTPS e usa il codice monouso nella pagina di autorizzazione.
+4. In ChatGPT chiama `prstudio_command(operation="browser.pairing.create")`. Incolla nell’estensione l’endpoint e il codice restituiti, poi usa `browser.devices` e il `device_id` per indirizzare i job browser. Segui sempre il `job_id` originale fino all’esito.
+5. Se serve anche WordPress, configura sul gateway `RPSUITE_WORDPRESS_MCP_URL` con l’endpoint MCP HTTPS del sito e `RPSUITE_WORDPRESS_BRIDGE_SECRET` con la chiave di firma del gateway installato sul sito. La separazione delle credenziali mantiene indipendente OAuth di RpConnector. La modalità precedente di pairing WordPress resta descritta qui sotto.
+
+## Connessioni WordPress precedenti
 
 1. Scarica i pacchetti dal ramo ufficiale `RpConnectorSystem` e verifica gli SHA-256 e le ricevute QA del commit.
 2. Esegui backup e verifica dei job attivi prima di aggiornare WordPress. Installa `RpSuite-WordPress.zip` da Plugin → Aggiungi plugin → Carica plugin.

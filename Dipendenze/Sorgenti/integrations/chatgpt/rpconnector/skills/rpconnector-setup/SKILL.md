@@ -1,9 +1,15 @@
 ---
 name: rpconnector-setup
-description: Collega RpConnector al proprio WordPress e verifica l’accesso agli strumenti da una nuova chat web.
+description: Collega ChatGPT e l’estensione al gateway autonomo di RpConnector oppure a una precedente installazione WordPress.
 ---
 
-# Prima connessione a WordPress
+# Prima connessione a RpConnector
+
+Per una nuova installazione, connetti ChatGPT al gateway HTTPS autonomo di RpConnector e completa il consenso OAuth con il codice temporaneo dell’amministratore del gateway. In ChatGPT chiama `prstudio_command` con `operation="browser.pairing.create"`. Inserisci nell’estensione l’endpoint HTTPS e il codice restituiti. Genera un codice per il browser che userai con questa identità OAuth.
+
+Chiama `prstudio_command(operation="browser.devices",read_only=true)` per ottenere il dispositivo associato e le operazioni disponibili. Usa `browser_open` con `args.device_id`, `args.url` e una `idempotency_key` stabile. Segui il `job_id` con `prstudio_job`. Conserva `device_id` e `tab_id` per catture e azioni successive. Per `browser_screenshot` verifica il blocco immagine nel risultato del job originale.
+
+## Connessioni WordPress esistenti
 
 Se `prstudio_health` è disponibile, chiamalo con `detail: compact` e riporta il risultato effettivo. Un'istruzione caricata insieme al plugin non dimostra che il server MCP sia installato o connesso.
 

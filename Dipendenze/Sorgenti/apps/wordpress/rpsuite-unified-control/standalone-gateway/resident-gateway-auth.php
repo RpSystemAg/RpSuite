@@ -107,6 +107,6 @@ function rpsg_resident_authorize(array $state): never {
     if ($request['state']!=='') $response['state']=$request['state'];
     header('Cache-Control: no-store');
     header('Referrer-Policy: no-referrer');
-    header('Location: '.$redirect.(str_contains($redirect,'?')?'&':'?').http_build_query($response,'','&',PHP_QUERY_RFC3986),303);
+    header('Location: '.$redirect.(str_contains($redirect,'?')?'&':'?').http_build_query($response,'','&',PHP_QUERY_RFC3986),true,303);
     exit;
 }

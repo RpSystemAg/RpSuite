@@ -2,13 +2,13 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "rpconnector",
   "version": "1.0.10",
-  "description": "Collega WordPress, WooCommerce e l’estensione RpSuite Browser tramite il gateway MCP OAuth.",
+  "description": "Collega ChatGPT e l’estensione RpSuite Browser tramite il gateway MCP OAuth di RpConnector. Integra WordPress e WooCommerce quando configurati.",
   "extensions": {
     "com.openai": {
       "interface": {
         "displayName": "RpConnector",
-        "shortDescription": "Operazioni WordPress via MCP",
-        "longDescription": "Collega WordPress, WooCommerce e l’estensione RpSuite Browser tramite il gateway MCP OAuth.",
+        "shortDescription": "Controllo browser e integrazioni via MCP",
+        "longDescription": "Collega ChatGPT e l’estensione RpSuite Browser tramite il gateway MCP OAuth di RpConnector. Integra WordPress e WooCommerce quando configurati.",
         "category": "Business & Operations",
         "websiteURL": "https://github.com/RpSystemAg/RpSuite",
         "supportURL": "https://github.com/RpSystemAg/RpSuite/issues",

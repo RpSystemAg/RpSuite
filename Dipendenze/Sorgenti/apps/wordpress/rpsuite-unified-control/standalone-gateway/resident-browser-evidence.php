@@ -39,10 +39,8 @@ function rpsg_browser_store_evidence(RpsgResidentBrowserBroker $broker,string $d
             throw new RpsgResidentBrowserError('browser_evidence_format',400,'The screenshot format or dimensions are invalid.');
         }
         $dimensions=['width'=>$imageInfo[0],'height'=>$imageInfo[1]];
-    } elseif ($mime!=='application/pdf'||!str_starts_with($raw,'%PDF-')
-        ||!preg_match('/%%EOF[\x09\x0a\x0c\x0d\x20]*$/D',substr($raw,-128))
-        ||!is_string($body['sha256']??null)||!hash_equals($sha,$body['sha256'])) {
-        throw new RpsgResidentBrowserError('browser_evidence_integrity',409,'Expected a complete PDF and its exact digest.');
+    } elseif (!is_string($body['sha256']??null)||!hash_equals($sha,$body['sha256'])||!rpsg_browser_validate_binary($mime,$raw)) {
+        throw new RpsgResidentBrowserError('browser_evidence_integrity',409,'The binary evidence format or digest did not validate.');
     }
     $dir=rpsg_browser_evidence_dir();
     $lockPath=$dir.'/store.lock';
@@ -79,6 +77,36 @@ function rpsg_browser_store_evidence(RpsgResidentBrowserBroker $broker,string $d
     }
 }
 
+function rpsg_browser_validate_binary($mime,string $raw): bool {
+    if ($mime==='application/pdf') {
+        return str_starts_with($raw,'%PDF-') && preg_match('/%%EOF[\x09\x0a\x0c\x0d\x20]*$/D',substr($raw,-128))===1;
+    }
+    if ($mime==='video/webm') {
+        return str_starts_with($raw,"\x1a\x45\xdf\xa3") && str_contains(substr($raw,0,256),'webm') && str_contains(substr($raw,0,1024),'V_VP8');
+    }
+    if ($mime!=='application/json') return false;
+    $trace=json_decode($raw,true,32);
+    if (!is_array($trace)||($trace['redacted']??false)!==true||!is_array($trace['traceEvents']??null)
+        ||count($trace['traceEvents'])>10000||!is_int($trace['sourceEventCount']??null)
+        ||$trace['sourceEventCount']<count($trace['traceEvents'])
+        ||array_diff(array_keys($trace),['redacted','traceEvents','sourceEventCount'])) return false;
+    $names=['Layout','UpdateLayoutTree','Paint','PrePaint','CompositeLayers','RasterTask','RunTask','FunctionCall','EvaluateScript',
+        'EventDispatch','TimerFire','AnimationFrame','FireAnimationFrame','MinorGC','MajorGC','ParseHTML','Commit','BeginFrame',
+        'DrawFrame','ResourceSendRequest','ResourceReceiveResponse','ResourceFinish','redacted'];
+    $categories=['devtools.timeline','disabled-by-default-devtools.timeline','v8.execute','blink.user_timing','toplevel','cc','blink',''];
+    foreach ($trace['traceEvents'] as $row) {
+        if (!is_array($row)||array_diff(array_keys($row),['name','cat','ph','ts','dur','pid','tid'])
+            ||!in_array($row['name']??null,$names,true)||!is_string($row['cat']??null)||array_diff(explode(',',$row['cat']),$categories)
+            ||!is_string($row['ph']??null)||!preg_match('/^[BEbensXICR]$/D',$row['ph'])
+            ||!is_int($row['pid']??null)||!is_int($row['tid']??null)) return false;
+        foreach (array_intersect_key($row,['ts'=>1,'dur'=>1]) as $number) {
+            if ((!is_int($number)&&!is_float($number))||!is_finite((float)$number)) return false;
+        }
+        if (!isset($row['ts'])||($row['dur']??0)<0) return false;
+    }
+    return true;
+}
+
 function rpsg_browser_read_evidence(string $id,string $owner,?string $task=null): ?array {
     if (!preg_match('/^[a-f0-9]{32}$/D',$id)) return null;
     $path=rpsg_browser_evidence_dir().'/'.$id.'.json';
@@ -100,7 +128,7 @@ function rpsg_browser_job_result(array $job,string $owner): array {
     $job['provider']='rpconnector_browser';
     if (!$job['terminal']) $job['next_action']=['tool'=>'prstudio_job','arguments'=>['job_id'=>$job['job_id']]];
     $result=(array)($job['result']??[]);
-    $artifact=$result['artifact']??$result['pdfArtifact']??null;
+    $artifact=$result['artifact']??$result['pdfArtifact']??$result['recordingArtifact']??$result['traceArtifact']??null;
     $evidence=null;
     if (is_array($artifact)&&is_string($artifact['artifact_id']??null)) {
         $evidence=rpsg_browser_read_evidence($artifact['artifact_id'],$owner,$task);

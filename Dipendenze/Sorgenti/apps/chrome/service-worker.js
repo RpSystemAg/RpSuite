@@ -1981,6 +1981,7 @@ function capabilities(serverCapabilities = null) {
     component: "browser_agent",
     deviceRole: "browser_executor",
     browserTaskExecutor: true,
+    browserFamily: /\bEdg\//u.test(navigator.userAgent) ? "edge" : "chrome",
     rpBrowserExtension: true,
     componentVersion: SUITE_VERSION,
     suiteVersion: SUITE_VERSION,

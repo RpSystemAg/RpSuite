@@ -73,6 +73,11 @@ function rpsg_browser_operations(): array {
         'browser_accessibility'=>['playwright_accessibility_snapshot',true,['tab_id','selector','max_items','max_bytes','offset']],
         'browser_computed_styles'=>['computed_styles',true,['tab_id','selector','target_ref','properties','view']],
         'browser_core_web_vitals'=>['playwright_core_web_vitals',true,['tab_id','view','sample_ms']],
+        'browser_network'=>['playwright_network_idle_report',true,['tab_id','view','sample_ms']],
+        'browser_render_environment'=>['playwright_emulate_media',false,['tab_id','media','color_scheme','reduced_motion','forced_colors','contrast','vision','cpu_rate','capture']],
+        'browser_inspect_pseudo_state'=>['playwright_emulate_media',false,['tab_id','selector','target_ref','pseudo_states','properties']],
+        'browser_trace'=>['playwright_start_trace',false,['tab_id','action','session_id','sessionId']],
+        'browser_video'=>['playwright_start_video',false,['tab_id','action','session_id','sessionId']],
         'browser_wait'=>['playwright_wait_for_selector',true,['tab_id','mode','selector','expected_text','state','url','quiet_ms','timeout_ms']],
         'browser_scroll'=>['playwright_scroll',false,['tab_id','selector','mode','scroll_left','scroll_top','x','y','to','profile_interaction']],
         'browser_click'=>['playwright_click',false,['tab_id','selector','target_ref','button','click_count','profile_interaction']],
@@ -152,6 +157,17 @@ function rpsg_browser_mcp_result(array $state,string $clientId,string $tool,arra
         if ($mode==='load') $action='playwright_wait_for_load_state';
         if ($mode==='url') $action='playwright_wait_for_url';
         if (in_array($mode,['hidden','text'],true)) $arguments['wait_condition']=$mode;
+    }
+    if ($operation==='browser_network'&&!in_array($arguments['view']??null,['connections','resources'],true)) {
+        throw new RpsgResidentBrowserError('browser_network_view_required',400,'Choose connections or resources; network bodies and credentials are excluded.');
+    }
+    if ($operation==='browser_render_environment') $arguments['mode']='render_environment';
+    if ($operation==='browser_inspect_pseudo_state') $arguments['mode']='inspect_pseudo_state';
+    if (in_array($operation,['browser_trace','browser_video'],true)) {
+        $requested=$arguments['action']??'';
+        if (!in_array($requested,['start','stop'],true)) throw new RpsgResidentBrowserError('browser_capture_action_required',400,'Choose start or stop.');
+        unset($arguments['action']);
+        $action='playwright_'.$requested.($operation==='browser_trace'?'_trace':'_video');
     }
     $arguments['_prstudio_lane_id']='lane_'.substr($owner,0,32);
     $arguments['_mcp_operation_context']=['read_only'=>!$write];

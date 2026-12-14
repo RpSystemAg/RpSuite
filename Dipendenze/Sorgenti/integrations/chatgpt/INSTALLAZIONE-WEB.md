@@ -1,8 +1,10 @@
-# Collegare il proprio WordPress a ChatGPT web
+# Collegare RpConnector a ChatGPT web
 
-`RpConnector-ChatGPT.zip` è il pacchetto base. Le skill installate da sole non possono chiamare WordPress. Devi fornire l'indirizzo del tuo sito e autorizzarlo con OAuth.
+`RpConnector-ChatGPT.zip` è il pacchetto base. Per il browser usa l’URL HTTPS del gateway RpConnector e il consenso OAuth del gateway. Il plugin WordPress serve per le operazioni WordPress.
 
-## Genera lo ZIP per il tuo sito
+Connetti il server MCP all’URL `https://gateway.example/index.php` effettivamente predisposto. Se usi lo ZIP configurato, fornisci lo stesso URL al configuratore. Completato OAuth, chiama `prstudio_command(operation="browser.pairing.create")` e associa l’estensione con l’endpoint e il codice restituiti. Verifica `browser.devices`, quindi apri una scheda di prova e osserva lo screenshot dal job originale.
+
+## Connessioni WordPress esistenti
 
 1. Installa e attiva `RpSuite-WordPress.zip` sul tuo WordPress. Apri **Strumenti → PR STUDIO → Collegamenti** e scegli **Copia indirizzo** nella sezione ChatGPT.
 2. Con Python 3 già installato, esegui `python Dipendenze/configure_chatgpt.py RpConnector-ChatGPT.zip` (su Windows puoi usare anche `Dipendenze/Configura-RpConnector-ChatGPT.cmd`). Incolla l'indirizzo copiato e premi Invio. Il generatore interroga i metadati OAuth pubblici del tuo sito e crea `RpConnector-ChatGPT-Collegato.zip` accanto allo ZIP di partenza.

@@ -1,0 +1,183 @@
+"""Exercise standalone RpConnector OAuth and Chrome execution without WordPress."""
+
+import argparse
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import secrets
+import socket
+import subprocess
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+
+ROOT = Path(__file__).resolve().parents[2]
+GATEWAY = ROOT / "apps/wordpress/rpsuite-unified-control/standalone-gateway"
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+OPENER = urllib.request.build_opener(NoRedirect())
+
+
+def verify(condition, message):
+    if not condition:
+        raise AssertionError(message)
+    print(f"PASS {message}", flush=True)
+
+
+def request(url, data=None, headers=None, form=False):
+    headers = dict(headers or {})
+    if data is not None:
+        headers["Content-Type"] = "application/x-www-form-urlencoded" if form else "application/json"
+        data = (urllib.parse.urlencode(data) if form else json.dumps(data)).encode()
+    wire = urllib.request.Request(url, data=data, headers=headers)
+    try:
+        response = OPENER.open(wire, timeout=6)
+    except urllib.error.HTTPError as error:
+        response = error
+    with response:
+        data = response.read()
+        try:
+            data = json.loads(data)
+        except ValueError:
+            data = data.decode(errors="replace")
+        return response.status, response.headers, data
+
+
+def run_test(php, browser, directory):
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    origin = f"http://127.0.0.1:{port}"
+    endpoint = origin + "/index.php"
+    redirect = "http://127.0.0.1:49100/callback"
+    env = dict(os.environ, RPSUITE_GATEWAY_STATE_DIR=str(directory / "private"), RPSUITE_GATEWAY_TEST_LOOPBACK="1")
+    for key in ("RPSUITE_WORDPRESS_MCP_URL", "RPSUITE_WORDPRESS_BRIDGE_SECRET"):
+        env.pop(key, None)
+
+    def provision(command, *args):
+        return json.loads(subprocess.check_output(
+            [php, str(GATEWAY / "provision-resident-gateway.php"), command, f"--document-root={GATEWAY}", *args],
+            env=env, creationflags=NO_WINDOW,
+        ))
+
+    provision("init", f"--public-url={endpoint}")
+    with (directory / "gateway.log").open("w") as log:
+        service = subprocess.Popen(
+            [php, "-S", f"127.0.0.1:{port}", "-t", str(GATEWAY), str(GATEWAY / "index.php")],
+            env=env, stdout=log, stderr=log, creationflags=NO_WINDOW,
+        )
+        try:
+            for attempt in range(50):
+                try:
+                    status, headers, _ = request(endpoint)
+                    break
+                except urllib.error.URLError:
+                    if attempt == 49:
+                        raise
+                    time.sleep(0.1)
+            verify(status == 401 and f'{endpoint}?meta=protected' in headers.get("WWW-Authenticate", ""),
+                   "standalone gateway advertises OAuth without a WordPress installation")
+            verify(request(origin + "/.well-known/oauth-authorization-server")[2]["issuer"] == origin,
+                   "well-known authorization metadata identifies the standalone issuer")
+
+            def authorize(scope):
+                status, _, client = request(endpoint + "?oauth=register", {"redirect_uris": [redirect], "scope": scope})
+                verify(status == 201, "standalone dynamic client registration")
+                approval = provision("approval")["approval_code"]
+                verifier = secrets.token_urlsafe(48)
+                challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+                auth_request = {"client_id": client["client_id"], "response_type": "code", "redirect_uri": redirect,
+                                "code_challenge": challenge, "code_challenge_method": "S256", "scope": scope,
+                                "resource": endpoint, "state": "independent-fixture"}
+                status, _, html = request(endpoint + "?oauth=authorize&" + urllib.parse.urlencode(auth_request))
+                verify(status == 200 and "One-time approval code" in html, "standalone OAuth approval form")
+                auth_request["approval"] = approval
+                status, headers, approval_response = request(endpoint + "?oauth=authorize", auth_request, form=True)
+                if status != 303:
+                    error_code = approval_response.get("error", "") if isinstance(approval_response, dict) else ""
+                    raise AssertionError(f"standalone approval returned HTTP {status} {error_code}")
+                verify(status == 303, "standalone approval issues an authorization code")
+                redirect_values = urllib.parse.parse_qs(urllib.parse.urlsplit(headers["Location"]).query)
+                verify(redirect_values.get("state") == ["independent-fixture"]
+                       and redirect_values.get("iss") == [origin], "OAuth redirect binds state and issuer")
+                verify(request(endpoint + "?oauth=authorize", auth_request, form=True)[0] == 403,
+                       "one-time approval cannot be reused")
+                status, _, token = request(endpoint + "?oauth=token",
+                    {"grant_type": "authorization_code", "client_id": client["client_id"], "redirect_uri": redirect,
+                     "resource": endpoint, "code": redirect_values["code"][0], "code_verifier": verifier}, form=True)
+                verify(status == 200 and token.get("access_token"), "PKCE exchanges the code on the standalone gateway")
+                return token["access_token"]
+
+            def rpc(token, method, params):
+                return request(endpoint, {"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
+                               {"Authorization": f"Bearer {token}"})
+
+            def call(token, name, arguments):
+                status, _, body = rpc(token, "tools/call", {"name": name, "arguments": arguments})
+                return status, body.get("result", {})
+
+            owner = authorize("prstudio.read prstudio.write")
+            foreign = authorize("prstudio.read")
+            pairing = {"operation": "browser.pairing.create"}
+            verify(call(foreign, "prstudio_command", pairing)[0] == 403, "read-only OAuth cannot issue pairing")
+            pair = call(owner, "prstudio_command", pairing)[1]["structuredContent"]
+            verify(pair.get("code") and pair["endpoint"] == endpoint, "RpConnector issues an owner-scoped browser pairing")
+            verify(call(foreign, "prstudio_command", {"operation": "browser.devices", "read_only": True})[1]
+                   ["structuredContent"]["devices"] == [], "another OAuth owner has no access to the browser")
+            if browser:
+                chrome_env = dict(env, RPSUITE_TEST_BROWSER_EXE=browser, RPSUITE_TEST_LOAD_EXTENSION_API="1",
+                                  RPSUITE_TEST_RENDER_ENVIRONMENT="only",
+                                  RPSUITE_TEST_WORK=str(directory / "browser"),
+                                  RPSUITE_TEST_RESIDENT_ENDPOINT=endpoint,
+                                  RPSUITE_TEST_RESIDENT_TOKEN=owner,
+                                  RPSUITE_TEST_RESIDENT_FOREIGN_TOKEN=foreign,
+                                  RPSUITE_TEST_RESIDENT_PAIRING=pair["code"])
+                browser_test = subprocess.run(["node", str(ROOT / "apps/chrome/tests/cdp-only-e2e.cjs")],
+                                              env=chrome_env, timeout=150, creationflags=NO_WINDOW,
+                                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
+                print(browser_test.stdout, end="", flush=True)
+                verify(browser_test.returncode == 0, "real extension completes standalone browser jobs")
+            else:
+                status, _, device = request(endpoint + "?browser=pair", {"code": pair["code"], "name": "Fixture",
+                    "capabilities": {"browserFamily": "chrome", "browserTaskExecutor": True}})
+                verify(status == 200 and device.get("device_key"), "standalone REST device pairing")
+                before = {"operation": "browser_tabs", "read_only": True, "args": {"device_id": device["device_id"]}}
+                job = call(owner, "prstudio_command", before)[1]["structuredContent"]
+                device_auth = {"X-PRStudio-Device-Key": device["device_key"]}
+                claimed = request(endpoint + "?browser=/tasks/next", headers=device_auth)[2]["task"]
+                verify(claimed["task_uuid"] == job["task_id"] and claimed["action"] == "playwright_list_pages",
+                       "browser receives the exact MCP job from the resident queue")
+                original = endpoint + "?browser=/tasks/" + claimed["task_uuid"]
+                lease = {"lease_token": claimed["lease_token"]}
+                verify(request(original + "/running", lease, device_auth)[0] == 200, "lease transitions to running")
+                verify(request(original + "/complete", lease | {"result": {"ok": True, "tabs": []}}, device_auth)[0] == 200,
+                       "browser submits its terminal result to the resident gateway")
+                result = call(owner, "prstudio_job", {"job_id": job["job_id"]})[1]["structuredContent"]
+                verify(result["terminal"] and result["status"] == "completed", "RpConnector reads the original job result")
+        finally:
+            service.terminate()
+            service.wait(timeout=10)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--php", required=True)
+    parser.add_argument("--browser")
+    options = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="rpconnector-standalone-") as directory:
+        run_test(options.php, options.browser, Path(directory))
+
+
+if __name__ == "__main__":
+    main()

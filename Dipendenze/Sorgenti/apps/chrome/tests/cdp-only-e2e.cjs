@@ -9,6 +9,7 @@ const pixelOnly = process.env.RPSUITE_TEST_PIXEL_GRID === 'only';
 const inspectionOnly = process.env.RPSUITE_TEST_NODE_INSPECTION === 'only';
 const connectionsOnly = process.env.RPSUITE_TEST_CONNECTIONS === 'only';
 const environmentOnly = process.env.RPSUITE_TEST_RENDER_ENVIRONMENT === 'only';
+const residentEndpoint = process.env.RPSUITE_TEST_RESIDENT_ENDPOINT;
 const screencastOnly = process.env.RPSUITE_TEST_SCREENCAST === 'only';
 const transferOnly = process.env.RPSUITE_TEST_DOWNLOAD_BYTES === 'only';
 const transferBytes = transferOnly ? Buffer.from(Array.from({length:1024*1024},(_,i)=>(i * 13 + (i >> 7)) & 255)) : null;
@@ -69,7 +70,7 @@ if (process.env.RPSUITE_TEST_OBSERVATION_RECOVERY === '1') {
       throw codedError(globalThis.testObservationFailure, globalThis.testObservationFailure, {method});
     }`));
 }
-fs.appendFileSync(path.join(fixture,'service-worker.js'),'\nexport { runDomAction, executeStep, executeStepWithRetry, serializeTerminalBrowserError, runAutonomousLinkCrawler, runAutonomousSitemapCrawler, readCrawlBoundary, recoverSavedTask, saveActiveTask, clearActiveTask, registerOwnedTab, findElementCandidates, resolveCdpElementRef, waitForCdpSelector, readDomElementValue, executeJavascriptSource, captureScreenshot, cdp, pageDimensions, ensureWorkerRuntimeReady, locateSelectorInCdpSession, actionToSteps };\n');
+fs.appendFileSync(path.join(fixture,'service-worker.js'),'\nexport { runDomAction, executeStep, executeStepWithRetry, serializeTerminalBrowserError, runAutonomousLinkCrawler, runAutonomousSitemapCrawler, readCrawlBoundary, recoverSavedTask, saveActiveTask, clearActiveTask, registerOwnedTab, findElementCandidates, resolveCdpElementRef, waitForCdpSelector, readDomElementValue, executeJavascriptSource, captureScreenshot, cdp, pageDimensions, ensureWorkerRuntimeReady, locateSelectorInCdpSession, actionToSteps, pairDevice };\n');
 fs.appendFileSync(path.join(fixture,'service-worker.js'),'\nexport { encodeScreencastWebm, evidenceBase64 };\n');
 fs.appendFileSync(path.join(fixture,'service-worker-bootstrap.js'),'\nimport * as testEngine from "./service-worker.js"; globalThis.testEngine = testEngine;\n');
 const pageHtml=`<!doctype html><title>CDP fixture</title><style>body{font:16px sans-serif}input,button,select{margin:8px;padding:8px}#deep{margin-top:1200px}</style>
@@ -664,6 +665,60 @@ if (connectionsOnly) await check('connection diagnostics count WebSocket and SSE
   assert.equal(ws.received.bytes, Buffer.byteLength('WS_PAYLOAD_MUST_STAY_LOCAL'));
   assert.equal(sse.received.bytes, Buffer.byteLength('SSE_PAYLOAD_MUST_STAY_LOCAL'));
   assert.doesNotMatch(JSON.stringify(result), /PAYLOAD_MUST_STAY_LOCAL|fixture-websocket|fixture-sse/);
+});
+if (residentEndpoint) await check('real extension pairs, opens a tab and returns its PNG through standalone RpConnector OAuth', async () => {
+  const endpoint=new URL(residentEndpoint);
+  assert.equal(endpoint.hostname,'127.0.0.1');
+  const owner=process.env.RPSUITE_TEST_RESIDENT_TOKEN;
+  const other=process.env.RPSUITE_TEST_RESIDENT_FOREIGN_TOKEN;
+  const code=process.env.RPSUITE_TEST_RESIDENT_PAIRING;
+  assert.ok(owner && other && code);
+  const rpc=async(method,params,token=owner)=>{
+    const response=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
+    return {status:response.status, wire:await response.json()};
+  };
+  const call=async(name,args,token)=>{
+    const {wire}=await rpc('tools/call',{name,arguments:args},token);
+    assert.ok(wire.result,JSON.stringify(wire.error||{}));
+    return wire.result;
+  };
+  const paired=await worker.evaluate(({endpoint,code})=>testEngine.pairDevice(endpoint,code,'Resident QA'),{endpoint:endpoint.href,code});
+  assert.equal(paired.hostType,'rpconnector');
+  const pairReplay=await fetch(new URL('?browser=pair',endpoint),{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({code,capabilities:{browserFamily:'chrome',browserTaskExecutor:true}})});
+  assert.equal(pairReplay.status,401);
+  assert.equal((await pairReplay.json()).error,'browser_pairing_rejected');
+  const execute=async (operation,args,write=false)=>{
+    const initial=await call('prstudio_command',{operation,read_only:!write,args,
+      ...(write?{idempotency_key:'resident-qa-'+operation}:{})});
+    assert.equal(initial.isError,false,JSON.stringify(initial.structuredContent));
+    const job=initial.structuredContent.job_id;
+    assert.match(job,/^browser_/);
+    const until=Date.now()+32000;
+    let result=initial;
+    while(!result.structuredContent.terminal&&Date.now()<until){
+      await wait(result.structuredContent.poll_after_ms||1000);
+      result=await call('prstudio_job',{job_id:job});
+    }
+    assert.equal(result.structuredContent.status,'completed',JSON.stringify(result.structuredContent));
+    return result;
+  };
+  const opened=await execute('browser_open',{device_id:paired.deviceId,url},true);
+  const owned=opened.structuredContent.result.tabId;
+  assert.ok(Number.isInteger(owned));
+  const screenshot=await execute('browser_screenshot',{device_id:paired.deviceId,tab_id:owned,format:'png'});
+  const receipt=screenshot.structuredContent.browser_evidence_delivery?.[0];
+  assert.equal(receipt?.available,true,JSON.stringify(screenshot.structuredContent));
+  const image=screenshot.content.find(block=>block.type==='image');
+  assert.equal(image.mimeType,'image/png');
+  const bytes=Buffer.from(image.data,'base64');
+  assert.equal(bytes.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  assert.equal(require('node:crypto').createHash('sha256').update(bytes).digest('hex'),receipt.sha256);
+  const resource=await rpc('resources/read',{uri:receipt.uri});
+  assert.equal(resource.wire.result.contents[0].blob,image.data);
+  assert.equal((await rpc('resources/read',{uri:receipt.uri},other)).status,404);
+  assert.equal((await call('prstudio_job',{job_id:screenshot.structuredContent.job_id},other)).isError,true);
 });
 if (inspectionOnly) await check('live CDP inspection reports exact closed-shadow CSS and listener metadata', async () => {
   await call('dom_snapshot', {selector:'h1'});
