@@ -282,7 +282,7 @@ def campaign(source, work, out, group, php):
         log = out / (label + ".log")
         with log.open("xb") as f:
             try:
-                cp = sp.run([*php_args(), "-d", "memory_limit=768M", str(script), *map(str,args)], cwd=work, stdout=f, stderr=sp.STDOUT, timeout=600 if group in qa_phase_batch.GROUPS else 180)
+                cp = sp.run([*php_args(), "-d", "memory_limit=768M", str(script), *map(str,args)], cwd=work, stdout=f, stderr=sp.STDOUT, timeout=900 if group in qa_phase_batch.AUDIT_GROUPS else (600 if group in qa_phase_batch.GROUPS else 180))
                 code = cp.returncode
             except sp.TimeoutExpired:
                 code = 124

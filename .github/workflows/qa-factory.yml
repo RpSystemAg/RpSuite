@@ -74,10 +74,10 @@ jobs:
     needs: [plan, inputs]
     if: needs.plan.outputs.want_wp == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: ${{ startsWith(matrix.group, 'phase-audit-') && 25 || 18 }}
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 8
       matrix:
         group: ${{ fromJSON(needs.plan.outputs.wordpress) }}
     services:

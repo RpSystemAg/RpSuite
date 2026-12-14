@@ -10,7 +10,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"QA/control"))
 import audit_phase_pair as audit
 FILE_GROUPS={f"phase-files-{i}":f"test-phase-files-shard-{i}.php" for i in range(4)}
-AUDIT_GROUPS={f"phase-audit-{i}":"test-phase-audit-pair.php" for i in range(8)}
+AUDIT_GROUPS={f"phase-audit-{i}":("test-phase-audit-pair.php" if i==0 else f"test-phase-audit-pair-{i}.php") for i in range(8)}
 GROUPS={**FILE_GROUPS,**AUDIT_GROUPS}
 AUDIT_COUNT=5011
 AUDIT_SCOPE="isolated canonical WordPress package; per-phase compiled positive and unknown-ID negative in fresh PHP process, owner isolation, exact dirty diff and unchanged read state; not HTTP or a whole workflow"
