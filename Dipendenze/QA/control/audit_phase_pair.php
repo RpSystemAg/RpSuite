@@ -3,9 +3,9 @@ declare(strict_types=1);
 // Paired-process phase pilot. Synthetic isolated WordPress only. No credit here.
 if(PHP_SAPI!=='cli'||getenv('GITHUB_ACTIONS')!=='true'||getenv('RUNNER_OS')!=='Linux'||!in_array($argc,[3,4],true))exit(2);
 $runner=realpath((string)getenv('RUNNER_TEMP'));
-$wp=realpath($argv[1]);$planPath=realpath($argv[2]);
-if(!$runner||!$wp||!$planPath||!str_starts_with($wp,$runner.'/')||!str_starts_with($planPath,$runner.'/')||basename($wp)!=='wp-load.php')exit(2);
-require $wp;
+$wpLoad=realpath($argv[1]);$planPath=realpath($argv[2]);
+if(!$runner||!$wpLoad||!$planPath||!str_starts_with($wpLoad,$runner.'/')||!str_starts_with($planPath,$runner.'/')||basename($wpLoad)!=='wp-load.php')exit(2);
+require $wpLoad;
 if(wp_get_environment_type()!=='local'||DB_NAME!=='rpsuite_fixture'||DB_HOST!=='127.0.0.1:39473'||wp_parse_url(home_url(),PHP_URL_HOST)!=='127.0.0.1')throw new RuntimeException('fixture fence');
 $admin=get_user_by('login','qaadmin');if(!$admin||!$admin->ID)throw new RuntimeException('fixture user');
 wp_set_current_user((int)$admin->ID);
@@ -110,7 +110,7 @@ try{
     $temp=tempnam($runner,'qa-audit-pair-');need_pair(is_string($temp),'temp plan');
     $data=json_encode(['source'=>$plan['source'],'pid'=>getmypid(),'rows'=>$rows],JSON_THROW_ON_ERROR);
     need_pair(file_put_contents($temp,$data)===strlen($data),'child plan');
-    $proc=proc_open([PHP_BINARY,__FILE__,$wp,$temp,'--verify'],[0=>['pipe','r'],1=>['pipe','w'],2=>['redirect',1]],$pipes);
+    $proc=proc_open([PHP_BINARY,__FILE__,$wpLoad,$temp,'--verify'],[0=>['pipe','r'],1=>['pipe','w'],2=>['redirect',1]],$pipes);
     need_pair(is_resource($proc),'child launch');fclose($pipes[0]);$output=stream_get_contents($pipes[1]);fclose($pipes[1]);$exit=proc_close($proc);
     echo $output;need_pair($exit===0,'child failed');
 }finally{
