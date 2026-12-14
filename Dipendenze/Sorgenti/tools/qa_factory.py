@@ -235,7 +235,7 @@ def observations(path):
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         if line.startswith("PASS "):
             counts["PASS"] += 1
-        for marker in ("OBSERVATION", "SHADOW", "SHADOW_SUMMARY", "QA_RUNTIME", "QA_HTTP", "QA_PHASE_BATCH", "QA_AUDIT_PAIR"):
+        for marker in ("OBSERVATION", "SHADOW", "SHADOW_SUMMARY", "QA_RUNTIME", "QA_HTTP", "QA_PHASE_BATCH", "QA_AUDIT_PAIR", "QA_STATUS_PILOT"):
             if not line.startswith(marker + " "):
                 continue
             counts[marker] += 1
@@ -245,7 +245,7 @@ def observations(path):
                     failures.append(obj.get("op", obj.get("test", marker)))
                 if isinstance(obj.get("op"), str):
                     subjects.add(obj["op"])
-            if marker == "QA_AUDIT_PAIR" and isinstance(obj.get("op"), str):
+            if marker in ("QA_AUDIT_PAIR", "QA_STATUS_PILOT") and isinstance(obj.get("op"), str):
                 subjects.add(obj["op"])
             if marker == "SHADOW_SUMMARY" and (obj.get("failed") != 0 or obj.get("passed") != obj.get("total") or not obj.get("total")):
                 failures.append(marker)
@@ -282,7 +282,7 @@ def campaign(source, work, out, group, php):
         log = out / (label + ".log")
         with log.open("xb") as f:
             try:
-                cp = sp.run([*php_args(), "-d", "memory_limit=768M", str(script), *map(str,args)], cwd=work, stdout=f, stderr=sp.STDOUT, timeout=900 if group in qa_phase_batch.AUDIT_GROUPS else (600 if group in qa_phase_batch.GROUPS else 180))
+                cp = sp.run([*php_args(), "-d", "memory_limit=768M", str(script), *map(str,args)], cwd=work, stdout=f, stderr=sp.STDOUT, timeout=900 if group in qa_phase_batch.AUDIT_GROUPS or group in qa_phase_batch.STATUS_GROUPS else (600 if group in qa_phase_batch.GROUPS else 180))
                 code = cp.returncode
             except sp.TimeoutExpired:
                 code = 124
@@ -310,7 +310,10 @@ def campaign(source, work, out, group, php):
             state = work / (stem + ".json")
             if group in qa_phase_batch.GROUPS:
                 plan=qa_phase_batch.write_plan(ROOT,work,group,head())
-                if group in qa_phase_batch.AUDIT_GROUPS:
+                if group in qa_phase_batch.STATUS_GROUPS:
+                    require(run(stem,script,wp/"wp-load.php",plan),"audit status execution failed")
+                    qa_phase_batch.verify_status_log(json.loads(plan.read_text())["phases"],out/(stem+".log"),head())
+                elif group in qa_phase_batch.AUDIT_GROUPS:
                     require(run(stem,script,wp/"wp-load.php",plan),"paired audit execution failed")
                     qa_phase_batch.verify_audit_log(json.loads(plan.read_text())["phases"],out/(stem+".log"),head())
                 else:

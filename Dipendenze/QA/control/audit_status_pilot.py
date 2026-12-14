@@ -9,8 +9,6 @@ import subprocess
 import sys
 ROOT=Path(__file__).resolve().parents[2]/"Sorgenti"
 sys.path.insert(0,str(ROOT/"tools"))
-import qa_factory as factory
-import qa_functional_plan as planner
 CAP="legacy.data-storage.files-manage.audit-status"
 SIG="d5c8e24eb271581d39491e4c4cd27978f16c31a64f376abb44182f179953a339"
 MARK="QA_STATUS_PILOT "
@@ -21,7 +19,7 @@ def verify_event(e,p,source,used,ids):
     need(e["op"]==p["key"] and e["source"]==source and e["phase_id"]==p["phase_id"] and e["definition_sha256"]==p["definition_sha256"] and e["scenario_signature"]==SIG,"phase identity")
     need(type(e["parent_pid"]) is int and type(e["child_pid"]) is int and e["parent_pid"]>0 and e["child_pid"]>0 and e["parent_pid"]!=e["child_pid"],"same process")
     token=sha(p["key"].encode())[:24];root=e["root"];aid=e["audit_id"]
-    need(re.fullmatch(r"wp-content/qa-status-[0-9a-f-]{36}/"+token,root) and re.fullmatch(r"fs-[0-9a-f]{12}",aid) and aid not in ids and aid!=e["unknown_id"],"fixture identity")
+    need(re.fullmatch(r"wp-content/qa-status-[0-9a-f-]{36}/"+token,root) and re.fullmatch(r"fs-[0-9a-f]{12}",aid) and aid not in ids and re.fullmatch(r"fs-[0-9a-f]{12}",e["unknown_id"]) and aid!=e["unknown_id"],"fixture identity")
     ids.add(aid)
     def value(name):
         b=(name+"-"+token).encode()
@@ -46,7 +44,7 @@ def verify_event(e,p,source,used,ids):
     need(native["route"]=="/files-manage" and native["action"]=="audit_status" and native["provider"]=="prstudio_complete_native" and native["executed"] is True and native["mutated"] is False and native["verified"] is True and native["verification_receipt"]["ok"] is True,"native receipt")
     need(not any(n.get(k) for n in (gw,native,data) for k in ("simulation","dry_run","degraded","error","continuation_required","client_continuation")),"incomplete receipt")
     for result in (data,e["stale"]):
-        need(result["audit_id"]==aid and result["root"]==root and result["created_at"]==stored["created_at"] and result["files"]==2,"status not bound to last snapshot")
+        need(result["audit_id"]==aid and result["root"]==root and result["created_at"]==stored["created_at"] and type(result["files"]) is int and result["files"]==2,"status not bound to last snapshot")
         c=result["_control_outcome"]
         need(c["executed"] is True and c["mutated"] is False and c["verified"] is True and c["reason"]=="file_audit_status","control outcome")
     error=neg.get("error",{}).get("code") or neg.get("result",{}).get("error",{}).get("code")
@@ -54,6 +52,8 @@ def verify_event(e,p,source,used,ids):
     need(e["foreign_error"]=="prstudio_file_audit_not_found" and e["missing_error"]=="prstudio_file_audit_id_required","negative owner or missing ID")
     return {"key":p["key"],"audit_id":aid,"positive_execution_id":row["execution_id"],"negative_execution_id":neg["execution_id"]}
 def main():
+    import qa_factory as factory
+    import qa_functional_plan as planner
     a=argparse.ArgumentParser(description=__doc__);a.add_argument("--work",type=Path,required=True);a.add_argument("--out",type=Path,required=True);args=a.parse_args()
     db=sqlite3.connect(args.work/"catalog.sqlite3")
     try:_,_,phases,_,_=planner.graph(db)
