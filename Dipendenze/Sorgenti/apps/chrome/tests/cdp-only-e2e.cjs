@@ -72,6 +72,7 @@ if (process.env.RPSUITE_TEST_OBSERVATION_RECOVERY === '1') {
 }
 fs.appendFileSync(path.join(fixture,'service-worker.js'),'\nexport { runDomAction, executeStep, executeStepWithRetry, serializeTerminalBrowserError, runAutonomousLinkCrawler, runAutonomousSitemapCrawler, readCrawlBoundary, recoverSavedTask, saveActiveTask, clearActiveTask, registerOwnedTab, findElementCandidates, resolveCdpElementRef, waitForCdpSelector, readDomElementValue, executeJavascriptSource, captureScreenshot, cdp, pageDimensions, ensureWorkerRuntimeReady, locateSelectorInCdpSession, actionToSteps, pairDevice };\n');
 fs.appendFileSync(path.join(fixture,'service-worker.js'),'\nexport { encodeScreencastWebm, evidenceBase64 };\n');
+fs.appendFileSync(path.join(fixture,'service-worker.js'),'\nexport const fixtureHasNetworkIdleObserver = id => networkIdleObservers.has(id);\n');
 fs.appendFileSync(path.join(fixture,'service-worker-bootstrap.js'),'\nimport * as testEngine from "./service-worker.js"; globalThis.testEngine = testEngine;\n');
 const pageHtml=`<!doctype html><title>CDP fixture</title><style>body{font:16px sans-serif}input,button,select{margin:8px;padding:8px}#deep{margin-top:1200px}</style>
 <h1>Fixture text</h1><button id="counter">Increment</button><output id="count">0</output>
@@ -449,18 +450,24 @@ if (environmentOnly) await check('network idle waits for a new request to finish
     return testEngine.executeStep({tabId,arguments:{}},step);
   },{tabId,timeout,quietMs});
   await assert.rejects(idle(300,500), /longer timeout/);
-  const request = (path,delay) => page.evaluate(({path,delay}) => {
-    setTimeout(() => { fetch(path,{cache:'no-store'}).catch(() => {}); },delay);
-  },{path,delay});
-  const queued = idle(6000);
-  await request('/slow-next',180);
+  await worker.evaluate(id=>testEngine.cdp(id,'Network.enable',{}),tabId);
+  const requestAfterSubscription = async path => {
+    const deadline=Date.now()+3000;
+    while(!await worker.evaluate(id=>testEngine.fixtureHasNetworkIdleObserver(id),tabId)){
+      assert.ok(Date.now()<deadline,'network idle observer was not installed');
+      await wait(25);
+    }
+    await page.evaluate(path=>{void fetch(path,{cache:'no-store'}).catch(()=>{});},path);
+  };
+  const queued = idle(6000,850);
+  await requestAfterSubscription('/slow-next');
   const result = await queued;
   assert.equal(result.coverage,'same_origin_main_target_since_subscription');
   assert.equal(result.verified,true);
   assert.ok(result.observedRequests >= 1 && result.elapsedMs >= 1000,JSON.stringify(result));
-  const limited = idle(950);
-  await request('/fixture-slow-deadline',180);
-  await assert.rejects(limited, /requests did not settle/);
+  const limited = assert.rejects(idle(1800,850), /requests did not settle/);
+  await requestAfterSubscription('/fixture-slow-deadline');
+  await limited;
 });
 if (environmentOnly) await check('an authorized secondary tab can close without detaching the primary browser target', async () => {
   const second=await ctx.newPage();
@@ -730,23 +737,44 @@ if (residentEndpoint) await check('real extension pairs, opens a tab and returns
   assert.equal((await call('prstudio_job',{job_id:screenshot.structuredContent.job_id},other)).isError,true);
 
   const deviceId=paired.deviceId;
-  const waiting=await submit('browser_wait',{device_id:deviceId,tab_id:owned,mode:'selector',
-    selector:'#resident-closure-probe-missing',timeout_ms:20000});
-  const taskId=waiting.structuredContent.task_id;
-  const activeUntil=Date.now()+16000;
-  let inFlight=false;
-  while(!inFlight&&Date.now()<activeUntil){
-    inFlight=await worker.evaluate(async ({taskId,owned})=>{
-      const active=await testEngine.__test.getActiveTask();
-      return active?.taskId===taskId && active?.tabId===owned && active?.phase==='in_flight';
-    },{taskId,owned});
-    if(!inFlight) await wait(100);
-  }
-  if(!inFlight){
+  const waitOnBrowser=async selector=>{
+    const waiting=await submit('browser_wait',{device_id:deviceId,tab_id:owned,mode:'selector',
+      selector,timeout_ms:20000});
+    const taskId=waiting.structuredContent.task_id;
+    const activeUntil=Date.now()+16000;
+    while(Date.now()<activeUntil){
+      const inFlight=await worker.evaluate(async ({taskId,owned})=>{
+        const active=await testEngine.__test.getActiveTask();
+        return active?.taskId===taskId && active?.tabId===owned && active?.phase==='in_flight';
+      },{taskId,owned});
+      if(inFlight) return waiting;
+      await wait(100);
+    }
     const observed=(await call('prstudio_job',{job_id:waiting.structuredContent.job_id})).structuredContent;
-    assert.fail('wait did not reach the real worker before tab closure: '+JSON.stringify(
+    assert.fail('wait did not reach the real worker: '+JSON.stringify(
       {status:observed.status,error:observed.error,checkpoint:observed.checkpoint?.last_completed_step}));
+  };
+  if(process.env.RPSUITE_TEST_RESIDENT_WORDPRESS_OFFLINE==='1'){
+    const pending=await waitOnBrowser('#optional-site-outage-marker');
+    const request=await call('prstudio_command',{operation:'media.image.read',read_only:true,args:{attachment_id:1}});
+    assert.equal(request.isError,true,JSON.stringify(request.structuredContent));
+    assert.equal(request.structuredContent.wordpress_available,false);
+    const during=(await call('prstudio_job',{job_id:pending.structuredContent.job_id})).structuredContent;
+    assert.equal(during.status,'running');
+    await worker.evaluate(async owned=>{
+      await chrome.scripting.executeScript({target:{tabId:owned},func:()=>{
+        const marker=document.createElement('p');
+        marker.id='optional-site-outage-marker';
+        marker.textContent='Browser remains available';
+        document.body.append(marker);
+      }});
+    },owned);
+    const outcome=(await waitJob(pending)).structuredContent;
+    assert.equal(outcome.job_id,pending.structuredContent.job_id);
+    assert.equal(outcome.status,'completed',JSON.stringify(outcome));
   }
+  const waiting=await waitOnBrowser('#resident-closure-probe-missing');
+  const taskId=waiting.structuredContent.task_id;
   await worker.evaluate(async owned=>{
     const originalFetch=globalThis.fetch;
     globalThis.fixtureClosureFailureCount=0;

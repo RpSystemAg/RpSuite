@@ -156,6 +156,7 @@ def run_test(php, browser, directory, wordpress_offline, gateway=GATEWAY, extens
                                   RPSUITE_TEST_RESIDENT_ENDPOINT=endpoint,
                                   RPSUITE_TEST_RESIDENT_TOKEN=owner,
                                   RPSUITE_TEST_RESIDENT_FOREIGN_TOKEN=foreign,
+                                  RPSUITE_TEST_RESIDENT_WORDPRESS_OFFLINE=str(int(wordpress_offline)),
                                   RPSUITE_TEST_RESIDENT_PAIRING=pair["code"])
                 command = ["node", str(ROOT / "apps/chrome/tests/cdp-only-e2e.cjs")]
                 if extension is not None:
