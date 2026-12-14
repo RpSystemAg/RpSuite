@@ -10010,8 +10010,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-mcp-v5.php",
-      "bytes": 420273,
-      "sha256": "e3799bd83c7ac1278d920ed30511767a79e999d1d28f990e59aae711281270a5"
+      "bytes": 421856,
+      "sha256": "83ee6a3b93aea15a7af4adb68cca50745e62cd588c4b2e4febe666066ec1c0ea"
     },
     {
       "path": "includes/class-prstudio-uc-memory.php",
@@ -10265,8 +10265,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-work-session.php",
-      "bytes": 92630,
-      "sha256": "67a1d8d517caa943e82d7e708f45a6f01c5c0aa99becad3ae6b58c68e057a25b"
+      "bytes": 97937,
+      "sha256": "15b6bb50081b3b85c8f8a3fbfd58960bcf8cffd2f6d2673a7057b618a20b1bcb"
     },
     {
       "path": "includes/class-prstudio-uc-workspace-snapshots.php",
@@ -11028,7 +11028,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "381af73c538a5d00b576bbdbd7fb2483f40d0bc18680269e0f35979400df6772",
+  "tree_digest": "635dd4b6c122b2b90b2ba5d2eb72a97f4a7fe13cc5cf38a91dd71167b0f6df72",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.66",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
