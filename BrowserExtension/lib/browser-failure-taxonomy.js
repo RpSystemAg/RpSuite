@@ -2,6 +2,10 @@ export const BROWSER_FAILURE_CODES = new Set([
   "DEVICE_OFFLINE",
   "CONTROLLED_TAB_CLOSED",
   "SITEMAP_SNAPSHOT_CHANGED",
+  "CDP_TARGET_NOT_STABLE",
+  "ELEMENT_NOT_FOUND",
+  "SEMANTIC_TARGET_STALE",
+  "SEMANTIC_TARGET_AMBIGUOUS",
   "TAB_NOT_CONTROLLED",
   "ORIGIN_MISMATCH",
   "VISUAL_FOREGROUND_BLOCKED",
@@ -64,6 +68,9 @@ const TIMEOUT_STAGES = new Map([
   ["sitemap_fetch_timeout", "sitemap_fetch"],
 ]);
 
+const TARGET_PRECONDITIONS = new Set(["CONTROLLED_TAB_CLOSED", "TAB_NOT_CONTROLLED", "SITEMAP_SNAPSHOT_CHANGED",
+  "CDP_TARGET_NOT_STABLE", "ELEMENT_NOT_FOUND", "SEMANTIC_TARGET_STALE", "SEMANTIC_TARGET_AMBIGUOUS"]);
+
 function failureSemantics(originalCode, canonicalCode, details = {}, message = "") {
   if (canonicalCode === "GSC_PROPERTY_ACCESS_DENIED") {
     return { failureClass: "permission_failure", httpStatus: 403, retryable: false, userActionRequired: true };
@@ -71,7 +78,7 @@ function failureSemantics(originalCode, canonicalCode, details = {}, message = "
   const raw = String(originalCode || "runtime_error");
   const lower = raw.toLowerCase();
   const text = String(message || "").toLowerCase();
-  if (["CONTROLLED_TAB_CLOSED", "TAB_NOT_CONTROLLED", "SITEMAP_SNAPSHOT_CHANGED"].includes(canonicalCode)) {
+  if (TARGET_PRECONDITIONS.has(canonicalCode)) {
     return { failureClass: "precondition_failure", httpStatus: 409, retryable: false, userActionRequired: false };
   }
   if (lower === "host_permission_required" || /permission|forbidden|not_allowed/.test(lower) || /permission/.test(text)) {
@@ -87,6 +94,9 @@ function failureSemantics(originalCode, canonicalCode, details = {}, message = "
     return { failureClass: "precondition_failure", httpStatus: 409, retryable: canonicalCode === "VISUAL_FOREGROUND_BLOCKED", userActionRequired: true };
   }
   if (canonicalCode === "VERIFICATION_FAILED") {
+    return { failureClass: "executor_no_effect", httpStatus: 409, retryable: false, userActionRequired: false };
+  }
+  if (canonicalCode === "NAVIGATION_FAILED" && details.do_not_repeat_mutation === true) {
     return { failureClass: "executor_no_effect", httpStatus: 409, retryable: false, userActionRequired: false };
   }
   if (canonicalCode === "STEP_TIMEOUT" || canonicalCode === "NETWORK_TIMEOUT") {
@@ -122,7 +132,8 @@ export function normalizeBrowserFailure(error = {}) {
   const semantics = failureSemantics(originalCode, code, error?.details || {}, message);
   const rawPolicyDenial = originalCode === "cdp_method_forbidden" && error?.details?.scope === "raw";
   const timeoutStage = code === "NETWORK_TIMEOUT" ? TIMEOUT_STAGES.get(originalCode.toLowerCase()) || "unknown" : null;
-  const replayRestricted = ["CONTROLLED_TAB_CLOSED", "TAB_NOT_CONTROLLED", "SITEMAP_SNAPSHOT_CHANGED", "NETWORK_TIMEOUT", "STEP_TIMEOUT"].includes(code);
+  const replayRestricted = TARGET_PRECONDITIONS.has(code) || ["NETWORK_TIMEOUT", "STEP_TIMEOUT"].includes(code)
+    || (code === "NAVIGATION_FAILED" && error?.details?.do_not_repeat_mutation === true);
   return {
     ...error,
     code,

@@ -141,16 +141,28 @@ export function cdpBoundDomPrimitive(action, args = {}) {
     // Sample on the rendering clock, not a polling interval that can alias a
     // moving target. Timeout covers throttled/background rendering as well.
     return new Promise(resolve => {
-      let frame = 0, previous = null, stableSamples = 0, done = false;
-      const finish = stable => { if (done) return; done = true; win.clearTimeout(timer); win.cancelAnimationFrame(frame); resolve({ ...metadata, stable, samples: stableSamples }); };
-      const timer = win.setTimeout(() => finish(false), 1000);
-      const sample = () => {
-        if (!root.isConnected || !root.getBoundingClientRect) return finish(false);
+      let frame = 0, anchor = null, anchorAt = 0, stableSamples = 0, observedFrames = 0, done = false;
+      const finish = (stable, reason) => {
+        if (done) return;
+        done = true;
+        win.clearTimeout(timer);
+        win.cancelAnimationFrame(frame);
+        resolve({ ...metadata, stable, samples: stableSamples, observedFrames, reason });
+      };
+      const timer = win.setTimeout(() => finish(false, observedFrames < 2 ? 'render_clock_unavailable' : 'geometry_did_not_settle'), 2500);
+      const sample = time => {
+        if (!root.isConnected || !root.getBoundingClientRect) return finish(false, 'target_detached');
+        observedFrames++;
         const rect = root.getBoundingClientRect();
         const current = [rect.x, rect.y, rect.width, rect.height];
-        stableSamples = previous && current.every((value,i) => Math.abs(value - previous[i]) <= 0.5) ? stableSamples + 1 : 0;
-        previous = current;
-        if (stableSamples >= 6) return finish(true);
+        if (!anchor || current.some((value, i) => Math.abs(value - anchor[i]) > 0.5)) {
+          anchor = current;
+          anchorAt = time;
+          stableSamples = 0;
+        } else {
+          stableSamples++;
+        }
+        if (stableSamples >= 6 && time - anchorAt >= 90) return finish(true, 'geometry_stable');
         frame = win.requestAnimationFrame(sample);
       };
       frame = win.requestAnimationFrame(sample);

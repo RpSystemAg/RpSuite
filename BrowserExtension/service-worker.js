@@ -3057,8 +3057,10 @@ function normalizeVerificationText(value = "") {
 
 async function verifyStepResult(state, step, result) {
   if (result?.executed === false) {
+    const outcome = normalizeBrowserFailure({ code: result.error || result.reason || "runtime_error" }).code;
     const notDispatched = {
       ...(result || {}),
+      ...(outcome !== "PAGE_RUNTIME_ERROR" ? { canonicalCode: outcome } : {}),
       verified: false,
       effectVerified: false,
       degraded: true,
@@ -3075,9 +3077,10 @@ async function verifyStepResult(state, step, result) {
   if (tabId && step.type !== "close_tab" && !String(step.type).startsWith("profile_")) {
     await assertTargetBinding(tabId, step, state, { allowNavigationTransition: false });
     const tab = await chrome.tabs.get(tabId);
+    if (step.expectedFinalUrl) assertNavigationDestination(tab, step.url, exactNavigationDestination(step.expectedFinalUrl));
     const url = String(tab.url || result?.url || "");
     if (!url || url === "about:blank") throw codedError("blank_tab_detected", "Il Browser Agent ha rilevato about:blank e ha interrotto il task senza retry.");
-    if (step.expectedOrigin) {
+    if (step.expectedOrigin && !step.expectedFinalUrl) {
       const actual = new URL(url).origin;
       if (actual !== new URL(step.expectedOrigin).origin) throw codedError("origin_mismatch", `Origine inattesa: ${actual}`);
     }
@@ -3093,7 +3096,8 @@ async function verifyStepResult(state, step, result) {
     : null;
   const classified = classifyStepEvidence(step, result || {}, {
     actualUrl,
-    urlMatched: !step.url || (Boolean(actualUrl) && urlMatches(actualUrl, String(step.url))),
+    urlMatched: step.expectedFinalUrl ? actualUrl === exactNavigationDestination(step.expectedFinalUrl)
+      : !step.url || (Boolean(actualUrl) && urlMatches(actualUrl, String(step.url))),
     targetAbsent,
   });
   let { applicationAccepted, verificationStrength } = classified;
@@ -3674,9 +3678,10 @@ async function ensureCdpElementActionable(tabId, located = {}) {
   if (!element) return { ok: false, actionable: false, reason: "cdp_element_missing" };
   let refreshed = await cdpBoxForDescriptor(tabId, element, { scrollIntoView: true }).catch(() => null);
   if (!refreshed) return { ok: false, actionable: false, element, reason: "cdp_element_box_unavailable" };
-  let stabilityError = null;
-  const stability = await callCdpDomPrimitive(tabId, "stability", {}, refreshed).catch((error) => { stabilityError = String(error?.code || "cdp_stability_error"); return null; });
-  if (!stability?.stable) return { ok: false, actionable: false, element: refreshed, hit: { stableSamples: stability?.samples ?? null, stabilityError }, reason: "cdp_target_not_stable" };
+  const stability = await callCdpDomPrimitive(tabId, "stability", {}, refreshed);
+  if (!stability.stable) return { ok: false, actionable: false, element: refreshed,
+    hit: { stableSamples: stability.samples, observedFrames: stability.observedFrames, stabilityReason: stability.reason },
+    reason: stability.reason === "target_detached" ? "semantic_target_stale" : "cdp_target_not_stable" };
   refreshed = await cdpBoxForDescriptor(tabId, refreshed).catch(() => null);
   if (!refreshed) return { ok: false, actionable: false, element, reason: "cdp_element_detached" };
   const hit = await validateCdpElementHitPoint(tabId, refreshed, refreshed.hitPoint || centerOfBox(refreshed.boundingBox));
@@ -4021,6 +4026,7 @@ async function executeStep(state, step) {
         taskId: state?.taskId || "",
         laneId: String(state?.arguments?._prstudio_lane_id || ""),
         expectedOrigin: step.expectedOrigin || "",
+        expectedFinalUrl: step.expectedFinalUrl || "",
         waitUntil: step.waitUntil || "interactive",
         timeoutMs: Number(step.timeoutMs || 45000),
         navigationDeadlineAt: step.navigationDeadlineAt,
@@ -5300,7 +5306,8 @@ async function runCdpDomAction(tabId, action, step) {
     || Boolean(args.selector || requestedRef || args.name || args.role || args.label || args.text);
   if (needsTarget) {
     located = await locateViaCdp(tabId, args, action !== "inspect_node");
-    if (!located?.ok || !located?.element) throw codedError(located?.error || "element_not_found", located?.message || "Target CDP non trovato.");
+    if (!located?.ok || !located?.element) throw codedError(located?.error || "element_not_found", located?.message || "Target CDP non trovato.",
+      { tabId, preDispatch: true, executed: false, mutated: false, requiresRegrounding: true });
   }
   if (action === "locate") return { tabId, ...located, runtimePath: "cdp_only" };
   if (action === "inspect_node") {
@@ -5312,7 +5319,8 @@ async function runCdpDomAction(tabId, action, step) {
   }
   if (action === "actionability") {
     const result = await ensureCdpElementActionable(tabId, located);
-    if (!result.actionable) throw codedError("element_not_actionable", result.reason || "Target non azionabile.");
+    if (!result.actionable) throw codedError(result.reason || "element_not_actionable", "Target non azionabile.",
+      { tabId, preDispatch: true, executed: false, mutated: false, evidence: result.hit });
     return { tabId, ...result, matched: true, runtimePath: "cdp_only" };
   }
   if (action === "focus") {
@@ -6343,7 +6351,7 @@ async function runNativeElementActionForeground(tabId, action, step = {}) {
   if (locatedByCdp && located?.element?.backendDOMNodeId && ["fill", "type_text"].includes(action)) {
     // Programmatic focus can remain behind a cookie dialog or another overlay.
     // Enforce the same exact-node hit test before DOM focus or any input path.
-    const actionable = await ensureCdpElementActionable(tabId, located).catch(() => null);
+    const actionable = await ensureCdpElementActionable(tabId, located);
     if (!actionable?.ok || !actionable?.actionable) return {
       tabId, action, executed: false, mutated: false, verified: false,
       application_effect_verified: false, blocking: true, requiresRegrounding: true,
@@ -6388,7 +6396,7 @@ async function runNativeElementActionForeground(tabId, action, step = {}) {
       // CDP-first targets never round-trip through the page runtime for
       // actionability. Scroll, geometry and hit-testing remain on the same
       // debugger/tab/document plane that produced the element ref.
-      const actionable = await ensureCdpElementActionable(tabId, located).catch(() => null);
+      const actionable = await ensureCdpElementActionable(tabId, located);
       if (actionable?.element) located = { ...located, element: actionable.element };
       actionabilityEvidence = { source: "cdp_first_scroll_box_hit_test", focusDiagnostic, keyboardFocus: focusedState ? { tag: focusedState.tag, supported: focusedState.supported, active: focusedState.active, disabled: focusedState.disabled, error: focusedState.error } : null, ...(actionable?.hit || {}), reason: actionable?.reason || actionable?.hit?.reason || "cdp_actionability_unavailable" };
       targetHitVerified = Boolean(actionable?.ok && actionable?.actionable);
@@ -6816,6 +6824,30 @@ function validateNavigationUrl(value) {
   return parsed.href;
 }
 
+function exactNavigationDestination(value) {
+  if (!value) return "";
+  let url;
+  try { url = new URL(value); } catch { /* explicit absolute URL required */ }
+  if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+    throw codedError("navigation_destination_invalid", "Supply the exact final HTTP(S) URL without credentials.", { preDispatch: true, executed: false, mutated: false });
+  }
+  return url.href;
+}
+
+function assertNavigationDestination(tab, requestedUrl, finalUrl) {
+  const actualUrl = String(tab?.url || "");
+  const evidence = finalUrl
+    ? { actual: actualUrl, expected: finalUrl, matched: !tab?.pendingUrl && actualUrl === finalUrl, matchStrategy: "exact_final_url" }
+    : compareUrlEvidence(actualUrl, requestedUrl);
+  if (!evidence.matched) throw codedError("navigation_effect_unverified", "The committed URL differs from the authorized destination.", redactObservation({
+    tabId: tab?.id || null, requestedUrl, expectedFinalUrl: finalUrl || null, actualUrl, evidence,
+    navigationOutcome: tab?.pendingUrl ? "still_loading" : "destination_mismatch",
+    executed: true, readback_required_before_retry: true, do_not_repeat_mutation: true,
+    next_action: { action: "page_snapshot", arguments: { tab_id: tab?.id || null } },
+  }).value);
+  return evidence;
+}
+
 function urlMatches(actual, expected) {
   // Use the same evidence contract as verify_url. In particular, an absolute
   // frontend URL must not match wp-admin just because the latter contains the
@@ -6995,6 +7027,7 @@ async function fileTabIntoAgentGroup(tabId, windowId) {
 
 async function createOwnedAgentTab(state, urlInput, meta = {}) {
   const url = validateNavigationUrl(urlInput);
+  const finalUrl = exactNavigationDestination(meta.expectedFinalUrl);
   const windowId = await ensureAgentWindow();
   assertNavigationBudget(meta.navigationDeadlineAt, null, "agent_window");
   const previousStateTabId = Number(state?.tabId || 0) || null;
@@ -7008,7 +7041,7 @@ async function createOwnedAgentTab(state, urlInput, meta = {}) {
   if (!tabId) throw codedError("agent_tab_create_failed", "Chrome non ha restituito l'identificativo della nuova scheda agente.");
   const laneId = String(meta.laneId || state?.arguments?._prstudio_lane_id || "");
   const taskId = String(meta.taskId || state?.taskId || "");
-  const expectedOrigin = String(meta.expectedOrigin || (() => { try { return new URL(url).origin; } catch { return ""; } })());
+  const expectedOrigin = finalUrl ? new URL(finalUrl).origin : String(meta.expectedOrigin || new URL(url).origin);
   try {
     assertNavigationBudget(meta.navigationDeadlineAt, tabId, "tab_creation");
     await registerOwnedTab(tabId, { windowId, taskId, laneId, expectedOrigin, url, provisionalClaim: true });
@@ -7025,7 +7058,7 @@ async function createOwnedAgentTab(state, urlInput, meta = {}) {
     // affinity binding -> ownership assertion. That is the root cause of the
     // technical_tab_not_controlled failure seen immediately after browser_open.
     const readiness = await waitForTab(tabId, meta.waitUntil || "interactive", Number(meta.timeoutMs || 45000),
-      taskAbortController?.signal, { previousUrl: "about:blank", expectedUrl: url, deadlineAt: meta.navigationDeadlineAt });
+      taskAbortController?.signal, { previousUrl: "about:blank", expectedUrl: url, deadlineAt: meta.navigationDeadlineAt, requireCommitted: Boolean(finalUrl) });
     const loaded = await chrome.tabs.get(tabId);
     const committedUrl = String(loaded?.url || "");
     const resolvedUrl = candidateTabUrl(loaded, url);
@@ -7039,6 +7072,7 @@ async function createOwnedAgentTab(state, urlInput, meta = {}) {
     if (meta.requireMatchingUrl && (!committedHttp || !compareUrlEvidence(committedUrl, url).matched)) {
       throw codedError("remote_local_navigation_mismatch", "La scheda non ha raggiunto l'URL della diagnosi.");
     }
+    const urlEvidence = finalUrl ? assertNavigationDestination(loaded, url, finalUrl) : null;
     const visualStrict = stateExecutionMode(state) === VISUAL_STRICT_MODE;
     const domRows = (!visualStrict && committedHttp) ? await chrome.scripting.executeScript({
       target: { tabId, allFrames: false },
@@ -7067,7 +7101,8 @@ async function createOwnedAgentTab(state, urlInput, meta = {}) {
     await bindTabAffinity(state, tabId, meta.reason || "owned_navigation");
     void fileTabIntoAgentGroup(tabId, windowId);
     const visualLease = visualStrict ? await ensureVisualSessionLease(state, tabId) : null;
-    return { tabId, windowId, url: resolvedUrl, title: String(loaded?.title || ""), domEvidence, readiness, provisional, created: true, reused: false, adoptedExternal: false, tabDisposition: "created_background_tab", background: true, ownedBeforeNavigation: true, laneId: laneId || null, agentWindow: "dedicated_agent_window", visualStrict, visualSession: visualSessionReceipt(visualLease) };
+    return { tabId, windowId, url: resolvedUrl, title: String(loaded?.title || ""), domEvidence, readiness, provisional, created: true, reused: false, adoptedExternal: false, tabDisposition: "created_background_tab", background: true, ownedBeforeNavigation: true, laneId: laneId || null, agentWindow: "dedicated_agent_window", visualStrict, visualSession: visualSessionReceipt(visualLease),
+      ...(urlEvidence ? { navigationVerified: true, requestedUrl: url, redirected: resolvedUrl !== url, urlEvidence } : {}) };
   } catch (error) {
     await unregisterOwnedTab(tabId).catch(() => {});
     await clearTabAffinityForTab(tabId).catch(() => {});
@@ -7710,6 +7745,7 @@ async function ensureOwnedPage(state, step = {}) {
     return { tabId, reused: true, url: (await chrome.tabs.get(tabId)).url || "" };
   }
   const url = validateNavigationUrl(requested);
+  const finalUrl = exactNavigationDestination(step.expectedFinalUrl);
   const expectedOrigin = step.expectedOrigin || step.expected_origin || new URL(url).origin;
   let tabId = null;
   try {
@@ -7722,6 +7758,7 @@ async function ensureOwnedPage(state, step = {}) {
       taskId: state?.taskId || "",
       laneId: String(state?.arguments?._prstudio_lane_id || ""),
       expectedOrigin,
+      expectedFinalUrl: finalUrl,
       waitUntil: step.waitUntil || step.wait_until || "interactive",
       timeoutMs: Number(step.timeoutMs || step.timeout_ms || 45000),
       navigationDeadlineAt: step.navigationDeadlineAt,
@@ -7746,6 +7783,7 @@ async function ensureOwnedPage(state, step = {}) {
       taskId: state?.taskId || "",
       laneId: String(state?.arguments?._prstudio_lane_id || ""),
       expectedOrigin,
+      expectedFinalUrl: finalUrl,
       waitUntil: step.waitUntil || step.wait_until || "interactive",
       timeoutMs: Number(step.timeoutMs || step.timeout_ms || 45000),
       navigationDeadlineAt: step.navigationDeadlineAt,
@@ -7753,23 +7791,24 @@ async function ensureOwnedPage(state, step = {}) {
     });
   }
   const sameUrl = urlMatches(String(current.url || ""), url);
+  const previousDocument = !sameUrl
+    ? await chrome.webNavigation.getFrame({ tabId, frameId: 0 }).catch(() => null)
+    : null;
   assertNavigationBudget(step.navigationDeadlineAt, tabId, "before_navigation");
   if (!sameUrl) await chrome.tabs.update(tabId, { url });
   if (!sameUrl || current.status === "loading" || current.pendingUrl) {
     await waitForTab(tabId, step.waitUntil || step.wait_until || "interactive", Number(step.timeoutMs || step.timeout_ms || 45000),
-      taskAbortController?.signal, { previousUrl: String(current.url || ""), expectedUrl: url, deadlineAt: step.navigationDeadlineAt });
+      taskAbortController?.signal, { previousUrl: String(current.url || ""), previousDocumentId: previousDocument?.documentId,
+        expectedUrl: url, deadlineAt: step.navigationDeadlineAt, requireCommitted: Boolean(finalUrl) });
   }
   const loaded = await chrome.tabs.get(tabId);
   const loadedUrl = String(loaded.url || "");
-  const urlEvidence = compareUrlEvidence(loadedUrl, url);
-  if (!urlEvidence.matched) {
-    await appendLog("tab.navigation_effect_unverified", { tabId, requestedUrl: url, actualUrl: loadedUrl, evidence: urlEvidence, taskId: state?.taskId || "" }).catch(() => {});
-    throw codedError("navigation_effect_unverified", `La navigazione non ha raggiunto l'URL richiesto.`, { tabId, requestedUrl: url, actualUrl: loadedUrl, evidence: urlEvidence, executed: true, readback_required_before_retry: true, do_not_repeat_mutation: true, next_action: { action: "page_snapshot", arguments: { tab_id: tabId } } });
-  }
+  const urlEvidence = assertNavigationDestination(loaded, url, finalUrl);
   assertNavigationBudget(step.navigationDeadlineAt, tabId, "navigation_readback");
-  await updateOwnedTab(tabId, { url: loadedUrl, title: loaded.title || "", expectedOrigin, taskId: state?.taskId || "" });
+  await updateOwnedTab(tabId, { url: loadedUrl, title: loaded.title || "", expectedOrigin: finalUrl ? new URL(finalUrl).origin : expectedOrigin, taskId: state?.taskId || "" });
   await bindTabAffinity(state, tabId, "auto_navigate_url_verified");
-  return { tabId, url: loadedUrl, title: loaded.title || "", created: false, reused: true, navigationVerified: true, urlEvidence, adoptedExternal: Boolean((await ownedTab(tabId).catch(() => null))?.adoptedExternal), tabDisposition: Boolean((await ownedTab(tabId).catch(() => null))?.adoptedExternal) ? "adopted_existing_tab" : "reused_owned_tab", background: true };
+  return { tabId, url: loadedUrl, title: loaded.title || "", created: false, reused: true, navigationVerified: true,
+    requestedUrl: url, redirected: loadedUrl !== url, urlEvidence, adoptedExternal: Boolean((await ownedTab(tabId).catch(() => null))?.adoptedExternal), tabDisposition: Boolean((await ownedTab(tabId).catch(() => null))?.adoptedExternal) ? "adopted_existing_tab" : "reused_owned_tab", background: true };
 }
 
 async function progressiveScroll(tabId, options = {}) {
@@ -13081,7 +13120,8 @@ async function tabDomReadiness(tabId) {
     func: () => ({ readyState: document.readyState, href: location.href, hasDocumentElement: Boolean(document.documentElement) }),
   }).catch(() => []);
   const sample = rows?.[0]?.result || {};
-  return { tab, readyState: String(sample.readyState || ""), usable: Boolean(sample.hasDocumentElement) && !/^chrome-error:\/\//i.test(String(sample.href || url)), url: String(sample.href || url) };
+  return { tab, documentId: rows?.[0]?.documentId, readyState: String(sample.readyState || ""),
+    usable: Boolean(sample.hasDocumentElement) && !/^chrome-error:\/\//i.test(String(sample.href || url)), url: String(sample.href || url) };
 }
 
 function navigationDocumentReady(probe, navigation) {
@@ -13089,7 +13129,8 @@ function navigationDocumentReady(probe, navigation) {
   if (!probe?.usable || String(probe.url || probe.tab?.url) !== String(probe.tab?.url || '') || !/^https?:/i.test(String(probe.tab?.url || '')) || probe.tab?.pendingUrl) return false;
   const actual = String(probe.tab.url);
   // A committed redirect is a transition too; exact URL verification remains a separate gate.
-  return actual !== String(navigation.previousUrl || '') || compareUrlEvidence(actual, navigation.expectedUrl || '').matched;
+  const newDocument = navigation.previousDocumentId && probe.documentId && probe.documentId !== navigation.previousDocumentId;
+  return Boolean(newDocument) || actual !== String(navigation.previousUrl || '') || compareUrlEvidence(actual, navigation.expectedUrl || '').matched;
 }
 
 function assertNavigationBudget(deadlineAt, tabId, phase) {
@@ -13099,7 +13140,9 @@ function assertNavigationBudget(deadlineAt, tabId, phase) {
 }
 
 async function waitForTab(tabId, status = "complete", timeoutMs = 30000, signal = taskAbortController?.signal, navigation = null) {
-  const requested = String(status || "complete").toLowerCase();
+  const rawStatus = String(status || "complete").toLowerCase();
+  const noWait = ["none", "no_wait", "nowait"].includes(rawStatus);
+  const requested = noWait && navigation?.requireCommitted ? "interactive" : rawStatus;
   if (["none", "no_wait", "nowait"].includes(requested)) {
     const tab = await getNavigationTab(tabId);
     return { readiness: "no_wait", requestedState: requested, tabStatus: tab.status || "" };
@@ -13767,6 +13810,8 @@ function serializeTerminalBrowserError(error) {
     ...serialized,
     code: normalized.code,
     legacyCode: serialized.code !== normalized.code ? serialized.code : null,
+    ...(typeof serialized.details?.executed === "boolean" ? { executed: serialized.details.executed } : {}),
+    ...(typeof serialized.details?.mutated === "boolean" ? { mutated: serialized.details.mutated } : {}),
   };
 }
 function logError(error) {
