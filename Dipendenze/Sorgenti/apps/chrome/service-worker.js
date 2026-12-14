@@ -691,33 +691,27 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
     }).catch(() => {});
     return;
   }
-  if (!record) return;
-  const active = activeBeforeCleanup || await getActiveTask();
+  const active = await getActiveTask();
+  if (active?.taskId !== activeBeforeCleanup?.taskId || active?.leaseToken !== activeBeforeCleanup?.leaseToken
+      || ["terminal_pending", "completed", "failed", "cancel_requested", "cancelled", "lease_lost"].includes(active?.phase)) return;
   const reason = interruptionReason("tab_removed", active, { tabId });
   if (reason && active?.leaseToken) {
-    // A physically removed tab cannot be resumed. Abort the local execution,
-    // release ACTIVE immediately, and terminalize the durable child remotely.
+    // Persist the failure for the original issuer before releasing the task.
     if (taskAbortController) taskAbortController.abort("tab_removed");
     taskExecutionGeneration += 1;
     stopHeartbeat();
-    const taskId = String(active.taskId || "");
-    const leaseToken = active.leaseToken;
-    const evidence = { ...active, leaseToken: null, phase: "ownership_lost", ownershipLostAt: Date.now(), ownershipLossReason: reason, tabId: Number(tabId) };
+    const taskId = String(active.taskId);
+    const failure = serializeTerminalBrowserError(codedError(
+      "CONTROLLED_TAB_CLOSED", "The controlled tab was closed. Reconcile any earlier effects before proceeding.",
+      { tabId: id, phase: active.phase, stepIndex: active.stepIndex, ownershipLossReason: reason },
+    ));
+    const entry = await queueTerminalDelivery(active, "fail", { ...failure, executed: null, mutated: null })
+      .catch((error) => { logError(error); return null; });
+    if (!entry) return;
     await clearActiveTask();
-    let remoteFailureDeferred = false;
-    if (taskId && leaseToken) {
-      try {
-        await api(`/tasks/${encodeURIComponent(taskId)}/fail`, {
-          method: "POST",
-          body: { lease_token: leaseToken, error: { code: "CONTROLLED_TAB_CLOSED", message: "The controlled tab was closed and the operation can no longer execute.", evidence } },
-          timeoutMs: 10_000,
-        });
-      } catch (error) {
-        logError(error);
-        remoteFailureDeferred = true;
-      }
-    }
-    await appendLog("task.technical_error.tab_closed", { taskId, tabId: Number(tabId), remoteFailureDeferred }).catch(() => {});
+    const delivery = await flushTerminalOutbox({ onlyDeliveryId: entry.deliveryId }).catch(() => null);
+    const remoteFailureDeferred = !delivery?.deliveredTaskIds?.includes(taskId);
+    await appendLog("task.technical_error.tab_closed", { taskId, tabId: id, remoteFailureDeferred }).catch(() => {});
     await setBadge(remoteFailureDeferred ? "RETRY" : "ERR", remoteFailureDeferred ? "#6f42c1" : "#a32020").catch(() => {});
   }
 });
@@ -2757,7 +2751,7 @@ async function executeTask(serverTask) {
     }
     const leaseInvalid = [401, 403, 409].includes(Number(error?.status)) || ["AUTH_EXPIRED", "FORBIDDEN", "LEASE_LOST"].includes(String(error?.code || ""));
     if (leaseInvalid) await handleLeaseLoss(state, error).catch(() => {});
-    const signalReason = String(taskAbortController?.signal?.reason || "");
+    const signalReason = String(executionController.signal.reason || "");
     const aborted = leaseInvalid || ["TASK_ABORTED", "TASK_CANCELLED", "LEASE_LOST"].includes(String(error?.code || ""))
       || ["cancelled_by_user", "tab_removed", "lease_lost", "unpaired"].includes(signalReason);
     if (!aborted && state.leaseToken) {
@@ -12993,8 +12987,20 @@ async function cdp(tabId, method, params, scope = "internal") {
   }
 }
 
+async function getNavigationTab(tabId) {
+  try {
+    return await chrome.tabs.get(tabId);
+  } catch (error) {
+    const tabs = await chrome.tabs.query({}).catch(() => null);
+    if (tabs && !tabs.some((tab) => tab.id === tabId)) {
+      throw codedError("CONTROLLED_TAB_CLOSED", "The controlled tab was closed during navigation.", { tabId, phase: "navigation" });
+    }
+    throw error;
+  }
+}
+
 async function tabDomReadiness(tabId) {
-  const tab = await chrome.tabs.get(tabId);
+  const tab = await getNavigationTab(tabId);
   const url = String(tab?.url || "");
   const unusable = !url || url === "about:blank" || /^chrome-error:\/\//i.test(url);
   if (unusable) return { tab, readyState: "", usable: false, url };
@@ -13023,7 +13029,7 @@ function assertNavigationBudget(deadlineAt, tabId, phase) {
 async function waitForTab(tabId, status = "complete", timeoutMs = 30000, signal = taskAbortController?.signal, navigation = null) {
   const requested = String(status || "complete").toLowerCase();
   if (["none", "no_wait", "nowait"].includes(requested)) {
-    const tab = await chrome.tabs.get(tabId);
+    const tab = await getNavigationTab(tabId);
     return { readiness: "no_wait", requestedState: requested, tabStatus: tab.status || "" };
   }
   const ownDeadline = Date.now() + boundedRuntimeTimeout(timeoutMs, 30_000, 120_000);
@@ -13039,7 +13045,10 @@ async function waitForTab(tabId, status = "complete", timeoutMs = 30000, signal 
   while (Date.now() < deadline) {
     const remaining = deadline - Date.now();
     if (remaining < 250) break;
-    const probe = await promiseWithTimeout(tabDomReadiness(tabId), Math.min(remaining, 1500)).catch(() => null);
+    const probe = await promiseWithTimeout(tabDomReadiness(tabId), Math.min(remaining, 1500)).catch((error) => {
+      if (error?.code === "CONTROLLED_TAB_CLOSED") throw error;
+      return null;
+    });
     checkSignal();
     finalProbe = probe;
     if (probe && navigationDocumentReady(probe, navigation)) {
@@ -13669,6 +13678,7 @@ function serializeError(error) {
   return {
     ...base,
     canonicalCode: normalized.code,
+    ...(normalized.timeoutStage ? { timeoutStage: normalized.timeoutStage } : {}),
     failureClass: normalized.failureClass,
     httpStatus: normalized.httpStatus,
     retryable: normalized.retryable,

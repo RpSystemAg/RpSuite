@@ -16,6 +16,27 @@ test('deadline errors keep their phase and do not authorize an uncertain mutatio
   assert.equal(normalizeBrowserFailure({...error,details:{retrySafe:true}}).retryable, true);
 });
 
+test('browser close, stale ownership and timeout receipts have distinct recovery semantics', () => {
+  for (const [raw, expected] of [['controlled_tab_closed', 'CONTROLLED_TAB_CLOSED'],
+    ['explicit_tab_not_owned', 'TAB_NOT_CONTROLLED'], ['tab_not_controlled', 'TAB_NOT_CONTROLLED']]) {
+    const failure = normalizeBrowserFailure({ code: raw, retryable: true });
+    assert.equal(failure.code, expected);
+    assert.equal(failure.httpStatus, 409);
+    assert.equal(failure.retryable, false);
+  }
+  for (const [raw, stage] of [['API_TIMEOUT', 'gateway_headers'], ['API_BODY_TIMEOUT', 'gateway_body'],
+    ['CDP_TIMEOUT', 'debugger_command'], ['AGENT_TAB_NAVIGATION_TIMEOUT', 'navigation'],
+    ['CHROME_API_TIMEOUT', 'browser_api'], ['network_timeout', 'unknown']]) {
+    const failure = normalizeBrowserFailure({ code: raw, retryable: true });
+    assert.equal(failure.code, 'NETWORK_TIMEOUT');
+    assert.equal(failure.timeoutStage, stage);
+    assert.equal(failure.httpStatus, 504);
+    assert.equal(failure.retryable, false);
+    assert.equal(normalizeBrowserFailure({ code: raw, details: { preDispatch: true } }).retryable, true);
+    assert.equal(normalizeBrowserFailure({ code: raw, details: { preDispatch: true, do_not_repeat_mutation: true } }).retryable, false);
+  }
+});
+
 const reads = [
   'Page.getLayoutMetrics',
   'Page.getFrameTree',

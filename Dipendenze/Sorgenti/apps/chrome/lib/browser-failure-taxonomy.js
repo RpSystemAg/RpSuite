@@ -1,5 +1,6 @@
 export const BROWSER_FAILURE_CODES = new Set([
   "DEVICE_OFFLINE",
+  "CONTROLLED_TAB_CLOSED",
   "TAB_NOT_CONTROLLED",
   "ORIGIN_MISMATCH",
   "VISUAL_FOREGROUND_BLOCKED",
@@ -19,7 +20,10 @@ export const BROWSER_FAILURE_CODES = new Set([
 
 const EXACT = new Map([
   ["device_offline", "DEVICE_OFFLINE"],
+  ["controlled_tab_closed", "CONTROLLED_TAB_CLOSED"],
+  ["tab_not_controlled", "TAB_NOT_CONTROLLED"],
   ["technical_tab_not_controlled", "TAB_NOT_CONTROLLED"],
+  ["explicit_tab_not_owned", "TAB_NOT_CONTROLLED"],
   ["controlled_tab_missing", "TAB_NOT_CONTROLLED"],
   ["target_tab_missing", "TAB_NOT_CONTROLLED"],
   ["target_origin_mismatch", "ORIGIN_MISMATCH"],
@@ -41,10 +45,20 @@ const EXACT = new Map([
   ["EXTENSION_RESTARTED", "EXTENSION_RESTARTED"],
   ["HOST_PERMISSION_REQUIRED", "VISUAL_FOREGROUND_BLOCKED"],
   ["CDP_TIMEOUT", "NETWORK_TIMEOUT"],
+  ["API_TIMEOUT", "NETWORK_TIMEOUT"],
+  ["API_BODY_TIMEOUT", "NETWORK_TIMEOUT"],
   ["AGENT_TAB_NAVIGATION_TIMEOUT", "NETWORK_TIMEOUT"],
   ["CHROME_API_TIMEOUT", "NETWORK_TIMEOUT"],
   ["STEP_EXECUTION_TIMEOUT", "STEP_TIMEOUT"],
   ["OPERATION_TIMEOUT", "STEP_TIMEOUT"],
+]);
+
+const TIMEOUT_STAGES = new Map([
+  ["api_timeout", "gateway_headers"],
+  ["api_body_timeout", "gateway_body"],
+  ["cdp_timeout", "debugger_command"],
+  ["agent_tab_navigation_timeout", "navigation"],
+  ["chrome_api_timeout", "browser_api"],
 ]);
 
 function failureSemantics(originalCode, canonicalCode, details = {}, message = "") {
@@ -54,6 +68,9 @@ function failureSemantics(originalCode, canonicalCode, details = {}, message = "
   const raw = String(originalCode || "runtime_error");
   const lower = raw.toLowerCase();
   const text = String(message || "").toLowerCase();
+  if (canonicalCode === "CONTROLLED_TAB_CLOSED" || canonicalCode === "TAB_NOT_CONTROLLED") {
+    return { failureClass: "precondition_failure", httpStatus: 409, retryable: false, userActionRequired: false };
+  }
   if (lower === "host_permission_required" || /permission|forbidden|not_allowed/.test(lower) || /permission/.test(text)) {
     return { failureClass: "permission_failure", httpStatus: 403, retryable: Boolean(details?.retryable), userActionRequired: true };
   }
@@ -63,16 +80,17 @@ function failureSemantics(originalCode, canonicalCode, details = {}, message = "
   if (/auth|credential|login|challenge/.test(lower) || canonicalCode === "AUTH_CHALLENGE") {
     return { failureClass: "authentication_failure", httpStatus: 401, retryable: false, userActionRequired: true };
   }
-  if (canonicalCode === "TAB_NOT_CONTROLLED" || canonicalCode === "ORIGIN_MISMATCH" || canonicalCode === "VISUAL_FOREGROUND_BLOCKED" || canonicalCode === "VISUAL_STRICT_BLOCKED") {
+  if (canonicalCode === "ORIGIN_MISMATCH" || canonicalCode === "VISUAL_FOREGROUND_BLOCKED" || canonicalCode === "VISUAL_STRICT_BLOCKED") {
     return { failureClass: "precondition_failure", httpStatus: 409, retryable: canonicalCode === "VISUAL_FOREGROUND_BLOCKED", userActionRequired: true };
   }
   if (canonicalCode === "VERIFICATION_FAILED") {
     return { failureClass: "executor_no_effect", httpStatus: 409, retryable: false, userActionRequired: false };
   }
-  if (canonicalCode === "STEP_TIMEOUT") {
-    return { failureClass: "provider_timeout", httpStatus: 504, retryable: details.retrySafe === true, userActionRequired: false };
+  if (canonicalCode === "STEP_TIMEOUT" || canonicalCode === "NETWORK_TIMEOUT") {
+    const retryable = details.do_not_repeat_mutation !== true && (details.retrySafe === true || details.preDispatch === true);
+    return { failureClass: "provider_timeout", httpStatus: 504, retryable, userActionRequired: false };
   }
-  if (canonicalCode === "NETWORK_TIMEOUT" || canonicalCode === "QUEUE_TIMEOUT") {
+  if (canonicalCode === "QUEUE_TIMEOUT") {
     return { failureClass: "provider_timeout", httpStatus: 504, retryable: true, userActionRequired: false };
   }
   if (canonicalCode === "DEVICE_OFFLINE" || canonicalCode === "EXTENSION_RESTARTED") {
@@ -86,7 +104,8 @@ function failureSemantics(originalCode, canonicalCode, details = {}, message = "
 
 export function normalizeBrowserFailure(error = {}) {
   const originalCode = String(error?.legacyCode || error?.code || "runtime_error");
-  let code = BROWSER_FAILURE_CODES.has(String(error?.code || "")) ? String(error.code) : (EXACT.get(originalCode) || "");
+  const upperCode = String(error?.code || "").toUpperCase();
+  let code = BROWSER_FAILURE_CODES.has(upperCode) ? upperCode : (EXACT.get(originalCode) || "");
   const message = String(error?.message || error || "");
   if (!code) {
     if (/screenshot|capturevisible|capture screenshot/i.test(message)) code = "SCREENSHOT_FAILED";
@@ -99,13 +118,17 @@ export function normalizeBrowserFailure(error = {}) {
   }
   const semantics = failureSemantics(originalCode, code, error?.details || {}, message);
   const rawPolicyDenial = originalCode === "cdp_method_forbidden" && error?.details?.scope === "raw";
+  const timeoutStage = code === "NETWORK_TIMEOUT" ? TIMEOUT_STAGES.get(originalCode.toLowerCase()) || "unknown" : null;
+  const replayRestricted = ["CONTROLLED_TAB_CLOSED", "TAB_NOT_CONTROLLED", "NETWORK_TIMEOUT", "STEP_TIMEOUT"].includes(code);
   return {
     ...error,
     code,
     legacyCode: originalCode === code || originalCode === "runtime_error" ? (error?.legacyCode || null) : originalCode,
     failureClass: error?.failureClass || semantics.failureClass,
     httpStatus: Number(error?.httpStatus || semantics.httpStatus),
-    retryable: !rawPolicyDenial && (typeof error?.retryable === "boolean" ? error.retryable : semantics.retryable),
+    retryable: !rawPolicyDenial && (replayRestricted ? semantics.retryable && error?.retryable !== false
+      : (typeof error?.retryable === "boolean" ? error.retryable : semantics.retryable)),
     userActionRequired: typeof error?.userActionRequired === "boolean" ? error.userActionRequired : semantics.userActionRequired,
+    ...(timeoutStage ? { timeoutStage } : {}),
   };
 }
