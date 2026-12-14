@@ -61,16 +61,20 @@ async function checkRecovery({ check, worker, url, target, send, wait, detachWor
   await check('a fresh MV3 worker resumes a cleaned crawl batch once under the same lease', async () => {
     hits.delete('/rp-recovery-first');
     hits.delete('/rp-recovery-next');
+    const config = { hostType: 'rpconnector', apiBase: new URL(url).origin,
+      siteUrl: new URL(url).origin, deviceId: 'fixture-crawl-device', deviceKey: 'fixture-crawl-key' };
     const state = { phase: 'in_flight', taskId: 'isolated-crawl', leaseToken: 'fixture-only', stepIndex: 0,
-      jobUuid: 'fixture-job', objectiveId: 'fixture-objective', remoteHostType: 'wordpress',
+      jobUuid: 'fixture-job', objectiveId: 'fixture-objective', remoteHostType: 'rpconnector',
+      remoteIssuer: JSON.stringify([config.hostType, config.apiBase, config.deviceId]),
       inFlight: { type: 'contract_action', action: 'playwright_link_crawl', digest: 'fixture-digest',
         attemptId: 'initial', startedAt: Date.now(), stepIndex: 0, mutating: true } };
     const args = { max_pages: 2, max_depth: 1, delay_ms: 10000 };
-    await worker.evaluate(async ({ state, seed, args }) => {
+    await worker.evaluate(async ({ state, seed, args, config }) => {
+      await chrome.storage.local.set({ prstudioConfig: config });
       await testEngine.saveActiveTask(state);
       void testEngine.runAutonomousLinkCrawler(state, seed, args).catch(() => {});
       return true;
-    }, { state, seed, args });
+    }, { state, seed, args, config });
     let boundary;
     for (let i = 0; i < 100; i++) {
       boundary = await worker.evaluate(async state => (await testEngine.readCrawlBoundary(state))?.pages.length, state);
@@ -104,13 +108,34 @@ async function checkRecovery({ check, worker, url, target, send, wait, detachWor
       for (let i = 0; i < 60 && !await worker.evaluate(() => !!globalThis.testEngine); i++) await wait(50);
       assert.notEqual(await worker.evaluate(() => globalThis.fixtureWorkerMarker), previousWorker,
         'an entirely new worker execution context must handle the continuation');
+      const denied = await worker.evaluate(async ({ state, config }) => {
+        const original = (await chrome.storage.local.get('prstudioConfig')).prstudioConfig;
+        if (JSON.stringify(original) !== JSON.stringify(config)) {
+          // Object key order is not authority; compare all binding fields.
+          for (const k of Object.keys(config)) if (original?.[k] !== config[k]) throw Error('original pairing missing');
+        }
+        try {
+          await chrome.storage.local.remove('prstudioConfig');
+          const missing = await testEngine.recoverSavedTask();
+          await chrome.storage.local.set({ prstudioConfig: { ...config, deviceId: 'replacement-device' } });
+          const replaced = await testEngine.recoverSavedTask();
+          const saved = (await chrome.storage.local.get('prstudioActiveTask')).prstudioActiveTask;
+          const boundary = await testEngine.readCrawlBoundary(state);
+          return { missing, replaced, taskId: saved?.taskId, leaseToken: saved?.leaseToken,
+            remoteIssuer: saved?.remoteIssuer, pages: boundary?.pages.length };
+        } finally { await chrome.storage.local.set({ prstudioConfig: config }); }
+      }, { state, config });
+      assert.deepEqual(denied.missing, { action: 'preserve_cancel', reason: 'previous_task_issuer_requires_reconciliation' });
+      assert.deepEqual(denied.replaced, denied.missing);
+      assert.deepEqual([denied.taskId, denied.leaseToken, denied.remoteIssuer, denied.pages],
+        [state.taskId, state.leaseToken, state.remoteIssuer, 1]);
       const result = await worker.evaluate(async ({ state, seed, args }) => {
         const recovery = await testEngine.recoverSavedTask();
         if (recovery.action !== 'resume_crawl_boundary') throw Error(JSON.stringify(recovery));
         const resumed = { ...state, crawlResumeAttempt: state.inFlight.attemptId,
           inFlight: { ...state.inFlight, attemptId: 'fresh-worker-attempt' } };
         try { return await testEngine.runAutonomousLinkCrawler(resumed, seed, args); }
-        finally { await testEngine.clearActiveTask(); }
+        finally { await testEngine.clearActiveTask(); await chrome.storage.local.remove('prstudioConfig'); }
       }, { state, seed, args });
       assert.deepEqual([result.page_count, result.successful_count, result.resumed_from_page_count, result.partial], [2, 2, 1, false]);
       assert.equal(hits.get('/rp-recovery-first'), 1);

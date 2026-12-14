@@ -5,6 +5,7 @@ on:
     branches: [RpConnectorSystem]
     paths:
       - '.github/workflows/canonical-sync-verified.yml'
+      - 'Dipendenze/Sorgenti/apps/chrome/tests/crawl-recovery-fixture.cjs'
 
 permissions:
   contents: read
