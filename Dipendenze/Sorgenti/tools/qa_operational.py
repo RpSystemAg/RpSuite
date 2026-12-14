@@ -9,6 +9,11 @@ import re
 import sqlite3
 import subprocess as sp
 import tempfile
+import sys
+
+# Script and imported collectors must share the same exception class.
+if __name__ == "__main__":
+    sys.modules["qa_operational"] = sys.modules[__name__]
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parents[1]
@@ -46,6 +51,24 @@ def safe_code(value):
     error = value.get("error") if isinstance(value, dict) else None
     code = error.get("code") if isinstance(error, dict) else None
     return code if isinstance(code, str) and re.fullmatch(r"[a-zA-Z0-9_]{1,100}", code) else None
+
+
+def safe_job_failure(value):
+    """Preserve allowlisted codes and source locations; never raw messages."""
+    fields = [safe_code(value) or "unknown"]
+    error = value.get("error") if isinstance(value, dict) else None
+    if isinstance(error, dict):
+        for key in ("name", "legacy_code", "failure_class"):
+            part = error.get(key)
+            if isinstance(part, str) and re.fullmatch(r"[a-zA-Z0-9_]{1,100}", part):
+                fields.append(key + "=" + part)
+        for key in ("message", "stack"):
+            part = error.get(key)
+            if isinstance(part, str):
+                loc = re.search(r"service-worker\.js:\d+:\d+", part)
+                if loc:
+                    fields.append(loc.group(0))
+    return " ".join(dict.fromkeys(fields))
 
 
 def denial_view(status, value, is_error):
@@ -271,10 +294,16 @@ EXTRA_DEFINITIONS = {
     "browser_dom": "1a76111d70b7fdb21c810c914aed620ed234934245757a3e7ffffeb655850a6a",
     "browser_accessibility": "c2bd7d3f05beb4d06fca523b4241703f15f2fb35b78df21e6b6813f5a8fab68d",
     "browser_computed_styles": "4ff5033e65be6ef12473cd368c090f703c801aa54177770e14992aa81c80fd69",
-    "browser_wait": "34191fc99a7b59c196a21727f3cfeb9b43646582c7885558b617cafda872a412"
+    "browser_wait": "34191fc99a7b59c196a21727f3cfeb9b43646582c7885558b617cafda872a412",
+    "browser_screenshot": "c9c70a8bbc6cd4d72e0f5e351972fc3b7de41f5dcee9e9ac452256888107b5a0",
+    "browser_pdf": "7206c0356d1628f3aa35196c5a528d4d90e2021e56ea23de34c313319e24ef3a",
+    "browser_network": "8b6fae01b006b19e5d18f5ff999f039678ff6d86d5132c41aae4fd334466ba17",
+    "browser_core_web_vitals": "b7a412f7aa286d884e8a3babf5af08b800b79fc89231617649ce0037877d2ee9"
 }
+ARTIFACT_OPERATIONS = {"browser_screenshot", "browser_pdf"}
 READ_OPERATIONS = {"browser_tabs", "browser_dom", "browser_accessibility",
-                   "browser_computed_styles", "browser_wait"}
+                   "browser_computed_styles", "browser_wait", "browser_network",
+                   "browser_core_web_vitals"} | ARTIFACT_OPERATIONS
 
 EXTRA_PREFIX = "operation:commands|"
 
@@ -358,6 +387,19 @@ def extra_evidence(row, identity, run, mode, name):
         require(before["present"] is True and after["present"] is False
                 and result.get("closed") is True and result.get("verifiedAbsent") is True,
                 "owned tab not safely closed")
+    elif name in ARTIFACT_OPERATIONS:
+        from qa_capture_oracle import verify_capture
+        require(before == after, "artifact capture changed the controlled document")
+        verify_capture(name, case)
+    elif name == "browser_wait":
+        # wait_selector is a direct public result, not an observation envelope.
+        require(before["ready_count"] == 0 and after["ready_count"] == 1
+                and {**before, "ready_count": 1} == after
+                and case["wait_running"] is True
+                and case["wait_elapsed_ms"] >= 250
+                and result.get("matched") is True
+                and result.get("element", {}).get("selector") == "#late-ready",
+                "real delayed element was not observed on original job")
     elif name in READ_OPERATIONS - {"browser_tabs"}:
         observation = result["observation"]
         require(observation["trust"] == "untrusted_web_content"
@@ -411,14 +453,35 @@ def extra_evidence(row, identity, run, mode, name):
             require(before == after and before["styles"] == {
                     "color": "rgb(23, 45, 67)", "font-size": "19px", "width": "123px"}
                     and data["styles"] == before["styles"], "computed style differs")
-        elif name == "browser_wait":
-            require(before["ready_count"] == 0 and after["ready_count"] == 1
-                    and {**before, "ready_count": 1} == after
-                    and case["wait_running"] is True
-                    and case["wait_elapsed_ms"] >= 250
-                    and data.get("matched") is True
-                    and data.get("element", {}).get("selector") == "#late-ready",
-                    "real delayed element was not observed on original job")
+        elif name == "browser_network":
+            resource_path = "/style/" + nonce
+            resources = data["resources"]
+            matches = [r for r in resources if r.get("path") == resource_path]
+            require(before == after and before["stylesheet_loaded"] is True
+                    and case["style_hits"] == 1 and data["origin"] == origin
+                    and data["truncated"] is False and len(matches) == 1
+                    and matches[0]["type"] == "Stylesheet" and matches[0]["mime"] == "text/css"
+                    and re.fullmatch(r"[a-f0-9]{64}", matches[0]["id"])
+                    and not ({"data", "body", "headers"} & matches[0].keys()),
+                    "actual loaded resource differs from network inventory")
+        elif name == "browser_core_web_vitals":
+            from math import isfinite
+            nav = case["navigation_oracle"]
+            measured = data["navigation"]
+            require(before == after and data["provider"] == "chrome_cdp_and_performance_observer"
+                    and data["sampleMs"] == 2000 and data["elapsedMs"] >= 1800
+                    and nav["type"] == measured["type"]
+                    and nav["transferBytes"] == measured["transferBytes"]
+                    and all(isinstance(nav[k], (int, float)) and isfinite(nav[k])
+                            and isinstance(measured[k], (int, float)) and isfinite(measured[k])
+                            and abs(nav[k] - measured[k]) <= 1
+                            for k in ("responseStartMs", "domInteractiveMs", "domContentLoadedMs", "loadMs"))
+                    and nav["loadMs"] > 0 and case["wait_running"] is True
+                    and case["long_task_oracle_ms"] >= 100
+                    and data["mainThread"]["supported"] is True
+                    and any(task["durationMs"] >= 100 for task in data["mainThread"]["tasks"])
+                    and data["durationDeltasMs"]["TaskDuration"] >= 90,
+                    "real navigation or main-thread sample differs")
         else:
             raise ValueError("unreviewed read")
     elif name == "browser_tabs":
@@ -492,8 +555,8 @@ def summarize(operations, frozen, observations, identity, run, blocked=None, fro
                 continue
             try:
                 verified[mode] = verifier(row, identity, run, mode)
-            except (ValueError, KeyError, TypeError, AttributeError) as error:
-                errors.append(key + "/" + mode + ": " + str(error))
+            except (ValueError, KeyError, TypeError, AttributeError, OSError, sp.SubprocessError) as error:
+                errors.append(key + "/" + mode + ": " + (str(error) if isinstance(error, (ValueError, KeyError, TypeError, AttributeError)) else type(error).__name__))
                 statuses[key] = "FAIL"
         if set(verified) != set(MODES) or statuses.get(key) == "FAIL":
             statuses.setdefault(key, "PARTIAL" if verified else "MISSING")

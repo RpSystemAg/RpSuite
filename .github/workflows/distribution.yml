@@ -77,6 +77,13 @@ jobs:
         run: |
           if [ -d source/Dipendenze/Sorgenti ]; then src=source/Dipendenze/Sorgenti; else src=source; fi
           python3 -B "$src/tools/qa_factory_gate.py" --repo "$GITHUB_REPOSITORY" --source "$SOURCE_SHA" --run-source "$RUN_SOURCE_SHA"
+      - name: Require independent PDF decoders
+        run: |
+          if ! command -v pdfinfo >/dev/null || ! command -v pdftotext >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
+          pdftotext -v
       - name: Require independent operational usability accreditation
         if: always()
         env:

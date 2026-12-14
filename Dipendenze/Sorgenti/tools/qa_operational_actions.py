@@ -1,6 +1,8 @@
 """Independent public MCP operations on an unmodified canonical extension."""
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,8 +16,8 @@ import time
 import urllib.error
 import urllib.parse
 
-from qa_operational import (REPO, EXTRA_DEFINITIONS, EXTRA_PREFIX, READ_OPERATIONS,
-                            digest, require, file_digest, denial_view, safe_error, safe_code)
+from qa_operational import (REPO, EXTRA_DEFINITIONS, EXTRA_PREFIX, READ_OPERATIONS, ARTIFACT_OPERATIONS,
+                            digest, require, file_digest, denial_view, safe_error, safe_code, safe_job_failure, QualificationError)
 from qa_operational_browser import unpack, tree, authorize, request
 
 
@@ -29,19 +31,34 @@ def site():
             if not re.fullmatch(r"[a-f0-9]{32}", nonce):
                 self.send_error(404)
                 return
+            if self.path.startswith("/style/"):
+                css = b"#style-proof { color:rgb(23,45,67);font-size:19px;width:123px }"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/css")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(css)))
+                self.end_headers()
+                self.wfile.write(css)
+                return
             if self.path.startswith("/redirect/"):
                 self.send_response(302)
                 self.send_header("Location", "/target/" + nonce)
                 self.end_headers()
                 return
             marker = secrets.token_hex(16)
-            body = ("<!doctype html><title>" + nonce + "</title><h1>" + nonce
+            colors = ["rgb(" + ",".join(str(32+int(nonce[i:i+2],16)%192)
+                       for i in range(start,start+6,2)) + ")" for start in (0,6)]
+            patches = "".join("<div class='visual-proof' style='position:fixed;pointer-events:none;left:"
+                              + str(10+60*i) + "px;top:270px;width:48px;height:48px;background:"
+                              + color + "'></div>" for i,color in enumerate(colors))
+            body = ("<!doctype html><title>" + nonce + "</title>"
+                    + "<link rel='stylesheet' href='/style/" + nonce + "'><h1>" + nonce
                     + "</h1><input id='field' value='initial'>"
                     + "<section id='proof'><h2>QA " + nonce + "</h2>"
                     + "<input id='private-fixture' type='password' value='private-" + nonce + "'>"
                     + "<script>window.proofScript=1;</script></section>"
                     + "<button id='key' aria-label='QA key " + nonce + "'>Key target</button>"
-                    + "<div id='style-proof' style='color:rgb(23,45,67);font-size:19px;width:123px'>Style</div>"
+                    + "<div id='style-proof'>Style</div>" + patches
                     + "<div id='scrollbox' style='height:80px;width:100px;overflow:auto'>"
                     + "<div style='height:700px;width:700px'></div></div>"
                     + "<script>window.docMarker='" + marker + "';window.inputEvents=0;window.presses=0;"
@@ -74,7 +91,9 @@ def site():
 
 def job_view(value):
     return {"job_id": value["job_id"], "terminal": value["terminal"],
-            "status": value["status"], "result": value.get("result")}
+            "status": value["status"], "result": value.get("result"),
+            "delivery": value.get("browser_evidence_delivery", []),
+            "image_blocks": value.get("_qa_image_blocks", [])}
 
 
 def collect_batch(identity, run, mode):
@@ -134,7 +153,31 @@ def collect_batch(identity, run, mode):
                     status, _, wire = request(endpoint, {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                         "params": {"name": tool, "arguments": args}}, {"Authorization": f"Bearer {token}"})
                     result = wire.get("result", {}) if isinstance(wire, dict) else {}
-                    return status, result.get("structuredContent", {}), result.get("isError", False)
+                    value = result.get("structuredContent", {})
+                    blocks = []
+                    for item in result.get("content", []):
+                        if item.get("type") == "image":
+                            raw = base64.b64decode(item["data"], validate=True)
+                            require(len(raw) <= 6291456, "image block exceeds fixture budget")
+                            blocks.append({"mime": item.get("mimeType"), "bytes": len(raw),
+                                           "sha256": hashlib.sha256(raw).hexdigest()})
+                    if blocks:
+                        value = {**value, "_qa_image_blocks": blocks}
+                    return status, value, result.get("isError", False)
+
+                def resource(uri, token=owner):
+                    status, _, wire = request(endpoint, {"jsonrpc": "2.0", "id": 2, "method": "resources/read",
+                        "params": {"uri": uri}}, {"Authorization": f"Bearer {token}"})
+                    if status != 200:
+                        return {"http": status, "error_code": wire.get("error", {}).get("code"),
+                                "has_result": "result" in wire}
+                    contents = wire["result"]["contents"]
+                    require(len(contents) == 1 and contents[0]["uri"] == uri,
+                            "artifact resource identity differs")
+                    item = contents[0]
+                    require(isinstance(item.get("blob"), str) and len(item["blob"]) <= 8388608,
+                            "artifact resource bytes unavailable")
+                    return {"http": status, "uri": uri, "mime": item["mimeType"], "blob": item["blob"]}
 
                 def deny(tool, args, token=owner):
                     return denial_view(*rpc(tool, args, token))
@@ -153,11 +196,11 @@ def collect_batch(identity, run, mode):
                         time.sleep(max(.1, min(5, current.get("poll_after_ms", 1000) / 1000)))
                         status, current, error = rpc("prstudio_job", {"job_id": ident})
                         require(status == 200 and (not error or allow_failure),
-                                "job read failed: " + str(safe_code(current) or status))
+                                "job read failed: " + safe_job_failure(current) + " HTTP=" + str(status))
                     require(current.get("terminal") is True and current["job_id"] == ident,
                             "original job not terminal: " + ident)
                     require(allow_failure or current["status"] == "completed",
-                            "job failed: " + str(safe_code(current) or "unknown"))
+                            "job failed: " + safe_job_failure(current))
                     return current
 
                 configured = call("prstudio_health", {})["wordpress_integration_configured"]
@@ -205,13 +248,21 @@ def collect_batch(identity, run, mode):
                                 key_name:document.querySelector('#key').getAttribute('aria-label'),
                                 key_count:document.querySelectorAll('#key').length,
                                 styles:Object.fromEntries(['color','font-size','width'].map(k=>[k,getComputedStyle(document.querySelector('#style-proof')).getPropertyValue(k)])),
-                                ready_count:document.querySelectorAll('#late-ready').length})""")
+                                ready_count:document.querySelectorAll('#late-ready').length,
+                                stylesheet_loaded:performance.getEntriesByType('resource').some(r=>r.name===location.origin+'/style/'+document.title),
+                                viewport_size:[innerWidth,innerHeight],
+                                visual_patches:[...document.querySelectorAll('.visual-proof')].map(e=>{
+                                    const r=e.getBoundingClientRect();return {rect:[r.x,r.y,r.width,r.height],color:getComputedStyle(e).backgroundColor};
+                                })})""")
 
                         def owned_urls():
                             return sorted(p.url for p in context.pages if p.url.startswith(origin + "/"))
 
-                        sentinel, _ = open_page(secrets.token_hex(16))
-                        sentinel_before = observe(sentinel)
+                        try:
+                            sentinel, _ = open_page(secrets.token_hex(16))
+                            sentinel_before = observe(sentinel)
+                        except Exception as error:
+                            raise QualificationError("sentinel setup: " + safe_error(error)) from None
                         for name in EXTRA_DEFINITIONS:
                             nonce = secrets.token_hex(16)
                             try:
@@ -251,13 +302,42 @@ def collect_batch(identity, run, mode):
                                 elif name == "browser_wait":
                                     args.update(selector="#late-ready", timeout_ms=20000)
                                     conflict = {"selector": "#missing"}
+                                elif name == "browser_screenshot":
+                                    args.update(format="png", full_page=False)
+                                    conflict = {"format": "jpeg"}
+                                elif name == "browser_pdf":
+                                    args.update(max_pages=1, scale=0.8, print_background=True)
+                                    conflict = {"max_pages": 2}
+                                elif name == "browser_network":
+                                    args.update(view="resources")
+                                    conflict = {"view": "connections"}
+                                elif name == "browser_core_web_vitals":
+                                    args.update(view="runtime", sample_ms=2000)
+                                    conflict = {"sample_ms": 1000}
                                 command = {"operation": name, "args": args,
                                            "read_only": name in READ_OPERATIONS,
                                            "idempotency_key": "operation-" + nonce}
                                 urls_before = owned_urls()
                                 wait_running, wait_elapsed_ms = False, 0
+                                capture_reads, foreign_resource, reference_png = None, None, None
+                                navigation_oracle, long_task_oracle_ms = None, None
+                                if name == "browser_screenshot":
+                                    reference_png = base64.b64encode(page.screenshot(type="png", scale="device")).decode()
+                                if name == "browser_core_web_vitals":
+                                    navigation_oracle = page.evaluate("""() => {
+                                        const n=performance.getEntriesByType('navigation')[0];
+                                        return {type:n.type,responseStartMs:n.responseStart,domInteractiveMs:n.domInteractive,
+                                            domContentLoadedMs:n.domContentLoadedEventEnd,loadMs:n.loadEventEnd,transferBytes:n.transferSize};
+                                    }""")
+                                    page.evaluate("""() => {
+                                        window.qaTaskMs=0;
+                                        window.qaLongObserver=new PerformanceObserver(list=>{
+                                            for(const e of list.getEntries()) window.qaTaskMs=Math.max(window.qaTaskMs,e.duration);
+                                        });
+                                        window.qaLongObserver.observe({type:'longtask'});
+                                    }""")
                                 initial = call("prstudio_command", command)
-                                if name == "browser_wait":
+                                if name in ("browser_wait", "browser_core_web_vitals"):
                                     started = time.monotonic()
                                     current = initial
                                     while not current.get("terminal") and current.get("status") != "running" and time.monotonic() - started < 65:
@@ -265,17 +345,32 @@ def collect_batch(identity, run, mode):
                                         current = call("prstudio_job", {"job_id": initial["job_id"]})
                                     require(current.get("status") == "running"
                                             and page.locator("#late-ready").count() == 0,
-                                            "wait did not start while target absent")
+                                            "original job did not enter running before fixture event")
                                     wait_running = True
                                     started = time.monotonic()
-                                    page.evaluate("""() => setTimeout(()=> {
-                                        const el=document.createElement('span');el.id='late-ready';
-                                        el.textContent='Ready';document.body.appendChild(el);
-                                    }, 400)""")
+                                    if name == "browser_wait":
+                                        page.evaluate("""() => setTimeout(()=> {
+                                            const el=document.createElement('span');el.id='late-ready';
+                                            el.textContent='Ready';document.body.appendChild(el);
+                                        }, 400)""")
+                                    else:
+                                        page.evaluate("""() => setTimeout(()=> {
+                                            const t=performance.now();while(performance.now()-t<125){}
+                                        }, 400)""")
                                     initial = current
                                 job = job_view(wait_job(initial))
                                 if wait_running:
                                     wait_elapsed_ms = round((time.monotonic() - started) * 1000)
+                                if name == "browser_core_web_vitals":
+                                    long_task_oracle_ms = page.evaluate("() => window.qaTaskMs")
+                                    page.evaluate("() => window.qaLongObserver.disconnect()")
+                                if name in ARTIFACT_OPERATIONS:
+                                    metadata = job["result"]["artifact" if name == "browser_screenshot" else "pdfArtifact"]
+                                    require(re.fullmatch(r"[a-f0-9]{32}", metadata["artifact_id"]),
+                                            "missing artifact identity")
+                                    uri = "rpsuite://resident-evidence/" + metadata["artifact_id"]
+                                    capture_reads = {"initial": resource(uri)}
+                                    foreign_resource = resource(uri, foreign)
                                 if name == "browser_press":
                                     until = time.monotonic() + 5
                                     while hits.count("/pressed/" + nonce) < 1 and time.monotonic() < until:
@@ -289,6 +384,8 @@ def collect_batch(identity, run, mode):
                                     conflict_denial = deny("prstudio_command", {**command,
                                         "args": {**args, **conflict}})
                                 replay = job_view(wait_job(call("prstudio_command", command)))
+                                if capture_reads is not None:
+                                    capture_reads["replay"] = resource(uri)
                                 if name == "browser_tabs":
                                     negative = denied
                                 else:
@@ -306,6 +403,9 @@ def collect_batch(identity, run, mode):
                                     "original": job, "replay": replay, "foreign_denial": denied,
                                     "foreign_job_denial": foreign_job, "conflict_denial": conflict_denial,
                                     "negative": negative, "wait_running": wait_running, "wait_elapsed_ms": wait_elapsed_ms,
+                                    "capture_reads": capture_reads, "foreign_resource": foreign_resource,
+                                    "reference_png": reference_png, "navigation_oracle": navigation_oracle,
+                                    "long_task_oracle_ms": long_task_oracle_ms, "style_hits": hits.count("/style/" + nonce),
                                     "before": before, "after": after, "final": final,
                                     "sentinel_unchanged": observe(sentinel) == sentinel_before,
                                     "owned_urls_before": urls_before, "owned_urls_after": owned_urls(),
@@ -326,6 +426,8 @@ def collect_batch(identity, run, mode):
                     try:
                         case["after_restart"] = job_view(call("prstudio_job",
                                                            {"job_id": case["original"]["job_id"]}))
+                        if case["capture_reads"] is not None:
+                            case["capture_reads"]["after_restart"] = resource(case["capture_reads"]["initial"]["uri"])
                     except Exception as error:
                         errors[name] = safe_error(error)
                         del cases[name]

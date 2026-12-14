@@ -22,7 +22,7 @@ import urllib.parse
 from zipfile import ZipFile
 
 from qa_operational import (ROOT, REPO, OPEN, CLICK, digest, require, file_digest,
-                            denial_view, safe_error, safe_code)
+                            denial_view, safe_error, safe_code, safe_job_failure)
 
 _spec = importlib.util.spec_from_file_location(
     "resident_http_fixture", ROOT / "tests/integration/test-resident-browser-gateway.py")
@@ -205,11 +205,11 @@ def collect(identity, run, mode):
                         time.sleep(max(.1, min(5, current.get("poll_after_ms", 1000) / 1000)))
                         status, current, error = rpc("prstudio_job", {"job_id": ident})
                         require(status == 200 and (not error or allow_failure),
-                                "job read failed: " + str(safe_code(current) or status))
+                                "job read failed: " + safe_job_failure(current) + " HTTP=" + str(status))
                     require(current.get("terminal") is True and current["job_id"] == ident,
                             "original job not terminal: " + ident)
                     require(allow_failure or current["status"] == "completed",
-                            "job failed: " + str(safe_code(current) or "unknown"))
+                            "job failed: " + safe_job_failure(current))
                     return current
 
                 configured = call("prstudio_health", {})["wordpress_integration_configured"]

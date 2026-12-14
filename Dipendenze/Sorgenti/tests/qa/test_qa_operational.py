@@ -120,6 +120,22 @@ class OperationalVerifierTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     q.verify_denial({**actual, field: bad}, "browser_device_not_found")
 
+    def test_png_capture_parser_rejects_corruption(self):
+        import struct
+        import zlib
+        from qa_capture_oracle import png_samples
+        def chunk(name, value):
+            return struct.pack(">I",len(value))+name+value+struct.pack(">I",zlib.crc32(name+value))
+        raw = (b"\x89PNG\r\n\x1a\n"
+               + chunk(b"IHDR",struct.pack(">IIBBBBB",2,1,8,2,0,0,0))
+               + chunk(b"IDAT",zlib.compress(bytes([0,23,103,69,11,22,33])))
+               + chunk(b"IEND",b""))
+        self.assertEqual(png_samples(raw,[(0,0),(1,0)]),([2,1],[[23,103,69],[11,22,33]]))
+        with self.assertRaises(ValueError):
+            png_samples(raw[:-4],[(0,0)])
+        with self.assertRaises(ValueError):
+            png_samples(raw,[(2,0)])
+
     def test_frozen_digest_fail_closed(self):
         with self.assertRaises(ValueError):
             q.validate_frozen(self.frozen)
