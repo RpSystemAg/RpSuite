@@ -12,6 +12,7 @@ from configure_chatgpt import CHATGPT_ARCHIVE, check_names, digest, encode, mcp_
 ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY_ROOT = ROOT.parents[1]
 CHROME_STORE_PREFIX = 'RpSuite-Chrome-WebStore-'
+RESIDENT_GATEWAY_ARCHIVE = 'RpConnector-Gateway.zip'
 
 
 def manifest_payload(path, inventory):
@@ -54,6 +55,16 @@ def integrity_records(files):
     return {name: {'size': len(data), 'sha256': digest(data)} for name, data in sorted(files.items())}
 
 
+def resident_gateway_files(wp):
+    """Deliver the independently deployable subset, with no WordPress files."""
+    files = {name: data for name, data in wp.items() if name.startswith('standalone-gateway/')}
+    required = {'index.php', 'provision-resident-gateway.php', 'resident-browser-broker.php',
+                'resident-browser-evidence.php', 'resident-browser-http.php', 'resident-gateway-auth.php'}
+    if not {f'standalone-gateway/{name}' for name in required}.issubset(files):
+        raise ValueError('The standalone RpConnector gateway is incomplete')
+    return files
+
+
 def chatgpt_files(mcp_url=None):
     root = ROOT / 'integrations/chatgpt'
     connector = root / 'rpconnector'
@@ -84,6 +95,7 @@ def publish_canonical(wp, chrome, chrome_version, connector):
         cwd=REPOSITORY_ROOT, text=True,
     ).strip():
         raise ValueError('Canonical delivery requires a clean official branch checkout')
+    resident_gateway = resident_gateway_files(wp)
 
     extension = REPOSITORY_ROOT / 'BrowserExtension'
     expected_names = set(chrome)
@@ -115,6 +127,7 @@ def publish_canonical(wp, chrome, chrome_version, connector):
         REPOSITORY_ROOT / CHATGPT_ARCHIVE,
         expected_chrome,
         expected_store,
+        dependencies / RESIDENT_GATEWAY_ARCHIVE,
     )
     if any(path.is_symlink() for path in canonical_files):
         raise ValueError('Canonical package paths cannot be symbolic links')
@@ -135,6 +148,7 @@ def publish_canonical(wp, chrome, chrome_version, connector):
                   {'BrowserExtension/' + name: data for name, data in chrome.items()})
     write_archive(expected_store, chrome)
     write_archive(canonical_files[1], connector)
+    write_archive(canonical_files[4], resident_gateway)
 
     for name in stale:
         existing[name].unlink()

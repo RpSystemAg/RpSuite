@@ -73,6 +73,10 @@ function rpsg_browser_operations(): array {
         'browser_accessibility'=>['playwright_accessibility_snapshot',true,['tab_id','selector','max_items','max_bytes','offset']],
         'browser_computed_styles'=>['computed_styles',true,['tab_id','selector','target_ref','properties','view']],
         'browser_core_web_vitals'=>['playwright_core_web_vitals',true,['tab_id','view','sample_ms']],
+        'browser.studio.page_health'=>['local_studio_run',true,['tab_id']],
+        'browser.studio.debug_capture'=>['local_studio_run',true,['tab_id','reload']],
+        'browser.studio.inspect_element'=>['local_studio_run',true,['tab_id','query']],
+        'browser.studio.responsive_matrix'=>['local_studio_run',true,['tab_id','viewports']],
         'browser_network'=>['playwright_network_idle_report',true,['tab_id','view','sample_ms']],
         'browser_render_environment'=>['playwright_emulate_media',false,['tab_id','media','color_scheme','reduced_motion','forced_colors','contrast','vision','cpu_rate','capture']],
         'browser_inspect_pseudo_state'=>['playwright_emulate_media',false,['tab_id','selector','target_ref','pseudo_states','properties']],
@@ -91,6 +95,7 @@ function rpsg_browser_resident_instructions(): string {
 }
 
 function rpsg_browser_mcp_route(string $tool, array $arguments): ?array {
+    if ($tool==='prstudio_health') return ['browser_health',false];
     if (in_array($tool,['prstudio_job','prstudio_cancel','prstudio_recover'],true)) {
         $id=$arguments['job_id']??null;
         if (is_string($id) && preg_match('/^browser_[a-f0-9-]{36}$/D',$id)) return ['job',$tool==='prstudio_cancel'];
@@ -102,7 +107,8 @@ function rpsg_browser_mcp_route(string $tool, array $arguments): ?array {
     if ($operation==='browser.pairing.create') return [$operation,true];
     if ($operation==='browser.devices') return [$operation,false];
     $definition=rpsg_browser_operations()[$operation]??null;
-    if ($definition) return [$operation,!$definition[1]];
+    if ($definition) return [$operation,!$definition[1]
+        ||($operation==='browser.studio.debug_capture'&&($arguments['args']['reload']??false)===true)];
     if (str_starts_with($operation,'browser_') || str_starts_with($operation,'browser.') || ($arguments['domain']??'')==='browser') {
         return ['browser_unsupported',false];
     }
@@ -114,6 +120,11 @@ function rpsg_browser_mcp_result(array $state,string $clientId,string $tool,arra
     $tenant='rpconnector';
     $owner=rpsg_hash($state,'resident-browser-owner:'.$clientId);
     $broker=rpsg_browser_broker();
+    if ($operation==='browser_health') {
+        return rpsg_tool_result(['ok'=>true,'status'=>'completed','terminal'=>true,'gateway'=>'rpconnector_resident',
+            'browser_devices'=>$broker->devices($tenant,$owner),
+            'wordpress_integration_configured'=>rpsg_resident_wordpress_provider()!==null]);
+    }
     if ($operation==='browser_unsupported') throw new RpsgResidentBrowserError('browser_action_unsupported',400,'Choose an operation from the independent browser catalog.');
     if ($operation==='job') {
         $id=substr($request['job_id'],8);
@@ -163,6 +174,10 @@ function rpsg_browser_mcp_result(array $state,string $clientId,string $tool,arra
     }
     if ($operation==='browser_render_environment') $arguments['mode']='render_environment';
     if ($operation==='browser_inspect_pseudo_state') $arguments['mode']='inspect_pseudo_state';
+    if ($action==='local_studio_run') {
+        $arguments=['tab_id'=>$arguments['tab_id'],'operation'=>substr($operation,15),
+            'payload'=>array_diff_key($arguments,['tab_id'=>true])];
+    }
     if (in_array($operation,['browser_trace','browser_video'],true)) {
         $requested=$arguments['action']??'';
         if (!in_array($requested,['start','stop'],true)) throw new RpsgResidentBrowserError('browser_capture_action_required',400,'Choose start or stop.');

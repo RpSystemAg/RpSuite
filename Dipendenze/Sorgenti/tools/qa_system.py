@@ -17,7 +17,7 @@ from configure_chatgpt import CHATGPT_ARCHIVE
 import qa_factory as factory
 import qa_runner as runner
 from qa_iteration import group_subset
-from release import CHROME_STORE_PREFIX, REPOSITORY_ROOT
+from release import CHROME_STORE_PREFIX, REPOSITORY_ROOT, RESIDENT_GATEWAY_ARCHIVE
 
 ROOT=runner.ROOT
 BASE_GROUPS={
@@ -59,10 +59,10 @@ def assignment():
 def canonical_package_hashes():
     verify_layout(REPOSITORY_ROOT)
     dependencies=REPOSITORY_ROOT/"Dipendenze"
-    packages=[REPOSITORY_ROOT/"RpSuite-WordPress.zip",REPOSITORY_ROOT/CHATGPT_ARCHIVE]
+    packages=[REPOSITORY_ROOT/"RpSuite-WordPress.zip",REPOSITORY_ROOT/CHATGPT_ARCHIVE,dependencies/RESIDENT_GATEWAY_ARCHIVE]
     packages.extend(sorted(dependencies.glob("RpSuite-Chrome-[0-9]*.zip")))
     packages.extend(sorted(dependencies.glob(f"{CHROME_STORE_PREFIX}*.zip")))
-    factory.require(len(packages)==4 and len({path.name for path in packages})==4,
+    factory.require(len(packages)==5 and len({path.name for path in packages})==5,
                     "canonical package inventory")
     return {path.name:factory.sha(path) for path in packages}
 def check_report(out, group):

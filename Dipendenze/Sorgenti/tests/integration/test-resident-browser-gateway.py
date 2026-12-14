@@ -54,7 +54,7 @@ def request(url, data=None, headers=None, form=False):
         return response.status, response.headers, data
 
 
-def run_test(php, browser, directory):
+def run_test(php, browser, directory, wordpress_offline):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -64,6 +64,11 @@ def run_test(php, browser, directory):
     env = dict(os.environ, RPSUITE_GATEWAY_STATE_DIR=str(directory / "private"), RPSUITE_GATEWAY_TEST_LOOPBACK="1")
     for key in ("RPSUITE_WORDPRESS_MCP_URL", "RPSUITE_WORDPRESS_BRIDGE_SECRET"):
         env.pop(key, None)
+    if wordpress_offline:
+        # A local fixture port deliberately has no server. Browser operations
+        # must stay on the resident lane when this integration is configured.
+        env["RPSUITE_WORDPRESS_MCP_URL"] = "https://127.0.0.1:9/wp-json/prstudio-unified/v1/mcp"
+        env["RPSUITE_WORDPRESS_BRIDGE_SECRET"] = secrets.token_hex(32)
 
     def provision(command, *args):
         return json.loads(subprocess.check_output(
@@ -129,6 +134,14 @@ def run_test(php, browser, directory):
 
             owner = authorize("prstudio.read prstudio.write")
             foreign = authorize("prstudio.read")
+            health = call(owner, "prstudio_health", {})[1]["structuredContent"]
+            verify(health["gateway"] == "rpconnector_resident"
+                   and health["wordpress_integration_configured"] is wordpress_offline,
+                   "gateway health reports the optional site independently")
+            if not wordpress_offline:
+                work = call(owner, "prstudio_command", {"operation": "media.image.read", "read_only": True})[1]
+                verify(work["structuredContent"]["error"]["code"] == "wordpress_integration_not_configured",
+                       "WordPress operation reports missing integration without affecting the browser")
             pairing = {"operation": "browser.pairing.create"}
             verify(call(foreign, "prstudio_command", pairing)[0] == 403, "read-only OAuth cannot issue pairing")
             pair = call(owner, "prstudio_command", pairing)[1]["structuredContent"]
@@ -160,6 +173,8 @@ def run_test(php, browser, directory):
                        "browser receives the exact MCP job from the resident queue")
                 original = endpoint + "?browser=/tasks/" + claimed["task_uuid"]
                 lease = {"lease_token": claimed["lease_token"]}
+                verify(request(original + "/running", {"lease_token": secrets.token_hex(32)}, device_auth)[0] == 409,
+                       "wrong lease cannot start the browser job")
                 verify(request(original + "/running", lease, device_auth)[0] == 200, "lease transitions to running")
                 verify(request(original + "/complete", lease | {"result": {"ok": True, "tabs": []}}, device_auth)[0] == 200,
                        "browser submits its terminal result to the resident gateway")
@@ -174,9 +189,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--php", required=True)
     parser.add_argument("--browser")
+    parser.add_argument("--wordpress-offline", action="store_true")
     options = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="rpconnector-standalone-") as directory:
-        run_test(options.php, options.browser, Path(directory))
+        run_test(options.php, options.browser, Path(directory), options.wordpress_offline)
 
 
 if __name__ == "__main__":

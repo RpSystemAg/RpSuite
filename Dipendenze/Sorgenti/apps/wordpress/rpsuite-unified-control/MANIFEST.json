@@ -10970,8 +10970,8 @@
     },
     {
       "path": "standalone-gateway/index.php",
-      "bytes": 159710,
-      "sha256": "9bdd7426084052a8d15ff094011313b2c464dc73bf41eeb1f5f71ecd5908abc2"
+      "bytes": 159699,
+      "sha256": "4ef5f97fa8bc36677eecd94ed22f0a3a588e38cfc9706f48fef3109c802a1ec0"
     },
     {
       "path": "standalone-gateway/mcp-http.php",
@@ -11000,13 +11000,13 @@
     },
     {
       "path": "standalone-gateway/resident-browser-http.php",
-      "bytes": 12377,
-      "sha256": "3ee65def72f05a11d9569fde2a460c719ecf58a28bba1f574607fb7e43c3f38b"
+      "bytes": 13417,
+      "sha256": "b8cec4afc3b2e32f81d6991439a0cad226b92f69dc92516124eacc0df6bc60a6"
     },
     {
       "path": "standalone-gateway/resident-gateway-auth.php",
-      "bytes": 6637,
-      "sha256": "680a1e946994a01d1e4dba76770c591462a6cae9c7148bd643ea444597973ddf"
+      "bytes": 7143,
+      "sha256": "956e6f2501f763b148585e7c01cb077868522ba0877bd1665f8938daa5a30e9c"
     },
     {
       "path": "uninstall.php",
@@ -11023,7 +11023,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "30229a967e2ba08c621b6922a4fe969d5cab0cd0d9389e962695803f9572b946",
+  "tree_digest": "ef785bdb3f5b8d35d0729e9dbf2040165ab3fcb5247850ad34e1459417cf1d0e",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.66",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

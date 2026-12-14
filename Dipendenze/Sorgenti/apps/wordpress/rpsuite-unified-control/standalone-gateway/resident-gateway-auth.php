@@ -5,6 +5,16 @@ function rpsg_resident_mode(): bool {
     return trim((string)getenv('RPSUITE_GATEWAY_STATE_DIR')) !== '';
 }
 
+function rpsg_resident_wordpress_provider(): ?array {
+    $url=trim((string)getenv('RPSUITE_WORDPRESS_MCP_URL'));
+    $secret=trim((string)getenv('RPSUITE_WORDPRESS_BRIDGE_SECRET'));
+    $target=parse_url($url);
+    if (!is_array($target)||($target['scheme']??'')!=='https'||empty($target['host'])
+        ||isset($target['user'])||isset($target['pass'])||isset($target['fragment'])
+        ||!preg_match('/^[a-f0-9]{64}$/D',$secret)) return null;
+    return ['legacy_mcp_url'=>$url,'secret'=>$secret];
+}
+
 function rpsg_resident_state_dir(): string {
     $configured = trim((string)getenv('RPSUITE_GATEWAY_STATE_DIR'));
     $path = realpath($configured);

@@ -4,7 +4,10 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from check_retired_runtime import inspect_payload
-from release import ROOT, CHATGPT_ARCHIVE, CHROME_STORE_PREFIX, chatgpt_files, load_component
+from release import (
+    ROOT, CHATGPT_ARCHIVE, CHROME_STORE_PREFIX, RESIDENT_GATEWAY_ARCHIVE,
+    chatgpt_files, load_component, resident_gateway_files,
+)
 
 
 ROOT_FILES = frozenset({
@@ -83,6 +86,7 @@ def verify_layout(directory):
     verify_archive(root / "RpSuite-WordPress.zip",
                    {"rpsuite-unified-control/" + name: data for name, data in wp.items()})
     verify_archive(root / CHATGPT_ARCHIVE, chatgpt_files())
+    verify_archive(dependencies / RESIDENT_GATEWAY_ARCHIVE, resident_gateway_files(wp))
 
 
 if __name__ == "__main__":

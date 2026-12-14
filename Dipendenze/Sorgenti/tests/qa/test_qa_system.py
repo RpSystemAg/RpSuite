@@ -19,6 +19,7 @@ class SystemTests(unittest.TestCase):
             paths={
                 root/"RpSuite-WordPress.zip":b"wordpress",
                 root/q.CHATGPT_ARCHIVE:b"connector",
+                dependencies/q.RESIDENT_GATEWAY_ARCHIVE:b"resident",
                 dependencies/"RpSuite-Chrome-2.0.31.zip":b"chrome",
                 dependencies/f"{q.CHROME_STORE_PREFIX}2.0.31.zip":b"webstore",
             }

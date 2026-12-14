@@ -52,6 +52,10 @@ jobs:
             ${{ runner.temp }}/rpsuite-source-receipts/receipts.sqlite3
             ${{ runner.temp }}/rpsuite-source-receipts/logs/
           if-no-files-found: warn
+      - name: Verify the independent browser gateway
+        run: |
+          python3 -B tests/integration/test-resident-browser-gateway.py --php "$(command -v php)"
+          python3 -B tests/integration/test-resident-browser-gateway.py --php "$(command -v php)" --wordpress-offline
       - name: Verify the canonical distribution
         run: python3 -B tools/check_delivery_layout.py "$GITHUB_WORKSPACE"
       - name: Verify the native PostgreSQL read path

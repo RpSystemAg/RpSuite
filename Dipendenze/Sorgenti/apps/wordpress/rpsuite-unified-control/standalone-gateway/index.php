@@ -1017,16 +1017,11 @@ function rpsg_internal_headers(array $state, string $body, string $protocol, str
 
 function rpsg_proxy(array $state, string $body, string $protocol, ?string $bearer = null, string $ownerBinding = ''): array {
     if (rpsg_resident_mode()) {
-        $url=trim((string)getenv('RPSUITE_WORDPRESS_MCP_URL'));
-        $secret=trim((string)getenv('RPSUITE_WORDPRESS_BRIDGE_SECRET'));
-        $target=parse_url($url);
-        if (!is_array($target)||($target['scheme']??'')!=='https'||empty($target['host'])
-            ||isset($target['user'])||isset($target['pass'])||isset($target['fragment'])
-            ||!preg_match('/^[a-f0-9]{64}$/D',$secret)) {
+        $provider=rpsg_resident_wordpress_provider();
+        if ($provider===null) {
             return ['ok'=>false,'status'=>503,'error'=>'wordpress_integration_not_configured','body'=>''];
         }
-        $state['legacy_mcp_url']=$url;
-        $state['secret']=$secret;
+        $state=array_replace($state,$provider);
     }
     $headers = $bearer !== null
         ? array_merge(['Content-Type: application/json', 'Accept: application/json, text/event-stream', 'MCP-Protocol-Version: ' . $protocol, 'Authorization: Bearer ' . $bearer], rpsg_routing_headers($body, $protocol))
@@ -2141,6 +2136,10 @@ function rpsg_handle_mcp(array $state): never {
     $params = is_array($payload['params'] ?? null) ? $payload['params'] : []; $name = (string)($params['name'] ?? '');
     if (!$definition || ($definition['name'] ?? null) !== $name) { rpsg_json(rpsg_rpc_error($id, -32602, 'Tool non consentito.'), 200); }
     $args = is_array($params['arguments'] ?? null) ? $params['arguments'] : [];
+    if (rpsg_resident_mode()&&$name==='prstudio_command'&&rpsg_resident_wordpress_provider()===null) {
+        rpsg_json(rpsg_rpc_result($id,rpsg_tool_result(['ok'=>false,'terminal'=>true,'status'=>'unavailable','executed'=>false,
+            'error'=>['code'=>'wordpress_integration_not_configured','retryable'=>false]],true)));
+    }
     if(in_array($name,['prstudio_capability_search','prstudio_capability_describe','prstudio_tool_manual','prstudio_workflow','prstudio_health'],true)){$up=rpsg_proxy_lifecycle_to_wordpress($state,$raw,$protocol,$clientId);if(!empty($up['handled']))rpsg_json(rpsg_decode_wire_response((string)$up['upstream']['body']),(int)$up['http_status']);rpsg_json(rpsg_rpc_result($id,rpsg_tool_result(['ok'=>false,'status'=>'technical_error','error'=>['code'=>'exact_tool_backend_unavailable'],'executed'=>false,'mutated'=>false],true)),503);}
     if ($name === 'prstudio_introspect') {
         $result = rpsg_local_registry_summary((string)($args['query'] ?? ''), (int)($args['limit'] ?? 40));

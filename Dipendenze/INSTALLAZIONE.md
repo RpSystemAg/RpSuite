@@ -6,7 +6,7 @@
 
 ChatGPT si collega via OAuth al gateway HTTPS RpConnector. L’estensione Chrome o Edge si associa allo stesso gateway. Il gateway autonomo gestisce coda, risultati e artefatti browser. Per mantenere accesso al browser anche durante un guasto dell’hosting WordPress, usa un host indipendente dal sito.
 
-1. Pubblica i file del gateway autonomo sull’host PHP con HTTPS. Usa una cartella privata distinta dalla radice web e imposta `RPSUITE_GATEWAY_STATE_DIR` con il suo percorso assoluto sia per il server sia per la CLI.
+1. Estrai `Dipendenze/RpConnector-Gateway.zip` e pubblica il contenuto di `standalone-gateway` sull’host PHP con HTTPS. Usa una cartella privata distinta dalla radice web e imposta `RPSUITE_GATEWAY_STATE_DIR` con il suo percorso assoluto sia per il server sia per la CLI.
 2. Esegui `php provision-resident-gateway.php init --public-url=https://gateway.example/index.php --document-root=/percorso/pubblico`. Instrada `/.well-known/oauth-authorization-server` e `/.well-known/oauth-protected-resource` allo stesso `index.php`, preservando il percorso originale.
 3. Esegui `php provision-resident-gateway.php approval --document-root=/percorso/pubblico` prima del consenso OAuth in ChatGPT. Imposta come server MCP lo stesso URL HTTPS e usa il codice monouso nella pagina di autorizzazione.
 4. In ChatGPT chiama `prstudio_command(operation="browser.pairing.create")`. Incolla nell’estensione l’endpoint e il codice restituiti, poi usa `browser.devices` e il `device_id` per indirizzare i job browser. Segui sempre il `job_id` originale fino all’esito.
