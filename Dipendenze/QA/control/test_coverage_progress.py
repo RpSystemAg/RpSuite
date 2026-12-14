@@ -1,4 +1,5 @@
 import unittest
+from mission_cohort import MISSION_TARGET, report
 from coverage_progress import compare,work_queue,TARGET,unique_rows
 
 def fixture(status="PARTIAL",definition="original"):
@@ -29,4 +30,22 @@ class ControlTests(unittest.TestCase):
     def test_duplicate_rejected(self):
         with self.assertRaises(ValueError):unique_rows(b'{"key":"a"}\n{"key":"a"}')
     def test_target(self):self.assertEqual(TARGET,4236)
+class MissionTests(unittest.TestCase):
+    def test_target(self):
+        self.assertEqual(MISSION_TARGET, 4236)
+
+    def test_wrong_baseline_rejected(self):
+        with self.assertRaises(ValueError):
+            report({"archive_sha256": "wrong"}, {}, compare)
+
+    def test_changed_requirements_are_debit(self):
+        old = {"rows": {"x": {"kind": "interface", "component": "chrome", "required": ["old"], "status": "PASS"}}, "plan": {}}
+        new = {"rows": {"x": {"kind": "interface", "component": "chrome", "required": ["old", "new"], "status": "PASS"}}, "plan": {}}
+        self.assertEqual(compare(old, old, new)["net_functional"], -1)
+
+    def test_new_pass_key_not_counted(self):
+        old = {"rows": {}, "plan": {}}
+        new = {"rows": {"new": {"status": "PASS"}}, "plan": {}}
+        self.assertEqual(compare(old, old, new)["net_functional"], 0)
+
 if __name__=="__main__":unittest.main()

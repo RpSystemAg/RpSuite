@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 from zipfile import ZipFile
+import mission_cohort
 
 BASE_RUN=49153601494
 BASE_ARTIFACT=16692857777
@@ -191,14 +192,23 @@ def github(repo,out):
     base_run=api(f"repos/{repo}/actions/runs/{BASE_RUN}")
     base_art=api(f"repos/{repo}/actions/artifacts/{BASE_ARTIFACT}")
     need(base_run["head_sha"]==BASE_SHA and base_run["conclusion"]=="success" and base_art["digest"]=="sha256:"+BASE_DIGEST,"baseline metadata changed")
+    mission_run=api(f"repos/{repo}/actions/runs/{mission_cohort.MISSION_RUN}")
+    mission_art=api(f"repos/{repo}/actions/artifacts/{mission_cohort.MISSION_ARTIFACT}")
+    need(mission_run["head_sha"]==mission_cohort.MISSION_SOURCE and mission_run["conclusion"]=="success" and mission_art["digest"]=="sha256:"+mission_cohort.MISSION_DIGEST,"frozen mission metadata changed")
     with tempfile.TemporaryDirectory() as td:
         tmp=Path(td)
         b=bundle(repo,base_art,base_run,tmp/"baseline.zip")
         n=bundle(repo,latest[2],latest[1],tmp/"latest.zip")
         o=bundle(repo,prior[2],prior[1],tmp/"previous.zip") if prior else None
+        m=bundle(repo,mission_art,mission_run,tmp/"mission-baseline.zip")
+        mission=mission_cohort.report(m,n,compare)
         write_report(b,o,n,out,{"observed_at":now.isoformat(),"latest_at":latest[0].isoformat(),"latest_run":latest[1]["id"],
             "latest_artifact":latest[2]["id"],"latest_sha256":n["archive_sha256"],"head":head,
             "previous_at":prior[0].isoformat() if prior else None,"previous_run":prior[1]["id"] if prior else None})
+        (out/"mission.json").write_text(json.dumps(mission,indent=2,sort_keys=True)+"\n")
+        with (out/"summary.md").open("a") as summary:
+            summary.write("\n## Frozen mission (22,907 / 84,714 baseline)\n\n")
+            summary.write(f"Net functional: {mission['cohort_functional_net']:+d}; remaining: {mission['remaining']}; {mission['mission']}\n")
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
