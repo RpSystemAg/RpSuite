@@ -2865,7 +2865,43 @@ function assertResidentExecutionEngine(state = {}, step = {}) {
   }
 }
 
+// Internal continuation marker; never accepted from task arguments or page data.
+const CRAWL_SLICE = Symbol("durable-crawl-slice");
+async function executeLeaseBoundCrawlStep(state, step) {
+  const generation = taskExecutionGeneration;
+  const controller = taskAbortController;
+  const context = { sliced: true, resumedPages: null };
+  // Each slice must settle at a cleaned, durably persisted batch boundary.
+  // The number of slices is bounded by the maximum page inventory (1500).
+  for (let slice = 0; slice < 1500; slice++) {
+    throwIfTaskAborted(generation);
+    const result = await promiseWithTimeout(
+      executeStep(state, step, context), 120_000,
+      () => codedError("CRAWL_SLICE_TIMEOUT", "Crawler batch exceeded its bounded deadline; do not replay uncertain navigation.", { do_not_repeat_mutation: true }),
+      () => controller?.abort("crawl_slice_timeout"));
+    throwIfTaskAborted(generation);
+    if (!result?.[CRAWL_SLICE]) return verifyStepResult(state, step, result);
+    const boundary = await readCrawlBoundary(state);
+    if (!boundary || boundary.pages.length !== result.completedPages)
+      throw codedError("crawl_checkpoint_unavailable", "The completed crawl batch cannot be resumed safely.");
+    const task = await api(`/tasks/${state.taskId}`, { method: "GET", timeoutMs: 10_000 });
+    if (task?.task_uuid !== state.taskId || task.lease_token !== state.leaseToken ||
+        Number(task.step_index) !== Number(state.stepIndex) ||
+        String(task.job_uuid || "") !== String(state.jobUuid || "") ||
+        !["leased", "running"].includes(task.status) || !await confirmCrawlResumeLease(state, task))
+      throw codedError("LEASE_LOST", "The original crawl lease no longer authorizes continuation.");
+    throwIfTaskAborted(generation);
+    state.crawlResumeAttempt = boundary.attempt;
+    await markInFlightProgress(state, { completedPages: boundary.pages.length, pendingPages: boundary.queue.length, slice: slice + 1 });
+  }
+  throw codedError("crawl_slice_limit", "The bounded crawl continuation limit was reached.");
+}
+
 async function executeStepWithRetry(state, step) {
+  if (step.type === "contract_action" && step.action === "playwright_link_crawl" &&
+      state?.leaseToken && state.inFlight?.attemptId) {
+    return executeLeaseBoundCrawlStep(state, step);
+  }
   // Deterministic engine rule: mutations are single-dispatch. Only read/wait
   // operations may repeat the *same* CDP observation. No retry may substitute
   // an executor, locator strategy or target.
@@ -3995,7 +4031,7 @@ async function releaseVisualSessionLease(taskId = "") {
   return true;
 }
 
-async function executeStep(state, step) {
+async function executeStep(state, step, internal = null) {
   const guardArgs = state?.arguments || {};
   if (guardArgs.dry_run === true || ["inspect", "probe"].includes(String(guardArgs.mode || "").toLowerCase()) || step.dry_run === true) return { tabId: Number(step.tabId || state?.tabId || 0), status: "preflight", simulation: true, executed: false, mutated: false, verified: false, plan: { type: step.type, tabId: Number(step.tabId || state?.tabId || 0) } };
   const safeReads = new Set(["agent_status", "list_tabs", "wait_load", "wait_url", "wait_selector", "extract_text", "dom_snapshot", "page_snapshot", "computed_styles", "accessibility_snapshot", "screenshot", "screenshot_element", "network_report", "console_report", "page_errors", "headers", "accessibility_scan", "verify_url", "observation_bundle", "find_elements"]);
@@ -4581,7 +4617,7 @@ async function executeStep(state, step) {
     case "search_console":
       return executeSearchConsoleStep(state, step);
     case "contract_action":
-      return executeKnownContractAction(state, step);
+      return executeKnownContractAction(state, step, internal);
     case "wait":
       await sleep(Number(step.ms || 1000));
       return { waitedMs: Number(step.ms || 1000) };
@@ -6868,8 +6904,10 @@ async function recoverDedicatedAgentWindow() {
   const sentinelUrl = chrome.runtime.getURL("agent.html");
   let sentinel = (existing.tabs || []).find((tab) => Number(tab?.id || 0) === sentinelTabId) || null;
   if (!sentinel) sentinel = (existing.tabs || []).find((tab) => String(tab?.url || "").startsWith(sentinelUrl)) || null;
-  if (!sentinel?.id) {
-    sentinel = await chrome.tabs.create({ windowId: Number(existing.id), url: sentinelUrl, active: false });
+  // A reused Chrome window ID alone is not evidence of agent ownership.
+  if (!sentinel?.id || String(sentinel.url || "") !== sentinelUrl || existing.incognito === true) {
+    await chrome.storage.local.remove(STORAGE_KEYS.AGENT_WINDOW);
+    return null;
   }
   const record = {
     windowId: Number(existing.id),
@@ -10445,7 +10483,7 @@ async function readCrawlBoundary(state) {
   return row;
 }
 
-async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
+async function runAutonomousLinkCrawler(state, seedUrl, args = {}, internal = null) {
   const generation = taskExecutionGeneration;
   const checkCancellation = () => { if (state?.leaseToken) throwIfTaskAborted(generation); };
   const seed = publicCrawlUrl(validateNavigationUrl(seedUrl));
@@ -10504,7 +10542,7 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
   const visited = new Set(saved?.visited);
   const queued = new Set([...visited, ...queue.map(item => item.url)]);
   const pages = saved?.pages || [];
-  const resumedPages = pages.length;
+  const resumedPages = internal?.sliced ? (internal.resumedPages ??= pages.length) : pages.length;
   const errors = saved?.errors || [];
   const discovered = new Set(saved?.discovered);
   const edges = saved?.edges || [];
@@ -10540,6 +10578,7 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
     const results = await Promise.all(batch.map(async (item) => {
       const robots = await robotsDecisionForUrl(item.url, crawlerArgs.robots_timeout_ms ?? crawlerArgs.timeout_ms ?? crawlerArgs.timeout ?? 5_000);
       if (!robots.allowed) return { ...item, accessible: false, degraded: true, reason: robots.reason || 'robots_disallow', robots, links: [] };
+      checkCancellation();
       try { return await crawlWorkerPage(state, item.url, item.depth); }
       catch (error) { return { ...item, error: serializeError(error), links: [] }; }
     }));
@@ -10597,7 +10636,14 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
           }
         } else checkpointEnabled = false;
       }
-      if (options.delayMs) await sleep(options.delayMs);
+      if (options.delayMs) await abortableSleep(options.delayMs);
+      checkCancellation();
+      if (internal?.sliced) {
+        const boundary = checkpointEnabled ? await readCrawlBoundary(state) : null;
+        if (!boundary || boundary.pages.length !== pages.length)
+          throw codedError("crawl_checkpoint_unavailable", "Cannot persist a complete crawl boundary; no unsafe retry.", { completedPages: pages.length, pendingPages: queue.length });
+        return { [CRAWL_SLICE]: true, completedPages: pages.length };
+      }
     }
   }
 
@@ -10777,7 +10823,7 @@ async function runAutonomousSitemapCrawler(seedUrl, args = {}) {
   let outOfScope = 0;
   while (queue.length && visited.size < maxSitemaps && urls.size < maxUrls) {
     const remaining = crawlDeadline - Date.now();
-    if (paged && remaining < 250) break;
+    if (remaining < 250) break;
     const sitemapUrl = queue.shift();
     if (!sitemapUrl || visited.has(sitemapUrl)) continue;
     visited.add(sitemapUrl);
@@ -10793,7 +10839,7 @@ async function runAutonomousSitemapCrawler(seedUrl, args = {}) {
         const parsed = await parseSitemapResponse(response, maxDocumentBytes);
         return { response, responseUrl, parsed };
       })();
-      const budget = paged ? Math.min(remaining, fetchTimeoutMs) : fetchTimeoutMs;
+      const budget = Math.min(remaining, fetchTimeoutMs);
       const { response, responseUrl, parsed } = await promiseWithTimeout(
         networkOperation,
         budget,
@@ -10841,7 +10887,7 @@ async function runAutonomousSitemapCrawler(seedUrl, args = {}) {
     partial,
     complete: !partial && documents.length > 0,
     bounded: true,
-    verified: documents.length > 0 && errors.length === 0,
+    verified: documents.length > 0 && !partial,
     credentials_sent: false,
     same_origin_only: true,
     max_document_bytes: maxDocumentBytes,
@@ -11554,7 +11600,7 @@ async function captureVerifiedResponsiveScreenshot(tabId, expectedViewport, opti
   }
 }
 
-async function executeKnownContractAction(state, step) {
+async function executeKnownContractAction(state, step, internal = null) {
   const action = String(step.action || "");
   const args = step.args || {};
   const gscModes = {
@@ -11658,16 +11704,40 @@ async function executeKnownContractAction(state, step) {
     "playwright_close_browser", "playwright_new_context", "playwright_close_context", "playwright_list_contexts",
   ]);
   if (contextActions.has(action)) {
+    const requestedContext = String(args.context_id || args.contextId || args.browser_context_id || "");
+    const requestedIsolation = args.isolated === true || args.incognito === true || args.guest === true ||
+      args.require_isolation === true || args.requireIsolatedContext === true ||
+      /^(?:guest|incognito|isolated|browser_context|private)$/.test(String(args.mode || args.context_mode || "").toLowerCase());
+    // Native MV3 window isolation does not isolate cookies or storage.
+    // Never claim a Playwright BrowserContext or accept a foreign context ID.
+    if (requestedIsolation || (requestedContext && !/^shared-window-\d+$/.test(requestedContext))) {
+      throw codedError("BROWSER_CONTEXT_ISOLATION_UNAVAILABLE",
+        "This executor supports shared-profile windows only; use a separately provisioned isolated browser executor for a real guest session.",
+        { executed: false, mutated: false, session_isolated: false, no_fallback: true });
+    }
+    const currentWindow = await getAgentWindowState();
+    const contextId = currentWindow ? "shared-window-" + currentWindow.windowId : null;
+    if (requestedContext && requestedContext !== contextId)
+      throw codedError("browser_context_not_found", "The requested context is not the current owned window.", { executed: false, mutated: false });
+    if (action === "playwright_list_contexts") {
+      return { action, contexts: currentWindow ? [{ context_id: contextId, windowId: currentWindow.windowId, session_isolated: false, same_profile: true }] : [],
+        session_isolated: false, supports_independent_contexts: false, executed: true };
+    }
+    if (action === "playwright_new_context" && args.allow_shared_profile !== true) {
+      throw codedError("BROWSER_CONTEXT_ISOLATION_UNAVAILABLE",
+        "new_context cannot create an independent storage partition. Explicitly allow_shared_profile only when shared cookies are intended.",
+        { executed: false, mutated: false, session_isolated: false, no_fallback: true });
+    }
     if (["playwright_close_browser", "playwright_close_context"].includes(action)) {
       const owned = await listOwnedTabs();
-      const agentTabs = owned.filter((row) => !row.adoptedExternal);
+      const agentTabs = owned.filter((row) => !row.adoptedExternal && currentWindow && Number(row.windowId) === Number(currentWindow.windowId));
       const cleanupFailures = [];
       for (const row of agentTabs) {
         const tabId = Number(row.tabId || 0);
         try { await forceCloseRuntimeSessions(tabId); }
         catch (error) { cleanupFailures.push({ stage: "runtime_sessions", tabId, error: serializeError(error) }); }
       }
-      const agentWindowId = await getAgentWindowId().catch(() => null);
+      const agentWindowId = currentWindow?.windowId || null;
       if (!cleanupFailures.length && agentWindowId) {
         try { await chrome.windows.remove(Number(agentWindowId)); }
         catch (error) { cleanupFailures.push({ stage: "agent_window_remove", windowId: Number(agentWindowId), error: serializeError(error) }); }
@@ -11690,7 +11760,9 @@ async function executeKnownContractAction(state, step) {
     }
     const hostWindowId = await ensureAgentWindow();
     return {
-      action, mode: "dedicated_agent_window", hostWindowId, agentWindowId: hostWindowId, tabs: await listOwnedTabs(), executorProtocolVersion: EXECUTOR_PROTOCOL_VERSION,
+      action, mode: "dedicated_agent_window", context_id: "shared-window-" + hostWindowId,
+      session_isolated: false, same_profile: true, supports_independent_contexts: false,
+      hostWindowId, agentWindowId: hostWindowId, tabs: (await listOwnedTabs()).filter(row => Number(row.windowId) === hostWindowId), executorProtocolVersion: EXECUTOR_PROTOCOL_VERSION,
       semanticMapping: { browser: "Chrome personale nello stesso profilo con finestra Browser Agent dedicata", context: "stesso profilo Chrome, finestra Browser Agent dedicata, isolamento per lane e registro delle schede" }, executed: true,
     };
   }
@@ -11701,7 +11773,7 @@ async function executeKnownContractAction(state, step) {
       if (!requestedTab) requestedTab = await resolveTabId(state, args);
       seedUrl = String((await chrome.tabs.get(requestedTab)).url || "");
     }
-    return runAutonomousLinkCrawler(state, seedUrl, args);
+    return runAutonomousLinkCrawler(state, seedUrl, args, internal);
   }
   if (action === "playwright_sitemap_crawl") {
     let sitemapUrl = String(args.url || args.sitemap_url || "").trim();

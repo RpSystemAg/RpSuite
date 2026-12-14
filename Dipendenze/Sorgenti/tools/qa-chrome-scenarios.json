@@ -111,6 +111,7 @@
     "valid",
     "expired",
     "replaced",
-    "revoked_during_resume"
+    "revoked_during_resume",
+    "long"
   ]
 }

@@ -148,6 +148,13 @@ async function scenario(executable, extension, profile, mode) {
       response.end('Unsafe fixture route must never be reached');
       return;
     }
+    if (mode === 'long' && /^\/long-\d+$/.test(route)) {
+      const n = Number(route.slice(6));
+      hits[route] = (hits[route] || 0) + 1;
+      response.setHeader('Content-Type', 'text/html');
+      response.end('<!doctype html><title>Long fixture</title>' + (n < 5 ? '<a href="/long-' + (n+1) + '">Next</a>' + (n === 4 ? '<a href="/long-6">Last</a>' : '') : '<p>End</p>'));
+      return;
+    }
     if (route === '/crawl-first' || route === '/crawl-next') {
       hits[route] = (hits[route] || 0) + 1;
       events.push(route);
@@ -181,7 +188,7 @@ async function scenario(executable, extension, profile, mode) {
       const body = JSON.parse(Buffer.concat(chunks).toString() || '{}');
       if (route.endsWith('/tasks/crawl-fixture/heartbeat') && body.require_unexpired) {
         events.push('strict_heartbeat');
-        result = { ok: mode === 'valid' && body.lease_token === 'fixture-lease', checked_unexpired: true };
+        result = { ok: ['valid','long'].includes(mode) && body.lease_token === 'fixture-lease', checked_unexpired: true };
       } else if (route.endsWith('/complete') || route.endsWith('/fail')) {
         const kind = route.split('/').at(-1);
         terminal.push({ kind, body });
@@ -194,7 +201,9 @@ async function scenario(executable, extension, profile, mode) {
   issuer.listen(0, '127.0.0.1');
   await once(issuer, 'listening');
   const origin = 'http://127.0.0.1:' + issuer.address().port;
-  task.arguments = { url: origin + '/crawl-first', max_pages: 2, max_depth: 1, delay_ms: 10_000 };
+  task.arguments = mode === 'long'
+    ? { url: origin + '/long-0', max_pages: 7, max_depth: 5, delay_ms: 10_000 }
+    : { url: origin + '/crawl-first', max_pages: 2, max_depth: 1, delay_ms: 10_000 };
   let browser;
   try {
     browser = await launch(executable, extension, profile);
@@ -203,11 +212,25 @@ async function scenario(executable, extension, profile, mode) {
       await chrome.storage.local.set({ prstudioConfig: { siteUrl, apiBase: siteUrl, deviceKey: 'fixture-device' } });
     }, origin);
     ready = true;
+    const started = Date.now();
     await browser.evaluate(() => { void rpCrawlTest.startRuntime('fixture_new_task'); });
     await waitFor(() => browser.evaluate(async () => {
       const row = (await chrome.storage.local.get('rpsuite_crawl_boundary_v1')).rpsuite_crawl_boundary_v1;
       return row?.pages.length === 1;
     }), 'first persisted crawl boundary');
+    if (mode === 'long') {
+      await waitFor(() => terminal.length === 1, 'crawl beyond ordinary step deadline', 150_000);
+      assert.ok(Date.now() - started > 60_000);
+      assert.equal(terminal[0].kind, 'complete');
+      const report = terminal[0].body.result.observation.data;
+      assert.equal(report.successful_count, 7);
+      assert.equal(report.partial, false);
+      assert.equal(report.resumed_from_page_count, 0);
+      assert.deepEqual(hits, Object.fromEntries(Array.from({length:7},(_,i)=>['/long-'+i,1])));
+      assert.equal(events.filter(e=>e==='strict_heartbeat').length, 6);
+      console.log('PASS browser process restart / long: ' + JSON.stringify(hits));
+      return;
+    }
     assert.deepEqual(hits, { '/crawl-first': 1 });
     assert.equal(terminal.length, 0);
     await browser.close();
@@ -252,7 +275,7 @@ async function scenario(executable, extension, profile, mode) {
 async function main() {
   const [executable, source = path.resolve(__dirname, '..'), only] = process.argv.slice(2);
   assert.ok(executable, 'Pass a Chromium executable as the first argument');
-  const modes = ['valid', 'expired', 'replaced', 'revoked_during_resume'];
+  const modes = ['valid', 'expired', 'replaced', 'revoked_during_resume', 'long'];
   assert.ok(!only || modes.includes(only), 'Unknown scenario');
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rpsuite-crawl-restart-'));
   try {
