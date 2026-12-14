@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
 const hits = new Map();
+const productPaths = Array.from({ length: 378 }, (_, index) =>
+  '/products/' + String(index + 1).padStart(3, '0') + '-' + 'catalogue-product-'.repeat(10));
 
 function respond(req, res) {
   if (!req.url.startsWith('/rp-recovery-')) return false;
@@ -10,6 +12,7 @@ function respond(req, res) {
     return `<${type}>${items.map(item => `<${tag}><loc>${base}${item}</loc></${tag}>`).join('')}</${type}>`;
   };
   const xml = {
+    '/rp-recovery-product-sitemap.xml': document('urlset', productPaths),
     '/rp-recovery-list.xml': document('urlset', ['/rp-recovery-first', '/rp-recovery-next']),
     '/rp-recovery-index.xml': document('sitemapindex', ['/rp-recovery-list.xml', '/rp-recovery-list.xml', '/rp-recovery-extra.xml']),
     '/rp-recovery-extra.xml': document('urlset', ['/rp-recovery-last']),
@@ -146,4 +149,4 @@ async function checkRecovery({ check, worker, url, target, send, wait, detachWor
   });
 }
 
-module.exports = { respond, checkRecovery };
+module.exports = { respond, checkRecovery, productPaths };

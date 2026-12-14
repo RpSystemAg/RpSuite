@@ -78,6 +78,7 @@ function rpsg_browser_operations(): array {
         'browser.studio.inspect_element'=>['local_studio_run',true,['tab_id','query']],
         'browser.studio.responsive_matrix'=>['local_studio_run',true,['tab_id','viewports']],
         'browser_network'=>['playwright_network_idle_report',true,['tab_id','view','sample_ms']],
+        'browser_sitemap_crawl'=>['playwright_sitemap_crawl',true,['url','page_size','offset','expected_fingerprint','max_sitemaps']],
         'browser_render_environment'=>['playwright_emulate_media',false,['tab_id','media','color_scheme','reduced_motion','forced_colors','contrast','vision','cpu_rate','capture']],
         'browser_inspect_pseudo_state'=>['playwright_emulate_media',false,['tab_id','selector','target_ref','pseudo_states','properties']],
         'browser_trace'=>['playwright_start_trace',false,['tab_id','action','session_id','sessionId']],
@@ -96,6 +97,7 @@ function rpsg_browser_resident_instructions(): string {
         .'For every browser operation provide args.device_id. For a new tab use browser_open with args.url and a stable idempotency_key, then keep the returned tab_id and device_id together. '
         .'Follow the original browser_ job ID with prstudio_job. For NETWORK_TIMEOUT inspect error.timeoutStage and reconcile the original action effect before another mutation. '
         .'For CONTROLLED_TAB_CLOSED or TAB_NOT_CONTROLLED, refresh browser_tabs. If a new tab is needed, open it as a new authorized operation with its own idempotency key and use only the verified new tab ID. '
+        .'For sitemap inventories use browser_sitemap_crawl with the exact sitemap URL and device_id. Poll each original job, read result.observation.data, and follow next_arguments until has_more is false. Require inventory_complete and a consistent fingerprint. Sitemap inclusion alone does not verify the HTTP status of an individual URL. '
         .'Read the original image block or rpsuite://resident-evidence resource from the completed job using the same OAuth connection. A dispatch alone does not establish a page effect. '
         .'WordPress capabilities are available through the optional WordPress integration. ';
 }
@@ -156,15 +158,28 @@ function rpsg_browser_mcp_result(array $state,string $clientId,string $tool,arra
         throw new RpsgResidentBrowserError('browser_device_required',400,'Supply the paired device_id from browser.devices.');
     }
     $arguments=array_intersect_key($args,array_flip($fields));
-    if (!in_array($operation,['browser_tabs','browser_open'],true) && (!is_int($arguments['tab_id']??null)||$arguments['tab_id']<1)) {
+    if (!in_array($operation,['browser_tabs','browser_open','browser_sitemap_crawl'],true) && (!is_int($arguments['tab_id']??null)||$arguments['tab_id']<1)) {
         throw new RpsgResidentBrowserError('browser_tab_required',400,'Supply the authorized tab_id.');
     }
-    if (in_array($operation,['browser_open','browser_navigate'],true)) {
+    if (in_array($operation,['browser_open','browser_navigate','browser_sitemap_crawl'],true)) {
         $url=$arguments['url']??null;
         $target=is_string($url)&&strlen($url)<=4096?parse_url($url):false;
         if (!is_array($target)||!in_array($target['scheme']??null,['http','https'],true)||empty($target['host'])
             ||isset($target['user'])||isset($target['pass'])) {
             throw new RpsgResidentBrowserError('browser_url_required',400,'Supply an HTTP(S) URL without embedded credentials.');
+        }
+    }
+    if ($operation==='browser_sitemap_crawl') {
+        $arguments['page_size'] ??= 50;
+        $arguments['offset'] ??= 0;
+        $offset=$arguments['offset'];
+        $size=$arguments['page_size'];
+        $maxSitemaps=$arguments['max_sitemaps']??25;
+        $fingerprint=$arguments['expected_fingerprint']??null;
+        if (!is_int($offset)||$offset<0||$offset>50000||!is_int($size)||$size<1||$size>100
+            ||!is_int($maxSitemaps)||$maxSitemaps<1||$maxSitemaps>100
+            ||($offset>0||$fingerprint!==null)&&(!is_string($fingerprint)||!preg_match('/\A[a-f0-9]{64}\z/D',$fingerprint))) {
+            throw new RpsgResidentBrowserError('browser_sitemap_page_invalid',400,'Supply a valid offset, page size and fingerprint from the preceding sitemap page.');
         }
     }
     if ($operation==='browser_wait') {

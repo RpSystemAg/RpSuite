@@ -128,6 +128,20 @@ function rpsg_browser_job_result(array $job,string $owner): array {
     $job['provider']='rpconnector_browser';
     if (!$job['terminal']) $job['next_action']=['tool'=>'prstudio_job','arguments'=>['job_id'=>$job['job_id']]];
     $result=(array)($job['result']??[]);
+    $observation=$result['observation']??[];
+    if (($observation['kind']??'')==='playwright_sitemap_crawl') {
+        $next=$observation['data']['next_arguments']??null;
+        if (is_array($next)) {
+            $fields=array_flip(['url','page_size','offset','expected_fingerprint','max_sitemaps']);
+            $arguments=array_intersect_key($next,$fields);
+            if (count($arguments)===count($fields)) {
+                $job['next_action']=['tool'=>'prstudio_command','arguments'=>[
+                    'operation'=>'browser_sitemap_crawl','read_only'=>true,
+                    'args'=>['device_id'=>$job['device_id']]+$arguments,
+                ]];
+            }
+        }
+    }
     $artifact=$result['artifact']??$result['pdfArtifact']??$result['recordingArtifact']??$result['traceArtifact']??null;
     $evidence=null;
     if (is_array($artifact)&&is_string($artifact['artifact_id']??null)) {

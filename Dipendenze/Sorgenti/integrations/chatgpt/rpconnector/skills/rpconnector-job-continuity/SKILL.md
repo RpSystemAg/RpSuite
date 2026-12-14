@@ -53,6 +53,7 @@ Use these operations with prstudio_command.
 | browser_dom | view=structure, tab_id, optional properties and pagination |
 | browser_computed_styles | view=node for layout fragments, ARIA and control state, or matched, listeners or fonts. Pass tab_id and target_ref or selector. |
 | browser_network | view=connections or resources, tab_id and sample_ms or resource_id |
+| browser_sitemap_crawl | Exact sitemap URL and device_id. Poll each job and read result.observation.data. Follow next_arguments with the same device_id until has_more is false. Require inventory_complete and a consistent fingerprint. |
 | browser_core_web_vitals | view=runtime for main-thread and timing data, or view=memory for aggregate heap trends. Pass tab_id and optional sample_ms between 250 and 3000. |
 | browser_screenshot | tab_id, annotate=true for numbered PNG evidence, format=webp for ordinary capture, or comparison for a two-capture viewport PNG comparison |
 | browser_render_environment | tab_id, temporary overrides and optional capture=true |
@@ -86,6 +87,8 @@ If repeated observations show the same target, state and error, check the last a
 For a browser interaction, first bind a suite-owned tab and its lane. Use `browser_observation_bundle` with `include_screenshot:true` for rendered evidence and visible controls. If the page has a loading view, overlay or closed search control, wait for the relevant readiness signal or open the observed control, then observe again before typing. For sensitive or authenticated pages, keep operations in the existing authorized browser lane.
 
 For a paginated DOM snapshot, reuse all fields from next_arguments. Restart the observation from offset zero if the fingerprint becomes stale.
+
+For a sitemap, verify the number of unique URLs against total. Page size can be reduced automatically to fit the connector response. Restart from offset zero if the snapshot fingerprint changes. A partial inventory reports its errors and coverage. To verify a list flagged by an SEO provider, use the exact exported URLs and collect a separate result for each requested URL. A sitemap confirms inclusion only.
 
 Keep a stable explicit `objective` for the browser sequence. Dispatch the next interactive step only after the previous outer gateway job reaches a terminal state via `prstudio_job`. A terminal inner Browser task can precede completion of the outer job. Verify the action from its receipt and an independent browser read when needed.
 

@@ -830,6 +830,38 @@ if (residentEndpoint) await check('real extension pairs, opens a tab and returns
   assert.ok(Number.isInteger(reopened.result.tabId) && reopened.result.tabId!==owned);
   const replacement=await execute('browser_screenshot',{device_id:deviceId,tab_id:reopened.result.tabId,format:'png'});
   assert.equal(replacement.structuredContent.browser_evidence_delivery?.[0]?.available,true);
+
+  let pageArgs={device_id:deviceId,url:new URL('/rp-recovery-product-sitemap.xml',url).href,page_size:100};
+  const inventory=[];
+  let fingerprint;
+  for(let pageNumber=0;pageArgs&&pageNumber<8;pageNumber++){
+    const response=await execute('browser_sitemap_crawl',pageArgs);
+    const receipt=response.structuredContent;
+    const page=receipt.result.observation.data;
+    fingerprint??=page.fingerprint;
+    assert.match(fingerprint,/^[a-f0-9]{64}$/);
+    assert.equal(page.fingerprint,fingerprint);
+    assert.equal(page.inventory_complete,true);
+    assert.equal(page.total,378);
+    assert.equal(page.offset,inventory.length);
+    assert.equal(page.count,page.urls.length);
+    inventory.push(...page.urls);
+    assert.equal(page.has_more,Boolean(page.next_arguments));
+    if(page.has_more){
+      assert.equal(receipt.next_action.tool,'prstudio_command');
+      assert.equal(receipt.next_action.arguments.operation,'browser_sitemap_crawl');
+      assert.deepEqual(receipt.next_action.arguments.args,{...page.next_arguments,device_id:deviceId});
+    }
+    pageArgs=page.next_arguments&&receipt.next_action.arguments.args;
+  }
+  assert.equal(pageArgs,null);
+  assert.deepEqual(inventory,crawlFixture.productPaths.map(path=>new URL(path,url).href));
+  const stalePage=(await waitJob(await submit('browser_sitemap_crawl',{device_id:deviceId,
+    url:new URL('/rp-recovery-product-sitemap.xml',url).href,page_size:100,offset:100,
+    expected_fingerprint:'0'.repeat(64)}))).structuredContent;
+  assert.equal(stalePage.status,'failed');
+  assert.equal(stalePage.error.code,'SITEMAP_SNAPSHOT_CHANGED');
+  assert.equal(stalePage.error.legacyCode,'sitemap_snapshot_changed');
 });
 if (inspectionOnly) await check('live CDP inspection reports exact closed-shadow CSS and listener metadata', async () => {
   await call('dom_snapshot', {selector:'h1'});
