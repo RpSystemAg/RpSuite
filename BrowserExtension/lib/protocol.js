@@ -29,11 +29,13 @@ export function createRuntimeState(task) {
     tabId: task.checkpoint?.last_result?.tabId || null,
     startedAt: Date.now(),
     remoteHostType: String(task.remote_host_type || task.remoteHostType || "") || null,
+    remoteIssuer: String(task.remote_issuer || "") || null,
   };
 }
 
 export function resumableState(saved, serverTask) {
   const serverHostType = String(serverTask.remote_host_type || serverTask.remoteHostType || "") || null;
+  const serverIssuer = String(serverTask.remote_issuer || "") || null;
   // Task UUIDs are only unique within a control plane. Never merge persisted
   // execution state across different issuers merely because the UUID
   // string happens to be the same.
@@ -46,6 +48,7 @@ export function resumableState(saved, serverTask) {
   // must never transplant uncertain mutations into a newly claimed job.
   if (!saved || saved.taskId !== serverTask.task_uuid
     || (serverHostType && saved.remoteHostType !== serverHostType)
+    || (serverIssuer && saved.remoteIssuer !== serverIssuer)
     || (incomingJob && saved.jobUuid !== incomingJob)
     || (incomingObjective && saved.objectiveId !== incomingObjective)
     || (incomingIdempotency && saved.idempotencyKey !== incomingIdempotency)) {
@@ -61,6 +64,7 @@ export function resumableState(saved, serverTask) {
     ...saved,
     leaseToken: serverTask.lease_token,
     remoteHostType: serverHostType || saved.remoteHostType || null,
+    remoteIssuer: serverIssuer || saved.remoteIssuer || null,
     jobUuid: incomingJob || saved.jobUuid || "",
     objectiveId: incomingObjective || saved.objectiveId || serverTask.task_uuid || "",
     idempotencyKey: incomingIdempotency || saved.idempotencyKey || "",

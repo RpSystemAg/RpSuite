@@ -210,14 +210,20 @@ $("cancelButton").addEventListener("click", async () => { const result = await s
 
 async function refreshRemote() {
   try {
-    const status = await send("status"); remoteState = status; const paired = Boolean(status?.paired); $("connected").hidden = !paired; const isPaired = Boolean(status?.wordpressPaired); $("wpConnectedState").hidden = !isPaired; $("pairing").hidden = isPaired; if (isPaired) { $("pairCode").value = ""; $("siteUrl").value = ""; } $("forgetButton").hidden = !status?.wordpressPaired; $("pairHeading").textContent = status?.wordpressPaired ? "WordPress associato" : "WordPress (radice identità)";
+    const status = await send("status");
+    remoteState = status;
+    const paired = Boolean(status?.paired);
+    $("connected").hidden = !paired;
+    $("wpConnectedState").hidden = !paired;
+    $("activeGatewayHeading").textContent = status?.rpConnectorPaired ? "RpConnector autonomo associato" : "Gateway WordPress associato";
+    $("pairHeading").textContent = paired ? "Rinnova associazione" : "Associazione RpConnector";
     $("residentBrowserStatus").textContent = "CDP residente";
     if (paired) {
       $("deviceId").textContent = status.deviceId || ""; $("site").textContent = status.siteUrl || ""; $("suiteVersion").textContent = status.suiteVersion || ""; $("protocol").textContent = status.protocol || "";
       const chain = status.serverCapabilities;
       const toolchainProfiles = chain?.mcp_toolchain_profiles ? Object.keys(chain.mcp_toolchain_profiles).length : 0;
-      const activeHostLabel = "WordPress + estensione";
-      $("integrationChain").textContent = chain ? `${activeHostLabel} attivo · WordPress ${status.wordpressPaired ? "collegato" : "non associato"} · CDP residente · ${toolchainProfiles || 0} gruppi attivi` : `${activeHostLabel} attivo`;
+      const activeHostLabel = status.rpConnectorPaired ? "RpConnector autonomo" : "Gateway WordPress";
+      $("integrationChain").textContent = chain ? `${activeHostLabel} · CDP residente · ${toolchainProfiles} gruppi attivi` : `${activeHostLabel} · CDP residente`;
       const connectionLabels = { connected: "Connessa", standby: "Pronta · sleep/wake MV3", degraded: "Connessione degradata", reconnecting: "In riconnessione", auth_expired: "Chiave scaduta o revocata", unpaired: "Non associata" };
       const connectionState = status.connectionState || (status.pollLoopRunning && !status.authExpired ? "connected" : "reconnecting");
       $("connectionText").textContent = status.authExpired ? "Chiave scaduta o revocata" : (connectionLabels[connectionState] || "In riconnessione");
