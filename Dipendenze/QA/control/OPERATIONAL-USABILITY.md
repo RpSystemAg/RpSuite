@@ -1,0 +1,38 @@
+# Certificazione operativa — regola fondamentale n. 1
+
+Il ledger storico resta immutato. Il percorso operativo è distinto: non importa
+PASS tecnici, copertura, alias, fasi o risultati simulati. La coorte è congelata
+sul commit f45b0a16216def612b82920efc75857ec66a168d e sulla proiezione delle
+25.829 identità operation con requisiti del ledger ufficiale 49289742115
+(artefatto 16755653700). Il digest della proiezione è vincolante; la coorte viene
+ricostruita dal Git immutabile senza dipendere dalla scadenza dell'artefatto.
+Sono mantenute anche le identità di catalogo non direttamente eseguibili:
+la classificazione e riconciliazione funzionale non può ridurre il denominatore
+automaticamente. Nessun credito per alias o interfacce non provate.
+
+Workflow: Operational usability certification. Produce frozen.json,
+observations.json, ledger.json e report.json per lo SHA di distribuzione,
+identità dei pacchetti, run/attempt, catalogo corrente e coorte congelata.
+Il gate Distribution checks verifica anche il run operativo esatto, ricalcola
+il ledger e non accetta un run verde come certificazione del prodotto.
+
+Primo adapter: comando browser_open via MCP HTTP reale, OAuth PKCE, pairing
+dall'interfaccia originale MV3, Chromium con archivio canonico installato
+senza modifiche, redirect positivo e negativo, isolamento OAuth, conflitto
+idempotenza, singola richiesta osservata dal server HTTP, lettura indipendente
+della pagina e persistenza del job dopo riavvio del gateway. Esegue due
+configurazioni: WordPress assente e WordPress irraggiungibile. Accredita
+esclusivamente l'identità commands|browser_open, se entrambe le prove
+soddisfano tutti gli oracoli. Nessuna promozione delle altre identità.
+Non è una prova Semrush né una prova dell'app ChatGPT reale.
+
+Il PASS dell'operazione è circoscritto al contratto MCP verificato. Il gate
+di rilascio resta BLOCKED finché mancano operazioni, interfacce critiche,
+accettazione reale ChatGPT o prove della versione distribuita. Le prove
+dei verificatori sono test del verificatore, non del prodotto. Gli adapter
+successivi devono essere specifici per contratto e generare fatti osservati
+da esecuzioni reali; la macchina non ammette dichiarazioni PASS esterne.
+
+I test non accedono alla produzione. Non cambiano i pacchetti canonici,
+l'architettura o i gate precedenti. Ogni blocco di layout/pacchetto impedisce
+il collaudo operativo; un artefatto mancante non attribuisce alcun credito.

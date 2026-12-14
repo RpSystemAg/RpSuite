@@ -1,0 +1,348 @@
+"""Independent, fail-closed operational certification of exact public operations."""
+import argparse
+from collections import Counter
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+import subprocess as sp
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+REPO = ROOT.parents[1]
+FROZEN_SOURCE = "f45b0a16216def612b82920efc75857ec66a168d"
+FROZEN_TOTAL = 25829
+FROZEN_DIGEST = "7c2eda77edf4e738161518996221ad40623f4289111e922aa5f1c0ec058b5873"
+OPEN = "operation:commands|browser_open"
+OPEN_CHECKS = ["effect", "negative", "persistence", "replay"]
+MODES = ("no-wordpress", "wordpress-offline")
+WORKFLOW = ".github/workflows/qa-operational.yml"
+JOB = "operation-certification"
+ARTIFACT = "operational-usability"
+CRITICAL = ("acceptance-chatgpt", "resident-browser-autonomy", "chrome-runtime",
+            "chrome-cdp", "security", "release-installation", "connector-continuity",
+            "workflow-runtime", "providers")
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def encode(value):
+    return json.dumps(value, sort_keys=True, ensure_ascii=True,
+                      separators=(",", ":"), allow_nan=False).encode()
+
+
+def digest(value):
+    return hashlib.sha256(encode(value)).hexdigest()
+
+
+def file_digest(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def read(path):
+    def unique(pairs):
+        out = {}
+        for key, value in pairs:
+            require(key not in out, "duplicate JSON key")
+            out[key] = value
+        return out
+    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
+
+
+def write(path, value):
+    with path.open("xb") as f:
+        f.write(encode(value) + b"\n")
+
+
+def git(directory, *args):
+    return sp.check_output(["git", "-C", str(directory), *args],
+                           text=True, timeout=60).strip()
+
+
+def inventory(root):
+    import qa_inventory
+    from qa_full_system import required_obligations
+    with tempfile.TemporaryDirectory() as temp:
+        path = Path(temp) / "catalog.sqlite"
+        qa_inventory.create(root, path)
+        with sqlite3.connect(path) as db:
+            definitions = {}
+            for key, role, definition, contract, workflow in db.execute(
+                    "SELECT i.key,i.role,i.definition,c.definition,w.definition "
+                    "FROM inventory i LEFT JOIN contract c ON c.key=i.contract_ref "
+                    "LEFT JOIN workflow w ON i.kind='workflows' AND i.id=w.id"):
+                definitions["operation:" + key] = {
+                    "role": role, "definition_sha256": digest([definition, contract, workflow])}
+            operations = {}
+            for key, kind, component, checks in required_obligations(db, []):
+                if kind != "operation":
+                    continue
+                require(key not in operations, "duplicate operation")
+                operations[key] = {"checks": list(checks), "component": component,
+                                   **definitions[key]}
+            require(set(operations) == set(definitions), "catalog projection incomplete")
+    require(operations, "empty operational catalog")
+    return operations
+
+
+def validate_frozen(value):
+    require(isinstance(value, dict) and len(value) == FROZEN_TOTAL
+            and digest(value) == FROZEN_DIGEST, "frozen identities/requirements changed")
+    return value
+
+
+def frozen_catalog(root):
+    require(git(root, "rev-parse", "HEAD") == FROZEN_SOURCE, "wrong frozen source")
+    return validate_frozen({k: v["checks"] for k, v in inventory(root).items()})
+
+
+def package_identity():
+    from check_delivery_layout import verify_layout
+    verify_layout(REPO)
+    release_source = (REPO / "Dipendenze/RELEASE-SOURCE.txt").read_text().strip()
+    require(re.fullmatch(r"[a-f0-9]{40}", release_source), "invalid release source")
+    require(sp.run(["git", "-C", str(REPO), "merge-base", "--is-ancestor",
+                    release_source, "HEAD"], capture_output=True, timeout=60).returncode == 0,
+            "release source is not an ancestor")
+    version = read(REPO / "BrowserExtension/manifest.json")["version"]
+    paths = ("RpSuite-WordPress.zip", "RpConnector-ChatGPT.zip",
+             "Dipendenze/RpConnector-Gateway.zip",
+             f"Dipendenze/RpSuite-Chrome-{version}.zip",
+             f"Dipendenze/RpSuite-Chrome-WebStore-{version}.zip")
+    sums = {}
+    for line in (REPO / "Dipendenze/SHA256SUMS.txt").read_text().splitlines():
+        sha, name = line.split("  ", 1)
+        require(name not in sums, "duplicate distribution checksum")
+        sums[name] = sha
+    actual = {name: file_digest(REPO / name) for name in paths}
+    require(all(sums.get(k) == v for k, v in actual.items()), "canonical package hash mismatch")
+    # Bind the oracle to the exact archive contents independently of its claims.
+    from zipfile import ZipFile
+    with ZipFile(REPO / f"Dipendenze/RpSuite-Chrome-{version}.zip") as z:
+        names = z.namelist()
+        require(len(names) == len(set(names)) and all(n.startswith("BrowserExtension/") for n in names),
+                "invalid extension inventory")
+        extension_tree = {n.removeprefix("BrowserExtension/"): hashlib.sha256(z.read(n)).hexdigest()
+                          for n in names}
+    return {"package_source": release_source, "browser_version": version, "packages": actual,
+            "extension_inventory_sha256": digest(extension_tree)}
+
+
+def open_evidence(row, identity, run, mode):
+    """Derive qualification from concrete observed facts, not a PASS field."""
+    require(row["schema"] == 1 and row["operation"] == OPEN and row["mode"] == mode,
+            "wrong adapter or scenario")
+    require(row["identity"] == identity and row["run"] == run, "stale or foreign evidence")
+    nonce = row["nonce"]
+    require(re.fullmatch(r"[a-f0-9]{32}", nonce), "invalid execution nonce")
+    origin = row["origin"]
+    require(re.fullmatch(r"http://127\.0\.0\.1:[1-9][0-9]{0,4}", origin), "wrong fixture origin")
+    target = origin + "/result/" + nonce
+    start = origin + "/redirect/" + nonce
+    job = row["original"]
+    require(re.fullmatch(r"browser_[a-f0-9-]{36}", job["job_id"]), "invalid job identity")
+    require(row["requested_url"] == start and row["expected_final_url"] == target,
+            "wrong request binding")
+    require(job["status"] == "completed" and job["terminal"] is True
+            and type(job["tab_id"]) is int and job["tab_id"] > 0
+            and job["url"] == target, "job failed or wrong final destination")
+    require(row["browser_observation"] == [{"url": target, "title": nonce, "text": nonce}],
+            "independent browser observation differs")
+    require(row["http_requests"].count("/redirect/" + nonce) == 1
+            and row["http_requests"].count("/result/" + nonce) == 1,
+            "missing or duplicate network effect")
+    require(row["replay"] == job and row["after_restart"] == job,
+            "original job not persisted or idempotent")
+    require(row["foreign_status"] in (403, 404) and row["conflict_status"] == 409,
+            "owner isolation or idempotency conflict failed")
+    require(row["negative"]["status"] == "failed" and row["negative"]["terminal"] is True
+            and re.fullmatch(r"browser_[a-f0-9-]{36}", row["negative"]["job_id"])
+            and row["negative"]["job_id"] != job["job_id"], "wrong redirect accepted")
+    require(row["negative"]["code"] in ("NAVIGATION_FAILED", "NAVIGATION_URL_MISMATCH"),
+            "unexpected negative outcome")
+    require(row["foreign_page_requests"] == 0, "unauthorized effect")
+    require(row["browser_engine"].startswith(("Chromium/", "Chrome/")), "actual Chromium identity absent")
+    require(row["installed_before"] == row["installed_after"]
+            == identity["extension_inventory_sha256"], "installed extension differs from canonical archive")
+    require(row["gateway_pid_before"] != row["gateway_pid_after"],
+            "gateway restart not observed")
+    require(row["wordpress_configured"] is (mode == "wordpress-offline"),
+            "dependency mode not verified")
+    return nonce, job["job_id"], row["negative"]["job_id"]
+
+
+def summarize(operations, frozen, observations, identity, run, blocked=None):
+    validate_frozen(frozen)
+    passed = {}
+    errors = []
+    observed = {}
+    require(set(observations) <= set(MODES), "unreviewed scenario")
+    for mode in MODES:
+        row = observations.get(mode)
+        if row is None:
+            continue
+        try:
+            observed[mode] = open_evidence(row, identity, run, mode)
+        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            errors.append(mode + ": " + str(error))
+    if (identity and not blocked and not errors and set(observed) == set(MODES)
+            and OPEN in operations and operations[OPEN]["checks"] == OPEN_CHECKS):
+        ids = [x for evidence in observed.values() for x in evidence]
+        if len(set(ids)) == len(ids):
+            passed[OPEN] = {"adapter": "canonical-browser-open-v1",
+                            "scenarios": list(MODES), "scope": "public MCP, isolated Chromium",
+                            "evidence_sha256": {m: digest(observations[m]) for m in MODES}}
+        else:
+            errors.append("reused execution or job identity")
+    ledger = []
+    for key, definition in sorted(operations.items()):
+        status = "PASS" if key in passed else (
+            "FAIL" if key == OPEN and errors else
+            "BLOCKED" if key == OPEN and blocked else
+            "PARTIAL" if key == OPEN and observations else "MISSING")
+        ledger.append({"key": key, **definition, "status": status, "evidence": passed.get(key)})
+    missing_frozen = sorted(frozen.keys() - operations.keys())
+    changed_frozen = sorted(k for k in frozen.keys() & operations.keys()
+                            if frozen[k] != operations[k]["checks"])
+    frozen_pass = sum(k in frozen and k not in changed_frozen for k in passed)
+    counts = dict(Counter(x["status"] for x in ledger))
+    by_kind = {}
+    for row in ledger:
+        group = by_kind.setdefault(row["component"], Counter())
+        group[row["status"]] += 1
+    # Interface acceptance is separate, and never inherits an operation PASS.
+    # A reviewed real-client adapter is required before any of these can pass.
+    critical = {key: "MISSING" for key in CRITICAL}
+    report = {
+        "schema": 1, "scope": "exact public-operation E2E; not ChatGPT release acceptance",
+        "run": run, "identity": identity, "catalog_sha256": digest(operations),
+        "frozen_source": FROZEN_SOURCE, "frozen_sha256": FROZEN_DIGEST,
+        "current": {"total": len(operations), "pass": len(passed), "counts": counts,
+                    "percent": round(100 * len(passed) / len(operations), 6),
+                    "remaining_50": max(0, (len(operations) + 1) // 2 - len(passed))},
+        "frozen": {"total": FROZEN_TOTAL, "pass": frozen_pass,
+                   "percent": round(100 * frozen_pass / FROZEN_TOTAL, 6),
+                   "remaining_50": max(0, (FROZEN_TOTAL + 1) // 2 - frozen_pass),
+                   "removed": missing_frozen, "changed_requirements": changed_frozen},
+        "by_kind": {k: dict(v) for k, v in by_kind.items()},
+        "critical_interfaces": critical, "actual_chatgpt_acceptance": "MISSING",
+        "blocked_reason": blocked, "evidence_errors": errors,
+        "ledger_sha256": digest(ledger), "gate": "BLOCKED"}
+    if (len(passed) == len(operations) and frozen_pass == FROZEN_TOTAL
+            and not missing_frozen and not changed_frozen and not blocked and not errors
+            and all(x == "PASS" for x in critical.values())
+            and report["actual_chatgpt_acceptance"] == "PASS"):
+        report["gate"] = "PASS"
+    return report, ledger
+
+
+def run_identity():
+    return {"source": git(REPO, "rev-parse", "HEAD"),
+            "run_id": os.environ.get("GITHUB_RUN_ID", "local"),
+            "attempt": os.environ.get("GITHUB_RUN_ATTEMPT", "local")}
+
+
+def measure(out, baseline):
+    out.mkdir(parents=True, exist_ok=False)
+    frozen = frozen_catalog(baseline)
+    operations = inventory(ROOT)
+    run = run_identity()
+    identity, blocked, observations = None, None, {}
+    try:
+        identity = package_identity()
+    except (OSError, ValueError, KeyError, sp.SubprocessError) as error:
+        blocked = "canonical distribution not qualified: " + type(error).__name__ + ": " + str(error)
+    if identity:
+        from qa_operational_browser import collect
+        for mode in MODES:
+            try:
+                observations[mode] = collect(identity, run, mode)
+            except Exception as error:
+                # Do not publish raw OAuth exceptions or credentials.
+                blocked = "real browser scenario incomplete: " + mode + ": " + type(error).__name__
+                continue
+    report, ledger = summarize(operations, frozen, observations, identity, run, blocked)
+    write(out / "frozen.json", frozen)
+    write(out / "observations.json", observations)
+    write(out / "ledger.json", ledger)
+    write(out / "report.json", report)
+    print(json.dumps({k: report[k] for k in ("current", "frozen", "gate", "blocked_reason",
+                                               "evidence_errors", "actual_chatgpt_acceptance")},
+                     ensure_ascii=True), flush=True)
+    return int(bool(blocked or report["evidence_errors"]))
+
+
+def verify_report(out, expected_run):
+    stored = read(out / "report.json")
+    require(stored["run"] == expected_run and not stored["blocked_reason"],
+            "missing exact hosted evidence or blocked run")
+    identity = package_identity()
+    operations = inventory(ROOT)
+    report, ledger = summarize(operations, read(out / "frozen.json"),
+                               read(out / "observations.json"), identity, expected_run)
+    require(report == stored and ledger == read(out / "ledger.json"),
+            "operational report or evidence differs from independent recomputation")
+    return report
+
+
+def gh_json(endpoint):
+    return json.loads(sp.check_output(["gh", "api", endpoint], text=True, timeout=60))
+
+
+def hosted(repo, source):
+    require(re.fullmatch(r"[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+", repo), "invalid repo")
+    require(source == git(REPO, "rev-parse", "HEAD"), "wrong delivery checkout")
+    url = f"repos/{repo}/actions/workflows/qa-operational.yml/runs?head_sha={source}&per_page=100"
+    def latest():
+        runs = [r for r in gh_json(url)["workflow_runs"] if r["head_sha"] == source
+                and r["head_branch"] == "RpConnectorSystem" and r["path"] == WORKFLOW
+                and r["event"] in ("push", "workflow_dispatch")]
+        require(runs, "no exact operational certification run")
+        return max(runs, key=lambda x: x["id"])
+    run = latest()
+    require(run["status"] == "completed" and run["conclusion"] == "success",
+            "latest operational certification run is not successful")
+    base = f"repos/{repo}/actions/runs/{run['id']}"
+    jobs = gh_json(base + "/jobs?filter=latest&per_page=100")
+    require(jobs["total_count"] == 1 and len(jobs["jobs"]) == 1
+            and jobs["jobs"][0]["name"] == JOB and jobs["jobs"][0]["conclusion"] == "success",
+            "operational job failed, skipped or missing")
+    metadata = gh_json(base + "/artifacts?per_page=100")
+    artifacts = [a for a in metadata["artifacts"] if a["name"] == ARTIFACT and not a["expired"]]
+    require(len(artifacts) == 1, "missing or ambiguous operational evidence artifact")
+    expected = {"source": source, "run_id": str(run["id"]), "attempt": str(run["run_attempt"])}
+    with tempfile.TemporaryDirectory() as temp:
+        sp.run(["gh", "run", "download", str(run["id"]), "--repo", repo, "--name", ARTIFACT,
+                "--dir", temp], check=True, timeout=120)
+        report = verify_report(Path(temp), expected)
+    current = latest()
+    require((current["id"], current["run_attempt"], current["conclusion"]) ==
+            (run["id"], run["run_attempt"], "success"), "run changed during verification")
+    require(report["gate"] == "PASS", "operational release BLOCKED")
+    print("OPERATIONAL_USABILITY_PASS", source)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="action", required=True)
+    m = sub.add_parser("measure")
+    m.add_argument("--out", type=Path, required=True)
+    m.add_argument("--baseline", type=Path, required=True)
+    h = sub.add_parser("verify-hosted")
+    h.add_argument("--repo", required=True)
+    h.add_argument("--source", required=True)
+    args = parser.parse_args()
+    if args.action == "measure":
+        return measure(args.out, args.baseline)
+    hosted(args.repo, args.source)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

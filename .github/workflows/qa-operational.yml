@@ -1,0 +1,44 @@
+name: Operational usability certification
+on:
+  push:
+    branches: [RpConnectorSystem]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  operation-certification:
+    if: github.repository == 'RpSystemAg/RpSuite' && github.ref == 'refs/heads/RpConnectorSystem'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: delivery
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: f45b0a16216def612b82920efc75857ec66a168d
+          path: frozen
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Test the independent verifier (not product certification)
+        working-directory: delivery/Dipendenze/Sorgenti
+        run: python -B -m unittest discover -s tests/qa -p test_qa_operational.py
+      - name: Install pinned real Chromium test dependencies
+        working-directory: delivery/Dipendenze/Sorgenti
+        run: |
+          python -m pip --isolated install --only-binary=:all: --require-hashes -r tools/qa-browser-requirements.txt
+          python -m playwright install --with-deps chromium
+      - name: Measure exact canonical public operations
+        working-directory: delivery/Dipendenze/Sorgenti
+        run: python -B tools/qa_operational.py measure --baseline "$GITHUB_WORKSPACE/frozen/Dipendenze/Sorgenti" --out "$RUNNER_TEMP/operational-usability"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: operational-usability
+          path: ${{ runner.temp }}/operational-usability/
+          if-no-files-found: error
+          retention-days: 30

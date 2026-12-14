@@ -1,0 +1,82 @@
+"""Synthetic verifier tests: never product certification."""
+import copy
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import qa_operational as q
+
+
+class OperationalVerifierTests(unittest.TestCase):
+    def setUp(self):
+        self.identity = {"package_source": "a" * 40, "packages": {"test": "b" * 64},
+                         "extension_inventory_sha256": "f" * 64}
+        self.run = {"source": "a" * 40, "run_id": "1", "attempt": "1"}
+        self.frozen = {q.OPEN: q.OPEN_CHECKS, "operation:commands|other": q.OPEN_CHECKS}
+        self.operations = {k: {"checks": v, "component": "commands", "role": "execute",
+                               "definition_sha256": "c" * 64} for k, v in self.frozen.items()}
+
+    def row(self, mode, letter):
+        nonce = letter * 32
+        origin = "http://127.0.0.1:34567"
+        target = origin + "/result/" + nonce
+        job = {"job_id": "browser_" + letter * 36, "status": "completed", "terminal": True,
+               "tab_id": 1, "url": target}
+        return {"schema": 1, "operation": q.OPEN, "mode": mode, "identity": self.identity, "run": self.run,
+                "nonce": nonce, "origin": origin, "requested_url": origin + "/redirect/" + nonce,
+                "expected_final_url": target, "original": dict(job), "replay": dict(job),
+                "after_restart": dict(job), "browser_observation": [{"url": target, "title": nonce, "text": nonce}],
+                "http_requests": ["/redirect/" + nonce, "/result/" + nonce],
+                "foreign_status": 404, "conflict_status": 409,
+                "negative": {"job_id": "browser_" + ("d" if letter == "a" else "e") * 36,
+                             "status": "failed", "terminal": True, "code": "NAVIGATION_FAILED"},
+                "foreign_page_requests": 0, "browser_engine": "Chrome/159",
+                "installed_before": "f" * 64, "installed_after": "f" * 64,
+                "gateway_pid_before": 1, "gateway_pid_after": 2,
+                "wordpress_configured": mode == "wordpress-offline"}
+
+    def report(self, rows, blocked=None):
+        with patch.object(q, "validate_frozen", side_effect=lambda x: x), patch.object(q, "FROZEN_TOTAL", 2):
+            return q.summarize(self.operations, self.frozen, rows, self.identity, self.run, blocked)
+
+    def test_exact_effect_only_no_alias_and_release_blocked(self):
+        report, ledger = self.report({m: self.row(m, c) for m, c in zip(q.MODES, "ab")})
+        self.assertEqual(report["current"]["pass"], 1)
+        self.assertEqual(report["frozen"]["pass"], 1)
+        self.assertEqual(report["gate"], "BLOCKED")
+        self.assertEqual(report["actual_chatgpt_acceptance"], "MISSING")
+        self.assertEqual([r["key"] for r in ledger if r["status"] == "PASS"], [q.OPEN])
+
+    def test_no_inheritance_or_unexecuted_pass(self):
+        self.assertEqual(self.report({})[0]["current"]["pass"], 0)
+        self.assertEqual(self.report({q.MODES[0]: self.row(q.MODES[0], "a")})[0]["current"]["pass"], 0)
+        self.assertEqual(self.report({m: self.row(m, c) for m, c in zip(q.MODES, "ab")}, "blocked")[0]["current"]["pass"], 0)
+
+    def test_corrupted_observations_never_pass(self):
+        good = {m: self.row(m, c) for m, c in zip(q.MODES, "ab")}
+        for field, value in (("foreign_status", 200), ("conflict_status", 200),
+                ("http_requests", []), ("browser_observation", []), ("installed_after", "changed"),
+                ("gateway_pid_after", 1), ("wordpress_configured", True), ("after_restart", {}),
+                ("identity", {}), ("run", {}), ("negative", {"status": "completed"}),
+                ("replay", {}), ("foreign_page_requests", 1)):
+            with self.subTest(field=field):
+                rows = copy.deepcopy(good)
+                rows[q.MODES[0]][field] = value
+                self.assertEqual(self.report(rows)[0]["current"]["pass"], 0)
+
+    def test_removed_and_changed_frozen_identity_preserved(self):
+        self.operations.pop("operation:commands|other")
+        self.operations[q.OPEN]["checks"] = ["effect"]
+        report, _ = self.report({})
+        self.assertEqual(report["frozen"]["total"], 2)
+        self.assertEqual(report["frozen"]["removed"], ["operation:commands|other"])
+        self.assertEqual(report["frozen"]["changed_requirements"], [q.OPEN])
+
+    def test_frozen_digest_fail_closed(self):
+        with self.assertRaises(ValueError):
+            q.validate_frozen(self.frozen)
+
+
+if __name__ == "__main__":
+    unittest.main()

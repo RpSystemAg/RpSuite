@@ -56,6 +56,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Check out the exact delivery for the operational usability gate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: delivery
+          fetch-depth: 0
+          persist-credentials: false
       - name: Check out the exact source commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -71,3 +77,9 @@ jobs:
         run: |
           if [ -d source/Dipendenze/Sorgenti ]; then src=source/Dipendenze/Sorgenti; else src=source; fi
           python3 -B "$src/tools/qa_factory_gate.py" --repo "$GITHUB_REPOSITORY" --source "$SOURCE_SHA" --run-source "$RUN_SOURCE_SHA"
+      - name: Require independent operational usability accreditation
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: delivery
+        run: python3 -B Dipendenze/Sorgenti/tools/qa_operational.py verify-hosted --repo "$GITHUB_REPOSITORY" --source "$GITHUB_SHA"
