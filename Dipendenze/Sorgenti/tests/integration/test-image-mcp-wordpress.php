@@ -71,6 +71,12 @@ $ambiguous=$invoke('prstudio_command',['operation'=>'browser_screenshot','read_o
     'args'=>['tab_id'=>81,'format'=>'jpeg']],$auth);
 verify_image_wire(($ambiguous['isError']??false)&&($ambiguous['structuredContent']['error']['code']??'')==='prstudio_browser_executor_ambiguous',
     'a browser-local tab ID cannot select an executor when more than one paired browser is online');
+$ambiguousResult=$ambiguous['structuredContent'];
+verify_image_wire(($ambiguousResult['executed']??null)===false
+    &&($ambiguousResult['mutated']??null)===false
+    &&($ambiguousResult['next_action']['tool']??'')==='browser_status'
+    &&($ambiguousResult['error']['details']['required_arguments']??[])===['device_id'],
+    'ambiguous executor returns a read-only discovery continuation and confirms no dispatch');
 $submitted=$invoke('prstudio_command',['operation'=>'browser_screenshot','read_only'=>true,
     'args'=>['device_id'=>$device,'tab_id'=>81,'format'=>'jpeg']],$auth);
 $taskId=(string)($submitted['structuredContent']['task_id']??'');

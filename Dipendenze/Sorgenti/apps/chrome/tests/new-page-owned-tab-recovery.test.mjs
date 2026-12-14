@@ -2,12 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { redactObservation } from '../lib/observation-security.js';
 
 function fixture({ failReadiness = false } = {}) {
   const source = fs.readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
   const start = source.indexOf('async function createOwnedAgentTab(state, urlInput, meta = {}) {');
   const end = source.indexOf('\nasync function registerAdoptedTab(', start);
+  const guard = source.indexOf('function exactNavigationDestination(value) {');
+  const guardEnd = source.indexOf('\nfunction urlMatches(', guard);
   assert.ok(start >= 0 && end > start, 'must exercise resident owned-tab creation');
+  assert.ok(guard >= 0 && guardEnd > guard, 'must exercise the production destination guard');
   const calls = [];
   const liveTab = { id: 41, windowId: 2, url: 'https://example.test/', title: 'Fixture', status: 'complete' };
   const context = {
@@ -26,6 +30,7 @@ function fixture({ failReadiness = false } = {}) {
     isRestrictedLocalUrl: () => false,
     candidateTabUrl: (tab, fallback) => String(tab?.url || tab?.pendingUrl || fallback || ''),
     compareUrlEvidence: (actual, expected) => ({ matched: actual === expected }),
+    redactObservation,
     registerOwnedTab: async (id, meta) => { calls.push(['register', id, meta]); },
     updateOwnedTab: async (id, meta) => { calls.push(['updateOwned', id, meta]); },
     bindTabAffinity: async (_state, id) => { calls.push(['bindAffinity', id]); },
@@ -51,7 +56,7 @@ function fixture({ failReadiness = false } = {}) {
     },
   };
   vm.createContext(context);
-  vm.runInContext(`${source.slice(start, end)}\nglobalThis.createResidentTab = createOwnedAgentTab;`, context, { timeout: 1500 });
+  vm.runInContext(`${source.slice(guard, guardEnd)}\n${source.slice(start, end)}\nglobalThis.createResidentTab = createOwnedAgentTab;`, context, { timeout: 1500 });
   return { create: context.createResidentTab, calls };
 }
 
@@ -76,4 +81,18 @@ test('failed navigation removes only the provisional tab and preserves prior lan
   assert.ok(f.calls.some(([name, id]) => name === 'remove' && id === 41));
   assert.equal(f.calls.some(([name]) => name === 'bindAffinity'), false);
   assert.equal(state.tabId, 33);
+});
+
+test('a new tab binds only after the exact approved redirect destination commits', async () => {
+  const accepted = fixture();
+  const result = await accepted.create({tabId: 33}, 'https://example.test/entry', {expectedFinalUrl: 'https://example.test/'});
+  assert.equal(result.redirected, true);
+  assert.equal(result.urlEvidence.matchStrategy, 'exact_final_url');
+  assert.ok(accepted.calls.some(([name]) => name === 'bindAffinity'));
+
+  const rejected = fixture();
+  await assert.rejects(rejected.create({tabId: 33}, 'https://example.test/entry', {expectedFinalUrl: 'https://example.test/other'}),
+    error => error.code === 'navigation_effect_unverified' && error.details.do_not_repeat_mutation === true);
+  assert.equal(rejected.calls.some(([name]) => name === 'bindAffinity'), false);
+  assert.ok(rejected.calls.some(([name, id]) => name === 'remove' && id === 41));
 });

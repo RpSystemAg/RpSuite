@@ -6839,11 +6839,11 @@ function assertNavigationDestination(tab, requestedUrl, finalUrl) {
   const evidence = finalUrl
     ? { actual: actualUrl, expected: finalUrl, matched: !tab?.pendingUrl && actualUrl === finalUrl, matchStrategy: "exact_final_url" }
     : compareUrlEvidence(actualUrl, requestedUrl);
-  if (!evidence.matched) throw codedError("navigation_effect_unverified", "The committed URL differs from the authorized destination.", {
+  if (!evidence.matched) throw codedError("navigation_effect_unverified", "The committed URL differs from the authorized destination.", redactObservation({
     tabId: tab?.id || null, requestedUrl, expectedFinalUrl: finalUrl || null, actualUrl, evidence,
     navigationOutcome: tab?.pendingUrl ? "still_loading" : "destination_mismatch",
     executed: true, readback_required_before_retry: true, do_not_repeat_mutation: true,
-  });
+  }).value);
   return evidence;
 }
 
@@ -7057,7 +7057,7 @@ async function createOwnedAgentTab(state, urlInput, meta = {}) {
     // affinity binding -> ownership assertion. That is the root cause of the
     // technical_tab_not_controlled failure seen immediately after browser_open.
     const readiness = await waitForTab(tabId, meta.waitUntil || "interactive", Number(meta.timeoutMs || 45000),
-      taskAbortController?.signal, { previousUrl: "about:blank", expectedUrl: url, deadlineAt: meta.navigationDeadlineAt });
+      taskAbortController?.signal, { previousUrl: "about:blank", expectedUrl: url, deadlineAt: meta.navigationDeadlineAt, requireCommitted: Boolean(finalUrl) });
     const loaded = await chrome.tabs.get(tabId);
     const committedUrl = String(loaded?.url || "");
     const resolvedUrl = candidateTabUrl(loaded, url);
@@ -7798,7 +7798,7 @@ async function ensureOwnedPage(state, step = {}) {
   if (!sameUrl || current.status === "loading" || current.pendingUrl) {
     await waitForTab(tabId, step.waitUntil || step.wait_until || "interactive", Number(step.timeoutMs || step.timeout_ms || 45000),
       taskAbortController?.signal, { previousUrl: String(current.url || ""), previousDocumentId: previousDocument?.documentId,
-        expectedUrl: url, deadlineAt: step.navigationDeadlineAt });
+        expectedUrl: url, deadlineAt: step.navigationDeadlineAt, requireCommitted: Boolean(finalUrl) });
   }
   const loaded = await chrome.tabs.get(tabId);
   const loadedUrl = String(loaded.url || "");
@@ -13139,7 +13139,9 @@ function assertNavigationBudget(deadlineAt, tabId, phase) {
 }
 
 async function waitForTab(tabId, status = "complete", timeoutMs = 30000, signal = taskAbortController?.signal, navigation = null) {
-  const requested = String(status || "complete").toLowerCase();
+  const rawStatus = String(status || "complete").toLowerCase();
+  const noWait = ["none", "no_wait", "nowait"].includes(rawStatus);
+  const requested = noWait && navigation?.requireCommitted ? "interactive" : rawStatus;
   if (["none", "no_wait", "nowait"].includes(requested)) {
     const tab = await getNavigationTab(tabId);
     return { readiness: "no_wait", requestedState: requested, tabStatus: tab.status || "" };
