@@ -10595,7 +10595,7 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
   return deliverCrawlReport(report, crawlerArgs.export_json === true);
 }
 
-function parseSitemapDocument(xml) {
+async function parseSitemapResponse(response, maxBytes) {
   const parser = createXmlParser(true, { xmlns: true, strictEntities: true });
   const invalid = () => { throw codedError('sitemap_invalid_document', 'La struttura XML della sitemap non è valida.'); };
   const locations = [];
@@ -10621,7 +10621,10 @@ function parseSitemapDocument(xml) {
     } else if (capturing) invalid();
   };
   parser.ontext = parser.oncdata = text => {
-    if (capturing) location += text;
+    if (capturing) {
+      location += text;
+      if (location.length > 4096) invalid();
+    }
   };
   parser.onclosetag = () => {
     if (depth === 3) capturing = false;
@@ -10632,9 +10635,30 @@ function parseSitemapDocument(xml) {
     }
     depth--;
   };
-  parser.write(xml).close();
+  const declared = Number(response.headers.get('content-length') || 0);
+  const tooLarge = () => codedError('public_document_too_large', 'Sitemap beyond the allowed decoded byte budget.', { maxBytes });
+  if (declared > maxBytes) throw tooLarge();
+  const reader = response.body?.getReader();
+  if (!reader) invalid();
+  const text = new TextDecoder('utf-8', { fatal: true });
+  let bytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > maxBytes) throw tooLarge();
+      parser.write(text.decode(value, { stream: true }));
+    }
+    parser.write(text.decode()).close();
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
   if (!root) invalid();
-  return { isIndex: root === 'sitemapindex', locations, missing };
+  return { isIndex: root === 'sitemapindex', locations, missing, bytes };
 }
 
 async function readBoundedPublicText(response, maxBytes = 4 * 1024 * 1024) {
@@ -10671,15 +10695,19 @@ async function readBoundedPublicText(response, maxBytes = 4 * 1024 * 1024) {
 
 async function runAutonomousSitemapCrawler(seedUrl, args = {}) {
   const seed = validateNavigationUrl(seedUrl);
-  const seedOrigin = new URL(seed).origin;
+  const input = new URL(seed);
+  if (input.username || input.password) throw codedError('sitemap_url_invalid', 'Use a sitemap URL without credentials.');
+  const seedOrigin = input.origin;
   const limit = (input, fallback, maximum) => {
     const value = Number(input ?? fallback);
     return Number.isFinite(value) ? Math.max(1, Math.min(maximum, Math.trunc(value))) : fallback;
   };
   const maxSitemaps = limit(args.max_sitemaps, 25, 100);
-  const maxUrls = limit(args.limit ?? args.max_urls, 5000, 10000);
-  const maxDocumentBytes = 4 * 1024 * 1024;
+  const paged = args.page_size !== undefined;
+  const maxUrls = paged ? 50000 : limit(args.limit ?? args.max_urls, 5000, 10000);
+  const maxDocumentBytes = (paged ? 50 : 4) * 1024 * 1024;
   const fetchTimeoutMs = boundedRuntimeTimeout(args.fetch_timeout_ms ?? args.timeout_ms ?? args.timeout, 8_000, 10_000);
+  const crawlDeadline = Date.now() + 45_000;
   const queue = [seed];
   const queued = new Set(queue);
   const visited = new Set();
@@ -10691,6 +10719,8 @@ async function runAutonomousSitemapCrawler(seedUrl, args = {}) {
   let invalidLocations = 0;
   let outOfScope = 0;
   while (queue.length && visited.size < maxSitemaps && urls.size < maxUrls) {
+    const remaining = crawlDeadline - Date.now();
+    if (paged && remaining < 250) break;
     const sitemapUrl = queue.shift();
     if (!sitemapUrl || visited.has(sitemapUrl)) continue;
     visited.add(sitemapUrl);
@@ -10699,22 +10729,23 @@ async function runAutonomousSitemapCrawler(seedUrl, args = {}) {
       if (parsedSitemap.origin !== seedOrigin) throw codedError('sitemap_origin_mismatch', 'Sitemap fuori dall’origine iniziale.', { sitemapUrl, seedOrigin });
       const controller = new AbortController();
       const networkOperation = (async () => {
-        const response = await fetch(parsedSitemap.href, { credentials: 'omit', cache: 'no-store', redirect: 'follow', signal: controller.signal });
+        const response = await fetch(parsedSitemap.href, { credentials: 'omit', cache: 'no-store', redirect: paged ? 'error' : 'follow', signal: controller.signal });
         const responseUrl = new URL(response.url || parsedSitemap.href);
         if (responseUrl.origin !== seedOrigin) throw codedError('sitemap_redirect_origin_mismatch', 'Redirect sitemap fuori origine bloccato.', { sitemapUrl, responseUrl: responseUrl.href, seedOrigin });
         if (!response.ok) throw codedError('sitemap_http_status', `La sitemap ha risposto con HTTP ${response.status}.`, { status: response.status });
-        const xml = await readBoundedPublicText(response, maxDocumentBytes);
-        return { response, responseUrl, xml };
+        const parsed = await parseSitemapResponse(response, maxDocumentBytes);
+        return { response, responseUrl, parsed };
       })();
-      const { response, responseUrl, xml } = await promiseWithTimeout(
+      const budget = paged ? Math.min(remaining, fetchTimeoutMs) : fetchTimeoutMs;
+      const { response, responseUrl, parsed } = await promiseWithTimeout(
         networkOperation,
-        fetchTimeoutMs,
-        () => codedError('SITEMAP_FETCH_TIMEOUT', `Fetch sitemap oltre ${fetchTimeoutMs} ms.`, { sitemapUrl, timeoutMs: fetchTimeoutMs }),
+        budget,
+        () => codedError('SITEMAP_FETCH_TIMEOUT', `Fetch sitemap oltre ${budget} ms.`, { sitemapUrl, timeoutMs: budget }),
         () => controller.abort('prstudio_sitemap_fetch_timeout'),
       );
-      const { isIndex, locations: locs, missing } = parseSitemapDocument(xml);
+      const { isIndex, locations: locs, missing, bytes } = parsed;
       invalidLocations += missing;
-      documents.push({ url: responseUrl.href, status: response.status, type: isIndex ? 'index' : 'urlset', loc_count: locs.length, bytes: new TextEncoder().encode(xml).byteLength });
+      documents.push({ url: responseUrl.href, status: response.status, type: isIndex ? 'index' : 'urlset', loc_count: locs.length, bytes });
       for (const loc of locs) {
         let resolved;
         try { resolved = new URL(loc, responseUrl.href); } catch { invalidLocations++; continue; }
@@ -10736,7 +10767,7 @@ async function runAutonomousSitemapCrawler(seedUrl, args = {}) {
     }
   }
   const partial = errors.length > 0 || urlsTruncated || sitemapsTruncated || queue.length > 0 || invalidLocations > 0 || outOfScope > 0;
-  return {
+  const report = {
     action: 'playwright_sitemap_crawl',
     module: 'autonomous_sitemap_crawler_v2',
     seed_url: seed,
@@ -10757,6 +10788,40 @@ async function runAutonomousSitemapCrawler(seedUrl, args = {}) {
     credentials_sent: false,
     same_origin_only: true,
     max_document_bytes: maxDocumentBytes,
+  };
+  if (!paged) return report;
+  return pageSitemapInventory(report, args, maxSitemaps);
+}
+
+async function pageSitemapInventory(report, args, maxSitemaps) {
+  const { urls, documents, errors, ...summary } = report;
+  const offset = args.offset ?? 0;
+  const size = args.page_size;
+  const expected = args.expected_fingerprint;
+  if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(size) || size < 1 || size > 100
+      || ((offset > 0 || expected != null) && (typeof expected !== 'string' || !/^[a-f0-9]{64}$/.test(expected)))) {
+    throw codedError('sitemap_page_invalid', 'Supply the offset and fingerprint from the previous page.');
+  }
+  const inventory = [...urls].sort();
+  const fingerprint = await sha256Text(JSON.stringify([summary.seed_url, summary.partial, inventory, documents,
+    errors.map(row => [row.url, row.error.code])]));
+  if (expected && expected !== fingerprint) throw codedError('sitemap_snapshot_changed', 'The sitemap changed between pages. Restart at offset zero.');
+  if (offset > inventory.length) throw codedError('sitemap_offset_out_of_range', 'The offset is outside the sitemap inventory.');
+  const page = [];
+  const encoder = new TextEncoder();
+  let bytes = 0;
+  for (const url of inventory.slice(offset, offset + size)) {
+    bytes += encoder.encode(JSON.stringify(url)).byteLength + 1;
+    if (bytes > 20_000 && page.length) break;
+    page.push(url);
+  }
+  const next = offset + page.length;
+  const has_more = next < inventory.length;
+  return { ...summary, verified: summary.complete, inventory_complete: summary.complete, fingerprint, offset,
+    count: page.length, total: inventory.length, urls: page, has_more,
+    error_count: errors.length, errors: errors.slice(0, 3).map(row => ({ url: row.url, code: row.error.code })),
+    next_arguments: has_more ? { url: summary.seed_url, page_size: size, offset: next, expected_fingerprint: fingerprint,
+      max_sitemaps: maxSitemaps } : null,
   };
 }
 

@@ -1,6 +1,7 @@
 export const BROWSER_FAILURE_CODES = new Set([
   "DEVICE_OFFLINE",
   "CONTROLLED_TAB_CLOSED",
+  "SITEMAP_SNAPSHOT_CHANGED",
   "TAB_NOT_CONTROLLED",
   "ORIGIN_MISMATCH",
   "VISUAL_FOREGROUND_BLOCKED",
@@ -47,6 +48,7 @@ const EXACT = new Map([
   ["CDP_TIMEOUT", "NETWORK_TIMEOUT"],
   ["API_TIMEOUT", "NETWORK_TIMEOUT"],
   ["API_BODY_TIMEOUT", "NETWORK_TIMEOUT"],
+  ["SITEMAP_FETCH_TIMEOUT", "NETWORK_TIMEOUT"],
   ["AGENT_TAB_NAVIGATION_TIMEOUT", "NETWORK_TIMEOUT"],
   ["CHROME_API_TIMEOUT", "NETWORK_TIMEOUT"],
   ["STEP_EXECUTION_TIMEOUT", "STEP_TIMEOUT"],
@@ -59,6 +61,7 @@ const TIMEOUT_STAGES = new Map([
   ["cdp_timeout", "debugger_command"],
   ["agent_tab_navigation_timeout", "navigation"],
   ["chrome_api_timeout", "browser_api"],
+  ["sitemap_fetch_timeout", "sitemap_fetch"],
 ]);
 
 function failureSemantics(originalCode, canonicalCode, details = {}, message = "") {
@@ -68,7 +71,7 @@ function failureSemantics(originalCode, canonicalCode, details = {}, message = "
   const raw = String(originalCode || "runtime_error");
   const lower = raw.toLowerCase();
   const text = String(message || "").toLowerCase();
-  if (canonicalCode === "CONTROLLED_TAB_CLOSED" || canonicalCode === "TAB_NOT_CONTROLLED") {
+  if (["CONTROLLED_TAB_CLOSED", "TAB_NOT_CONTROLLED", "SITEMAP_SNAPSHOT_CHANGED"].includes(canonicalCode)) {
     return { failureClass: "precondition_failure", httpStatus: 409, retryable: false, userActionRequired: false };
   }
   if (lower === "host_permission_required" || /permission|forbidden|not_allowed/.test(lower) || /permission/.test(text)) {
@@ -119,7 +122,7 @@ export function normalizeBrowserFailure(error = {}) {
   const semantics = failureSemantics(originalCode, code, error?.details || {}, message);
   const rawPolicyDenial = originalCode === "cdp_method_forbidden" && error?.details?.scope === "raw";
   const timeoutStage = code === "NETWORK_TIMEOUT" ? TIMEOUT_STAGES.get(originalCode.toLowerCase()) || "unknown" : null;
-  const replayRestricted = ["CONTROLLED_TAB_CLOSED", "TAB_NOT_CONTROLLED", "NETWORK_TIMEOUT", "STEP_TIMEOUT"].includes(code);
+  const replayRestricted = ["CONTROLLED_TAB_CLOSED", "TAB_NOT_CONTROLLED", "SITEMAP_SNAPSHOT_CHANGED", "NETWORK_TIMEOUT", "STEP_TIMEOUT"].includes(code);
   return {
     ...error,
     code,
