@@ -169,6 +169,61 @@ final class PRSTUDIO_UC_Work_Session {
         return array_key_exists('execution_observed',$details) && false === $details['execution_observed'];
     }
 
+    /** Preserve uncertain external effects and the original journal; release only
+     * the browser-work reservation after an explicit owner acknowledgement.
+     * An idle queue is not proof that a previous browser action had no effect. */
+    public static function park_browser_work(string $work_id,string $owner_hash,bool $acknowledged) {
+        return self::with_lifecycle_lock(static function() use($work_id,$owner_hash,$acknowledged) {
+            $w=self::get($work_id);
+            if(!$w||$owner_hash===''||empty($w['_owner_hash'])||!self::matches_owner($w,$owner_hash))
+                return new WP_Error('job_not_found','Work session not found.',array('status'=>404));
+            if(!$acknowledged)
+                return new WP_Error('prstudio_browser_park_ack_required','Acknowledge that prior browser effects may be unknown and require independent readback.',array('status'=>409,'executed'=>false));
+            if(!empty($w['browser_reservation_released'])&&!empty($w['recovery_required']))
+                return array('ok'=>true,'status'=>'recovery_required','terminal'=>false,'work_id'=>$work_id,'reservation_released'=>true,'idempotent_replay'=>true,'verified'=>false,'readback_required_before_retry'=>true,'do_not_repeat_mutation'=>true);
+            if(($w['status']??'')!=='active'||($w['scope']??array())!==array('browser')||
+                !empty($w['recovery_required'])||!empty($w['nonfile_recovery'])||
+                !empty($w['captured_files'])||!empty($w['changes'])||!empty($w['plan'])||
+                !empty($w['finalization_gate']['files'])||(int)($w['finalization_gate']['expected_files']??0)>0||
+                is_file(self::prechange_path($work_id))||
+                ($w['checkpoint']['last_state']??'')!=='pending'||empty($w['step_journal']))
+                return new WP_Error('prstudio_browser_park_ineligible','Only an unplanned pending browser-only work without persistent recovery material can be parked.',array('status'=>409,'executed'=>false));
+            foreach($w['step_journal'] as $entry){
+                if(!is_array($entry)||($entry['state']??'')!=='pending'||
+                    ($entry['details']['status']??'')!=='queued'||
+                    ($entry['details']['execution_observed']??null)!==false||
+                    ($entry['details']['mutated']??null)!==false)
+                    return new WP_Error('prstudio_browser_park_ineligible','Journal contains other or uncertain dispatch states; reconcile the original work.',array('status'=>409,'executed'=>false));
+            }
+            if(!self::recovery_queues_idle())
+                return new WP_Error('prstudio_browser_park_busy','Execution queues or leases are active or cannot be verified.',array('status'=>409,'executed'=>false));
+            $w['browser_reservation_released']=true;
+            $w['browser_reservation_released_gmt']=gmdate('c');
+            $w['recovery_required']=true;
+            $w['automatic_rollback']=false;
+            $w['finalization_gate']['state']='recovery_required';
+            $w['finalization_gate']['ready']=false;
+            self::save($w,false);
+            $persisted=self::get($work_id);
+            if(empty($persisted['browser_reservation_released'])||empty($persisted['recovery_required'])||
+                ($persisted['step_journal']??null)!==$w['step_journal'])
+                throw new RuntimeException('Browser recovery reservation was not persisted; read back before retry.');
+            return array('ok'=>true,'status'=>'recovery_required','terminal'=>false,'work_id'=>$work_id,'reservation_released'=>true,'verified'=>false,'readback_required_before_retry'=>true,'do_not_repeat_mutation'=>true);
+        },new WP_Error('prstudio_work_lifecycle_busy','Work lifecycle busy; retry after reading original state.',array('status'=>409,'executed'=>false)));
+    }
+
+    /** Owner-bound discovery: never return foreign or unowned legacy work. */
+    public static function owned_active_work_ids(string $owner_hash): array {
+        if($owner_hash==='')return array();
+        $ids=array();
+        foreach(self::all_works() as $id=>$w){
+            if(is_array($w)&&($w['status']??'')==='active'&&!empty($w['_owner_hash'])&&self::matches_owner($w,$owner_hash))
+                $ids[]=(string)$id;
+        }
+        sort($ids,SORT_STRING);
+        return $ids;
+    }
+
     private static function target_resource(array $target): string {
         $id=(int)($target['id']??0);
         if($id<1)return '';
@@ -218,12 +273,19 @@ final class PRSTUDIO_UC_Work_Session {
                 if(!empty($c['recovery_required'])||!empty($c['nonfile_recovery']))return new WP_Error('prstudio_active_work_requires_verification','Recovery-required work must be reconciled before new writes.',array('status'=>409,'work_id'=>(string)$wid,'executed'=>false,'mutated'=>false,'committed'=>false,'retryable'=>false,'automatic_rollback'=>false));
                 return self::activate((string)$wid);
             }
+            // A parked browser reservation is not a successful or cancelled work.
+            // Keep the original owner/handle/journal and block implicit replay of
+            // the same objective. Only a distinct browser objective can proceed.
+            if(!empty($c['browser_reservation_released'])&&!empty($c['recovery_required'])&&
+                ($c['scope']??array())===array('browser')&&$requested_scope===array('browser')&&
+                $fp!==''&&$cf!==''&&!hash_equals($cf,$fp))continue;
             // A terminal browser/session-only failure with no persistent mutation
             // must never poison the next objective. Discard only its ephemeral
             // work container; site changes are never rolled back implicitly.
             if(self::terminal_nonpersistent_work($c)){
-                self::abort(array('work_id'=>(string)$wid,'restore_changes'=>false,'reason'=>'terminal_nonpersistent_work_superseded'));
-                continue;
+                $closed=self::abort(array('work_id'=>(string)$wid,'restore_changes'=>false,'reason'=>'terminal_nonpersistent_work_superseded'));
+                if(!empty($closed['aborted']))continue;
+                return new WP_Error('prstudio_work_release_failed','Previous work could not be released; inspect the original handle.',array('status'=>409,'executed'=>false,'work_id'=>(string)$wid));
             }
             if(!self::scopes_conflict((array)($c['scope']??array('wordpress')),$requested_scope))continue;
             $active_other=$c;break;
@@ -284,7 +346,11 @@ final class PRSTUDIO_UC_Work_Session {
         foreach((array)($w['plan']??array()) as $i=>$stream){if((string)($stream['id']??'')!==$step_id)continue;$w['plan'][$i]['status']=$state;if(in_array($state,array('completed','verified','skipped'),true))$w['checkpoint']['next_index']=max((int)($w['checkpoint']['next_index']??0),$i+1);break;}$w['checkpoint']['last_step']=$step_id;$w['checkpoint']['last_state']=$state;$w['checkpoint']['last_details']=$details;$w['checkpoint']['updated_gmt']=gmdate('c');self::save($w,false);
         // A definitive pre-execution failure owns no persistent effect and must
         // not poison the next objective with an active work lock.
-        if(in_array($state,array('failed','cancelled','expired','technical_error','error','interrupted'),true)&&self::terminal_nonpersistent_work($w)){self::abort(array('work_id'=>(string)$w['work_id'],'restore_changes'=>false,'reason'=>'definitive_pre_execution_failure'));return array_merge($w,array('status'=>'aborted_no_effect','auto_reaped'=>true));}
+        if(in_array($state,array('failed','cancelled','expired','technical_error','error','interrupted'),true)&&self::terminal_nonpersistent_work($w)){
+            $closed=self::abort(array('work_id'=>(string)$w['work_id'],'restore_changes'=>false,'reason'=>'definitive_pre_execution_failure'));
+            if(!empty($closed['aborted']))return array_merge($w,array('status'=>'aborted_no_effect','auto_reaped'=>true));
+            return array_merge($w,array('status'=>'recovery_required','auto_reaped'=>false,'closure_error'=>$closed['reason']??'unknown'));
+        }
         // Verified WordPress/native mutations that have no file readback gate or
         // pending plan are complete now. File writes still finalize exclusively
         // through register_file_readback(), and visual contracts retain their

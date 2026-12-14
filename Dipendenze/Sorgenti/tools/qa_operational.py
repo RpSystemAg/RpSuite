@@ -32,6 +32,14 @@ ARTIFACT = "operational-usability"
 CRITICAL = ("acceptance-chatgpt", "resident-browser-autonomy", "chrome-runtime",
             "chrome-cdp", "security", "release-installation", "connector-continuity",
             "workflow-runtime", "providers")
+# Rule 2: separate mandatory end-to-end structural regression obligations.
+# Missing evidence remains MISSING; never inherit a PASS from another operation.
+STRUCTURAL_CRITICAL = (
+    "abandoned-work-reconciliation", "long-running-crawl-resume",
+    "device-lane-tab-affinity", "external-session-block-resume",
+    "trusted-types-csp-diagnostics", "accessibility-regression",
+    "repeatable-performance", "chat-interruption-continuation",
+)
 
 
 class QualificationError(ValueError):
@@ -596,7 +604,7 @@ def summarize(operations, frozen, observations, identity, run, blocked=None, fro
         group[row["status"]] += 1
     # Interface acceptance is separate, and never inherits an operation PASS.
     # A reviewed real-client adapter is required before any of these can pass.
-    critical = {key: "MISSING" for key in CRITICAL}
+    critical = {key: "MISSING" for key in (*CRITICAL, *STRUCTURAL_CRITICAL)}
     for key, verifier in INTERFACE_ADAPTERS.items():
         require(key in critical, "unknown critical interface adapter")
         try:
@@ -623,7 +631,9 @@ def summarize(operations, frozen, observations, identity, run, blocked=None, fro
                               "frozen_pass": sum(k in executable_frozen and k not in changed_frozen
                                                  and k not in changed_definitions for k in passed)},
         "by_kind": {k: dict(v) for k, v in by_kind.items()},
-        "critical_interfaces": critical, "actual_chatgpt_acceptance": critical["acceptance-chatgpt"],
+        "critical_interfaces": critical,
+        "structural_regressions": {key: critical[key] for key in STRUCTURAL_CRITICAL},
+        "actual_chatgpt_acceptance": critical["acceptance-chatgpt"],
         "blocked_reason": blocked, "evidence_errors": errors,
         "ledger_sha256": digest(ledger), "gate": "BLOCKED"}
     if (len(passed) == len(operations) and frozen_pass == FROZEN_TOTAL

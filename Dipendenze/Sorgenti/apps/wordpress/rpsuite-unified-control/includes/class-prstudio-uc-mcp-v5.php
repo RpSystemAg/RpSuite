@@ -3139,6 +3139,12 @@ final class PRSTUDIO_UC_MCP_V5 {
             elseif(!empty($result['readback_required_before_retry'])||'executed_unverified'===(string)($result['write_outcome']??''))$state='completed_unverified';
             elseif(!empty($result['verified']))$state='verified';
             elseif(!empty($result['mutation_blocked']))$state='skipped';
+            // Bind the durable checkpoint to the real asynchronous receipt.
+            // Do not infer identity from objective text or dispatch another job.
+            foreach(array('job_id','task_id') as $handle){
+                $value=$result[$handle]??null;
+                if(is_string($value)&&preg_match('/^[A-Za-z0-9_-]{1,160}$/D',$value))$details[$handle]=$value;
+            }
             $details['status']=(string)($result['status']??'');
             $details['write_outcome']=(string)($result['write_outcome']??'');
             $details['readback_required_before_retry']=!empty($result['readback_required_before_retry']);
@@ -3743,7 +3749,21 @@ final class PRSTUDIO_UC_MCP_V5 {
         if ('' !== $work_id && '' !== $job_id && $work_id !== $job_id) {
             return new WP_Error('work_handle_mismatch','Pass matching work_id and job_id, or use work_id alone.',array('status'=>400));
         }
+        if($work_id===''&&$job_id===''&&empty($args['task_id'])&&
+            in_array($operation,array('status','inspect','work_status','read_work'),true)&&class_exists('PRSTUDIO_UC_Work_Session')){
+            $ids=PRSTUDIO_UC_Work_Session::owned_active_work_ids(self::owner_hash($auth));
+            if(count($ids)===1)return self::public_control_job(array('job_id'=>$ids[0]),$auth);
+            return array('ok'=>true,'status'=>'completed','terminal'=>true,'work_ids'=>$ids,'site_calls'=>0);
+        }
         if(''!==$work_id&&str_starts_with($work_id,'work_')&&class_exists('PRSTUDIO_UC_Work_Session')){
+            if('park_browser_work'===$operation){
+                $permission=PRSTUDIO_UC_Execution_Guard::assert_write($args);
+                if(is_wp_error($permission))return $permission;
+                if(!in_array('prstudio.write',preg_split('/\s+/',(string)($auth['scope']??'')),true))
+                    return new WP_Error('prstudio_work_finalize_scope_required','Parking requires the original write authorization.',array('status'=>403,'executed'=>false));
+                return PRSTUDIO_UC_Work_Session::park_browser_work($work_id,self::owner_hash($auth),
+                    true===($args['args']['acknowledge_unknown_effects']??false));
+            }
             if(in_array($operation,array('','status','inspect','work_status','read_work'),true)){
                 return self::public_control_job(array('job_id'=>$work_id),$auth);
             }

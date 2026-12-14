@@ -148,6 +148,31 @@ try {
     $verified=PRSTUDIO_UC_Work_Session::register_file_readback($id2,$resource,$sha,true,true,$owner2);
     check(!empty($verified['auto_finalized'])&&!PRSTUDIO_UC_Work_Session::get($id2),'original owner readback automatically finalizes');
     check(file_get_contents($path2)==='new','automatic finalization preserves applied file');
+    // Regression: queued browser-only legacy work may be explicitly parked,
+    // but no external effect is certified and the original journal survives.
+    $owner=str_repeat('a',64);
+    $browser=PRSTUDIO_UC_Work_Session::begin(['force'=>true,'objective'=>'Old browser audit','scope'=>['browser'],'_owner_hash'=>$owner]);
+    $bid=$browser['work_id'];
+    PRSTUDIO_UC_Work_Session::checkpoint_for($bid,'browser_batch','pending',
+        ['status'=>'queued','execution_observed'=>false,'mutated'=>false],'queued-1',$owner);
+    $original=PRSTUDIO_UC_Work_Session::get($bid);
+    check(err(PRSTUDIO_UC_Work_Session::park_browser_work($bid,str_repeat('b',64),true),'job_not_found'),'foreign owner cannot park browser work');
+    check(err(PRSTUDIO_UC_Work_Session::park_browser_work($bid,$owner,false),'prstudio_browser_park_ack_required'),'parking requires acknowledgement of unknown effects');
+    $wpdb->tasks=['running'];
+    check(err(PRSTUDIO_UC_Work_Session::park_browser_work($bid,$owner,true),'prstudio_browser_park_busy'),'live task prevents parking');
+    $wpdb->tasks=['completed'];
+    check(PRSTUDIO_UC_Work_Session::get($bid)===$original,'rejected parking preserves original record');
+    $parked=PRSTUDIO_UC_Work_Session::park_browser_work($bid,$owner,true);
+    $saved=PRSTUDIO_UC_Work_Session::get($bid);
+    check(!empty($parked['reservation_released'])&&$parked['verified']===false&&!empty($saved['recovery_required'])&&$saved['step_journal']===$original['step_journal'],'parking preserves journal and never certifies effect');
+    check(!empty(PRSTUDIO_UC_Work_Session::park_browser_work($bid,$owner,true)['idempotent_replay']),'parking replay is idempotent');
+    check(err(PRSTUDIO_UC_Work_Session::ensure_for_objective('Old browser audit',$bid,['browser'],$owner),'prstudio_active_work_requires_verification'),'original handle cannot silently replay');
+    check(err(PRSTUDIO_UC_Work_Session::ensure_for_objective('Old browser audit','',['browser'],$owner),'prstudio_active_work_requires_verification'),'same objective cannot silently replay');
+    $fresh=PRSTUDIO_UC_Work_Session::ensure_for_objective('Distinct browser audit','',['browser'],$owner);
+    check(is_array($fresh)&&$fresh['work_id']!==$bid&&PRSTUDIO_UC_Work_Session::get($bid)===$saved,'distinct browser work admitted without deleting parked work');
+    check(in_array($bid,PRSTUDIO_UC_Work_Session::owned_active_work_ids($owner),true)&&!in_array($bid,PRSTUDIO_UC_Work_Session::owned_active_work_ids(str_repeat('b',64)),true),'owner-only discovery');
+    PRSTUDIO_UC_Work_Session::abort(['work_id'=>$fresh['work_id']]);
+    PRSTUDIO_UC_Work_Session::abort(['work_id'=>$bid]);
     // Admission must never evict a previously unresolved work record.
     $all=[];
     for($i=0;$i<40;$i++)$all[]=PRSTUDIO_UC_Work_Session::begin(['force'=>true,'objective'=>'Capacity fixture '.$i,'scope'=>['browser'],'_owner_hash'=>str_repeat('c',64)])['work_id'];

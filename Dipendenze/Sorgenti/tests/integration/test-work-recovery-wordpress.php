@@ -54,6 +54,23 @@ try {
     if (PRSTUDIO_UC_Work_Session::get($workId)) PRSTUDIO_UC_Work_Session::abort(['work_id'=>$workId]);
 }
 
+$owned=PRSTUDIO_UC_Work_Session::begin(['force'=>true,'objective'=>'Owned recovery fixture','scope'=>['browser'],'_owner_hash'=>$owner]);
+$ownedId=$owned['work_id'];
+try {
+    $discover=$resolve->invoke(null,['operation'=>'work_status','read_only'=>true],$client);
+    demand_recovery(($discover['work_id']??'')===$ownedId||in_array($ownedId,$discover['work_ids']??[],true),
+        'handle-free recovery finds the original owner work without generic routing');
+    $foreign=$resolve->invoke(null,['operation'=>'work_status','read_only'=>true],$other);
+    demand_recovery(($foreign['work_id']??'')!==$ownedId&&!in_array($ownedId,$foreign['work_ids']??[],true),
+        'handle-free recovery does not expose foreign work');
+    $checkpoint->invoke(null,['kind'=>'tool','tool'=>'browser_batch','read_only'=>false],
+        ['status'=>'queued','terminal'=>false,'task_id'=>'fixture-task-123','job_id'=>'fixture-job-456','executed'=>false,'mutated'=>false],
+        ['work_id'=>$ownedId],$owner);
+    $details=PRSTUDIO_UC_Work_Session::get($ownedId)['checkpoint']['last_details'];
+    demand_recovery($details['task_id']==='fixture-task-123'&&$details['job_id']==='fixture-job-456',
+        'asynchronous work checkpoint retains original task and job identities');
+} finally { PRSTUDIO_UC_Work_Session::abort(['work_id'=>$ownedId]); }
+
 $caps = ['browserFamily'=>'chrome','deviceRole'=>'browser_executor','browserTaskExecutor'=>true];
 $device = PRSTUDIO_UC_Store::create_device('Fixture browser', $caps)['device_id'];
 add_filter('pre_http_request', static fn() => new WP_Error('fixture_network', 'Fixture network disabled.'));

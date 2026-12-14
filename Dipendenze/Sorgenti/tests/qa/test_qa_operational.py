@@ -55,6 +55,23 @@ class OperationalVerifierTests(unittest.TestCase):
         self.assertEqual(report["actual_chatgpt_acceptance"], "MISSING")
         self.assertEqual([r["key"] for r in ledger if r["status"] == "PASS"], [q.OPEN])
 
+    def test_structural_regressions_fail_closed_independently_of_operations(self):
+        rows = {m: self.row(m, c) for m, c in zip(q.MODES, "ab")}
+        report, _ = self.report(rows)
+        self.assertEqual(report["current"]["pass"], 1)
+        self.assertEqual(set(report["structural_regressions"]), set(q.STRUCTURAL_CRITICAL))
+        self.assertTrue(all(v == "MISSING" for v in report["structural_regressions"].values()))
+        self.assertEqual(report["gate"], "BLOCKED")
+        # Even if the existing interface adapters all pass, missing structural
+        # evidence must not permit release.
+        self.operations = {q.OPEN: self.operations[q.OPEN]}
+        self.frozen = {q.OPEN: q.OPEN_CHECKS}
+        adapters = {key: (lambda *args: True) for key in q.CRITICAL}
+        with patch.object(q, "INTERFACE_ADAPTERS", adapters), patch.object(q, "validate_frozen", side_effect=lambda x: x), patch.object(q, "FROZEN_TOTAL", 1):
+            report, _ = q.summarize(self.operations, self.frozen, rows, self.identity, self.run)
+        self.assertEqual(report["frozen"]["pass"], 1)
+        self.assertEqual(report["gate"], "BLOCKED")
+
     def test_no_inheritance_or_unexecuted_pass(self):
         self.assertEqual(self.report({})[0]["current"]["pass"], 0)
         self.assertEqual(self.report({q.MODES[0]: self.row(q.MODES[0], "a")})[0]["current"]["pass"], 0)
