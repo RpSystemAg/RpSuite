@@ -21,7 +21,8 @@ import urllib.error
 import urllib.parse
 from zipfile import ZipFile
 
-from qa_operational import ROOT, REPO, OPEN, CLICK, digest, require, file_digest
+from qa_operational import (ROOT, REPO, OPEN, CLICK, digest, require, file_digest,
+                            denial_view, safe_error, safe_code)
 
 _spec = importlib.util.spec_from_file_location(
     "resident_http_fixture", ROOT / "tests/integration/test-resident-browser-gateway.py")
@@ -187,9 +188,13 @@ def collect(identity, run, mode):
                     result = wire.get("result", {}) if isinstance(wire, dict) else {}
                     return status, result.get("structuredContent", {}), result.get("isError", False)
 
+                def deny(tool, args, token=owner):
+                    return denial_view(*rpc(tool, args, token))
+
                 def call(tool, args):
                     status, value, error = rpc(tool, args)
-                    require(status == 200 and not error and isinstance(value, dict), "MCP call failed: " + tool)
+                    require(status == 200 and not error and isinstance(value, dict),
+                            "MCP " + tool + " failed: " + str(safe_code(value) or status))
                     return value
 
                 def wait_job(initial, allow_failure=False):
@@ -199,8 +204,12 @@ def collect(identity, run, mode):
                     while not current.get("terminal") and time.monotonic() < until:
                         time.sleep(max(.1, min(5, current.get("poll_after_ms", 1000) / 1000)))
                         status, current, error = rpc("prstudio_job", {"job_id": ident})
-                        require(status == 200 and (not error or allow_failure), "job read failed")
-                    require(current.get("terminal") is True and current["job_id"] == ident, "original job not terminal")
+                        require(status == 200 and (not error or allow_failure),
+                                "job read failed: " + str(safe_code(current) or status))
+                    require(current.get("terminal") is True and current["job_id"] == ident,
+                            "original job not terminal: " + ident)
+                    require(allow_failure or current["status"] == "completed",
+                            "job failed: " + str(safe_code(current) or "unknown"))
                     return current
 
                 configured = call("prstudio_health", {})["wordpress_integration_configured"]
@@ -237,8 +246,9 @@ def collect(identity, run, mode):
                         browser_user_agent = version_info["userAgent"]
                         foreign_args = {**args, "idempotency_key": "foreign-" + nonce,
                                         "args": {**args["args"], "url": origin + "/foreign/" + nonce}}
-                        foreign_status, _, _ = rpc("prstudio_command", foreign_args, foreign)
-                        conflict_status, _, _ = rpc("prstudio_command", {**args,
+                        foreign_denial = deny("prstudio_command", foreign_args, foreign)
+                        foreign_job_denial = deny("prstudio_job", {"job_id": original["job_id"]}, foreign)
+                        conflict_denial = deny("prstudio_command", {**args,
                             "args": {**args["args"], "url": origin + "/conflict/" + nonce}})
                         replay = job_view(wait_job(call("prstudio_command", args)))
                         pages = [p for p in context.pages if p.url == target]
@@ -261,9 +271,10 @@ def collect(identity, run, mode):
                             while hits.count("/clicked/" + nonce) < 1 and time.monotonic() < until:
                                 time.sleep(.1)
                             after = page.locator("#count").inner_text()
-                            denied, _, _ = rpc("prstudio_command", {**click_args,
+                            denied = deny("prstudio_command", {**click_args,
                                 "idempotency_key": "foreign-click-" + click_id}, foreign)
-                            conflict, _, _ = rpc("prstudio_command", {**click_args,
+                            foreign_click_job = deny("prstudio_job", {"job_id": clicked["job_id"]}, foreign)
+                            conflict = deny("prstudio_command", {**click_args,
                                 "args": {**click_args["args"], "selector": "#missing"}})
                             clicked_replay = click_view(wait_job(call("prstudio_command", click_args)))
                             missing = wait_job(call("prstudio_command", {**click_args,
@@ -274,13 +285,14 @@ def collect(identity, run, mode):
                                      "original": clicked, "replay": clicked_replay,
                                      "before": before, "after": after, "after_negative": after_negative,
                                      "http_clicks": hits.count("/clicked/" + nonce),
-                                     "foreign_status": denied, "conflict_status": conflict,
+                                     "foreign_denial": denied, "foreign_job_denial": foreign_click_job,
+                                     "conflict_denial": conflict,
                                      "negative": {"job_id": missing["job_id"], "status": missing["status"],
                                                   "terminal": missing["terminal"],
                                                   "code": missing.get("error", {}).get("code")}}
                         except Exception as error:
                             # Never replay an uncertain click. Keep independent open evidence.
-                            click_error = type(error).__name__
+                            click_error = safe_error(error)
                         negative_args = {**args, "idempotency_key": "negative-" + nonce,
                             "args": {**args["args"], "url": origin + "/negative/" + nonce}}
                         negative = wait_job(call("prstudio_command", negative_args), allow_failure=True)
@@ -299,14 +311,15 @@ def collect(identity, run, mode):
                         click["after_restart"] = click_view(call("prstudio_job",
                                                                 {"job_id": click["original"]["job_id"]}))
                     except Exception as error:
-                        click_error = type(error).__name__
+                        click_error = safe_error(error)
                         click = None
                 receipt = {"schema": 1, "operation": OPEN, "mode": mode, "identity": identity, "run": run,
                         "nonce": nonce, "origin": origin, "requested_url": args["args"]["url"],
                         "expected_final_url": target, "original": original, "replay": replay,
                         "after_restart": persisted, "browser_observation": browser_observation,
-                        "http_requests": positive_hits, "foreign_status": foreign_status,
-                        "conflict_status": conflict_status, "negative": negative_view,
+                        "http_requests": positive_hits, "foreign_denial": foreign_denial,
+                        "foreign_job_denial": foreign_job_denial, "conflict_denial": conflict_denial,
+                        "negative": negative_view,
                         "foreign_page_requests": foreign_page_requests, "browser_engine": browser_engine,
                         "browser_user_agent": browser_user_agent,
                         "installed_before": extension_digest, "installed_after": digest(tree(extension)),

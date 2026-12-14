@@ -29,9 +29,43 @@ CRITICAL = ("acceptance-chatgpt", "resident-browser-autonomy", "chrome-runtime",
             "workflow-runtime", "providers")
 
 
+class QualificationError(ValueError):
+    """Only harness-authored diagnostics; never raw authentication exceptions."""
+
+
 def require(ok, message):
     if not ok:
-        raise ValueError(message)
+        raise QualificationError(message)
+
+
+def safe_error(error):
+    return str(error)[:200] if isinstance(error, QualificationError) else type(error).__name__
+
+
+def safe_code(value):
+    error = value.get("error") if isinstance(value, dict) else None
+    code = error.get("code") if isinstance(error, dict) else None
+    return code if isinstance(code, str) and re.fullmatch(r"[a-zA-Z0-9_]{1,100}", code) else None
+
+
+def denial_view(status, value, is_error):
+    """MCP tool rejections can use HTTP 200; preserve the actual outcome."""
+    return {"http": status, "is_error": is_error, "ok": value.get("ok"),
+            "status": value.get("status"), "terminal": value.get("terminal"),
+            "code": safe_code(value), "has_job": bool(value.get("job_id") or value.get("task_id"))}
+
+
+def verify_denial(value, code):
+    require(value == {"http": 200, "is_error": True, "ok": False,
+                      "status": "rejected", "terminal": True, "code": code,
+                      "has_job": False}, "MCP rejection differs: " + code)
+
+
+def verify_job_denials(row):
+    verify_denial(row["foreign_denial"], "browser_device_not_found")
+    verify_denial(row["foreign_job_denial"], "browser_job_not_found")
+    verify_denial(row["conflict_denial"], "browser_idempotency_conflict")
+
 
 
 def encode(value):
@@ -180,8 +214,7 @@ def open_evidence(row, identity, run, mode):
             "missing or duplicate network effect")
     require(row["replay"] == job and row["after_restart"] == job,
             "original job not persisted or idempotent")
-    require(row["foreign_status"] in (403, 404) and row["conflict_status"] == 409,
-            "owner isolation or idempotency conflict failed")
+    verify_job_denials(row)
     require(row["negative"]["status"] == "failed" and row["negative"]["terminal"] is True
             and re.fullmatch(r"browser_[a-f0-9-]{36}", row["negative"]["job_id"])
             and row["negative"]["job_id"] != job["job_id"], "wrong redirect accepted")
@@ -217,8 +250,7 @@ def click_evidence(row, identity, run, mode):
             "click effect missing or duplicated")
     require(click["replay"] == job and click["after_restart"] == job,
             "click replay or durable job differs")
-    require(click["foreign_status"] in (403, 404) and click["conflict_status"] == 409,
-            "click authorization or idempotency conflict failed")
+    verify_job_denials(click)
     negative = click["negative"]
     require(re.fullmatch(r"browser_[a-f0-9-]{36}", negative["job_id"])
             and negative["job_id"] != job["job_id"] and negative["terminal"] is True
@@ -235,8 +267,15 @@ EXTRA_DEFINITIONS = {
     "browser_reload": "343712b15bce9e7b6d2a5aa705a1e29bc2a74c7ae2a611025641b0bd30dc6f75",
     "browser_scroll": "df565c4595774e31749149222da6a28214fe201751640c3a8991c152e247edb3",
     "browser_close": "79d0ad7b6e7590327a0a12d113252da4eb7519d25061fbbe59af79924b10bb7b",
-    "browser_tabs": "c13b51389de0271fae1228f21850991c017c3adb5e7435e30c075042869cd569"
+    "browser_tabs": "c13b51389de0271fae1228f21850991c017c3adb5e7435e30c075042869cd569",
+    "browser_dom": "1a76111d70b7fdb21c810c914aed620ed234934245757a3e7ffffeb655850a6a",
+    "browser_accessibility": "c2bd7d3f05beb4d06fca523b4241703f15f2fb35b78df21e6b6813f5a8fab68d",
+    "browser_computed_styles": "4ff5033e65be6ef12473cd368c090f703c801aa54177770e14992aa81c80fd69",
+    "browser_wait": "34191fc99a7b59c196a21727f3cfeb9b43646582c7885558b617cafda872a412"
 }
+READ_OPERATIONS = {"browser_tabs", "browser_dom", "browser_accessibility",
+                   "browser_computed_styles", "browser_wait"}
+
 EXTRA_PREFIX = "operation:commands|"
 
 
@@ -273,7 +312,8 @@ def extra_evidence(row, identity, run, mode, name):
             and job["status"] == "completed" and re.fullmatch(r"browser_[a-f0-9-]{36}", job["job_id"]),
             "invalid terminal job")
     require(case["replay"] == job == case["after_restart"], "replayed or persisted job differs")
-    require(case["foreign_status"] in (403, 404), "foreign owner was not denied")
+    verify_denial(case["foreign_denial"], "browser_device_not_found")
+    verify_denial(case["foreign_job_denial"], "browser_job_not_found")
     require(case["before"]["url"] == url, "wrong prerequisite page")
     before, after, final = case["before"], case["after"], case["final"]
     result = job["result"]
@@ -282,17 +322,18 @@ def extra_evidence(row, identity, run, mode, name):
     ids = [nonce, job["job_id"]]
     if name != "browser_tabs":
         negative = case["negative"]
-        allowed = ("ELEMENT_NOT_FOUND",) if name in ("browser_fill", "browser_press") else (
+        allowed = ("ELEMENT_NOT_FOUND",) if name in ("browser_fill", "browser_press",
+                    "browser_dom", "browser_computed_styles", "browser_wait") else (
             "TAB_NOT_CONTROLLED", "CONTROLLED_TAB_CLOSED")
         require(negative["status"] == "failed" and negative["terminal"] is True
                 and negative["code"] in allowed
                 and re.fullmatch(r"browser_[a-f0-9-]{36}", negative["job_id"]),
                 "negative scenario not rejected")
         ids.append(negative["job_id"])
-        require(case["conflict_status"] == 409, "idempotency conflict not denied")
+        verify_denial(case["conflict_denial"], "browser_idempotency_conflict")
         require(result.get("tabId") == tab, "job returned different tab")
     else:
-        require(case["negative"] == {"foreign_status": case["foreign_status"]}, "wrong tabs denial")
+        require(case["negative"] == case["foreign_denial"], "wrong tabs denial")
     if name == "browser_navigate":
         target = origin + "/target/" + nonce
         require(after["url"] == target == result.get("url") and after["title"] == nonce
@@ -317,6 +358,69 @@ def extra_evidence(row, identity, run, mode, name):
         require(before["present"] is True and after["present"] is False
                 and result.get("closed") is True and result.get("verifiedAbsent") is True,
                 "owned tab not safely closed")
+    elif name in READ_OPERATIONS - {"browser_tabs"}:
+        observation = result["observation"]
+        require(observation["trust"] == "untrusted_web_content"
+                and observation["provenance"]["tabId"] == tab
+                and observation["provenance"]["url"] == url
+                and observation["truncated"] is False, "observation scope or completeness differs")
+        data = observation["data"]
+        require(data.get("tabId") == tab, "observation tab differs")
+        if name == "browser_dom":
+            from html.parser import HTMLParser
+            class ProofParser(HTMLParser):
+                def __init__(self):
+                    super().__init__(convert_charrefs=True)
+                    self.heading = []
+                    self.in_heading = False
+                    self.ids = []
+                    self.unsafe = False
+                def handle_starttag(self, tag, attrs):
+                    fields = dict(attrs)
+                    if "id" in fields:
+                        self.ids.append(fields["id"])
+                    if tag == "h2":
+                        self.in_heading = True
+                    if tag == "script" or "value" in fields:
+                        self.unsafe = True
+                def handle_endtag(self, tag):
+                    if tag == "h2":
+                        self.in_heading = False
+                def handle_data(self, text):
+                    if self.in_heading:
+                        self.heading.append(text)
+            html = data["html"]
+            parser = ProofParser()
+            parser.feed(html)
+            require(before == after and before["proof_text"] == "QA " + nonce
+                    and "".join(parser.heading) == before["proof_text"]
+                    and parser.ids.count("proof") == 1 and not parser.unsafe
+                    and "private-" + nonce not in html and data["formValuesOmitted"] is True
+                    and data["scriptsOmitted"] is True, "scoped DOM or privacy differs")
+        elif name == "browser_accessibility":
+            def ax_value(value):
+                return value.get("value") if isinstance(value, dict) else value
+            nodes = data["nodes"]
+            hits = [n for n in nodes if ax_value(n.get("role")) == "button"
+                    and ax_value(n.get("name")) == before["key_name"] and not n.get("ignored")]
+            require(before == after and before["key_name"] == "QA key " + nonce
+                    and before["key_count"] == 1 and len(hits) == 1
+                    and type(hits[0].get("backendDOMNodeId")) is int
+                    and hits[0]["backendDOMNodeId"] > 0, "accessible name/role differs")
+        elif name == "browser_computed_styles":
+            require(before == after and before["styles"] == {
+                    "color": "rgb(23, 45, 67)", "font-size": "19px", "width": "123px"}
+                    and data["styles"] == before["styles"], "computed style differs")
+        elif name == "browser_wait":
+            require(before["ready_count"] == 0 and after["ready_count"] == 1
+                    and {**before, "ready_count": 1} == after
+                    and case["wait_running"] is True
+                    and case["wait_elapsed_ms"] >= 250
+                    and data.get("matched") is True
+                    and data.get("element", {}).get("selector") == "#late-ready",
+                    "real delayed element was not observed on original job")
+        else:
+            raise ValueError("unreviewed read")
     elif name == "browser_tabs":
         require(before == after and case["owned_urls_before"] == case["owned_urls_after"]
                 and case["owned_urls_before"], "list operation changed actual pages")
@@ -402,7 +506,7 @@ def summarize(operations, frozen, observations, identity, run, blocked=None, fro
         all_ids.update(ids)
         statuses[key] = "PASS"
         passed[key] = {"adapter": adapter, "scenarios": list(MODES),
-                       "scope": "public MCP, isolated Chromium",
+                       "scope": "public MCP, isolated " + run.get("engine", "chromium"),
                        "evidence_sha256": {m: digest(observations[m] if key == OPEN else
                           observations[m]["click"] if key == CLICK else observations[m]["extra"]["cases"][key.removeprefix(EXTRA_PREFIX)])
                            for m in MODES}}
@@ -492,11 +596,11 @@ def measure(out, baseline, engine="chromium"):
             try:
                 observations[mode].update(collect(identity, run, mode))
             except Exception as error:
-                observations[mode]["open_error"] = type(error).__name__
+                observations[mode]["open_error"] = safe_error(error)
             try:
                 observations[mode]["extra"] = collect_batch(identity, run, mode)
             except Exception as error:
-                observations[mode]["extra"] = {"cases": {}, "errors": {name: type(error).__name__ for name in EXTRA_DEFINITIONS}}
+                observations[mode]["extra"] = {"cases": {}, "errors": {name: safe_error(error) for name in EXTRA_DEFINITIONS}}
     report, ledger = summarize(operations, frozen, observations, identity, run, blocked, details)
     write(out / "frozen.json", frozen)
     write(out / "frozen-catalog.json", details)

@@ -14,7 +14,8 @@ import time
 import urllib.error
 import urllib.parse
 
-from qa_operational import REPO, EXTRA_DEFINITIONS, EXTRA_PREFIX, digest, require, file_digest
+from qa_operational import (REPO, EXTRA_DEFINITIONS, EXTRA_PREFIX, READ_OPERATIONS,
+                            digest, require, file_digest, denial_view, safe_error, safe_code)
 from qa_operational_browser import unpack, tree, authorize, request
 
 
@@ -36,7 +37,11 @@ def site():
             marker = secrets.token_hex(16)
             body = ("<!doctype html><title>" + nonce + "</title><h1>" + nonce
                     + "</h1><input id='field' value='initial'>"
-                    + "<button id='key'>Key target</button>"
+                    + "<section id='proof'><h2>QA " + nonce + "</h2>"
+                    + "<input id='private-fixture' type='password' value='private-" + nonce + "'>"
+                    + "<script>window.proofScript=1;</script></section>"
+                    + "<button id='key' aria-label='QA key " + nonce + "'>Key target</button>"
+                    + "<div id='style-proof' style='color:rgb(23,45,67);font-size:19px;width:123px'>Style</div>"
                     + "<div id='scrollbox' style='height:80px;width:100px;overflow:auto'>"
                     + "<div style='height:700px;width:700px'></div></div>"
                     + "<script>window.docMarker='" + marker + "';window.inputEvents=0;window.presses=0;"
@@ -131,9 +136,13 @@ def collect_batch(identity, run, mode):
                     result = wire.get("result", {}) if isinstance(wire, dict) else {}
                     return status, result.get("structuredContent", {}), result.get("isError", False)
 
+                def deny(tool, args, token=owner):
+                    return denial_view(*rpc(tool, args, token))
+
                 def call(tool, args):
                     status, value, error = rpc(tool, args)
-                    require(status == 200 and not error and isinstance(value, dict), "MCP admission failed")
+                    require(status == 200 and not error and isinstance(value, dict),
+                            "MCP " + tool + " failed: " + str(safe_code(value) or status))
                     return value
 
                 def wait_job(initial, allow_failure=False):
@@ -143,9 +152,12 @@ def collect_batch(identity, run, mode):
                     while not current.get("terminal") and time.monotonic() < until:
                         time.sleep(max(.1, min(5, current.get("poll_after_ms", 1000) / 1000)))
                         status, current, error = rpc("prstudio_job", {"job_id": ident})
-                        require(status == 200 and (not error or allow_failure), "job read failed")
-                    require(current.get("terminal") is True and current["job_id"] == ident, "original job not terminal")
-                    require(allow_failure or current["status"] == "completed", "operation did not complete")
+                        require(status == 200 and (not error or allow_failure),
+                                "job read failed: " + str(safe_code(current) or status))
+                    require(current.get("terminal") is True and current["job_id"] == ident,
+                            "original job not terminal: " + ident)
+                    require(allow_failure or current["status"] == "completed",
+                            "job failed: " + str(safe_code(current) or "unknown"))
                     return current
 
                 configured = call("prstudio_health", {})["wordpress_integration_configured"]
@@ -175,7 +187,7 @@ def collect_batch(identity, run, mode):
                             url = origin + "/case/" + nonce
                             initial = call("prstudio_command", {"operation": "browser_open",
                                 "idempotency_key": "setup-" + nonce,
-                                "args": {"device_id": device, "url": url, "wait_until": "complete"}})
+                                "args": {"device_id": device, "url": url, "expected_final_url": url, "wait_until": "complete"}})
                             result = wait_job(initial)["result"]
                             pages = [p for p in context.pages if p.url == url]
                             require(len(pages) == 1 and result["url"] == url, "setup page not independently observed")
@@ -188,7 +200,12 @@ def collect_batch(identity, run, mode):
                                 present:true,url:location.href,title:document.title,value:document.querySelector('#field').value,
                                 document_marker:window.docMarker,input_events:window.inputEvents,presses:window.presses,
                                 scroll:[document.querySelector('#scrollbox').scrollLeft,document.querySelector('#scrollbox').scrollTop],
-                                viewport:[scrollX,scrollY]})""")
+                                viewport:[scrollX,scrollY],
+                                proof_text:document.querySelector('#proof h2').innerText,
+                                key_name:document.querySelector('#key').getAttribute('aria-label'),
+                                key_count:document.querySelectorAll('#key').length,
+                                styles:Object.fromEntries(['color','font-size','width'].map(k=>[k,getComputedStyle(document.querySelector('#style-proof')).getPropertyValue(k)])),
+                                ready_count:document.querySelectorAll('#late-ready').length})""")
 
                         def owned_urls():
                             return sorted(p.url for p in context.pages if p.url.startswith(origin + "/"))
@@ -222,27 +239,63 @@ def collect_batch(identity, run, mode):
                                     conflict = {"tab_id": 2147483647}
                                 elif name == "browser_tabs":
                                     args.pop("tab_id")
+                                elif name == "browser_dom":
+                                    args.update(selector="#proof", max_bytes=32000, max_chars=8000)
+                                    conflict = {"selector": "#key"}
+                                elif name == "browser_accessibility":
+                                    args.update(max_items=100, max_bytes=64000)
+                                    conflict = {"tab_id": 2147483647}
+                                elif name == "browser_computed_styles":
+                                    args.update(selector="#style-proof", properties=["color", "font-size", "width"])
+                                    conflict = {"selector": "#key"}
+                                elif name == "browser_wait":
+                                    args.update(selector="#late-ready", timeout_ms=20000)
+                                    conflict = {"selector": "#missing"}
                                 command = {"operation": name, "args": args,
-                                           "read_only": name == "browser_tabs",
+                                           "read_only": name in READ_OPERATIONS,
                                            "idempotency_key": "operation-" + nonce}
                                 urls_before = owned_urls()
-                                job = job_view(wait_job(call("prstudio_command", command)))
+                                wait_running, wait_elapsed_ms = False, 0
+                                initial = call("prstudio_command", command)
+                                if name == "browser_wait":
+                                    started = time.monotonic()
+                                    current = initial
+                                    while not current.get("terminal") and current.get("status") != "running" and time.monotonic() - started < 65:
+                                        time.sleep(.15)
+                                        current = call("prstudio_job", {"job_id": initial["job_id"]})
+                                    require(current.get("status") == "running"
+                                            and page.locator("#late-ready").count() == 0,
+                                            "wait did not start while target absent")
+                                    wait_running = True
+                                    started = time.monotonic()
+                                    page.evaluate("""() => setTimeout(()=> {
+                                        const el=document.createElement('span');el.id='late-ready';
+                                        el.textContent='Ready';document.body.appendChild(el);
+                                    }, 400)""")
+                                    initial = current
+                                job = job_view(wait_job(initial))
+                                if wait_running:
+                                    wait_elapsed_ms = round((time.monotonic() - started) * 1000)
                                 if name == "browser_press":
                                     until = time.monotonic() + 5
                                     while hits.count("/pressed/" + nonce) < 1 and time.monotonic() < until:
                                         time.sleep(.1)
                                 after = observe(page)
-                                denied, _, _ = rpc("prstudio_command", {**command,
+                                denied = deny("prstudio_command", {**command,
                                     "idempotency_key": "foreign-" + nonce}, foreign)
-                                conflict_status = None
+                                foreign_job = deny("prstudio_job", {"job_id": job["job_id"]}, foreign)
+                                conflict_denial = None
                                 if name != "browser_tabs":
-                                    conflict_status, _, _ = rpc("prstudio_command", {**command,
+                                    conflict_denial = deny("prstudio_command", {**command,
                                         "args": {**args, **conflict}})
                                 replay = job_view(wait_job(call("prstudio_command", command)))
                                 if name == "browser_tabs":
-                                    negative = {"foreign_status": denied}
+                                    negative = denied
                                 else:
-                                    change = {"selector": "#missing"} if name in ("browser_fill", "browser_press") else {"tab_id": 2147483647}
+                                    change = {"selector": "#missing"} if name in ("browser_fill", "browser_press",
+                                              "browser_dom", "browser_computed_styles", "browser_wait") else {"tab_id": 2147483647}
+                                    if name == "browser_wait":
+                                        change["timeout_ms"] = 500
                                     invalid = {**command, "idempotency_key": "negative-" + nonce,
                                                "args": {**args, **change}}
                                     bad = wait_job(call("prstudio_command", invalid), allow_failure=True)
@@ -250,8 +303,9 @@ def collect_batch(identity, run, mode):
                                                 "status": bad["status"], "code": bad.get("error", {}).get("code")}
                                 final = observe(page)
                                 cases[name] = {"operation": EXTRA_PREFIX + name, "nonce": nonce, "tab_id": tab,
-                                    "original": job, "replay": replay, "foreign_status": denied,
-                                    "conflict_status": conflict_status, "negative": negative,
+                                    "original": job, "replay": replay, "foreign_denial": denied,
+                                    "foreign_job_denial": foreign_job, "conflict_denial": conflict_denial,
+                                    "negative": negative, "wait_running": wait_running, "wait_elapsed_ms": wait_elapsed_ms,
                                     "before": before, "after": after, "final": final,
                                     "sentinel_unchanged": observe(sentinel) == sentinel_before,
                                     "owned_urls_before": urls_before, "owned_urls_after": owned_urls(),
@@ -262,7 +316,7 @@ def collect_batch(identity, run, mode):
                             except Exception as error:
                                 # Never rerun a possibly dispatched operation; continue only on
                                 # a new fixture with a fresh nonce and independent operation.
-                                errors[name] = type(error).__name__
+                                errors[name] = safe_error(error)
                     finally:
                         context.close()
                 service.terminate()
@@ -273,7 +327,7 @@ def collect_batch(identity, run, mode):
                         case["after_restart"] = job_view(call("prstudio_job",
                                                            {"job_id": case["original"]["job_id"]}))
                     except Exception as error:
-                        errors[name] = type(error).__name__
+                        errors[name] = safe_error(error)
                         del cases[name]
                 return {"identity": identity, "run": run, "mode": mode, "origin": origin,
                         "cases": cases, "errors": errors, "browser_family": family,

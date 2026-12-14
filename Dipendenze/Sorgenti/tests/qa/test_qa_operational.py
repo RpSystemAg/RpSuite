@@ -17,6 +17,11 @@ class OperationalVerifierTests(unittest.TestCase):
         self.operations = {k: {"checks": v, "component": "commands", "role": "execute",
                                "definition_sha256": q.OPEN_DEFINITION if k == q.OPEN else "c" * 64} for k, v in self.frozen.items()}
 
+    @staticmethod
+    def denial(code):
+        return {"http": 200, "is_error": True, "ok": False, "status": "rejected",
+                "terminal": True, "code": code, "has_job": False}
+
     def row(self, mode, letter):
         nonce = letter * 32
         origin = "http://127.0.0.1:34567"
@@ -28,7 +33,9 @@ class OperationalVerifierTests(unittest.TestCase):
                 "expected_final_url": target, "original": dict(job), "replay": dict(job),
                 "after_restart": dict(job), "browser_observation": [{"url": target, "title": nonce, "text": nonce}],
                 "http_requests": ["/redirect/" + nonce, "/result/" + nonce],
-                "foreign_status": 404, "conflict_status": 409,
+                "foreign_denial": self.denial("browser_device_not_found"),
+                "foreign_job_denial": self.denial("browser_job_not_found"),
+                "conflict_denial": self.denial("browser_idempotency_conflict"),
                 "negative": {"job_id": "browser_" + ("d" if letter == "a" else "e") * 36,
                              "status": "failed", "terminal": True, "code": "NAVIGATION_FAILED"},
                 "foreign_page_requests": 0, "browser_engine": "Chrome/159", "browser_user_agent": "Chrome/159",
@@ -55,7 +62,9 @@ class OperationalVerifierTests(unittest.TestCase):
 
     def test_corrupted_observations_never_pass(self):
         good = {m: self.row(m, c) for m, c in zip(q.MODES, "ab")}
-        for field, value in (("foreign_status", 200), ("conflict_status", 200),
+        for field, value in (("foreign_denial", self.denial("wrong_code")),
+                ("conflict_denial", {**self.denial("browser_idempotency_conflict"), "has_job": True}),
+                ("foreign_job_denial", {}),
                 ("http_requests", []), ("browser_observation", []), ("installed_after", "changed"),
                 ("gateway_pid_after", 1), ("wordpress_configured", True), ("after_restart", {}),
                 ("identity", {}), ("run", {}), ("negative", {"status": "completed"}),
@@ -98,6 +107,18 @@ class OperationalVerifierTests(unittest.TestCase):
         self.assertEqual(report["current"]["pass"], 1)
         self.assertTrue(all(r["status"] == "MISSING" for r in ledger
                             if r["key"].removeprefix(q.EXTRA_PREFIX) in q.EXTRA_DEFINITIONS))
+
+    def test_mcp_rejection_not_equivalent_to_http_success(self):
+        expected = self.denial("browser_device_not_found")
+        actual = q.denial_view(200, {"ok": False, "status": "rejected", "terminal": True,
+                                   "error": {"code": "browser_device_not_found"}}, True)
+        self.assertEqual(actual, expected)
+        q.verify_denial(actual, "browser_device_not_found")
+        for field, bad in (("is_error", False), ("ok", True), ("terminal", False),
+                           ("code", None), ("status", "completed"), ("has_job", True)):
+            with self.subTest(field=field):
+                with self.assertRaises(ValueError):
+                    q.verify_denial({**actual, field: bad}, "browser_device_not_found")
 
     def test_frozen_digest_fail_closed(self):
         with self.assertRaises(ValueError):
