@@ -12824,7 +12824,9 @@ const OBSERVATION_STEP_TYPES = new Set([
 function isObservationStep(step = {}) {
   if (OBSERVATION_STEP_TYPES.has(String(step.type || ""))) return true;
   if (step.type !== "contract_action") return false;
-  return /(?:snapshot|content|text|network|console|har|cdp|download|accessibility|coverage|audit|metrics|wait_for_(?:request|response)|fetch|search_console|crawl|extract|get_|list_|inspect|report)/i.test(String(step.action || ""));
+  const action = String(step.action || "");
+  if (action === "playwright_close_context") return false;
+  return /(?:snapshot|content|text|network|console|har|cdp|download|accessibility|coverage|audit|metrics|wait_for_(?:request|response)|fetch|search_console|crawl|extract|get_|list_|inspect|report)/i.test(action);
 }
 
 async function observationProvenance(state, step, result) {
