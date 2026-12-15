@@ -7050,9 +7050,19 @@ async function closeGuestContext(state, id) {
     throw codedError("GUEST_CONTEXT_FOREIGN_TAB", "The guest window contains an unowned tab. Close that tab explicitly in the browser.");
   }
   await chrome.windows.remove(window.id);
-  await chrome.storage.session.remove(GUEST_CONTEXT_KEY);
-  const stillOpen = await chrome.tabs.get(record.sentinelTabId).catch(() => null);
-  return { context_id: id, closed: !stillOpen, verified: !stillOpen, executed: true };
+  const deadline = Date.now() + 2000;
+  while (Date.now() < deadline) {
+    const tabs = await chrome.tabs.query({});
+    if (!tabs.some(tab => tab.id === record.sentinelTabId || tab.id === record.tabId || tab.windowId === window.id)) {
+      if ((await guestContext())?.id === id) await chrome.storage.session.remove(GUEST_CONTEXT_KEY);
+      return { context_id: id, closed: true, verified: true, executed: true,
+        effectVerified: true, verificationStrength: "application_readback" };
+    }
+    await abortableSleep(50, taskAbortController?.signal);
+  }
+  throw codedError("GUEST_CONTEXT_UNVERIFIED", "Chromium has not confirmed that the guest window closed.", {
+    context_id: id, executed: true, do_not_repeat_mutation: true, readback_required_before_retry: true,
+  });
 }
 
 const tabRegistrySnapshots = new WeakMap();
@@ -12814,7 +12824,9 @@ const OBSERVATION_STEP_TYPES = new Set([
 function isObservationStep(step = {}) {
   if (OBSERVATION_STEP_TYPES.has(String(step.type || ""))) return true;
   if (step.type !== "contract_action") return false;
-  return /(?:snapshot|content|text|network|console|har|cdp|download|accessibility|coverage|audit|metrics|wait_for_(?:request|response)|fetch|search_console|crawl|extract|get_|list_|inspect|report)/i.test(String(step.action || ""));
+  const action = String(step.action || "");
+  if (action === "playwright_close_context") return false;
+  return /(?:snapshot|content|text|network|console|har|cdp|download|accessibility|coverage|audit|metrics|wait_for_(?:request|response)|fetch|search_console|crawl|extract|get_|list_|inspect|report)/i.test(action);
 }
 
 async function observationProvenance(state, step, result) {
