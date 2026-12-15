@@ -1630,8 +1630,8 @@
     },
     {
       "path": "lib/browser-failure-taxonomy.js",
-      "bytes": 8244,
-      "sha256": "e9459aceb036e44451743558a10ec2131ca6b343800b26746966f1818605aa33"
+      "bytes": 8606,
+      "sha256": "4ce5ba612aa6d62f1186f1846267c007f5ae0d9a8a92c7e8c6dff289763a49fa"
     },
     {
       "path": "lib/browser-neutrality.js",
@@ -1655,8 +1655,8 @@
     },
     {
       "path": "lib/cdp-dom-primitives.js",
-      "bytes": 19405,
-      "sha256": "b7b5a8d9ab56f93d0e601ec39cc9f3366bc987ea4dedaab31976322b8504038d"
+      "bytes": 24416,
+      "sha256": "dc80ba6dcafc0668a7c7dd5c1bb6ecbd1f8103be23e0242c9b0a626c8631c205"
     },
     {
       "path": "lib/cdp-first-engine.js",
@@ -1955,8 +1955,8 @@
     },
     {
       "path": "service-worker.js",
-      "bytes": 803247,
-      "sha256": "872d0e44dec5754aae2a610f55eecca997935303428594d78a96c1c694fcd4ad"
+      "bytes": 803411,
+      "sha256": "ff11e35fbfd5609ee5338b6b657d0d9b847dddff022b06599aacd144d319c9ff"
     },
     {
       "path": "sidepanel.css",
@@ -1983,7 +1983,7 @@
   "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "8fe0be0cd802ce15d8222023307ba2dd35021eb6461b50639263ff22230061db",
+  "tree_digest": "f5c6db15fb140fbed6fdb01881b09e3cab668aef929a3f6fd372f6dc6fb24809",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.31",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

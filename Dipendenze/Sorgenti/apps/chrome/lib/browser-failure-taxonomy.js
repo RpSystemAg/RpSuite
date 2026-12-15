@@ -116,7 +116,13 @@ function failureSemantics(originalCode, canonicalCode, details = {}, message = "
   if (canonicalCode === "DEVICE_OFFLINE" || canonicalCode === "EXTENSION_RESTARTED") {
     return { failureClass: "provider_unavailable", httpStatus: 503, retryable: true, userActionRequired: canonicalCode === "DEVICE_OFFLINE" };
   }
-  if (canonicalCode === "NAVIGATION_FAILED" || canonicalCode === "SCREENSHOT_FAILED" || canonicalCode === "INPUT_FAILED") {
+  if (canonicalCode === "INPUT_FAILED") {
+    // A partially dispatched sequence can already have changed the page.
+    const retryable = details.do_not_repeat_mutation !== true && details.preDispatch === true
+      && details.executed !== true && details.mutated !== true;
+    return { failureClass: "provider_failure", httpStatus: 502, retryable, userActionRequired: false };
+  }
+  if (canonicalCode === "NAVIGATION_FAILED" || canonicalCode === "SCREENSHOT_FAILED") {
     return { failureClass: "provider_failure", httpStatus: 502, retryable: true, userActionRequired: false };
   }
   return { failureClass: "provider_failure", httpStatus: 500, retryable: false, userActionRequired: false };
@@ -139,7 +145,7 @@ export function normalizeBrowserFailure(error = {}) {
   const semantics = failureSemantics(originalCode, code, error?.details || {}, message);
   const rawPolicyDenial = originalCode === "cdp_method_forbidden" && error?.details?.scope === "raw";
   const timeoutStage = code === "NETWORK_TIMEOUT" ? TIMEOUT_STAGES.get(originalCode.toLowerCase()) || "unknown" : null;
-  const replayRestricted = TARGET_PRECONDITIONS.has(code) || ["NETWORK_TIMEOUT", "STEP_TIMEOUT"].includes(code)
+  const replayRestricted = TARGET_PRECONDITIONS.has(code) || ["NETWORK_TIMEOUT", "STEP_TIMEOUT", "INPUT_FAILED"].includes(code)
     || (code === "NAVIGATION_FAILED" && error?.details?.do_not_repeat_mutation === true);
   return {
     ...error,

@@ -318,3 +318,8 @@
 ### 2026-12-15 — P0 contract parity and HTML redaction follow-up
 - ca79111 source checks 76 PASS / 1 FAIL (capability-inventory); gateway-worker and gateway-continuity PASS; canonical sync halted before rebuild. Identified descriptor parity mismatch and aligned generated WordPress schema with the gateway schema without loosening validation.
 - Fixed false-positive context-leak detection for exact literal/encoded redaction sentinels, preserving HTML delimiters in query redaction and detecting actual embedded known secrets. Regression assertions cover safe markup, real secrets, appended-secret and HTML-entity cases through the MCP cleaning path. Source CI pending; no E2E or production certification.
+
+
+### 2026-12-15 — P0 bounded DOM observation and P1 pre-dispatch stability
+- Replace DOM clone-based HTML capture with a bounded structural projection, omit script/form/editor data and unreviewed attributes, remove URL query and fragment, preserve safe content, reject source limits rather than report a partial source as complete. Chromium fixture verifies live HTML and custom-element constructor count do not change.
+- Stalled rendering clock: conservative timer-based geometry evidence only for visible animation-free documents, multiple irregular samples and existing independent native hit test; never dispatch unstable targets. INPUT_FAILED can be replay-safe only when explicitly pre-dispatch with no executed/mutated effect; other results require readback. Source and real Chromium QA pending; no claim of operational certification or deployment.

@@ -1457,6 +1457,25 @@ await check('missing text selection fails without changing selection',async()=>{
 await check('simulation and read-only guards forbid browser click dispatch',async()=>{const before=await page.evaluate(()=>window.clicks);const r=await worker.evaluate(async id=>testEngine.executeStep({tabId:id,arguments:{dry_run:true}},{type:'click',tabId:id,selector:'#counter'}),tabId);assert.equal(r.executed,false);assert.equal(r.simulation,true);await assert.rejects(worker.evaluate(async id=>testEngine.executeStep({tabId:id,arguments:{read_only:true}},{type:'click',tabId:id,selector:'#counter'}),tabId));assert.equal(await page.evaluate(()=>window.clicks),before)});
 await check('computed CSS and scoped text',async()=>{assert.ok((await call('computed_styles',{selector:'#counter',properties:['display']})).styles.display);assert.match((await call('extract_text',{selector:'h1'})).text,/Fixture text/)});
 await check('DOM snapshot redacts values and scripts',async()=>{const s=await call('dom_snapshot');assert.equal(s.formValuesOmitted,true);assert.doesNotMatch(s.html,/PRIVATE|window.clicks|<script/) });
+await check('DOM structural read does not clone custom elements or disclose hidden attributes',async()=>{
+  await page.evaluate(()=>{
+    window.__rpsuiteDomReadConstructors=0;
+    customElements.define('rpsuite-dom-read-fixture',class extends HTMLElement{constructor(){super();window.__rpsuiteDomReadConstructors++}});
+    const marker=document.createElement('rpsuite-dom-read-fixture');
+    marker.id='dom-read-fixture';marker.setAttribute('data-secret','PRIVATE_ATTRIBUTE');
+    const link=document.createElement('a');link.href='/item?token=PRIVATE_QUERY#PRIVATE_FRAGMENT';link.textContent='Product link';link.setAttribute('onclick','PRIVATE_HANDLER');
+    const edit=document.createElement('div');edit.contentEditable='true';edit.textContent='PRIVATE_FORM';
+    marker.append(link,edit,document.createComment('PRIVATE_COMMENT'));document.body.append(marker);
+  });
+  const before=await page.evaluate(()=>({html:document.querySelector('#dom-read-fixture').outerHTML,constructors:window.__rpsuiteDomReadConstructors}));
+  try {
+    const s=await call('dom_snapshot',{selector:'#dom-read-fixture'});
+    assert.equal(s.sanitizedProjection,true);assert.equal(s.complete,true);assert.match(s.html,/Product link/);
+    assert.doesNotMatch(s.html,/PRIVATE_|onclick|data-secret/);
+    const after=await page.evaluate(()=>({html:document.querySelector('#dom-read-fixture').outerHTML,constructors:window.__rpsuiteDomReadConstructors}));
+    assert.deepEqual(after,before,'observation must not alter live DOM or instantiate custom elements');
+  } finally {await page.evaluate(()=>document.querySelector('#dom-read-fixture').remove())}
+});
 await check('accessibility scan reports unlabelled input and missing alt',async()=>{const s=await call('accessibility_scan');assert.ok(s.issues.some(i=>i.type==='image_missing_alt'));assert.ok(s.issues.some(i=>i.type==='control_missing_label'))});
 await check('AX failure preserves DOM text and explicitly partial CDP targets',async()=>{const snapshot=await worker.evaluate(async id=>{const send=chrome.debugger.sendCommand;chrome.debugger.sendCommand=(target,method,...rest)=>{if(method==='Accessibility.getFullAXTree')return Promise.reject(Error('Forced AX unavailable'));return send.call(chrome.debugger,target,method,...rest)};try{return await testEngine.runDomAction(id,'page_snapshot',{includeInteractive:true,maxItems:100,maxChars:4000})}finally{chrome.debugger.sendCommand=send}},tabId);assert.equal(snapshot.partial,true);assert.equal(snapshot.observationCoverage.accessibility,false);assert.equal(snapshot.observationDiagnostics[0].fallback,'DOMSnapshot');assert.match(snapshot.text,/Fixture text/);assert.ok(snapshot.interactive.length>0);assert.ok(snapshot.interactive.every(x=>x.targetRef.startsWith('cdp_')))});
 await check('shadow DOM and frame controls resolved through CDP',async()=>{assert.equal((await call('locate',{selector:'#shadow-button'})).matched,true);assert.equal((await call('locate',{selector:'#frame-button'})).matched,true)});

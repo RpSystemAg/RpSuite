@@ -12,7 +12,7 @@
     },
     "COMPONENT-MANIFEST.json": {
       "size": 74035,
-      "sha256": "4521a419d6f05d4f60f951cddba562ad7d0cee4eb109268125372ac18bc61317"
+      "sha256": "e78e071989d33839647053e9807c1f153c066fa0481e1e97e7f463eb85b17d30"
     },
     "LICENSE": {
       "size": 1077,
@@ -1307,8 +1307,8 @@
       "sha256": "5b7008beb2caf3c9763aa7b9b4ef6e8467efa26bfc1c91c21812d6757f45c91d"
     },
     "lib/browser-failure-taxonomy.js": {
-      "size": 8244,
-      "sha256": "e9459aceb036e44451743558a10ec2131ca6b343800b26746966f1818605aa33"
+      "size": 8606,
+      "sha256": "4ce5ba612aa6d62f1186f1846267c007f5ae0d9a8a92c7e8c6dff289763a49fa"
     },
     "lib/browser-neutrality.js": {
       "size": 3166,
@@ -1327,8 +1327,8 @@
       "sha256": "bf0c14b7079001264f96e53987c52d9d058c324552e27c51b034c590e1b43e85"
     },
     "lib/cdp-dom-primitives.js": {
-      "size": 19405,
-      "sha256": "b7b5a8d9ab56f93d0e601ec39cc9f3366bc987ea4dedaab31976322b8504038d"
+      "size": 24416,
+      "sha256": "dc80ba6dcafc0668a7c7dd5c1bb6ecbd1f8103be23e0242c9b0a626c8631c205"
     },
     "lib/cdp-first-engine.js": {
       "size": 8711,
@@ -1567,8 +1567,8 @@
       "sha256": "5cf0fac76e0d5e7dbafddd826af0c7d44ae60232aedc32e766f660b208be2f0a"
     },
     "service-worker.js": {
-      "size": 803247,
-      "sha256": "872d0e44dec5754aae2a610f55eecca997935303428594d78a96c1c694fcd4ad"
+      "size": 803411,
+      "sha256": "ff11e35fbfd5609ee5338b6b657d0d9b847dddff022b06599aacd144d319c9ff"
     },
     "sidepanel.css": {
       "size": 3583,

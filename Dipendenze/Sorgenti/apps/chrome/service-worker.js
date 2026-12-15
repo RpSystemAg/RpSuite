@@ -3727,12 +3727,15 @@ async function ensureCdpElementActionable(tabId, located = {}) {
   if (!refreshed) return { ok: false, actionable: false, element, reason: "cdp_element_box_unavailable" };
   const stability = await callCdpDomPrimitive(tabId, "stability", {}, refreshed);
   if (!stability.stable) return { ok: false, actionable: false, element: refreshed,
-    hit: { stableSamples: stability.samples, observedFrames: stability.observedFrames, stabilityReason: stability.reason },
+    hit: { stableSamples: stability.samples, observedFrames: stability.observedFrames, stabilityReason: stability.reason, stabilityClock: stability.clock },
     reason: stability.reason === "target_detached" ? "semantic_target_stale" : "cdp_target_not_stable" };
   refreshed = await cdpBoxForDescriptor(tabId, refreshed).catch(() => null);
   if (!refreshed) return { ok: false, actionable: false, element, reason: "cdp_element_detached" };
   const hit = await validateCdpElementHitPoint(tabId, refreshed, refreshed.hitPoint || centerOfBox(refreshed.boundingBox));
   hit.stableSamples = stability.samples;
+  hit.observedFrames = stability.observedFrames;
+  hit.stabilityClock = stability.clock;
+  hit.stabilityReason = stability.reason;
   return { ok: Boolean(hit?.verified), actionable: Boolean(hit?.verified) && !Boolean(refreshed.disabled), element: refreshed, hit, reason: hit?.reason || (refreshed.disabled ? "disabled" : "actionable") };
 }
 
