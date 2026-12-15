@@ -730,7 +730,17 @@ chrome.windows.onRemoved.addListener(async (windowId) => {
   }
 });
 
-chrome.windows.onCreated.addListener(() => { startRuntime("browser_window_opened").catch(logError); });
+chrome.windows.onCreated.addListener(window => {
+  if (window.incognito) {
+    void guestContext().then(async guest => {
+      if (guest && guest.windowId !== window.id) {
+        revokedGuestWindow = guest.windowId;
+        await chrome.storage.session.set({ [GUEST_CONTEXT_KEY]: { ...guest, conflicted: true } });
+      }
+    }).catch(logError);
+  }
+  startRuntime("browser_window_opened").catch(logError);
+});
 
 chrome.windows.onFocusChanged.addListener(async (windowId) => {
   if (windowId === chrome.windows.WINDOW_ID_NONE) return;
@@ -3111,7 +3121,8 @@ async function verifyStepResult(state, step, result) {
   }
   const tabId = result?.tabId || step.tabId || state.tabId || null;
   if (tabId && step.type !== "close_tab" && !String(step.type).startsWith("profile_")) {
-    await assertTargetBinding(tabId, step, state, { allowNavigationTransition: false });
+    await assertTargetBinding(tabId, step, state, { allowNavigationTransition: false,
+      guestContextId: step.type === "open_tab" && state.arguments?._rp_guest === true ? result.context_id : null });
     const tab = await chrome.tabs.get(tabId);
     if (step.expectedFinalUrl) assertNavigationDestination(tab, step.url, exactNavigationDestination(step.expectedFinalUrl));
     const url = String(tab.url || result?.url || "");
@@ -4063,6 +4074,7 @@ async function executeStep(state, step, internal = null) {
         laneId: String(state?.arguments?._prstudio_lane_id || ""),
         expectedOrigin: step.expectedOrigin || "",
         expectedFinalUrl: step.expectedFinalUrl || "",
+        guest: state.arguments?._rp_guest === true,
         waitUntil: step.waitUntil || "interactive",
         timeoutMs: Number(step.timeoutMs || 45000),
         navigationDeadlineAt: step.navigationDeadlineAt,
@@ -6962,6 +6974,75 @@ async function ensureAgentWindow() {
   return Number((await createDedicatedAgentWindow()).windowId);
 }
 
+const GUEST_CONTEXT_KEY = "prstudioPrivateGuestContext";
+let guestCreation = false;
+let revokedGuestWindow = null;
+
+async function guestContext() {
+  return (await chrome.storage.session.get(GUEST_CONTEXT_KEY))[GUEST_CONTEXT_KEY] || null;
+}
+
+async function guestWindow(record, { requireExclusive = true } = {}) {
+  if (!record) return null;
+  const windows = await chrome.windows.getAll({ populate: true });
+  const live = windows.find(window => window.id === record.windowId && window.incognito === true);
+  const sentinel = live?.tabs?.find(tab => tab.id === record.sentinelTabId);
+  if (!sentinel || sentinel.url !== record.sentinelUrl || sentinel.pendingUrl) return null;
+  if (requireExclusive && (record.conflicted || revokedGuestWindow === record.windowId
+      || windows.some(window => window.incognito && window.id !== record.windowId))) return null;
+  return live;
+}
+
+async function createGuestWindow(state) {
+  const laneId = state.arguments?._prstudio_lane_id;
+  const issuer = state.remoteIssuer;
+  if (!laneId || !issuer) throw codedError("GUEST_CONTEXT_SCOPE_REQUIRED", "Use an authenticated RpConnector browser job.");
+  if (guestCreation) throw codedError("GUEST_CONTEXT_BUSY", "A guest session is being opened.");
+  guestCreation = true;
+  try {
+    if (!await chrome.extension.isAllowedIncognitoAccess()) {
+      throw codedError("GUEST_INCOGNITO_PERMISSION_REQUIRED", "Enable the browser's private-window permission for RpSuite Browser Bridge.");
+    }
+    if ((await chrome.windows.getAll()).some(window => window.incognito)) {
+      throw codedError("GUEST_CONTEXT_BUSY", "An existing private window already uses this browser's private storage.");
+    }
+    const id = "guest-" + crypto.randomUUID();
+    const sentinelUrl = "about:blank#" + id;
+    const created = await chrome.windows.create({ url: sentinelUrl, incognito: true, type: "normal", focused: false });
+    const [sentinel] = created?.id ? await chrome.tabs.query({ windowId: created.id }) : [];
+    if (!created?.incognito || !sentinel || ![sentinel.url, sentinel.pendingUrl].includes(sentinelUrl)) {
+      throw codedError("GUEST_CONTEXT_UNVERIFIED", "Chromium did not return the expected private window and sentinel.");
+    }
+    const record = { id, issuer, laneId, windowId: created.id, sentinelTabId: sentinel.id, sentinelUrl };
+    await chrome.storage.session.set({ [GUEST_CONTEXT_KEY]: record });
+    return record;
+  } finally {
+    guestCreation = false;
+  }
+}
+
+async function requireGuestContext(state, id, options = {}) {
+  const record = await guestContext();
+  if (!record || record.id !== id || record.issuer !== state.remoteIssuer
+      || record.laneId !== state.arguments?._prstudio_lane_id) {
+    throw codedError("GUEST_CONTEXT_NOT_OWNED", "Use the guest context returned to this device and work lane.");
+  }
+  const window = await guestWindow(record, options);
+  if (!window) throw codedError("GUEST_CONTEXT_UNVERIFIED", "Guest window ownership or private storage exclusivity could not be verified.");
+  return { record, window };
+}
+
+async function closeGuestContext(state, id) {
+  const { record, window } = await requireGuestContext(state, id, { requireExclusive: false });
+  const registry = await getTabRegistry();
+  if (window.tabs.some(tab => tab.id !== record.sentinelTabId && registry[String(tab.id)]?.guestContextId !== id)) {
+    throw codedError("GUEST_CONTEXT_FOREIGN_TAB", "The guest window contains an unowned tab. Close that tab explicitly in the browser.");
+  }
+  await chrome.windows.remove(window.id);
+  await chrome.storage.session.remove(GUEST_CONTEXT_KEY);
+  return { context_id: id, closed: true, verified: !(await chrome.windows.getAll()).some(candidate => candidate.id === window.id), executed: true };
+}
+
 const tabRegistrySnapshots = new WeakMap();
 let tabRegistryWriteTail = Promise.resolve();
 let tabRegistryGeneration = 0;
@@ -7022,6 +7103,7 @@ async function registerOwnedTab(tabId, meta = {}) {
     provisional: !/^https?:/i.test(committedUrl),
     title: meta.title || tab.title || "",
     owner: "prstudio-agent",
+    guestContextId: meta.guestContextId || null,
     ownershipNonce: registry[String(id)]?.ownershipNonce || crypto.randomUUID(),
     createdAt: registry[String(id)]?.createdAt || Date.now(),
     updatedAt: Date.now(),
@@ -7066,7 +7148,8 @@ async function fileTabIntoAgentGroup(tabId, windowId) {
 async function createOwnedAgentTab(state, urlInput, meta = {}) {
   const url = validateNavigationUrl(urlInput);
   const finalUrl = exactNavigationDestination(meta.expectedFinalUrl);
-  const windowId = await ensureAgentWindow();
+  const guest = meta.guest === true ? await createGuestWindow(state) : null;
+  const windowId = guest ? guest.windowId : await ensureAgentWindow();
   assertNavigationBudget(meta.navigationDeadlineAt, null, "agent_window");
   const previousStateTabId = Number(state?.tabId || 0) || null;
   // Claim ownership before target navigation starts, but do not change the
@@ -7074,15 +7157,17 @@ async function createOwnedAgentTab(state, urlInput, meta = {}) {
   // failed provisional open must never poison state.tabId or erase the prior
   // working tab (the exact failure pattern that made later navigations look
   // broken after one failed browser_open).
-  const tab = await chrome.tabs.create({ windowId, url: "about:blank", active: false });
-  const tabId = Number(tab?.id || 0);
-  if (!tabId) throw codedError("agent_tab_create_failed", "Chrome non ha restituito l'identificativo della nuova scheda agente.");
+  let tabId;
   const laneId = String(meta.laneId || state?.arguments?._prstudio_lane_id || "");
   const taskId = String(meta.taskId || state?.taskId || "");
   const expectedOrigin = finalUrl ? new URL(finalUrl).origin : String(meta.expectedOrigin || new URL(url).origin);
   try {
+    const tab = await chrome.tabs.create({ windowId, url: "about:blank", active: false });
+    tabId = Number(tab?.id || 0);
+    if (!tabId) throw codedError("agent_tab_create_failed", "Chrome non ha restituito l'identificativo della nuova scheda agente.");
     assertNavigationBudget(meta.navigationDeadlineAt, tabId, "tab_creation");
-    await registerOwnedTab(tabId, { windowId, taskId, laneId, expectedOrigin, url, provisionalClaim: true });
+    if (guest) await requireGuestContext(state, guest.id);
+    await registerOwnedTab(tabId, { windowId, taskId, laneId, expectedOrigin, url, provisionalClaim: true, guestContextId: guest?.id });
 
     // Opening a tab does not require CDP. Eagerly attaching the debugger while
     // the tab is still about:blank made tab creation depend on a subsystem that
@@ -7137,14 +7222,18 @@ async function createOwnedAgentTab(state, urlInput, meta = {}) {
     // Commit current-tab affinity only after creation/navigation reached a
     // valid committed or explicitly provisional HTTP(S) ownership state.
     await bindTabAffinity(state, tabId, meta.reason || "owned_navigation");
-    void fileTabIntoAgentGroup(tabId, windowId);
+    if (!guest) void fileTabIntoAgentGroup(tabId, windowId);
     const visualLease = visualStrict ? await ensureVisualSessionLease(state, tabId) : null;
     return { tabId, windowId, url: resolvedUrl, title: String(loaded?.title || ""), domEvidence, readiness, provisional, created: true, reused: false, adoptedExternal: false, tabDisposition: "created_background_tab", background: true, ownedBeforeNavigation: true, laneId: laneId || null, agentWindow: "dedicated_agent_window", visualStrict, visualSession: visualSessionReceipt(visualLease),
-      ...(urlEvidence ? { navigationVerified: true, requestedUrl: url, redirected: resolvedUrl !== url, urlEvidence } : {}) };
+      ...(urlEvidence ? { navigationVerified: true, requestedUrl: url, redirected: resolvedUrl !== url, urlEvidence } : {}),
+      ...(guest ? { context_id: guest.id, session_isolated: true, same_profile: false, mode: "exclusive_private_window" } : {}) };
   } catch (error) {
-    await unregisterOwnedTab(tabId).catch(() => {});
-    await clearTabAffinityForTab(tabId).catch(() => {});
-    await chrome.tabs.remove(tabId).catch(() => {});
+    if (tabId) {
+      await unregisterOwnedTab(tabId).catch(() => {});
+      await clearTabAffinityForTab(tabId).catch(() => {});
+      await chrome.tabs.remove(tabId).catch(() => {});
+    }
+    if (guest) await closeGuestContext(state, guest.id).catch(() => {});
     if (state && Number(state.tabId || 0) === tabId) state.tabId = previousStateTabId;
     throw error;
   }
@@ -7154,7 +7243,7 @@ async function registerAdoptedTab(tabId, meta = {}) {
   const id = Number(tabId || 0);
   if (!id) throw codedError("tab_id_required", "tabId mancante durante l'adozione della scheda utente.");
   const tab = await chrome.tabs.get(id).catch(() => null);
-  if (!tab || !/^https?:/i.test(String(tab.url || "")) || isRestrictedLocalUrl(tab.url)) {
+  if (!tab || tab.incognito || !/^https?:/i.test(String(tab.url || "")) || isRestrictedLocalUrl(tab.url)) {
     throw codedError("tab_not_adoptable", `La scheda ${id} non è una pagina HTTP(S) adottabile.`);
   }
   const registry = await getTabRegistry();
@@ -7525,6 +7614,11 @@ async function ownedTab(tabId) {
     if (record) { delete registry[String(id)]; await saveTabRegistry(registry); }
     return null;
   }
+  if (tab.incognito || record?.guestContextId) {
+    const guest = await guestContext();
+    if (!tab.incognito || !record?.guestContextId || guest?.id !== record.guestContextId
+        || tab.windowId !== guest.windowId || !await guestWindow(guest)) return null;
+  }
   if (record?.adoptedExternal === true) {
     const scope = record.manualConsent;
     let liveOrigin = "";
@@ -7651,8 +7745,16 @@ async function resolveTabId(state, step = {}) {
   const taskId = String(state?.taskId || "");
   const laneId = String(step.laneId || step.lane_id || taskArgs._prstudio_lane_id || taskArgs.lane_id || "");
   if (explicit) {
+    if (taskArgs.context_id) {
+      const { record } = await requireGuestContext(state, taskArgs.context_id);
+      const target = await ownedTab(explicit);
+      if (target?.guestContextId !== record.id) throw codedError("GUEST_CONTEXT_NOT_OWNED", "The tab does not belong to this guest context.");
+    }
     const explicitRecord = await ownedTab(explicit);
     if (explicitRecord) {
+      if (explicitRecord.guestContextId !== (taskArgs.context_id || null) && (explicitRecord.guestContextId || taskArgs.context_id)) {
+        throw codedError("GUEST_CONTEXT_NOT_OWNED", "A private tab requires its original context ID.");
+      }
       await bindTabAffinity(state, explicit, "explicit_tab");
       return explicit;
     }
@@ -7709,7 +7811,7 @@ async function resolveTabId(state, step = {}) {
     }
   }
 
-  const tabs = await listOwnedTabs();
+  const tabs = (await listOwnedTabs()).filter(tab => !tab.guestContextId);
   const chosen = selectOwnedTabCandidate(tabs, { taskId, laneId, expectedOrigin, expectedUrl, lastTabId: affinity.lastTabId });
   if (chosen.tabId) {
     await bindTabAffinity(state, chosen.tabId, chosen.reason || "owned_tab_affinity");
@@ -7742,6 +7844,11 @@ async function resolveTabId(state, step = {}) {
 async function assertTargetBinding(tabId, step = {}, state = {}, options = {}) {
   const id = Number(tabId || 0);
   const record = await assertOwnedTab(id);
+  const guestId = options.guestContextId || state.arguments?.context_id;
+  if (record.guestContextId || guestId) {
+    if (!guestId || guestId !== record.guestContextId) throw codedError("GUEST_CONTEXT_NOT_OWNED", "Use the guest context returned with this tab.");
+    await requireGuestContext(state, guestId);
+  }
   const tab = await chrome.tabs.get(id).catch(() => null);
   if (!tab) throw codedError("target_tab_missing", `La scheda agente ${id} non esiste più.`, { tabId: id });
   const url = validateNavigationUrl(tab.url || record.url || "");
@@ -11711,6 +11818,7 @@ async function executeKnownContractAction(state, step, internal = null) {
     // Native MV3 window isolation does not isolate cookies or storage.
     // Never claim a Playwright BrowserContext or accept a foreign context ID.
     if (requestedIsolation || (requestedContext && !/^shared-window-\d+$/.test(requestedContext))) {
+      if (action === "playwright_close_context" && requestedContext.startsWith("guest-")) return closeGuestContext(state, requestedContext);
       throw codedError("BROWSER_CONTEXT_ISOLATION_UNAVAILABLE",
         "This executor supports shared-profile windows only; use a separately provisioned isolated browser executor for a real guest session.",
         { executed: false, mutated: false, session_isolated: false, no_fallback: true });

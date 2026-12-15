@@ -11005,8 +11005,8 @@
     },
     {
       "path": "standalone-gateway/resident-browser-http.php",
-      "bytes": 16430,
-      "sha256": "64d39897bb95435ee7241ed23782f7747351842b6a6c170116f9cf335513c44e"
+      "bytes": 17725,
+      "sha256": "04a52310fed263a2ba80327be5ed661bdb8b9ffbc9549436ccb746e3223bdaaa"
     },
     {
       "path": "standalone-gateway/resident-gateway-auth.php",
@@ -11028,7 +11028,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "635dd4b6c122b2b90b2ba5d2eb72a97f4a7fe13cc5cf38a91dd71167b0f6df72",
+  "tree_digest": "fda606592c2efe4d0eb7417c3ac4cce8b20bdba1c959bb48618cf8306cf667e2",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.66",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

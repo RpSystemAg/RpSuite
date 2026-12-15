@@ -64,6 +64,8 @@ function rpsg_browser_operations(): array {
     return [
         'browser_tabs'=>['playwright_list_pages',true,[]],
         'browser_open'=>['playwright_new_page',false,['url','expected_final_url','wait_until','timeout_ms']],
+        'browser_guest_open'=>['playwright_new_page',false,['url','expected_final_url','wait_until','timeout_ms']],
+        'browser_guest_close'=>['playwright_close_context',false,['context_id']],
         'browser_navigate'=>['playwright_goto',false,['tab_id','url','expected_final_url','wait_until','timeout_ms']],
         'browser_reload'=>['playwright_reload',false,['tab_id','action','ignore_cache']],
         'browser_close'=>['playwright_close_page',false,['tab_id']],
@@ -96,6 +98,7 @@ function rpsg_browser_resident_instructions(): string {
         .'Device online means the extension contacted the gateway recently. Use browser_tabs on that device to check owned tabs. '
         .'For every browser operation provide args.device_id. For a new tab use browser_open with args.url and a stable idempotency_key, then keep the returned tab_id and device_id together. '
         .'If several devices are online, resolve the intended device from browser.devices and use browser_tabs on that device before any interaction. Never infer the executor from a tab ID. '
+        .'Use browser_guest_open for an exclusive private session when the user has enabled private-window access for RpSuite. Use the returned device_id, tab_id and context_id together, then close it with browser_guest_close. A competing private window blocks new guest work. '
         .'For a known redirect, browser_open and browser_navigate accept exactly one authorized expected_final_url. For a mismatched destination, read the actual URL on the original job before dispatching more input. '
         .'For ELEMENT_NOT_FOUND, SEMANTIC_TARGET_STALE or CDP_TARGET_NOT_STABLE, obtain a fresh observation on the same authorized tab before choosing the next action. '
         .'Follow the original browser_ job ID with prstudio_job. For NETWORK_TIMEOUT inspect error.timeoutStage and reconcile the original action effect before another mutation. '
@@ -161,10 +164,19 @@ function rpsg_browser_mcp_result(array $state,string $clientId,string $tool,arra
         throw new RpsgResidentBrowserError('browser_device_required',400,'Supply the paired device_id from browser.devices.');
     }
     $arguments=array_intersect_key($args,array_flip($fields));
-    if (!in_array($operation,['browser_tabs','browser_open','browser_sitemap_crawl'],true) && (!is_int($arguments['tab_id']??null)||$arguments['tab_id']<1)) {
+    if (in_array('tab_id',$fields,true) && array_key_exists('context_id',$args)) $arguments['context_id']=$args['context_id'];
+    if (array_key_exists('context_id',$arguments) && (!is_string($arguments['context_id'])
+        || !preg_match('/\Aguest-[a-f0-9-]{36}\z/D',$arguments['context_id']))) {
+        throw new RpsgResidentBrowserError('browser_guest_context_invalid',400,'Supply the original guest context ID.');
+    }
+    if ($operation==='browser_guest_close' && empty($arguments['context_id'])) {
+        throw new RpsgResidentBrowserError('browser_guest_context_required',400,'Supply the original guest context ID.');
+    }
+    if ($operation==='browser_guest_open') $arguments['_rp_guest']=true;
+    if (!in_array($operation,['browser_tabs','browser_open','browser_sitemap_crawl','browser_guest_open','browser_guest_close'],true) && (!is_int($arguments['tab_id']??null)||$arguments['tab_id']<1)) {
         throw new RpsgResidentBrowserError('browser_tab_required',400,'Supply the authorized tab_id.');
     }
-    if (in_array($operation,['browser_open','browser_navigate','browser_sitemap_crawl'],true)) {
+    if (in_array($operation,['browser_open','browser_navigate','browser_sitemap_crawl','browser_guest_open'],true)) {
         $url=$arguments['url']??null;
         $target=is_string($url)&&strlen($url)<=4096?parse_url($url):false;
         if (!is_array($target)||!in_array($target['scheme']??null,['http','https'],true)||empty($target['host'])
@@ -207,7 +219,7 @@ function rpsg_browser_mcp_result(array $state,string $clientId,string $tool,arra
     if ($operation==='browser_render_environment') $arguments['mode']='render_environment';
     if ($operation==='browser_inspect_pseudo_state') $arguments['mode']='inspect_pseudo_state';
     if ($action==='local_studio_run') {
-        $arguments=['tab_id'=>$arguments['tab_id'],'operation'=>substr($operation,15),
+        $arguments=['tab_id'=>$arguments['tab_id'],'operation'=>substr($operation,15),'context_id'=>$arguments['context_id']??null,
             'payload'=>array_diff_key($arguments,['tab_id'=>true])];
     }
     if (in_array($operation,['browser_trace','browser_video'],true)) {
