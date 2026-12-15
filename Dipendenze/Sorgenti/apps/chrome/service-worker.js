@@ -10449,6 +10449,10 @@ async function robotsAllowsUrl(url, requestedTimeoutMs = 5_000) {
   return Boolean((await robotsDecisionForUrl(url, requestedTimeoutMs)).allowed);
 }
 
+// A failed observation is checkpointable only after this worker proves cleanup.
+// This marker cannot arrive from task arguments or untrusted page content.
+const CRAWL_CLEAN_OBSERVATION_FAILURE = Symbol("crawl-clean-observation-failure");
+
 async function crawlWorkerPage(state, url, depth) {
   if (publicCrawlUrl(url) !== url) return { url: null, depth, accessible: false, degraded: true, reason: 'crawl_url_excluded', links: [] };
   const startedAt = performance.now();
@@ -10456,9 +10460,11 @@ async function crawlWorkerPage(state, url, depth) {
   const tab = await chrome.tabs.create({ windowId, url, active: false });
   const tabId = Number(tab.id || 0);
   if (!tabId) throw codedError('crawler_tab_create_failed', `Impossibile creare il worker crawler per ${url}.`);
+  let registered = false;
   try {
     const requestedOrigin = new URL(url).origin;
     await registerOwnedTab(tabId, { windowId, taskId: state?.taskId || '', expectedOrigin: requestedOrigin, url });
+    registered = true;
     await waitForTab(tabId, 'complete', 45000);
     const loadedUrl = (await chrome.tabs.get(tabId)).url;
     if (!loadedUrl || new URL(loadedUrl).origin !== requestedOrigin) {
@@ -10493,11 +10499,22 @@ async function crawlWorkerPage(state, url, depth) {
       accessible: true,
       duration_ms: Math.round(performance.now() - startedAt),
     };
+  } catch (error) {
+    // Never replay the failed URL. Only a typed read/navigation timeout on
+    // our registered tab may be recorded and carried to the next batch.
+    // The finally block overrides this return if cleanup cannot be proved.
+    if (!registered || !["AGENT_TAB_NAVIGATION_TIMEOUT", "PAGE_RUNTIME_ERROR"].includes(String(error?.code || ""))) throw error;
+    return { url, depth, accessible: false, error: serializeError(error), links: [],
+      [CRAWL_CLEAN_OBSERVATION_FAILURE]: true };
   } finally {
     const cleanupFailures = [];
     try {
       await promiseWithTimeout(chrome.tabs.remove(tabId), 5_000,
         () => codedError('CRAWLER_TAB_CLOSE_TIMEOUT', `Timeout nella chiusura del worker crawler ${tabId}.`));
+      const remaining = await promiseWithTimeout(chrome.tabs.query({ windowId }), 5_000);
+      if (!Array.isArray(remaining) || remaining.some(row => row.id === tabId)) {
+        throw codedError("CRAWLER_TAB_CLOSE_UNVERIFIED", "Crawler tab absence was not independently verified.");
+      }
     } catch (error) { cleanupFailures.push({ stage: 'tab_close', error }); }
     try { await unregisterOwnedTab(tabId); }
     catch (error) { cleanupFailures.push({ stage: "ownership_unregister", error }); }
@@ -10734,7 +10751,10 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}, internal = nu
       catch (error) { return { ...item, error: serializeError(error), links: [] }; }
     }));
     const hardErrors = results.filter((page) => page?.error && page?.reason !== 'robots_disallow').length;
-    if (hardErrors) checkpointEnabled = false;
+    // A verified-clean read failure remains in the visited/error inventory;
+    // uncertain tab creation, ownership or cleanup still forbids a checkpoint.
+    if (results.some(page => page?.error && !page[CRAWL_CLEAN_OBSERVATION_FAILURE]
+        && page.reason !== 'robots_disallow')) checkpointEnabled = false;
     checkCancellation();
     const durations = results.map((page) => Number(page?.duration_ms || 0)).filter((value) => value > 0);
     const avgDuration = durations.length ? durations.reduce((sum, value) => sum + value, 0) / durations.length : 0;
@@ -10746,6 +10766,7 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}, internal = nu
     for (const page of results) {
       const links = Array.isArray(page.links) ? page.links : [];
       const compact = { ...page, links: undefined, link_count: links.length };
+      delete compact[CRAWL_CLEAN_OBSERVATION_FAILURE];
       pages.push(compact);
       if (page.error) errors.push({ url: page.url, error: page.error });
       if (page.accessible === false || page.error) continue;

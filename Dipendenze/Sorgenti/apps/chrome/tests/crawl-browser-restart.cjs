@@ -148,6 +148,28 @@ async function scenario(executable, extension, profile, mode) {
       response.end('Unsafe fixture route must never be reached');
       return;
     }
+    if (mode === 'bulk' && route === '/bulk-sitemap.xml') {
+      events.push('bulk_sitemap');
+      response.setHeader('Content-Type', 'application/xml');
+      const base = 'http://' + request.headers.host;
+      response.end('<urlset>' + Array.from({length:85}, (_,i) =>
+        '<url><loc>' + base + '/bulk-' + i + '</loc></url>').join('') + '</urlset>');
+      return;
+    }
+    if (mode === 'bulk' && /^\/bulk-\d+$/.test(route)) {
+      hits[route] = (hits[route] || 0) + 1;
+      response.setHeader('Content-Type', 'text/html');
+      if (route === '/bulk-37') {
+        // Leave the actual network document in loading, then observe the
+        // crawler close its owned tab after the bounded navigation timeout.
+        response.write('<!doctype html><title>Slow bulk fixture</title><p>Incomplete');
+        const timer = setTimeout(() => response.end('</p>'), 90_000);
+        response.on('close', () => { clearTimeout(timer); events.push('slow_closed'); });
+      } else {
+        response.end('<!doctype html><title>Bulk fixture</title><p>' + route + '</p>');
+      }
+      return;
+    }
     if (mode === 'long' && /^\/long-\d+$/.test(route)) {
       const n = Number(route.slice(6));
       hits[route] = (hits[route] || 0) + 1;
@@ -188,7 +210,8 @@ async function scenario(executable, extension, profile, mode) {
       const body = JSON.parse(Buffer.concat(chunks).toString() || '{}');
       if (route.endsWith('/tasks/crawl-fixture/heartbeat') && body.require_unexpired) {
         events.push('strict_heartbeat');
-        result = { ok: ['valid','long'].includes(mode) && body.lease_token === 'fixture-lease', checked_unexpired: true };
+        result = { ok: ['valid','long','bulk'].includes(mode) && body.lease_token === 'fixture-lease', checked_unexpired: true };
+        if (mode === 'bulk' && result.ok) task.lease_expires_gmt = utcExpiry(150);
       } else if (route.endsWith('/complete') || route.endsWith('/fail')) {
         const kind = route.split('/').at(-1);
         terminal.push({ kind, body });
@@ -201,9 +224,12 @@ async function scenario(executable, extension, profile, mode) {
   issuer.listen(0, '127.0.0.1');
   await once(issuer, 'listening');
   const origin = 'http://127.0.0.1:' + issuer.address().port;
-  task.arguments = mode === 'long'
-    ? { url: origin + '/long-0', max_pages: 7, max_depth: 5, delay_ms: 10_000 }
-    : { url: origin + '/crawl-first', max_pages: 2, max_depth: 1, delay_ms: 10_000 };
+  task.arguments = mode === 'bulk'
+    ? { url: origin + '/bulk-0', inventory_from_sitemap: true, sitemap_url: origin + '/bulk-sitemap.xml',
+        max_pages: 85, max_depth: 0, concurrency: 4, delay_ms: 100 }
+    : mode === 'long'
+      ? { url: origin + '/long-0', max_pages: 7, max_depth: 5, delay_ms: 10_000 }
+      : { url: origin + '/crawl-first', max_pages: 2, max_depth: 1, delay_ms: 10_000 };
   let browser;
   try {
     browser = await launch(executable, extension, profile);
@@ -214,6 +240,24 @@ async function scenario(executable, extension, profile, mode) {
     ready = true;
     const started = Date.now();
     await browser.evaluate(() => { void rpCrawlTest.startRuntime('fixture_new_task'); });
+    if (mode === 'bulk') {
+      await waitFor(() => terminal.length === 1, '85-URL crawl with a clean intermediate timeout', 240_000);
+      assert.equal(terminal[0].kind, 'complete');
+      const report = terminal[0].body.result.observation.data;
+      assert.equal(report.inventory_count, 85);
+      assert.equal(report.page_count, 85);
+      assert.equal(report.visited_count, 85);
+      assert.equal(report.successful_count, 84);
+      assert.equal(report.error_count ?? report.errors?.length, 1);
+      assert.equal(report.partial, true);
+      assert.equal(report.inventory_complete, false);
+      assert.deepEqual(hits, Object.fromEntries(Array.from({length:85},(_,i)=>['/bulk-'+i,1])));
+      assert.equal(events.filter(e=>e==='bulk_sitemap').length, 1);
+      assert.equal(events.filter(e=>e==='slow_closed').length, 1);
+      assert.ok(events.filter(e=>e==='strict_heartbeat').length >= 2);
+      console.log('PASS browser process restart / bulk: ' + JSON.stringify(hits));
+      return;
+    }
     await waitFor(() => browser.evaluate(async () => {
       const row = (await chrome.storage.local.get('rpsuite_crawl_boundary_v1')).rpsuite_crawl_boundary_v1;
       return row?.pages.length === 1;
@@ -275,7 +319,7 @@ async function scenario(executable, extension, profile, mode) {
 async function main() {
   const [executable, source = path.resolve(__dirname, '..'), only] = process.argv.slice(2);
   assert.ok(executable, 'Pass a Chromium executable as the first argument');
-  const modes = ['valid', 'expired', 'replaced', 'revoked_during_resume', 'long'];
+  const modes = ['valid', 'expired', 'replaced', 'revoked_during_resume', 'long', 'bulk'];
   assert.ok(!only || modes.includes(only), 'Unknown scenario');
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'rpsuite-crawl-restart-'));
   try {

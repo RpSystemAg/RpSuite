@@ -113,6 +113,7 @@
     "expired",
     "replaced",
     "revoked_during_resume",
-    "long"
+    "long",
+    "bulk"
   ]
 }

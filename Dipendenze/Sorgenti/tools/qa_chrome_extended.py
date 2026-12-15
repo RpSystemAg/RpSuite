@@ -75,7 +75,7 @@ def main():
             if MODES[mode]:e[MODES[mode]]='only'
             command=['node',str(tests/'crawl-browser-restart.cjs'),str(browser.resolve()),str(source)] if mode=='crawl-browser' else ['node',str(tests/'cdp-only-e2e.cjs'),str(source)]
             print('SCENARIO_START '+mode,flush=True)
-            cp=sp.run(command,cwd=ROOT,env=e,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf-8',errors='replace',timeout=300)
+            cp=sp.run(command,cwd=ROOT,env=e,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf-8',errors='replace',timeout=420 if mode=='crawl-browser' else 300)
             print(cp.stdout,flush=True)
             try:
                 need(cp.returncode==0,'nonzero scenario exit')
