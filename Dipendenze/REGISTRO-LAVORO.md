@@ -362,3 +362,9 @@
 - Follow-up: detected accidental PHP text expansion caused by replacement-string interpolation in commit 4c8ae9496c0ecb7fc6a95188ca4cf40efba5e4bb. Reconstructed both PHP files byte-exact from fb25326a7f99493f728360d6daa63dcd43f43b73 using literal replacement callbacks; verified bounded size deltas, unique anchors and source checksums before publishing. Retain the strict schema change and regression; CI must validate the corrected source. Do not install the intermediate commit.
 
 2026-12-15: sincronizzazione canonica hosted dal sorgente dfe1b12da7b419e32aa6e3d042d0b57230b4e32a; run 49535247296; source checks, Chromium isolato nelle due configurazioni WordPress, layout e hash PASS. Non certificazione integrale, nessun deploy. QA Factory e pilot devono completarsi sul commit di distribuzione.
+
+
+### 2026-12-15 — guest customer commerce acceptance regression
+
+- Source capability already published by 2c8d980e95d403262eb7bf64c8f46f6d82d7fc26 and 53fa21fc21bbc0260d9e7d615450ecff5d8acf48: browser_guest_open/close, exclusive private partition, owner/lane/context binding. Exact canonical qualification 49535247296 passed with RPSUITE_TEST_GUEST=1 in both dependency modes; existing fixture verifies empty guest cookies/localStorage, independent normal storage, competing window denial, close and fresh guest.
+- Extend the existing real standalone OAuth + MV3 browser fixture with a disposable HTTP shop, actual HttpOnly session cookie, independent server carts, native browser click/fill, checkout, disk-persisted order receipt, exact quantity and total, unaffected regular cart, fresh private customer after close and no duplicate order. Uses the public MCP operations with device/tab/context IDs and stable idempotency keys; separate server/disk oracle. This is a representative synthetic commerce fixture, not a live WooCommerce payment or actual ChatGPT acceptance. Await actual CI result before credit; no production writes or policy changes.

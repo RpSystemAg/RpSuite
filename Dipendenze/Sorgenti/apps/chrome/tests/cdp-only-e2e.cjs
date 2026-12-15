@@ -105,7 +105,57 @@ function sendTransfer(req,res) {
   res.on('close',()=>clearInterval(timer));
   send();
 }
-const server=chatOnly ? http.createServer(chatFixture.respond) : http.createServer((req,res)=>{if(serveBaselineArtifact(req,res))return;if(inspectionOnly&&req.url.startsWith('/fixture-image.svg')){res.writeHead(200,{'Content-Type':'image/svg+xml'});res.end('<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><rect width="12" height="12" fill="red"/></svg>');return;}if(connectionsOnly&&req.url==='/fixture-sse'){res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'});res.write('data: SSE_PAYLOAD_MUST_STAY_LOCAL\n\n');setTimeout(()=>res.end(),900);return}if(req.url==='/transfer-artifact')return sendTransfer(req,res);if(crawlFixture.respond(req,res))return;if(req.url==='/fixture-slow-deadline'){setTimeout(()=>{if(!res.destroyed){res.setHeader('Content-Type','text/html');res.end(pageHtml)}},2200);return}if(req.url==='/slow-next'){setTimeout(()=>{res.setHeader('Content-Type','text/html');res.end(pageHtml)},600);return}if(req.url==='/redirect'){res.writeHead(302,{Location:'/redirected'});res.end();return}if(req.url==='/slow-download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=slow.txt','Content-Length':1048576,'Accept-Ranges':'bytes'});res.write(Buffer.alloc(1024));const timer=setInterval(()=>res.write(Buffer.alloc(1024)),100);res.on('close',()=>clearInterval(timer));return}if(req.url==='/download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=fixture.txt','Content-Length':13});return res.end('fixture bytes')}res.setHeader('Content-Type','text/html');res.end(req.url==='/oopif'?'<button id="oopif-button" onclick="this.textContent=\'OOPIF done\'">OOPIF control</button>':req.url==='/frame'?'<button id="frame-button">Frame control</button>':pageHtml)});
+
+// Disposable same-origin HTTP shop: actual session cookies, server-side cart
+// and append-only order readback. No external commerce or payment endpoint.
+const guestCommerceSessions=new Map();
+const guestCommerceOrders=path.join(scratch,'guest-commerce-orders-'+require('node:crypto').randomUUID()+'.jsonl');
+function serveGuestCommerce(req,res){
+  if(!guestFixture || !['/guest-commerce','/guest-commerce/cart','/guest-commerce/checkout'].includes(req.url))return false;
+  const sessionId=(req.headers.cookie||'').match(/(?:^|;\s*)fixture_shop=([a-f0-9-]{36})(?:;|$)/)?.[1];
+  let session=guestCommerceSessions.get(sessionId);
+  res.setHeader('Cache-Control','no-store');
+  if(req.method==='GET' && req.url==='/guest-commerce'){
+    if(!session){
+      const id=require('node:crypto').randomUUID();
+      session={id,cart:0,order:null,checkoutPosts:0};guestCommerceSessions.set(id,session);
+      res.setHeader('Set-Cookie','fixture_shop='+id+'; Path=/guest-commerce; HttpOnly; SameSite=Lax');
+    }
+    res.setHeader('Content-Type','text/html; charset=utf-8');
+    res.end('<!doctype html><meta charset="utf-8"><title>Disposable shop</title><h1>Fixture product EUR 12.50</h1>'
+      +'<p id="cart-count">'+session.cart+'</p><button id="add-cart">Add to cart</button>'
+      +'<label>Customer <input id="customer" autocomplete="off"></label><button id="checkout">Place test order</button>'
+      +'<p id="shop-status">Ready</p><p id="receipt">'+(session.order?.id||'')+'</p>'
+      +'<script>const q=s=>document.querySelector(s);async function act(button,endpoint,body,done){button.disabled=true;q("#shop-status").textContent="Working";'
+      +'try{const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});if(!r.ok)throw Error("HTTP "+r.status);const data=await r.json();'
+      +'q("#cart-count").textContent=data.cart;q("#receipt").textContent=data.order||"";q("#shop-status").textContent=done;q("#shop-status").id=done;'
+      +'}catch(e){const status=document.querySelector("#shop-status");status.textContent="Failed";}finally{button.disabled=false;}}'
+      +'q("#add-cart").onclick=()=>act(q("#add-cart"),"/guest-commerce/cart",{},"cart-ready");'
+      +'q("#checkout").onclick=()=>{const status=q("#cart-ready");if(status)status.id="shop-status";act(q("#checkout"),"/guest-commerce/checkout",{customer:q("#customer").value},"order-ready");};</script>');
+    return true;
+  }
+  res.setHeader('Content-Type','application/json');
+  if(req.method!=='POST'||!session){res.writeHead(403);res.end('{}');return true;}
+  let raw='';req.on('data',chunk=>{raw+=chunk;});
+  req.on('end',()=>{
+    try{
+      const payload=JSON.parse(raw);
+      if(req.url==='/guest-commerce/cart'&&!session.order){session.cart+=1;}
+      else if(req.url==='/guest-commerce/checkout'){
+        session.checkoutPosts++;
+        if(!session.order && session.cart===1 && payload.customer==='Guest fixture'){
+          const order={id:'fixture-order-'+require('node:crypto').randomUUID(),session:session.id,sku:'fixture-product',quantity:1,totalCents:1250,customer:payload.customer};
+          fs.appendFileSync(guestCommerceOrders,JSON.stringify(order)+'\n',{mode:0o600});
+          session.order=order;session.cart=0;
+        }else{res.writeHead(409);res.end('{}');return;}
+      }else{res.writeHead(409);res.end('{}');return;}
+      res.end(JSON.stringify({cart:session.cart,order:session.order?.id||null}));
+    }catch{res.writeHead(400);res.end('{}');}
+  });
+  return true;
+}
+
+const server=chatOnly ? http.createServer(chatFixture.respond) : http.createServer((req,res)=>{if(serveGuestCommerce(req,res))return;if(serveBaselineArtifact(req,res))return;if(inspectionOnly&&req.url.startsWith('/fixture-image.svg')){res.writeHead(200,{'Content-Type':'image/svg+xml'});res.end('<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><rect width="12" height="12" fill="red"/></svg>');return;}if(connectionsOnly&&req.url==='/fixture-sse'){res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'});res.write('data: SSE_PAYLOAD_MUST_STAY_LOCAL\n\n');setTimeout(()=>res.end(),900);return}if(req.url==='/transfer-artifact')return sendTransfer(req,res);if(crawlFixture.respond(req,res))return;if(req.url==='/fixture-slow-deadline'){setTimeout(()=>{if(!res.destroyed){res.setHeader('Content-Type','text/html');res.end(pageHtml)}},2200);return}if(req.url==='/slow-next'){setTimeout(()=>{res.setHeader('Content-Type','text/html');res.end(pageHtml)},600);return}if(req.url==='/redirect'){res.writeHead(302,{Location:'/redirected'});res.end();return}if(req.url==='/slow-download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=slow.txt','Content-Length':1048576,'Accept-Ranges':'bytes'});res.write(Buffer.alloc(1024));const timer=setInterval(()=>res.write(Buffer.alloc(1024)),100);res.on('close',()=>clearInterval(timer));return}if(req.url==='/download'){res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename=fixture.txt','Content-Length':13});return res.end('fixture bytes')}res.setHeader('Content-Type','text/html');res.end(req.url==='/oopif'?'<button id="oopif-button" onclick="this.textContent=\'OOPIF done\'">OOPIF control</button>':req.url==='/frame'?'<button id="frame-button">Frame control</button>':pageHtml)});
 if (connectionsOnly) server.on('upgrade', (request, socket) => {
   const {createHash} = require('node:crypto');
   const accept = createHash('sha1').update(request.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
@@ -926,12 +976,62 @@ if (residentEndpoint) await check('real extension pairs, opens a tab and returns
     const duplicate=(await waitJob(await submit('browser_guest_open',{device_id:deviceId,url},'duplicate-guest'))).structuredContent;
     assert.equal(duplicate.status,'failed','a second guest must not reuse the active private partition');
     assert.equal(duplicate.error.code,'GUEST_CONTEXT_BUSY');
+
+    // Exercise the real public MCP route for both customer sessions. The
+    // browser-independent oracle is the HTTP server's cart and on-disk order.
+    const shopUrl=new URL('/guest-commerce',url).href;
+    const normalArgs={device_id:deviceId,tab_id:normal};
+    const shopRead=tabId=>worker.evaluate(async tabId=>{
+      const [row]=await chrome.scripting.executeScript({target:{tabId},func:()=>({
+        cart:Number(document.querySelector('#cart-count').textContent),
+        receipt:document.querySelector('#receipt').textContent,
+      })});return row.result;
+    },tabId);
+    await execute('browser_navigate',{...normalArgs,url:shopUrl},'shop-normal-navigate');
+    assert.deepEqual(await shopRead(normal),{cart:0,receipt:''});
+    await execute('browser_click',{...normalArgs,selector:'#add-cart'},'shop-normal-add');
+    await execute('browser_wait',{...normalArgs,mode:'selector',selector:'#cart-ready',timeout_ms:10000});
+    assert.deepEqual(await shopRead(normal),{cart:1,receipt:''});
+    assert.equal(guestCommerceSessions.size,1);
+    const regularShopSession=[...guestCommerceSessions.values()][0];
+    await execute('browser_navigate',{...guestArgs,url:shopUrl},'shop-guest-navigate');
+    assert.deepEqual(await shopRead(guest.tabId),{cart:0,receipt:''});
+    assert.equal(guestCommerceSessions.size,2);
+    const guestShopSession=[...guestCommerceSessions.values()].find(s=>s.id!==regularShopSession.id);
+    assert.ok(guestShopSession);
+    await execute('browser_click',{...guestArgs,selector:'#add-cart'},'shop-guest-add');
+    await execute('browser_wait',{...guestArgs,mode:'selector',selector:'#cart-ready',timeout_ms:10000});
+    assert.deepEqual(await shopRead(guest.tabId),{cart:1,receipt:''});
+    await execute('browser_fill',{...guestArgs,selector:'#customer',value:'Guest fixture'},'shop-guest-customer');
+    await execute('browser_click',{...guestArgs,selector:'#checkout'},'shop-guest-order');
+    await execute('browser_wait',{...guestArgs,mode:'selector',selector:'#order-ready',timeout_ms:10000});
+    const orders=fs.readFileSync(guestCommerceOrders,'utf8').trim().split('\n').map(line=>JSON.parse(line));
+    assert.equal(orders.length,1);
+    const order=orders[0];
+    assert.deepEqual(order,{id:order.id,session:guestShopSession.id,sku:'fixture-product',quantity:1,totalCents:1250,customer:'Guest fixture'});
+    assert.match(order.id,/^fixture-order-/);
+    assert.equal(guestShopSession.checkoutPosts,1);
+    assert.deepEqual(await shopRead(guest.tabId),{cart:0,receipt:order.id});
+    assert.equal(regularShopSession.cart,1);
+    assert.equal(regularShopSession.checkoutPosts,0);
+    assert.equal(regularShopSession.order,null);
+    assert.deepEqual(await shopRead(normal),{cart:1,receipt:''});
+
     const closedGuest=await execute('browser_guest_close',{device_id:deviceId,context_id:guest.context_id},'guest-close');
     assert.equal(closedGuest.structuredContent.result.verified,true,JSON.stringify(closedGuest.structuredContent.result));
     assert.equal(closedGuest.structuredContent.result.effectVerified,true);
     assert.equal(await worker.evaluate(async id=>(await chrome.tabs.query({})).some(tab=>tab.id===id),guest.tabId),false);
     const next=(await execute('browser_guest_open',{device_id:deviceId,url},'next-guest')).structuredContent.result;
     assert.deepEqual(await cookieAndStorage(next.tabId,null),{cookie:'',storage:null});
+
+    await execute('browser_navigate',{device_id:deviceId,tab_id:next.tabId,context_id:next.context_id,url:shopUrl},'shop-fresh-guest');
+    assert.deepEqual(await shopRead(next.tabId),{cart:0,receipt:''});
+    assert.equal(guestCommerceSessions.size,3,'A new private customer must receive a fresh server session');
+    assert.equal(regularShopSession.cart,1);
+    assert.deepEqual(await shopRead(normal),{cart:1,receipt:''});
+    assert.equal(fs.readFileSync(guestCommerceOrders,'utf8').trim().split('\n').length,1);
+    console.log('PASS guest commerce: independent HTTP cookies, carts, native input, persisted order, closure and fresh guest');
+
     await execute('browser_guest_close',{device_id:deviceId,context_id:next.context_id},'next-guest-close');
     assert.deepEqual(await cookieAndStorage(normal,null),{cookie:'fixture_guest=regular',storage:'regular'});
   }
