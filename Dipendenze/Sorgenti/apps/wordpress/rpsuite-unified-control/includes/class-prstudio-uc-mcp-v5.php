@@ -1418,6 +1418,13 @@ final class PRSTUDIO_UC_MCP_V5 {
                 'retryable'=>self::bool('Whether retry is safe.'),
                 'details'=>self::any_object('Redacted structured error details.'),
             ),array('code','message','retryable','details'),false),
+            'not_before'=>array('type'=>'integer','minimum'=>0),
+            'deduplicated'=>array('type'=>'boolean'),
+            'site_calls'=>array('type'=>'integer','minimum'=>0),
+            'effect_id'=>array('type'=>'string'),
+            'work_id'=>array('type'=>'string'),
+            'image_delivery'=>array('type'=>'object','additionalProperties'=>true),
+            'compatibility_tool'=>array('type'=>'boolean'),
         ),array('ok','status','result','provider','task_id','job_id','correlation_id','schema_version','resolved_operation','executor','target','effect','verified','verification','phase','data','trace'),false);
     }
     private static function annotations(bool $read=true,bool $destructive=false,bool $idempotent=true,bool $open_world=false): array { return array('readOnlyHint'=>$read,'destructiveHint'=>$destructive,'idempotentHint'=>$idempotent,'openWorldHint'=>$open_world); }

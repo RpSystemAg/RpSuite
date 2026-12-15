@@ -332,3 +332,24 @@ require_once $root . '/includes/class-prstudio-uc-complete-runtime-registry.php'
 $semantic = $find(['query'=>'browser screenshot capture', 'limit'=>5]);
 demand(!empty($semantic['items']) && $semantic['source'] === 'unified-operation-index-v1', 'Semantic query lost the operation index');
 printf("PASS exact discovery for %d capability IDs, filters, annotations and semantic search\n", count($expected));
+
+
+// Actual MCP transport redaction must preserve the safe HTML after removing
+// query secrets. The final gauge remains blocking for any non-redacted secret.
+require_once $root . '/includes/class-prstudio-uc-context-leak-gauge.php';
+$markup = '<a href="https://example.test/?access_token=fixture-private-value&amp;client_secret=another-private-value">Product</a>';
+$clean = PRSTUDIO_UC_Memory::redact(['html'=>$markup]);
+demand($clean['html'] === '<a href="https://example.test/?access_token=[REDACTED]&amp;client_secret=[REDACTED]">Product</a>',
+    'Redaction must retain HTML delimiters and non-sensitive content');
+$gauge = static fn(string $html, array $context = []): bool => PRSTUDIO_UC_Context_Leak_Gauge::blocking_verdict(['html'=>$html], $context)['blocked'];
+demand(!$gauge($clean['html']), 'Exact redaction sentinel is not a context leak');
+demand(!$gauge('<a href="?id_token=%5BREDACTED%5D">link</a>'), 'URL-encoded redaction sentinel is safe');
+demand($gauge('<a href="?access_token=[REDACTED]suffix-secret">link</a>'), 'Sentinel prefix must not whitelist an appended secret');
+demand($gauge('<a href="?access_token=%5BREDACTED%5Dsuffix-secret">link</a>'), 'Encoded sentinel prefix must not whitelist an appended secret');
+demand($gauge('<a href="?id=1&amp;client_secret=fixture-private-value">link</a>'), 'HTML entity query separators must not bypass the leak guard');
+demand($gauge('<p>prefix fixture-known-secret suffix</p>', ['known_secrets'=>['fixture-known-secret']]), 'Embedded known secret must be blocked');
+$delivered = $cleanResult->invoke(null, ['html'=>$markup], $owner);
+demand(($delivered['html'] ?? null) === $clean['html'], 'Safe HTML must pass actual MCP clean_result');
+$blocked = $cleanResult->invoke(null, ['html'=>'<p>eyJabcdefghijk.abcdefghijk.abcdefghijk</p>'], $owner);
+demand(($blocked['error']['code'] ?? null) === 'context_leak_blocked', 'Real unredacted secret must remain blocked');
+echo "PASS sanitized HTML delivery, exact sentinel boundaries, embedded known-secret detection and fail-closed guard\n";

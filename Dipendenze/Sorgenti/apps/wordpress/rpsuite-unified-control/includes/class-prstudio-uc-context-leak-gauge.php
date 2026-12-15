@@ -21,7 +21,7 @@ final class PRSTUDIO_UC_Context_Leak_Gauge {
     /** Pattern di segreto generici (Bearer, query token, chiavi esadecimali). */
     private const SECRET_PATTERNS = array(
         '/\bBearer\s+[A-Za-z0-9._~+\/-]{16,}/i',
-        '/([?&](?:access_token|refresh_token|id_token|code_verifier|client_secret|api[_-]?key|password)=)[^&#\s]{8,}/i',
+        '/((?:[?&]|&amp;)(?:access_token|refresh_token|id_token|code_verifier|client_secret|api[_-]?key|password)=)(?!(?:\[REDACTED\]|%5BREDACTED%5D)(?=[&#\s<>\x22\x27]|$))[^&#\s<>\x22\x27]{8,}/i',
         '/\b(?:eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})/',
         '/\b(?:sk|pk|ghp|gho|ghs|glpat|AKIA|ASIA)[A-Za-z0-9_-]{16,}/',
     );
@@ -100,10 +100,12 @@ final class PRSTUDIO_UC_Context_Leak_Gauge {
                 return;
             }
             if ( ! is_string( $value ) || '' === $value || self::is_safely_redacted( $value ) ) { return; }
-            if ( isset( $known[ $value ] ) ) {
-                $findings[] = array( 'code' => 'known_secret_exact_match', 'path' => $path );
-                $gauges['gauge_known_secret'] = true;
-                return;
+            foreach ( $known as $secret => $present ) {
+                if ( str_contains( $value, (string) $secret ) ) {
+                    $findings[] = array( 'code' => $value === (string) $secret ? 'known_secret_exact_match' : 'known_secret_embedded', 'path' => $path );
+                    $gauges['gauge_known_secret'] = true;
+                    return;
+                }
             }
             foreach ( self::SECRET_PATTERNS as $pattern ) {
                 if ( preg_match( $pattern, $value ) ) {

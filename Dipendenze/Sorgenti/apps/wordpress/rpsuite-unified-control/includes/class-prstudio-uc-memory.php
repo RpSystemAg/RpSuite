@@ -47,7 +47,7 @@ final class PRSTUDIO_UC_Memory {
         }
         if (is_string($value)) {
             $value = (string)preg_replace('/\bBearer\s+\S+/i', 'Bearer [REDACTED]', $value);
-            $value = (string)preg_replace('/([?&](?:access_token|refresh_token|token|api[_-]?key|secret|password|code|code_verifier)=)[^&#\s]+/i', '$1[REDACTED]', $value);
+            $value = (string)preg_replace('/((?:[?&]|&amp;)(?:access_token|refresh_token|id_token|token|api[_-]?key|client_secret|secret|password|code|code_verifier)=)[^&#\s<>\x22\x27]+/i', '$1[REDACTED]', $value);
         }
         return $value;
     }

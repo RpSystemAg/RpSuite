@@ -9820,8 +9820,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-context-leak-gauge.php",
-      "bytes": 9967,
-      "sha256": "873d012dbaaf38c41fcec54267881488c33bf84968f44df18fd4e0e6fdfb37a9"
+      "bytes": 10205,
+      "sha256": "1eca3b2754c8111e3e62aaa69bd81aacb4c07ec05950dbe8484699073269d973"
     },
     {
       "path": "includes/class-prstudio-uc-contract.php",
@@ -10010,13 +10010,13 @@
     },
     {
       "path": "includes/class-prstudio-uc-mcp-v5.php",
-      "bytes": 421878,
-      "sha256": "f1d6301d40f6476d638a3abcbe27841529414c045b408bc50d3283321324642e"
+      "bytes": 422311,
+      "sha256": "c1a8efe09437a5923ad98704942a78b6d4b7d2987398bb91979503f9b53ea63b"
     },
     {
       "path": "includes/class-prstudio-uc-memory.php",
-      "bytes": 13143,
-      "sha256": "15710a184287c474cfb171ab142f0ad16aaa0a99376332ef46a19c9d612468f8"
+      "bytes": 13186,
+      "sha256": "61e71b95fd3fc45b470d6900a18b6545d04a3ee7f35e9b2b4ebbffda5febd07d"
     },
     {
       "path": "includes/class-prstudio-uc-migration-v3.php",
@@ -11028,7 +11028,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "671f8c10ffc33b41f32971efb18059b15b72e91dfc77af95ceb837d927e54416",
+  "tree_digest": "0fed8465c4b10022653208d1a9ea849c905c44824b547bde0dabd200337eb72c",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.66",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
