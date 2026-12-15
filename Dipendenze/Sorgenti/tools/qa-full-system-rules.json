@@ -570,6 +570,13 @@
           "oracle": "real-isolated-mv3-cdp"
         },
         {
+          "check": "DOM structural read does not clone custom elements or disclose hidden attributes",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-cdp"
+        },
+        {
           "check": "accessibility scan reports unlabelled input and missing alt",
           "kind": "system-extra",
           "group": "browser-real",

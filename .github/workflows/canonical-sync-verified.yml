@@ -7,6 +7,7 @@ on:
       - '.github/workflows/canonical-sync-verified.yml'
       - 'Dipendenze/Sorgenti/apps/chrome/**'
       - 'Dipendenze/Sorgenti/tools/qa-chrome-scenarios.json'
+      - 'Dipendenze/Sorgenti/tools/qa-full-system-rules.json'
       - 'Dipendenze/Sorgenti/tools/qa_chrome_extended.py'
       - 'Dipendenze/Sorgenti/apps/wordpress/**'
       - 'Dipendenze/Sorgenti/integrations/chatgpt/**'

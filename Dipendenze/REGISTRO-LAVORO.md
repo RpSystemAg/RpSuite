@@ -346,3 +346,8 @@
 ### 2026-12-15 — Canonical qualification: exact scenario registry
 
 - Run 49529928182 / job 152493194583, source a51661f81899e59fb2c89e83e28c3e3beb43142d: both real resident gateway configurations passed 14/14; Chromium CDP passed 59/59 including structural DOM no-clone/no-sensitive-attribute regression. Qualification stopped only on the exact reviewed scenario catalog mismatch; observed CDP set differs by one explicitly named passing regression, no missing or duplicate cases. Other scenario groups passed, including crawl restart. Register the regression without weakening the exact-set validator. Include test, scenario-catalog and harness changes in canonical qualification triggers. Requalification and downstream canonical delivery still required; no deploy or actual ChatGPT acceptance claimed.
+
+
+### 2026-12-15 — Canonical qualification: reviewed proof registry
+
+- Run 49532006468 / job 152498477943, source 7643b26fcb26af2f39854685afea6a58105d4f9b: source checks stopped on qa-self. The reviewed full-system proof registry retained 58 CDP scenarios while the scenario catalog correctly declared 59. Register the previously observed passing read-only DOM test using the same independent real-isolated-mv3-cdp oracle; require exact ordered parity for all 10 fixture modes. No existing proof removed, no acceptance threshold changed. Trigger canonical qualification also on proof registry changes. Fresh real qualification and canonical distribution verification still required.
