@@ -2,6 +2,12 @@
 if(!defined('ABSPATH')&&!defined('PRSTUDIO_UC_TESTING')){exit;}
 /** Canonical public outcome. Unknown effects stay unknown; a transport success is not a commit. */
 final class PRSTUDIO_UC_Outcome {
+ public static function is_mcp_error(array $envelope): bool {
+  if (($envelope['status']??'')==='execution_result_unverified' && ($envelope['terminal']??null)===true
+      && ($envelope['verified']??null)===false && !empty($envelope['do_not_repeat_mutation'])
+      && !empty($envelope['readback_required_before_retry'])) return false;
+  return empty($envelope['ok']);
+ }
  public static function normalize(array $envelope): array {
   $nodes=array();$current=$envelope['result']??array();
   $detail=$envelope['error']['details']??null;for($j=0;$j<6&&is_array($detail);$j++){$nodes[]=$detail;$detail=$detail['details']??null;}
@@ -56,7 +62,12 @@ final class PRSTUDIO_UC_Outcome {
   if($status==='cancelled')$phase='cancelled';
   $envelope['phase']=$phase;$envelope['data']=$current;
   $envelope['trace']=array('correlation_id'=>(string)($envelope['correlation_id']??''),'operation'=>$envelope['resolved_operation'],'executor'=>$envelope['executor'],'job_id'=>$envelope['job_id'],'task_id'=>$envelope['task_id'],'phase'=>$phase);
-  if($status==='execution_result_unverified'&&!isset($envelope['next_action']))$envelope['next_action']=array('tool'=>'prstudio_command','arguments'=>array('mode'=>'execute','read_only'=>true,'correlation_id'=>(string)($envelope['correlation_id']??'')),'instruction'=>'Read the same target independently. Supply the exact supported read operation from the operation contract; this is a diagnostic instruction, not an executable write continuation. Do not repeat the mutation.','target'=>$envelope['target'],'prior_operation'=>$envelope['resolved_operation']);
+  if($status==='execution_result_unverified'){
+   $next=$envelope['next_action']??null;
+   if(!is_array($next)||empty($next['tool'])||!is_array($next['arguments']??null)
+      ||($next['tool']==='prstudio_command'&&empty($next['arguments']['operation'])&&empty($next['arguments']['intent'])))unset($envelope['next_action']);
+   $envelope['verification']['instruction']='Read the same target independently using its supported read operation. Do not repeat the mutation.';
+  }
   return $envelope;
  }
 }

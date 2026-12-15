@@ -1170,7 +1170,45 @@ function rpsg_local_tool_list_fallback($cursor): array {
     return $result;
 }
 
+function rpsg_job_wire_payload(array $payload): array {
+    if (($payload['schema_version'] ?? '') !== 'rpsuite.public-outcome.v1'
+        || !array_key_exists('site_calls', $payload) || !array_key_exists('effect_id', $payload)) return $payload;
+    $upstream = is_array($payload['result'] ?? null) ? $payload['result'] : [];
+    $payload['provider'] = is_string($upstream['provider'] ?? null) ? $upstream['provider'] : '';
+    $payload['result'] = $upstream ?: ['available'=>false];
+    if (!isset($payload['next_action'])) unset($payload['next_action']);
+    $uncertain = ($payload['status'] ?? '') === 'execution_result_unverified';
+    if ($uncertain) {
+        $payload['ok'] = false;
+        $payload['verified'] = false;
+        $payload['verification']['status'] = 'unverified';
+        $payload['verification']['verified'] = false;
+        $payload['do_not_repeat_mutation'] = true;
+        $payload['readback_required_before_retry'] = true;
+        $payload['effect']['committed'] = ($payload['effect']['committed'] ?? null) === false ? false : null;
+        $payload['phase'] = ($payload['effect']['executed'] ?? null) === true ? 'executed' : 'dispatched';
+        $payload['trace']['phase'] = $payload['phase'];
+    }
+    $raw = $payload['error'] ?? null;
+    if (is_array($raw) && $raw || $uncertain) {
+        $raw = is_array($raw) ? $raw : [];
+        $details = (array)($raw['details'] ?? []);
+        $details += array_diff_key($raw, array_flip(['code','class','message','retryable','details']));
+        $payload['error'] = [
+            'code'=>(string)($raw['code'] ?? $raw['class'] ?? ($uncertain ? 'execution_result_unverified' : 'gateway_job_error')),
+            'message'=>(string)($raw['message'] ?? ($uncertain ? 'Execution or effect is not independently verified. Read back the original operation; do not repeat it.' : 'Gateway job reported an error.')),
+            'retryable'=>!$uncertain && ($raw['retryable'] ?? false) === true,
+            'details'=>(object)$details,
+        ];
+    } elseif ($raw === null || $raw === []) unset($payload['error']);
+    return $payload;
+}
 function rpsg_tool_result(array $payload, bool $error = false): array {
+    $payload = rpsg_job_wire_payload($payload);
+    // Verification uncertainty is an application outcome, not a malformed tool call.
+    if (($payload['status'] ?? '') === 'execution_result_unverified'
+        && ($payload['terminal'] ?? null) === true && ($payload['verified'] ?? null) === false
+        && !empty($payload['do_not_repeat_mutation']) && !empty($payload['readback_required_before_retry'])) $error = false;
     $text = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
     return ['content' => [['type' => 'text', 'text' => is_string($text) ? $text : '{}']], 'structuredContent' => $payload, 'isError' => $error];
 }

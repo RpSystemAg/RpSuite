@@ -735,6 +735,30 @@
             "retryable",
             "details"
           ]
+        },
+        "not_before": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "deduplicated": {
+          "type": "boolean"
+        },
+        "site_calls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "effect_id": {
+          "type": "string"
+        },
+        "work_id": {
+          "type": "string"
+        },
+        "image_delivery": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "compatibility_tool": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -982,6 +1006,30 @@
             "retryable",
             "details"
           ]
+        },
+        "not_before": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "deduplicated": {
+          "type": "boolean"
+        },
+        "site_calls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "effect_id": {
+          "type": "string"
+        },
+        "work_id": {
+          "type": "string"
+        },
+        "image_delivery": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "compatibility_tool": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -1240,6 +1288,30 @@
             "retryable",
             "details"
           ]
+        },
+        "not_before": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "deduplicated": {
+          "type": "boolean"
+        },
+        "site_calls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "effect_id": {
+          "type": "string"
+        },
+        "work_id": {
+          "type": "string"
+        },
+        "image_delivery": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "compatibility_tool": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -1540,6 +1612,30 @@
             "retryable",
             "details"
           ]
+        },
+        "not_before": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "deduplicated": {
+          "type": "boolean"
+        },
+        "site_calls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "effect_id": {
+          "type": "string"
+        },
+        "work_id": {
+          "type": "string"
+        },
+        "image_delivery": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "compatibility_tool": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -1812,6 +1908,30 @@
             "retryable",
             "details"
           ]
+        },
+        "not_before": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "deduplicated": {
+          "type": "boolean"
+        },
+        "site_calls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "effect_id": {
+          "type": "string"
+        },
+        "work_id": {
+          "type": "string"
+        },
+        "image_delivery": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "compatibility_tool": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -2059,6 +2179,30 @@
             "retryable",
             "details"
           ]
+        },
+        "not_before": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "deduplicated": {
+          "type": "boolean"
+        },
+        "site_calls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "effect_id": {
+          "type": "string"
+        },
+        "work_id": {
+          "type": "string"
+        },
+        "image_delivery": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "compatibility_tool": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -2383,6 +2527,30 @@
             "retryable",
             "details"
           ]
+        },
+        "not_before": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "deduplicated": {
+          "type": "boolean"
+        },
+        "site_calls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "effect_id": {
+          "type": "string"
+        },
+        "work_id": {
+          "type": "string"
+        },
+        "image_delivery": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "compatibility_tool": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -2628,6 +2796,30 @@
             "retryable",
             "details"
           ]
+        },
+        "not_before": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "deduplicated": {
+          "type": "boolean"
+        },
+        "site_calls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "effect_id": {
+          "type": "string"
+        },
+        "work_id": {
+          "type": "string"
+        },
+        "image_delivery": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "compatibility_tool": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -2880,6 +3072,30 @@
             "retryable",
             "details"
           ]
+        },
+        "not_before": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "deduplicated": {
+          "type": "boolean"
+        },
+        "site_calls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "effect_id": {
+          "type": "string"
+        },
+        "work_id": {
+          "type": "string"
+        },
+        "image_delivery": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "compatibility_tool": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,

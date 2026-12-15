@@ -1228,7 +1228,7 @@ final class PRSTUDIO_UC_MCP_V5 {
         $content = array( array( 'type'=>'text', 'text'=>false === $text ? '{"ok":true,"status":"completed","result":{}}' : $text ) );
         if ($image) $content[]=array('type'=>'image','data'=>base64_encode($image['raw']),'mimeType'=>$image['mime_type']);
         if('2025-03-26'!==self::$response_protocol)foreach($links as $link)$content[]=$link;
-        return array( 'content'=>$content, 'structuredContent'=>$structured, 'isError'=>empty($structured['ok']) );
+        return array( 'content'=>$content, 'structuredContent'=>$structured, 'isError'=>PRSTUDIO_UC_Outcome::is_mcp_error($structured) );
     }
     /**
      * Last-resort result for exceptions raised after dispatch, including

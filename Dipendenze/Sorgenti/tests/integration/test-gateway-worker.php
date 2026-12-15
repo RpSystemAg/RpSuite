@@ -83,9 +83,26 @@ expect_gateway(rpsg_worker_outcome($transportError, false) === 'failed' && !rpsg
 foreach (['failed','dead_letter','execution_result_unverified'] as $status) {
     $job = array_replace($seed, ['status'=>$status]);
     $wire = rpsg_job_tool_result($job, rpsg_job_view($job));
-    expect_gateway($wire['isError'] === true && $wire['structuredContent']['status'] === $status,
-        "job polling preserves the original MCP error for $status");
+    expect_gateway($wire['isError'] === ($status !== 'execution_result_unverified') && $wire['structuredContent']['status'] === $status,
+        "job polling preserves the operational status and correct MCP error flag for $status");
 }
+$known = array_replace($seed,['status'=>'execution_result_unverified','site_calls'=>1,'result'=>[
+    'provider'=>'fixture','data'=>['sha256'=>str_repeat('a',64)],'verified'=>false,
+    'effect'=>['requested'=>'mutation','executed'=>true,'mutated'=>true,'committed'=>null,'simulation'=>false],
+    'verification'=>['status'=>'unverified','verified'=>false,'evidence'=>['readback_required'=>true]],
+]]);
+$wire = rpsg_job_tool_result($known,rpsg_job_view($known));
+$p = $wire['structuredContent'];
+expect_gateway(!$wire['isError'] && !$p['ok'] && !$p['verified'] && $p['terminal']
+    && $p['effect']['executed'] === true && $p['effect']['mutated'] === true && $p['effect']['committed'] === null
+    && $p['do_not_repeat_mutation'] && $p['readback_required_before_retry']
+    && $p['data']['sha256'] === str_repeat('a',64) && !$p['error']['retryable'],
+    'executed but unverified write remains readable without certifying or retrying');
+$schema = json_decode(file_get_contents($argv[1].'/standalone-gateway/public-tools.json'),true)['prstudio_job']['outputSchema'];
+expect_gateway(!array_diff(array_keys($p),array_keys($schema['properties']))
+    && !array_diff($schema['required'],array_keys($p)) && $p['provider']==='fixture'
+    && is_array($p['result']) && is_object($p['error']['details']) && !isset($p['next_action']),
+    'gateway receipt conforms to the advertised top-level contract');
 $readback = ['result'=>['readback_only'=>true,'has_more'=>true,'encoding'=>'json_utf8',
     'result_ref'=>'rb_'.str_repeat('c',32),'offset'=>0,'next_offset'=>4,'total_bytes'=>10,'json_page'=>'{"a"']];
 $firstPage = rpsg_job_view(array_replace($seed,['status'=>'execution_result_unverified','result'=>$readback]));
@@ -301,7 +318,7 @@ foreach ([false, true] as $write) {
 }
 foreach (['failed', 'dead_letter', 'execution_result_unverified'] as $status) {
     $task = rpsg_task_result_from_job(['status'=>$status, 'error'=>['code'=>'operation_error']], true);
-    expect_gateway($task['status'] === 'completed' && $task['result']['isError'] === true
+    expect_gateway($task['status'] === 'completed' && $task['result']['isError'] === ($status !== 'execution_result_unverified')
         && $task['result']['structuredContent']['status'] === $status, 'MCP task preserves the operational error for '.$status);
 }
 $rpcError = ['code'=>-32603, 'message'=>'Internal error'];

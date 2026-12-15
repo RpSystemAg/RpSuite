@@ -10010,8 +10010,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-mcp-v5.php",
-      "bytes": 421856,
-      "sha256": "83ee6a3b93aea15a7af4adb68cca50745e62cd588c4b2e4febe666066ec1c0ea"
+      "bytes": 421878,
+      "sha256": "f1d6301d40f6476d638a3abcbe27841529414c045b408bc50d3283321324642e"
     },
     {
       "path": "includes/class-prstudio-uc-memory.php",
@@ -10070,8 +10070,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-outcome.php",
-      "bytes": 5995,
-      "sha256": "6b02a5d5b6a73c791662deeca8375981e7a24225619dd64dc47e55117e2d2fbb"
+      "bytes": 6293,
+      "sha256": "d0d947c2ffda498d2e2e567d7ada97c65471a62816c7cda9916ff8ce87a5adc9"
     },
     {
       "path": "includes/class-prstudio-uc-performance-budget.php",
@@ -10975,8 +10975,8 @@
     },
     {
       "path": "standalone-gateway/index.php",
-      "bytes": 159699,
-      "sha256": "4ef5f97fa8bc36677eecd94ed22f0a3a588e38cfc9706f48fef3109c802a1ec0"
+      "bytes": 162267,
+      "sha256": "e6a8a8efef0580de886e146e59c28b1b68d6c9c3dab33f56eeae48a17a0c6bda"
     },
     {
       "path": "standalone-gateway/mcp-http.php",
@@ -10990,8 +10990,8 @@
     },
     {
       "path": "standalone-gateway/public-tools.json",
-      "bytes": 83224,
-      "sha256": "e21f2d35bb33dc919eeec678f88d51958b660c302716683501b6ab5b7c5656d0"
+      "bytes": 88048,
+      "sha256": "5d29eae499ef08a6588da0b3f78e3ca89f61b9945e7b196581e8464bccc1598e"
     },
     {
       "path": "standalone-gateway/resident-browser-broker.php",
@@ -11028,7 +11028,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "fda606592c2efe4d0eb7417c3ac4cce8b20bdba1c959bb48618cf8306cf667e2",
+  "tree_digest": "671f8c10ffc33b41f32971efb18059b15b72e91dfc77af95ceb837d927e54416",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.66",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

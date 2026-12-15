@@ -71,7 +71,7 @@ foreach (['execution_result_unverified', 'EXECUTION_RESULT_UNVERIFIED'] as $stat
     $public = PRSTUDIO_UC_Outcome::normalize(array_replace($turn, [
         'result'=>array_replace($turn, ['verified'=>true, 'committed'=>true]),
     ]));
-    if (($public['effect']['committed'] ?? null) === true || ($public['verified'] ?? null) !== false) {
+    if (($public['effect']['committed'] ?? null) === true || ($public['verified'] ?? null) !== false || PRSTUDIO_UC_Outcome::is_mcp_error($public) || isset($public['next_action'])) {
         throw new RuntimeException('Unverified terminal task was published as a commit');
     }
 }
