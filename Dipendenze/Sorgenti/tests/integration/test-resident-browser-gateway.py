@@ -214,10 +214,53 @@ def run_test(php, browser, directory, wordpress_offline, gateway=GATEWAY, extens
                 verify(not device_online() and request(original, headers=device_auth)[0] == 200 and device_online(),
                        "authenticated original task read refreshes presence")
                 age_presence()
-                verify(request(original + "/complete", lease | {"result": {"ok": True, "tabs": []}}, device_auth)[0] == 200 and device_online(),
+                # The wire limit must admit the broker's bounded receipts.
+                # Use inert synthetic content; no browser action is simulated
+                # as an independently verified page effect.
+                receipt = {"ok": True, "tabs": [], "fixture": "x" * (300 * 1024)}
+                oversized = {"ok": True, "fixture": "x" * (513 * 1024)}
+                verify(request(original + "/complete", lease | {"result": oversized}, device_auth)[0] == 413,
+                       "semantic receipt limit rejects oversized payload")
+                verify(request(original, headers=device_auth)[2]["status"] == "running",
+                       "oversized receipt does not terminalize the original job")
+                verify(request(original + "/checkpoint", lease | {"step_index": 0, "result": receipt}, device_auth)[0] == 200,
+                       "checkpoint accepts a bounded receipt above 256 KiB")
+                verify(request(original + "/complete", lease | {"result": receipt}, device_auth)[0] == 200 and device_online(),
                        "browser submits its terminal result to the resident gateway")
+                replay = request(original + "/complete", lease | {"result": receipt}, device_auth)
+                verify(replay[0] == 200 and replay[2].get("idempotent_replay") is True,
+                       "duplicate large terminal receipt is acknowledged without a second execution")
                 result = call(owner, "prstudio_job", {"job_id": job["job_id"]})[1]["structuredContent"]
                 verify(result["terminal"] and result["status"] == "completed", "RpConnector reads the original job result")
+                verify(result["result"] == receipt, "MCP reads the exact bounded terminal payload")
+
+                # Exercise expiration without a long real-time delay: only
+                # age the lease in this disposable, single-client fixture.
+                for started in (False, True):
+                    pending = call(owner, "prstudio_command", before)[1]["structuredContent"]
+                    assignment = request(endpoint + "?browser=/tasks/next", headers=device_auth)[2]["task"]
+                    verify(assignment["task_uuid"] == pending["task_id"], "expiration fixture claims original task")
+                    task_url = endpoint + "?browser=/tasks/" + assignment["task_uuid"]
+                    token = {"lease_token": assignment["lease_token"]}
+                    if started:
+                        verify(request(task_url + "/running", token, device_auth)[0] == 200, "expiration fixture starts task")
+                    stored = ledger_path.read_bytes()
+                    state = json.loads(stored[len(prefix):])
+                    state["tasks"][assignment["task_uuid"]]["lease_expiry"] = int(time.time()) - 1
+                    staged = ledger_path.with_suffix(".fixture")
+                    staged.write_bytes(prefix + json.dumps(state, separators=(",", ":")).encode())
+                    staged.chmod(0o600)
+                    os.replace(staged, ledger_path)
+                    expired = call(owner, "prstudio_job", {"job_id": pending["job_id"]})[1]["structuredContent"]
+                    expected = "browser_lease_lost" if started else "browser_lease_expired_before_dispatch"
+                    verify(expired["status"] == "expired" and expired["error"]["code"] == expected
+                           and expired["error"]["executed"] is (None if started else False)
+                           and expired["error"]["mutated"] is (None if started else False),
+                           "expired running lease preserves uncertainty" if started else "expired assignment proves no dispatch")
+                    verify(request(task_url + "/running", token, device_auth)[0] == 409,
+                           "expired lease cannot authorize a new dispatch")
+                    verify(request(endpoint + "?browser=/tasks/next", headers=device_auth)[2]["task"] is None,
+                           "expired job is never silently replayed")
         finally:
             service.terminate()
             service.wait(timeout=10)

@@ -52,7 +52,13 @@ function rpsg_browser_device_request(array $state, string $route): never {
         if (preg_match('#^/tasks/([0-9a-f-]{36})(?:/(running|heartbeat|checkpoint|complete|fail|cancel))?$#D',$route,$match)) {
             $operation=$match[2]??'';
             if ($method==='GET' && $operation==='') rpsg_json($broker->deviceTask($key,$match[1]));
-            if ($method==='POST' && $operation!=='') rpsg_json($broker->deviceTransition($key,$match[1],$operation,rpsg_browser_body()));
+            if ($method==='POST' && $operation!=='') {
+                // Receipt payloads may be up to 512 KiB after canonical JSON
+                // encoding in the broker. Allow bounded wire/envelope overhead
+                // without relaxing the broker's semantic payload limit.
+                $limit = in_array($operation, ['checkpoint','complete','fail'], true) ? 1048576 : 262144;
+                rpsg_json($broker->deviceTransition($key,$match[1],$operation,rpsg_browser_body($limit)));
+            }
         }
         rpsg_fail('browser_route_missing','Unsupported browser device route.',404);
     } catch (RpsgResidentBrowserError $error) {

@@ -343,11 +343,16 @@ final class RpsgResidentBrowserBroker {
             $queued = $task['status'] === 'queued';
             $expiry = $queued ? $task['created'] + self::TASK_SECONDS : min($task['lease_expiry'], $task['created'] + self::TASK_SECONDS);
             if ($expiry > $now) continue;
+            // The extension must acknowledge running before executing any
+            // browser step. An expired assignment that never reached running
+            // is therefore distinct from an interrupted execution.
+            $notStarted = $queued || $task['status'] === 'leased';
+            $code = $queued ? 'browser_queue_expired' : ($notStarted ? 'browser_lease_expired_before_dispatch' : 'browser_lease_lost');
             $task['status'] = 'expired';
             $task['updated'] = $now;
             $task['error'] = [
-                'code' => $queued ? 'browser_queue_expired' : 'browser_lease_lost',
-                'retryable' => false, 'executed' => $queued ? false : null, 'mutated' => $queued ? false : null,
+                'code' => $code,
+                'retryable' => false, 'executed' => $notStarted ? false : null, 'mutated' => $notStarted ? false : null,
             ];
         }
         unset($task);
