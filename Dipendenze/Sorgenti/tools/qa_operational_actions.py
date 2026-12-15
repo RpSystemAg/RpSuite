@@ -96,7 +96,7 @@ def job_view(value):
             "image_blocks": value.get("_qa_image_blocks", [])}
 
 
-def collect_batch(identity, run, mode):
+def collect_batch(identity, run, mode, checkpoint=None):
     from playwright.sync_api import sync_playwright
     with tempfile.TemporaryDirectory(prefix="rpsuite-operations-") as temp, site() as (origin, hits):
         work = Path(temp)
@@ -275,6 +275,8 @@ def collect_batch(identity, run, mode):
                         except Exception as error:
                             raise QualificationError("sentinel setup: " + safe_error(error)) from None
                         for name in EXTRA_DEFINITIONS:
+                            if checkpoint is not None:
+                                checkpoint("case-start", mode, name)
                             nonce = secrets.token_hex(16)
                             try:
                                 page, tab = open_page(nonce)
@@ -428,11 +430,15 @@ def collect_batch(identity, run, mode):
                                 # Never rerun a possibly dispatched operation; continue only on
                                 # a new fixture with a fresh nonce and independent operation.
                                 errors[name] = safe_error(error)
+                            if checkpoint is not None:
+                                checkpoint("case-error" if name in errors else "case-returned", mode, name)
                     finally:
                         context.close()
                 service.terminate()
                 service.wait(timeout=10)
                 service = start(log)
+                if checkpoint is not None:
+                    checkpoint("restart-readback-start", mode)
                 for name, case in list(cases.items()):
                     try:
                         case["after_restart"] = job_view(call("prstudio_job",
@@ -442,6 +448,8 @@ def collect_batch(identity, run, mode):
                     except Exception as error:
                         errors[name] = safe_error(error)
                         del cases[name]
+                if checkpoint is not None:
+                    checkpoint("restart-readback-returned", mode)
                 return {"identity": identity, "run": run, "mode": mode, "origin": origin,
                         "cases": cases, "errors": errors, "browser_family": family,
                         "browser_engine": version["product"], "browser_user_agent": version["userAgent"],

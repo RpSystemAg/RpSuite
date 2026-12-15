@@ -10,6 +10,7 @@ import sqlite3
 import subprocess as sp
 import tempfile
 import sys
+import time
 
 # Script and imported collectors must share the same exception class.
 if __name__ == "__main__":
@@ -127,6 +128,21 @@ def read(path):
 def write(path, value):
     with path.open("xb") as f:
         f.write(encode(value) + b"\n")
+
+
+def write_checkpoint(path, value):
+    """Publish a complete diagnostic snapshot, never a certification receipt."""
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix='.' + path.name + '.', delete=False) as f:
+            temporary = Path(f.name)
+            f.write(encode(value) + b"\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def git(directory, *args):
@@ -653,10 +669,28 @@ def run_identity(engine):
 
 def measure(out, baseline, engine="chromium"):
     out.mkdir(parents=True, exist_ok=False)
+    run = run_identity(engine)
+    started = time.monotonic()
+    events = []
+
+    def checkpoint(stage, mode=None, operation=None):
+        event = {"stage": stage, "mode": mode, "operation": operation,
+                 "elapsed_ms": round((time.monotonic() - started) * 1000)}
+        events.append(event)
+        write_checkpoint(out / "diagnostic-progress.json", {
+            "schema": 1, "certification": False, "run": run, "events": events})
+        print("QA_PROGRESS " + json.dumps(event, sort_keys=True), flush=True)
+
+    def save_partial():
+        write_checkpoint(out / "diagnostic-observations.json", {
+            "schema": 1, "certification": False, "run": run,
+            "observations": observations})
+
+    checkpoint("inventory-start")
     details = frozen_catalog(baseline)
     frozen = {k: v["checks"] for k, v in details.items()}
     operations = inventory(ROOT)
-    run = run_identity(engine)
+    checkpoint("inventory-returned")
     identity, blocked, observations = None, None, {}
     try:
         identity = package_identity()
@@ -667,20 +701,28 @@ def measure(out, baseline, engine="chromium"):
         from qa_operational_actions import collect_batch
         for mode in MODES:
             observations[mode] = {}
+            checkpoint("open-click-start", mode)
             try:
                 observations[mode].update(collect(identity, run, mode))
             except Exception as error:
                 observations[mode]["open_error"] = safe_error(error)
+            save_partial()
+            checkpoint("open-click-returned", mode)
+            checkpoint("batch-start", mode)
             try:
-                observations[mode]["extra"] = collect_batch(identity, run, mode)
+                observations[mode]["extra"] = collect_batch(identity, run, mode, checkpoint=checkpoint)
             except Exception as error:
                 observations[mode]["extra"] = {"cases": {}, "errors": {name: safe_error(error) for name in EXTRA_DEFINITIONS}}
+            save_partial()
+            checkpoint("batch-returned", mode)
+    checkpoint("summarize-start")
     report, ledger = summarize(operations, frozen, observations, identity, run, blocked, details)
     write(out / "frozen.json", frozen)
     write(out / "frozen-catalog.json", details)
     write(out / "observations.json", observations)
     write(out / "ledger.json", ledger)
     write(out / "report.json", report)
+    checkpoint("report-written")
     print(json.dumps({k: report[k] for k in ("current", "frozen", "gate", "blocked_reason",
                                                "evidence_errors", "actual_chatgpt_acceptance")},
                      ensure_ascii=True), flush=True)

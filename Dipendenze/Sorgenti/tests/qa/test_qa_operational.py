@@ -153,6 +153,23 @@ class OperationalVerifierTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             png_samples(raw,[(2,0)])
 
+    def test_atomic_diagnostic_checkpoint_preserves_last_good_snapshot(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'diagnostic-progress.json'
+            first = {'certification': False, 'events': [{'stage': 'case-start'}]}
+            q.write_checkpoint(path, first)
+            original = path.read_bytes()
+            with patch.object(q.os, 'replace', side_effect=OSError('interrupted')):
+                with self.assertRaises(OSError):
+                    q.write_checkpoint(path, {'certification': False, 'events': []})
+            self.assertEqual(path.read_bytes(), original)
+            self.assertEqual(list(Path(directory).iterdir()), [path])
+            second = {'certification': False, 'events': [{'stage': 'case-returned'}]}
+            q.write_checkpoint(path, second)
+            self.assertEqual(q.read(path), second)
+            self.assertEqual(list(Path(directory).iterdir()), [path])
+
     def test_frozen_digest_fail_closed(self):
         with self.assertRaises(ValueError):
             q.validate_frozen(self.frozen)
