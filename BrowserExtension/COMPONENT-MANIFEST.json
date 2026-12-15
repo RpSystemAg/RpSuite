@@ -1630,8 +1630,8 @@
     },
     {
       "path": "lib/browser-failure-taxonomy.js",
-      "bytes": 7929,
-      "sha256": "29c5ccd0b3e42f037a826f28ce7dd18effeedbc03acedab081aa6010722fa8b9"
+      "bytes": 8244,
+      "sha256": "e9459aceb036e44451743558a10ec2131ca6b343800b26746966f1818605aa33"
     },
     {
       "path": "lib/browser-neutrality.js",
@@ -1955,8 +1955,8 @@
     },
     {
       "path": "service-worker.js",
-      "bytes": 789862,
-      "sha256": "f089888b885928cdb64c449c1ef0661ef6bee4ea0cd877c6a5a5f32cde90fdf3"
+      "bytes": 802610,
+      "sha256": "8a9e1a8a8d05d45de82f2d268dbdd3509f1a7582172fd8339f9d85f442b633b1"
     },
     {
       "path": "sidepanel.css",
@@ -1983,7 +1983,7 @@
   "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "fa776674996b37115d81a6f5e9626ce6f2bb6b2be5c48a1255ddf9b67770c276",
+  "tree_digest": "9f393453d54ef6c6eca39c8ce584aae52113bee3fd9f3e3478da57e84b1d2588",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.31",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

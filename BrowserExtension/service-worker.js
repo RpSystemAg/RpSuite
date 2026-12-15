@@ -730,7 +730,17 @@ chrome.windows.onRemoved.addListener(async (windowId) => {
   }
 });
 
-chrome.windows.onCreated.addListener(() => { startRuntime("browser_window_opened").catch(logError); });
+chrome.windows.onCreated.addListener(window => {
+  if (window.incognito) {
+    void guestContext().then(async guest => {
+      if (guest && guest.windowId !== window.id) {
+        revokedGuestWindow = guest.windowId;
+        await chrome.storage.session.set({ [GUEST_CONTEXT_KEY]: { ...guest, conflicted: true } });
+      }
+    }).catch(logError);
+  }
+  startRuntime("browser_window_opened").catch(logError);
+});
 
 chrome.windows.onFocusChanged.addListener(async (windowId) => {
   if (windowId === chrome.windows.WINDOW_ID_NONE) return;
@@ -2865,7 +2875,43 @@ function assertResidentExecutionEngine(state = {}, step = {}) {
   }
 }
 
+// Internal continuation marker; never accepted from task arguments or page data.
+const CRAWL_SLICE = Symbol("durable-crawl-slice");
+async function executeLeaseBoundCrawlStep(state, step) {
+  const generation = taskExecutionGeneration;
+  const controller = taskAbortController;
+  const context = { sliced: true, resumedPages: null };
+  // Each slice must settle at a cleaned, durably persisted batch boundary.
+  // The number of slices is bounded by the maximum page inventory (1500).
+  for (let slice = 0; slice < 1500; slice++) {
+    throwIfTaskAborted(generation);
+    const result = await promiseWithTimeout(
+      executeStep(state, step, context), 120_000,
+      () => codedError("CRAWL_SLICE_TIMEOUT", "Crawler batch exceeded its bounded deadline; do not replay uncertain navigation.", { do_not_repeat_mutation: true }),
+      () => controller?.abort("crawl_slice_timeout"));
+    throwIfTaskAborted(generation);
+    if (!result?.[CRAWL_SLICE]) return verifyStepResult(state, step, result);
+    const boundary = await readCrawlBoundary(state);
+    if (!boundary || boundary.pages.length !== result.completedPages)
+      throw codedError("crawl_checkpoint_unavailable", "The completed crawl batch cannot be resumed safely.");
+    const task = await api(`/tasks/${state.taskId}`, { method: "GET", timeoutMs: 10_000 });
+    if (task?.task_uuid !== state.taskId || task.lease_token !== state.leaseToken ||
+        Number(task.step_index) !== Number(state.stepIndex) ||
+        String(task.job_uuid || "") !== String(state.jobUuid || "") ||
+        !["leased", "running"].includes(task.status) || !await confirmCrawlResumeLease(state, task))
+      throw codedError("LEASE_LOST", "The original crawl lease no longer authorizes continuation.");
+    throwIfTaskAborted(generation);
+    state.crawlResumeAttempt = boundary.attempt;
+    await markInFlightProgress(state, { completedPages: boundary.pages.length, pendingPages: boundary.queue.length, slice: slice + 1 });
+  }
+  throw codedError("crawl_slice_limit", "The bounded crawl continuation limit was reached.");
+}
+
 async function executeStepWithRetry(state, step) {
+  if (step.type === "contract_action" && step.action === "playwright_link_crawl" &&
+      state?.leaseToken && state.inFlight?.attemptId) {
+    return executeLeaseBoundCrawlStep(state, step);
+  }
   // Deterministic engine rule: mutations are single-dispatch. Only read/wait
   // operations may repeat the *same* CDP observation. No retry may substitute
   // an executor, locator strategy or target.
@@ -3075,7 +3121,8 @@ async function verifyStepResult(state, step, result) {
   }
   const tabId = result?.tabId || step.tabId || state.tabId || null;
   if (tabId && step.type !== "close_tab" && !String(step.type).startsWith("profile_")) {
-    await assertTargetBinding(tabId, step, state, { allowNavigationTransition: false });
+    await assertTargetBinding(tabId, step, state, { allowNavigationTransition: false,
+      guestContextId: step.type === "open_tab" && state.arguments?._rp_guest === true ? result.context_id : null });
     const tab = await chrome.tabs.get(tabId);
     if (step.expectedFinalUrl) assertNavigationDestination(tab, step.url, exactNavigationDestination(step.expectedFinalUrl));
     const url = String(tab.url || result?.url || "");
@@ -3995,7 +4042,7 @@ async function releaseVisualSessionLease(taskId = "") {
   return true;
 }
 
-async function executeStep(state, step) {
+async function executeStep(state, step, internal = null) {
   const guardArgs = state?.arguments || {};
   if (guardArgs.dry_run === true || ["inspect", "probe"].includes(String(guardArgs.mode || "").toLowerCase()) || step.dry_run === true) return { tabId: Number(step.tabId || state?.tabId || 0), status: "preflight", simulation: true, executed: false, mutated: false, verified: false, plan: { type: step.type, tabId: Number(step.tabId || state?.tabId || 0) } };
   const safeReads = new Set(["agent_status", "list_tabs", "wait_load", "wait_url", "wait_selector", "extract_text", "dom_snapshot", "page_snapshot", "computed_styles", "accessibility_snapshot", "screenshot", "screenshot_element", "network_report", "console_report", "page_errors", "headers", "accessibility_scan", "verify_url", "observation_bundle", "find_elements"]);
@@ -4027,6 +4074,7 @@ async function executeStep(state, step) {
         laneId: String(state?.arguments?._prstudio_lane_id || ""),
         expectedOrigin: step.expectedOrigin || "",
         expectedFinalUrl: step.expectedFinalUrl || "",
+        guest: state.arguments?._rp_guest === true,
         waitUntil: step.waitUntil || "interactive",
         timeoutMs: Number(step.timeoutMs || 45000),
         navigationDeadlineAt: step.navigationDeadlineAt,
@@ -4581,7 +4629,7 @@ async function executeStep(state, step) {
     case "search_console":
       return executeSearchConsoleStep(state, step);
     case "contract_action":
-      return executeKnownContractAction(state, step);
+      return executeKnownContractAction(state, step, internal);
     case "wait":
       await sleep(Number(step.ms || 1000));
       return { waitedMs: Number(step.ms || 1000) };
@@ -6868,8 +6916,10 @@ async function recoverDedicatedAgentWindow() {
   const sentinelUrl = chrome.runtime.getURL("agent.html");
   let sentinel = (existing.tabs || []).find((tab) => Number(tab?.id || 0) === sentinelTabId) || null;
   if (!sentinel) sentinel = (existing.tabs || []).find((tab) => String(tab?.url || "").startsWith(sentinelUrl)) || null;
-  if (!sentinel?.id) {
-    sentinel = await chrome.tabs.create({ windowId: Number(existing.id), url: sentinelUrl, active: false });
+  // A reused Chrome window ID alone is not evidence of agent ownership.
+  if (!sentinel?.id || String(sentinel.url || "") !== sentinelUrl || existing.incognito === true) {
+    await chrome.storage.local.remove(STORAGE_KEYS.AGENT_WINDOW);
+    return null;
   }
   const record = {
     windowId: Number(existing.id),
@@ -6922,6 +6972,87 @@ async function ensureAgentWindow() {
   const recovered = await getAgentWindowState();
   if (recovered?.windowId) return Number(recovered.windowId);
   return Number((await createDedicatedAgentWindow()).windowId);
+}
+
+const GUEST_CONTEXT_KEY = "prstudioPrivateGuestContext";
+let guestCreation = false;
+let revokedGuestWindow = null;
+
+async function guestContext() {
+  return (await chrome.storage.session.get(GUEST_CONTEXT_KEY))[GUEST_CONTEXT_KEY] || null;
+}
+
+async function guestWindow(record, { requireExclusive = true } = {}) {
+  if (!record) return null;
+  const live = await chrome.windows.get(record.windowId, { populate: true }).catch(() => null);
+  const sentinel = live?.tabs?.find(tab => tab.id === record.sentinelTabId);
+  if (!live?.incognito || !sentinel || sentinel.url !== record.sentinelUrl || sentinel.pendingUrl) return null;
+  if (!requireExclusive) return live;
+  const privateTabs = (await chrome.tabs.query({})).filter(tab => tab.incognito);
+  if (record.conflicted || revokedGuestWindow === record.windowId
+      || privateTabs.some(tab => tab.windowId !== record.windowId)
+      || live.tabs.some(tab => tab.id !== record.sentinelTabId && tab.id !== record.tabId)) return null;
+  return live;
+}
+
+async function createGuestWindow(state) {
+  const laneId = state.arguments?._prstudio_lane_id;
+  const issuer = state.remoteIssuer;
+  if (!laneId || !issuer) throw codedError("GUEST_CONTEXT_SCOPE_REQUIRED", "Use an authenticated RpConnector browser job.");
+  if (guestCreation) throw codedError("GUEST_CONTEXT_BUSY", "A guest session is being opened.");
+  guestCreation = true;
+  try {
+    if (!await chrome.extension.isAllowedIncognitoAccess()) {
+      throw codedError("GUEST_INCOGNITO_PERMISSION_REQUIRED", "Enable the browser's private-window permission for RpSuite Browser Bridge.");
+    }
+    const recorded = await guestContext();
+    if ((recorded && await guestWindow(recorded, { requireExclusive: false }))
+        || (await chrome.tabs.query({})).some(tab => tab.incognito)) {
+      throw codedError("GUEST_CONTEXT_BUSY", "An existing private window already uses this browser's private storage.");
+    }
+    const id = "guest-" + crypto.randomUUID();
+    const sentinelUrl = "about:blank#" + id;
+    const created = await chrome.windows.create({ url: sentinelUrl, incognito: true, type: "normal", focused: false });
+    const [sentinel] = created?.id ? await chrome.tabs.query({ windowId: created.id }) : [];
+    if (!created?.incognito || !sentinel || ![sentinel.url, sentinel.pendingUrl].includes(sentinelUrl)) {
+      throw codedError("GUEST_CONTEXT_UNVERIFIED", "Chromium did not return the expected private window and sentinel.");
+    }
+    const record = { id, issuer, laneId, windowId: created.id, sentinelTabId: sentinel.id, sentinelUrl };
+    const deadline = Date.now() + 2000;
+    while (!await guestWindow(record)) {
+      if (Date.now() >= deadline) {
+        throw codedError("GUEST_CONTEXT_UNVERIFIED", "The private window or its sentinel never became exclusive and ready.");
+      }
+      await abortableSleep(50, taskAbortController?.signal);
+    }
+    await chrome.storage.session.set({ [GUEST_CONTEXT_KEY]: record });
+    return record;
+  } finally {
+    guestCreation = false;
+  }
+}
+
+async function requireGuestContext(state, id, options = {}) {
+  const record = await guestContext();
+  if (!record || record.id !== id || record.issuer !== state.remoteIssuer
+      || record.laneId !== state.arguments?._prstudio_lane_id) {
+    throw codedError("GUEST_CONTEXT_NOT_OWNED", "Use the guest context returned to this device and work lane.");
+  }
+  const window = await guestWindow(record, options);
+  if (!window) throw codedError("GUEST_CONTEXT_UNVERIFIED", "Guest window ownership or private storage exclusivity could not be verified.");
+  return { record, window };
+}
+
+async function closeGuestContext(state, id) {
+  const { record, window } = await requireGuestContext(state, id, { requireExclusive: false });
+  const registry = await getTabRegistry();
+  if (window.tabs.some(tab => tab.id !== record.sentinelTabId && registry[String(tab.id)]?.guestContextId !== id)) {
+    throw codedError("GUEST_CONTEXT_FOREIGN_TAB", "The guest window contains an unowned tab. Close that tab explicitly in the browser.");
+  }
+  await chrome.windows.remove(window.id);
+  await chrome.storage.session.remove(GUEST_CONTEXT_KEY);
+  const stillOpen = await chrome.tabs.get(record.sentinelTabId).catch(() => null);
+  return { context_id: id, closed: !stillOpen, verified: !stillOpen, executed: true };
 }
 
 const tabRegistrySnapshots = new WeakMap();
@@ -6984,6 +7115,7 @@ async function registerOwnedTab(tabId, meta = {}) {
     provisional: !/^https?:/i.test(committedUrl),
     title: meta.title || tab.title || "",
     owner: "prstudio-agent",
+    guestContextId: meta.guestContextId || null,
     ownershipNonce: registry[String(id)]?.ownershipNonce || crypto.randomUUID(),
     createdAt: registry[String(id)]?.createdAt || Date.now(),
     updatedAt: Date.now(),
@@ -7028,7 +7160,8 @@ async function fileTabIntoAgentGroup(tabId, windowId) {
 async function createOwnedAgentTab(state, urlInput, meta = {}) {
   const url = validateNavigationUrl(urlInput);
   const finalUrl = exactNavigationDestination(meta.expectedFinalUrl);
-  const windowId = await ensureAgentWindow();
+  const guest = meta.guest === true ? await createGuestWindow(state) : null;
+  const windowId = guest ? guest.windowId : await ensureAgentWindow();
   assertNavigationBudget(meta.navigationDeadlineAt, null, "agent_window");
   const previousStateTabId = Number(state?.tabId || 0) || null;
   // Claim ownership before target navigation starts, but do not change the
@@ -7036,15 +7169,22 @@ async function createOwnedAgentTab(state, urlInput, meta = {}) {
   // failed provisional open must never poison state.tabId or erase the prior
   // working tab (the exact failure pattern that made later navigations look
   // broken after one failed browser_open).
-  const tab = await chrome.tabs.create({ windowId, url: "about:blank", active: false });
-  const tabId = Number(tab?.id || 0);
-  if (!tabId) throw codedError("agent_tab_create_failed", "Chrome non ha restituito l'identificativo della nuova scheda agente.");
+  let tabId;
   const laneId = String(meta.laneId || state?.arguments?._prstudio_lane_id || "");
   const taskId = String(meta.taskId || state?.taskId || "");
   const expectedOrigin = finalUrl ? new URL(finalUrl).origin : String(meta.expectedOrigin || new URL(url).origin);
   try {
+    const tab = await chrome.tabs.create({ windowId, url: "about:blank", active: false });
+    tabId = Number(tab?.id || 0);
+    if (!tabId) throw codedError("agent_tab_create_failed", "Chrome non ha restituito l'identificativo della nuova scheda agente.");
     assertNavigationBudget(meta.navigationDeadlineAt, tabId, "tab_creation");
-    await registerOwnedTab(tabId, { windowId, taskId, laneId, expectedOrigin, url, provisionalClaim: true });
+    if (guest) {
+      const currentGuest = await guestContext();
+      if (currentGuest?.id !== guest.id) throw codedError("GUEST_CONTEXT_UNVERIFIED", "Guest identity changed while opening a tab.");
+      await chrome.storage.session.set({ [GUEST_CONTEXT_KEY]: { ...currentGuest, tabId } });
+      await requireGuestContext(state, guest.id);
+    }
+    await registerOwnedTab(tabId, { windowId, taskId, laneId, expectedOrigin, url, provisionalClaim: true, guestContextId: guest?.id });
 
     // Opening a tab does not require CDP. Eagerly attaching the debugger while
     // the tab is still about:blank made tab creation depend on a subsystem that
@@ -7071,6 +7211,9 @@ async function createOwnedAgentTab(state, urlInput, meta = {}) {
     }
     if (meta.requireMatchingUrl && (!committedHttp || !compareUrlEvidence(committedUrl, url).matched)) {
       throw codedError("remote_local_navigation_mismatch", "La scheda non ha raggiunto l'URL della diagnosi.");
+    }
+    if (guest && (!committedHttp || new URL(committedUrl).origin !== expectedOrigin)) {
+      throw codedError("GUEST_ORIGIN_MISMATCH", "The private tab did not commit to its authorized origin.");
     }
     const urlEvidence = finalUrl ? assertNavigationDestination(loaded, url, finalUrl) : null;
     const visualStrict = stateExecutionMode(state) === VISUAL_STRICT_MODE;
@@ -7099,14 +7242,18 @@ async function createOwnedAgentTab(state, urlInput, meta = {}) {
     // Commit current-tab affinity only after creation/navigation reached a
     // valid committed or explicitly provisional HTTP(S) ownership state.
     await bindTabAffinity(state, tabId, meta.reason || "owned_navigation");
-    void fileTabIntoAgentGroup(tabId, windowId);
+    if (!guest) void fileTabIntoAgentGroup(tabId, windowId);
     const visualLease = visualStrict ? await ensureVisualSessionLease(state, tabId) : null;
     return { tabId, windowId, url: resolvedUrl, title: String(loaded?.title || ""), domEvidence, readiness, provisional, created: true, reused: false, adoptedExternal: false, tabDisposition: "created_background_tab", background: true, ownedBeforeNavigation: true, laneId: laneId || null, agentWindow: "dedicated_agent_window", visualStrict, visualSession: visualSessionReceipt(visualLease),
-      ...(urlEvidence ? { navigationVerified: true, requestedUrl: url, redirected: resolvedUrl !== url, urlEvidence } : {}) };
+      ...(urlEvidence ? { navigationVerified: true, requestedUrl: url, redirected: resolvedUrl !== url, urlEvidence } : {}),
+      ...(guest ? { context_id: guest.id, session_isolated: true, shares_regular_site_storage: false, mode: "exclusive_private_window" } : {}) };
   } catch (error) {
-    await unregisterOwnedTab(tabId).catch(() => {});
-    await clearTabAffinityForTab(tabId).catch(() => {});
-    await chrome.tabs.remove(tabId).catch(() => {});
+    if (tabId) {
+      await unregisterOwnedTab(tabId).catch(() => {});
+      await clearTabAffinityForTab(tabId).catch(() => {});
+      await chrome.tabs.remove(tabId).catch(() => {});
+    }
+    if (guest) await closeGuestContext(state, guest.id).catch(() => {});
     if (state && Number(state.tabId || 0) === tabId) state.tabId = previousStateTabId;
     throw error;
   }
@@ -7116,7 +7263,7 @@ async function registerAdoptedTab(tabId, meta = {}) {
   const id = Number(tabId || 0);
   if (!id) throw codedError("tab_id_required", "tabId mancante durante l'adozione della scheda utente.");
   const tab = await chrome.tabs.get(id).catch(() => null);
-  if (!tab || !/^https?:/i.test(String(tab.url || "")) || isRestrictedLocalUrl(tab.url)) {
+  if (!tab || tab.incognito || !/^https?:/i.test(String(tab.url || "")) || isRestrictedLocalUrl(tab.url)) {
     throw codedError("tab_not_adoptable", `La scheda ${id} non è una pagina HTTP(S) adottabile.`);
   }
   const registry = await getTabRegistry();
@@ -7487,6 +7634,11 @@ async function ownedTab(tabId) {
     if (record) { delete registry[String(id)]; await saveTabRegistry(registry); }
     return null;
   }
+  if (tab.incognito || record?.guestContextId) {
+    const guest = await guestContext();
+    if (!tab.incognito || !record?.guestContextId || guest?.id !== record.guestContextId
+        || tab.windowId !== guest.windowId || tab.id !== guest.tabId || !await guestWindow(guest)) return null;
+  }
   if (record?.adoptedExternal === true) {
     const scope = record.manualConsent;
     let liveOrigin = "";
@@ -7613,8 +7765,16 @@ async function resolveTabId(state, step = {}) {
   const taskId = String(state?.taskId || "");
   const laneId = String(step.laneId || step.lane_id || taskArgs._prstudio_lane_id || taskArgs.lane_id || "");
   if (explicit) {
+    if (taskArgs.context_id) {
+      const { record } = await requireGuestContext(state, taskArgs.context_id);
+      const target = await ownedTab(explicit);
+      if (target?.guestContextId !== record.id) throw codedError("GUEST_CONTEXT_NOT_OWNED", "The tab does not belong to this guest context.");
+    }
     const explicitRecord = await ownedTab(explicit);
     if (explicitRecord) {
+      if (explicitRecord.guestContextId !== (taskArgs.context_id || null) && (explicitRecord.guestContextId || taskArgs.context_id)) {
+        throw codedError("GUEST_CONTEXT_NOT_OWNED", "A private tab requires its original context ID.");
+      }
       await bindTabAffinity(state, explicit, "explicit_tab");
       return explicit;
     }
@@ -7671,7 +7831,7 @@ async function resolveTabId(state, step = {}) {
     }
   }
 
-  const tabs = await listOwnedTabs();
+  const tabs = (await listOwnedTabs()).filter(tab => !tab.guestContextId);
   const chosen = selectOwnedTabCandidate(tabs, { taskId, laneId, expectedOrigin, expectedUrl, lastTabId: affinity.lastTabId });
   if (chosen.tabId) {
     await bindTabAffinity(state, chosen.tabId, chosen.reason || "owned_tab_affinity");
@@ -7704,10 +7864,18 @@ async function resolveTabId(state, step = {}) {
 async function assertTargetBinding(tabId, step = {}, state = {}, options = {}) {
   const id = Number(tabId || 0);
   const record = await assertOwnedTab(id);
+  const guestId = options.guestContextId || state.arguments?.context_id;
+  if (record.guestContextId || guestId) {
+    if (!guestId || guestId !== record.guestContextId) throw codedError("GUEST_CONTEXT_NOT_OWNED", "Use the guest context returned with this tab.");
+    await requireGuestContext(state, guestId);
+  }
   const tab = await chrome.tabs.get(id).catch(() => null);
   if (!tab) throw codedError("target_tab_missing", `La scheda agente ${id} non esiste più.`, { tabId: id });
   const url = validateNavigationUrl(tab.url || record.url || "");
   const actualOrigin = new URL(url).origin;
+  if (record.guestContextId && record.expectedOrigin !== actualOrigin) {
+    throw codedError("GUEST_ORIGIN_MISMATCH", "The guest tab is outside its original approved origin.");
+  }
   const expectedOrigin = String(step.expectedOrigin || step.expected_origin || record.expectedOrigin || "").trim();
   const allowedOrigins = Array.isArray(state?.arguments?.allowed_origins)
     ? state.arguments.allowed_origins.map((value) => String(value || "").trim()).filter(Boolean)
@@ -7772,6 +7940,9 @@ async function ensureOwnedPage(state, step = {}) {
     owned: true,
   });
   if (decision.action === "create_new_owned_tab") {
+    if (state.arguments?.context_id) {
+      throw codedError("GUEST_ORIGIN_MISMATCH", "This guest session is bound to the site that was opened.");
+    }
     await appendLog("tab.origin_safe_new_tab", {
       previousTabId: tabId,
       currentUrl: String(current.url || ""),
@@ -10445,7 +10616,7 @@ async function readCrawlBoundary(state) {
   return row;
 }
 
-async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
+async function runAutonomousLinkCrawler(state, seedUrl, args = {}, internal = null) {
   const generation = taskExecutionGeneration;
   const checkCancellation = () => { if (state?.leaseToken) throwIfTaskAborted(generation); };
   const seed = publicCrawlUrl(validateNavigationUrl(seedUrl));
@@ -10504,7 +10675,7 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
   const visited = new Set(saved?.visited);
   const queued = new Set([...visited, ...queue.map(item => item.url)]);
   const pages = saved?.pages || [];
-  const resumedPages = pages.length;
+  const resumedPages = internal?.sliced ? (internal.resumedPages ??= pages.length) : pages.length;
   const errors = saved?.errors || [];
   const discovered = new Set(saved?.discovered);
   const edges = saved?.edges || [];
@@ -10540,6 +10711,7 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
     const results = await Promise.all(batch.map(async (item) => {
       const robots = await robotsDecisionForUrl(item.url, crawlerArgs.robots_timeout_ms ?? crawlerArgs.timeout_ms ?? crawlerArgs.timeout ?? 5_000);
       if (!robots.allowed) return { ...item, accessible: false, degraded: true, reason: robots.reason || 'robots_disallow', robots, links: [] };
+      checkCancellation();
       try { return await crawlWorkerPage(state, item.url, item.depth); }
       catch (error) { return { ...item, error: serializeError(error), links: [] }; }
     }));
@@ -10597,7 +10769,14 @@ async function runAutonomousLinkCrawler(state, seedUrl, args = {}) {
           }
         } else checkpointEnabled = false;
       }
-      if (options.delayMs) await sleep(options.delayMs);
+      if (options.delayMs) await abortableSleep(options.delayMs);
+      checkCancellation();
+      if (internal?.sliced) {
+        const boundary = checkpointEnabled ? await readCrawlBoundary(state) : null;
+        if (!boundary || boundary.pages.length !== pages.length)
+          throw codedError("crawl_checkpoint_unavailable", "Cannot persist a complete crawl boundary; no unsafe retry.", { completedPages: pages.length, pendingPages: queue.length });
+        return { [CRAWL_SLICE]: true, completedPages: pages.length };
+      }
     }
   }
 
@@ -10777,7 +10956,7 @@ async function runAutonomousSitemapCrawler(seedUrl, args = {}) {
   let outOfScope = 0;
   while (queue.length && visited.size < maxSitemaps && urls.size < maxUrls) {
     const remaining = crawlDeadline - Date.now();
-    if (paged && remaining < 250) break;
+    if (remaining < 250) break;
     const sitemapUrl = queue.shift();
     if (!sitemapUrl || visited.has(sitemapUrl)) continue;
     visited.add(sitemapUrl);
@@ -10793,7 +10972,7 @@ async function runAutonomousSitemapCrawler(seedUrl, args = {}) {
         const parsed = await parseSitemapResponse(response, maxDocumentBytes);
         return { response, responseUrl, parsed };
       })();
-      const budget = paged ? Math.min(remaining, fetchTimeoutMs) : fetchTimeoutMs;
+      const budget = Math.min(remaining, fetchTimeoutMs);
       const { response, responseUrl, parsed } = await promiseWithTimeout(
         networkOperation,
         budget,
@@ -10841,7 +11020,7 @@ async function runAutonomousSitemapCrawler(seedUrl, args = {}) {
     partial,
     complete: !partial && documents.length > 0,
     bounded: true,
-    verified: documents.length > 0 && errors.length === 0,
+    verified: documents.length > 0 && !partial,
     credentials_sent: false,
     same_origin_only: true,
     max_document_bytes: maxDocumentBytes,
@@ -11554,7 +11733,7 @@ async function captureVerifiedResponsiveScreenshot(tabId, expectedViewport, opti
   }
 }
 
-async function executeKnownContractAction(state, step) {
+async function executeKnownContractAction(state, step, internal = null) {
   const action = String(step.action || "");
   const args = step.args || {};
   const gscModes = {
@@ -11658,16 +11837,41 @@ async function executeKnownContractAction(state, step) {
     "playwright_close_browser", "playwright_new_context", "playwright_close_context", "playwright_list_contexts",
   ]);
   if (contextActions.has(action)) {
+    const requestedContext = String(args.context_id || args.contextId || args.browser_context_id || "");
+    const requestedIsolation = args.isolated === true || args.incognito === true || args.guest === true ||
+      args.require_isolation === true || args.requireIsolatedContext === true ||
+      /^(?:guest|incognito|isolated|browser_context|private)$/.test(String(args.mode || args.context_mode || "").toLowerCase());
+    // Native MV3 window isolation does not isolate cookies or storage.
+    // Never claim a Playwright BrowserContext or accept a foreign context ID.
+    if (requestedIsolation || (requestedContext && !/^shared-window-\d+$/.test(requestedContext))) {
+      if (action === "playwright_close_context" && requestedContext.startsWith("guest-")) return closeGuestContext(state, requestedContext);
+      throw codedError("BROWSER_CONTEXT_ISOLATION_UNAVAILABLE",
+        "This executor supports shared-profile windows only; use a separately provisioned isolated browser executor for a real guest session.",
+        { executed: false, mutated: false, session_isolated: false, no_fallback: true });
+    }
+    const currentWindow = await getAgentWindowState();
+    const contextId = currentWindow ? "shared-window-" + currentWindow.windowId : null;
+    if (requestedContext && requestedContext !== contextId)
+      throw codedError("browser_context_not_found", "The requested context is not the current owned window.", { executed: false, mutated: false });
+    if (action === "playwright_list_contexts") {
+      return { action, contexts: currentWindow ? [{ context_id: contextId, windowId: currentWindow.windowId, session_isolated: false, same_profile: true }] : [],
+        session_isolated: false, supports_independent_contexts: false, executed: true };
+    }
+    if (action === "playwright_new_context" && args.allow_shared_profile !== true) {
+      throw codedError("BROWSER_CONTEXT_ISOLATION_UNAVAILABLE",
+        "new_context cannot create an independent storage partition. Explicitly allow_shared_profile only when shared cookies are intended.",
+        { executed: false, mutated: false, session_isolated: false, no_fallback: true });
+    }
     if (["playwright_close_browser", "playwright_close_context"].includes(action)) {
       const owned = await listOwnedTabs();
-      const agentTabs = owned.filter((row) => !row.adoptedExternal);
+      const agentTabs = owned.filter((row) => !row.adoptedExternal && currentWindow && Number(row.windowId) === Number(currentWindow.windowId));
       const cleanupFailures = [];
       for (const row of agentTabs) {
         const tabId = Number(row.tabId || 0);
         try { await forceCloseRuntimeSessions(tabId); }
         catch (error) { cleanupFailures.push({ stage: "runtime_sessions", tabId, error: serializeError(error) }); }
       }
-      const agentWindowId = await getAgentWindowId().catch(() => null);
+      const agentWindowId = currentWindow?.windowId || null;
       if (!cleanupFailures.length && agentWindowId) {
         try { await chrome.windows.remove(Number(agentWindowId)); }
         catch (error) { cleanupFailures.push({ stage: "agent_window_remove", windowId: Number(agentWindowId), error: serializeError(error) }); }
@@ -11690,7 +11894,9 @@ async function executeKnownContractAction(state, step) {
     }
     const hostWindowId = await ensureAgentWindow();
     return {
-      action, mode: "dedicated_agent_window", hostWindowId, agentWindowId: hostWindowId, tabs: await listOwnedTabs(), executorProtocolVersion: EXECUTOR_PROTOCOL_VERSION,
+      action, mode: "dedicated_agent_window", context_id: "shared-window-" + hostWindowId,
+      session_isolated: false, same_profile: true, supports_independent_contexts: false,
+      hostWindowId, agentWindowId: hostWindowId, tabs: (await listOwnedTabs()).filter(row => Number(row.windowId) === hostWindowId), executorProtocolVersion: EXECUTOR_PROTOCOL_VERSION,
       semanticMapping: { browser: "Chrome personale nello stesso profilo con finestra Browser Agent dedicata", context: "stesso profilo Chrome, finestra Browser Agent dedicata, isolamento per lane e registro delle schede" }, executed: true,
     };
   }
@@ -11701,7 +11907,7 @@ async function executeKnownContractAction(state, step) {
       if (!requestedTab) requestedTab = await resolveTabId(state, args);
       seedUrl = String((await chrome.tabs.get(requestedTab)).url || "");
     }
-    return runAutonomousLinkCrawler(state, seedUrl, args);
+    return runAutonomousLinkCrawler(state, seedUrl, args, internal);
   }
   if (action === "playwright_sitemap_crawl") {
     let sitemapUrl = String(args.url || args.sitemap_url || "").trim();
