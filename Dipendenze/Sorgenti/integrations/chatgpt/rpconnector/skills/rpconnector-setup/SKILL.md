@@ -16,6 +16,8 @@ Chiama `prstudio_command(operation="browser.devices",read_only=true)` per ottene
 - `browser_lease_expired_before_dispatch` con executed=false e mutated=false distingue un'assegnazione mai avviata da `browser_lease_lost`, che può avere effetti incerti. Per quest'ultimo riconcilia gli effetti prima di ogni nuova azione. Non tentare di recuperare o esporre token interni del lease.
 - Per aggiornare il connettore mantieni lo stesso App binding quando supportato. Verifica la versione installata di ciascun componente e l'identità di build esposta; la versione del plugin ChatGPT non è quella del gateway o dell'estensione. Un campo assente resta non verificato.
 
+Prima di aggiornare controlla SHA-256, RELEASE-SOURCE.txt e il gate della distribuzione canonica del branch RpConnectorSystem. Identifica l'App/plugin privato e la release corrente nel workspace autorizzato; conserva stessa identità, server MCP e OAuth, con aggiornamento della release esistente quando supportato. Non sovrascrivere il manifest privato con quello portatile, non eliminare/ricreare il collegamento per cambiare versione e non dichiarare una release privata aggiornata senza readback. Riconcilia i job in corso prima della manutenzione.
+
 ## Connessioni WordPress esistenti (solo compatibilità legacy)
 
 Se `prstudio_health` è disponibile, chiamalo con `detail: compact` e riporta il risultato effettivo. Un'istruzione caricata insieme al plugin non dimostra che il server MCP sia installato o connesso.

@@ -55,6 +55,14 @@ class ChatGPTDistributionTests(unittest.TestCase):
                 self.assertIn(term, content)
         self.assertIn("https://gateway.example/index.php", guide)
         self.assertIn("1.0.11", guide)
+        for required in ("retryable:false", "error.executed:false", "error.mutated:false",
+                         "resumed_from_page_count", "inventory_complete:true", "partial:false",
+                         "An 85-URL job with 84 successful pages is partial",
+                         "BROWSER_CONTEXT_ISOLATION_UNAVAILABLE", "prstudio_file_readback_required",
+                         "context_leak_blocked"):
+            self.assertIn(required, continuity)
+        self.assertIn("non eliminare/ricreare il collegamento", setup)
+        self.assertIn("RELEASE-SOURCE.txt", setup)
         self.assertNotIn("mcp.json", files)
         with TemporaryDirectory() as temporary:
             archive = Path(temporary) / "RpConnector-ChatGPT.zip"
