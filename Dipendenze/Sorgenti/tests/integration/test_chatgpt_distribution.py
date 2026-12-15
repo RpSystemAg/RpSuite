@@ -42,8 +42,30 @@ class ChatGPTDistributionTests(unittest.TestCase):
                 self.assertIn(openai["onboardingSkill"].removeprefix("./"), names)
                 self.assertTrue(all(b"idealmarket1987.com" not in bundle.read(name) for name in names))
 
+    def test_resident_recovery_contract_is_in_the_installable_connector(self):
+        files = chatgpt_files()
+        manifest = json.loads(files["plugin.json"])
+        self.assertEqual(manifest["version"], "1.0.11")
+        setup = files["skills/rpconnector-setup/SKILL.md"].decode()
+        continuity = files["skills/rpconnector-job-continuity/SKILL.md"].decode()
+        guide = files["README.md"].decode()
+        for content in (setup, continuity):
+            for term in ("browser_lease_expired_before_dispatch", "browser_lease_lost",
+                         "prstudio_job", "job_id", "device_id"):
+                self.assertIn(term, content)
+        self.assertIn("https://gateway.example/index.php", guide)
+        self.assertIn("1.0.11", guide)
+        self.assertNotIn("mcp.json", files)
+        with TemporaryDirectory() as temporary:
+            archive = Path(temporary) / "RpConnector-ChatGPT.zip"
+            write_archive(archive, files)
+            with ZipFile(archive) as bundle:
+                self.assertIsNone(bundle.testzip())
+                self.assertEqual({name: bundle.read(name) for name in bundle.namelist()}, files)
+
     def test_generated_package_preserves_the_selected_endpoint(self):
         for endpoint in (
+            "https://gateway.example.net/index.php",
             "https://shop.example.net/store/wp-json/prstudio-unified/v1/mcp",
             "https://wp.example.org/?rest_route=%2Fprstudio-unified%2Fv1%2Fmcp",
         ):
