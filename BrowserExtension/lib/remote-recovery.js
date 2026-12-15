@@ -6,7 +6,7 @@ export const REMOTE_MAX_FRESH_RESTARTS = 1;
 // positively known to be pre-dispatch/pre-effect. We never retry a mutation after delivery may have occurred.
 // Relative scrolling is not idempotent: replay can overscroll the target.
 // Retry it only after an explicit pre-dispatch proof, not on generic failure.
-const RETRY_SAFE_TYPES = new Set(["wait_selector", "wait_url", "wait_load", "hover", "focus", "blur"]);
+const RETRY_SAFE_TYPES = new Set(["wait_selector", "wait_url", "wait_load", "accessibility_snapshot", "find_elements", "page_snapshot", "dom_snapshot", "extract_text", "computed_styles", "network_report", "console_report"]);
 const PRE_DISPATCH_CODES = [
   "pointer_event_invalid",
   "pointer_sequence_required",
@@ -67,6 +67,10 @@ export function isPreEffectOwnershipError(error = {}) {
 
 export function isRetrySafeFailure(step = {}, error = {}) {
   const type = stepType(step);
+  // Explicit uncertainty or observed dispatch always overrides retry hints.
+  for (const receipt of [error, error?.details]) {
+    if (receipt?.do_not_repeat_mutation === true || receipt?.do_not_replay === true || receipt?.readback_required_before_retry === true || receipt?.executed === true || receipt?.mutated === true) return false;
+  }
   if (isPreEffectOwnershipError(error)) return true;
   if (error?.details?.preDispatch === true || error?.preDispatch === true) return true;
   // STEP_NO_PROGRESS is a reason string, not proof that an input wasn't
@@ -95,6 +99,7 @@ export function canFreshRestart(state = {}, step = {}, error = {}, attempts = 0)
   // A full restart from step zero is only automatic when no prior server
   // checkpoint exists. This prevents replaying an already-completed mutation.
   if (!isRecord(state)) return false;
+  if (state.stepIndex !== undefined && state.stepIndex !== 0) return false;
   if (state.checkpoint !== undefined && state.checkpoint !== null) {
     if (!isRecord(state.checkpoint)) return false;
     if (!Number.isSafeInteger(state.checkpoint.last_completed_step) || state.checkpoint.last_completed_step !== -1) return false;

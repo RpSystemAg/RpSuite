@@ -387,7 +387,7 @@ async function startRuntime(reason = "worker_wake", options = {}) {
     await flushTerminalOutbox().catch((error) => appendLog("terminal.outbox_wake_error", serializeError(error)).catch(() => {}));
     const resumed = await resumeSavedTaskAfterWake().catch(async (error) => {
       await appendLog("wake.resume_error", { reason, error: serializeError(error) }).catch(() => {});
-      return { ok: false, resumed: false, error: serializeError(error) };
+      return { ok: false, resumed: false, blocked: true, error: serializeError(error) };
     });
     await ensureWordPressPushSubscription().catch((error) => appendLog("push.subscription_refresh_error", serializeError(error)).catch(() => {}));
     const drain = (resumed?.resumed || resumed?.blocked)
@@ -2290,7 +2290,8 @@ async function drainRemoteQueues(reason = "worker_wake", options = {}) {
   if (!await hasBrowserWindows()) { clearResidentTabConsents(); return { ok: false, skipped: "browser_windows_closed", continuationRequired: false }; }
   if (remoteDrainPromise) return remoteDrainPromise;
   remoteDrainPromise = (async () => {
-    const alreadyActive = await getActiveTask().catch(() => null);
+    // A failed checkpoint read is not proof of an idle execution lane.
+    const alreadyActive = await getActiveTask();
     if (!shouldClaimRemoteTask(alreadyActive)) {
       return { ok: true, mode: "bounded_event_drain", reason, skipped: "active_task_blocks_global_claim", hosts: [], continuationRequired: false };
     }
@@ -2309,7 +2310,7 @@ async function drainRemoteQueues(reason = "worker_wake", options = {}) {
         await heartbeatDevice(undefined, config, { skipPushEnsure: true }).catch(() => null);
         await ensureWordPressPushSubscription({ config, skipHeartbeat: true }).catch(() => {});
         for (let index = 0; index < MAX_WAKE_TASKS_PER_HOST; index += 1) {
-          const activeBeforeClaim = await getActiveTask().catch(() => null);
+          const activeBeforeClaim = await getActiveTask();
           if (pairingInProgress || !shouldClaimRemoteTask(activeBeforeClaim)) { globalBlocked = true; break; }
           const payload = await apiWithConfig(config, "/tasks/next", { method: "GET", timeoutMs: 12_000 });
           if (!payload?.task) { queueExhausted = true; break; }
@@ -2439,8 +2440,11 @@ async function startPolling() {
     // control plane before claiming anything new. Merely classifying recovery
     // here would strand a still-leased task: /tasks/next correctly refuses to
     // hand the same lease out a second time.
-    const savedBeforePolling = await getActiveTask().catch(() => null);
-    if (savedBeforePolling?.taskId) await resumeSavedTaskAfterWake();
+    const savedBeforePolling = await getActiveTask();
+    if (savedBeforePolling?.taskId) {
+      await resumeSavedTaskAfterWake();
+      if (!shouldClaimRemoteTask(await getActiveTask())) return;
+    }
     const config = await getControlPlaneConfig();
     if (!config?.deviceKey || config.authExpired || controller.signal.aborted || generation !== pollGeneration) return;
     while (!controller.signal.aborted && generation === pollGeneration) {
@@ -2454,6 +2458,7 @@ async function startPolling() {
         // Never hold a server-side /tasks/next request. In particular, a PHP-FPM
         // pool with one available worker must remain able to accept the producer
         // request and the completion callback while the Browser Agent is idle.
+        if (!shouldClaimRemoteTask(await getActiveTask())) break;
         const payload = await apiWithConfig(
           config,
           "/tasks/next",
@@ -2978,7 +2983,7 @@ async function executeStepWithRetry(state, step) {
       await appendLog("step.attempt.failed", { type: step.type, attempt, error: serializeError(error), tabId, retrySafe: isRetrySafeFailure(step, error) });
       if (attempt >= attempts || !isRetrySafeFailure(step, error)) break;
       await cleanupTaskRuntime({ tabId }).catch(() => {});
-      await abortableSleep(500, taskAbortController?.signal);
+      await abortableSleep(Math.min(2000, 500 * (2 ** (attempt - 1))), taskAbortController?.signal);
     }
   }
   if (canFreshRestart(state, step, lastError, attemptsUsed)) {
@@ -3727,12 +3732,15 @@ async function ensureCdpElementActionable(tabId, located = {}) {
   if (!refreshed) return { ok: false, actionable: false, element, reason: "cdp_element_box_unavailable" };
   const stability = await callCdpDomPrimitive(tabId, "stability", {}, refreshed);
   if (!stability.stable) return { ok: false, actionable: false, element: refreshed,
-    hit: { stableSamples: stability.samples, observedFrames: stability.observedFrames, stabilityReason: stability.reason },
+    hit: { stableSamples: stability.samples, observedFrames: stability.observedFrames, stabilityReason: stability.reason, stabilityClock: stability.clock },
     reason: stability.reason === "target_detached" ? "semantic_target_stale" : "cdp_target_not_stable" };
   refreshed = await cdpBoxForDescriptor(tabId, refreshed).catch(() => null);
   if (!refreshed) return { ok: false, actionable: false, element, reason: "cdp_element_detached" };
   const hit = await validateCdpElementHitPoint(tabId, refreshed, refreshed.hitPoint || centerOfBox(refreshed.boundingBox));
   hit.stableSamples = stability.samples;
+  hit.observedFrames = stability.observedFrames;
+  hit.stabilityClock = stability.clock;
+  hit.stabilityReason = stability.reason;
   return { ok: Boolean(hit?.verified), actionable: Boolean(hit?.verified) && !Boolean(refreshed.disabled), element: refreshed, hit, reason: hit?.reason || (refreshed.disabled ? "disabled" : "actionable") };
 }
 

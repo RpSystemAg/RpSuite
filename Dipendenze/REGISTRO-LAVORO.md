@@ -351,3 +351,5 @@
 ### 2026-12-15 — Canonical qualification: reviewed proof registry
 
 - Run 49532006468 / job 152498477943, source 7643b26fcb26af2f39854685afea6a58105d4f9b: source checks stopped on qa-self. The reviewed full-system proof registry retained 58 CDP scenarios while the scenario catalog correctly declared 59. Register the previously observed passing read-only DOM test using the same independent real-isolated-mv3-cdp oracle; require exact ordered parity for all 10 fixture modes. No existing proof removed, no acceptance threshold changed. Trigger canonical qualification also on proof registry changes. Fresh real qualification and canonical distribution verification still required.
+
+2026-12-15: sincronizzazione canonica hosted dal sorgente 1975e037fd46b71ffb9395488efb6294ec7623a5; run 49532549282; source checks, Chromium isolato nelle due configurazioni WordPress, layout e hash PASS. Non certificazione integrale, nessun deploy. QA Factory e pilot devono completarsi sul commit di distribuzione.

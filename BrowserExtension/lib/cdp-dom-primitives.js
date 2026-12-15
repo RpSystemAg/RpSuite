@@ -141,31 +141,60 @@ export function cdpBoundDomPrimitive(action, args = {}) {
     // Sample on the rendering clock, not a polling interval that can alias a
     // moving target. Timeout covers throttled/background rendering as well.
     return new Promise(resolve => {
-      let frame = 0, anchor = null, anchorAt = 0, stableSamples = 0, observedFrames = 0, done = false;
-      const finish = (stable, reason) => {
+      let frame = 0, timer = 0, fallbackTimer = 0, fallbackTick = 0;
+      let anchor = null, anchorAt = 0, stableSamples = 0, observedFrames = 0, done = false;
+      let fallbackSamples = 0, fallbackAnchor = null, fallbackStart = 0;
+      const finish = (stable, reason, clock = 'animation_frame') => {
         if (done) return;
         done = true;
-        win.clearTimeout(timer);
-        win.cancelAnimationFrame(frame);
-        resolve({ ...metadata, stable, samples: stableSamples, observedFrames, reason });
+        win.clearTimeout(timer); win.clearTimeout(fallbackTimer); win.clearTimeout(fallbackTick);
+        if (typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(frame);
+        resolve({ ...metadata, stable, samples: clock === 'bounded_timer' ? fallbackSamples : stableSamples, observedFrames, reason, clock });
       };
-      const timer = win.setTimeout(() => finish(false, observedFrames < 2 ? 'render_clock_unavailable' : 'geometry_did_not_settle'), 2500);
-      const sample = time => {
-        if (!root.isConnected || !root.getBoundingClientRect) return finish(false, 'target_detached');
-        observedFrames++;
+      const geometry = () => {
+        if (!root.isConnected || !root.getBoundingClientRect) return null;
         const rect = root.getBoundingClientRect();
-        const current = [rect.x, rect.y, rect.width, rect.height];
-        if (!anchor || current.some((value, i) => Math.abs(value - anchor[i]) > 0.5)) {
-          anchor = current;
-          anchorAt = time;
-          stableSamples = 0;
-        } else {
-          stableSamples++;
-        }
-        if (stableSamples >= 6 && time - anchorAt >= 90) return finish(true, 'geometry_stable');
-        frame = win.requestAnimationFrame(sample);
+        const values = [rect.x, rect.y, rect.width, rect.height];
+        return values.every(Number.isFinite) && rect.width > 0 && rect.height > 0 ? values : null;
       };
-      frame = win.requestAnimationFrame(sample);
+      const same = (a,b) => a && b && a.every((value,i) => Math.abs(value-b[i]) <= 0.5);
+      const scheduleFrame = () => {
+        if (typeof win.requestAnimationFrame === 'function') {
+          try { frame = win.requestAnimationFrame(sample); } catch { /* bounded fallback still requires proof */ }
+        }
+      };
+      const sample = time => {
+        if (done) return;
+        const current = geometry();
+        if (!current) return finish(false,'target_detached_or_empty');
+        observedFrames++;
+        if (!same(current,anchor)) { anchor=current; anchorAt=time; stableSamples=0; }
+        else stableSamples++;
+        if (stableSamples >= 6 && time - anchorAt >= 90) return finish(true,'geometry_stable');
+        scheduleFrame();
+      };
+      // A stalled rendering clock is not evidence of stable geometry. Only a
+      // visible, animation-free document can qualify via an independent,
+      // irregular sequence of timed geometry samples. The native action still
+      // re-resolves the backend node and verifies the event-receiving hit point.
+      const delays = [31,47,53,29,61,43];
+      const fallback = () => {
+        if (done || observedFrames >= 2 || doc.visibilityState !== 'visible' || typeof doc.getAnimations !== 'function') return;
+        let active;
+        try { active = doc.getAnimations().some(animation => animation.pending || animation.playState === 'running'); }
+        catch { return; }
+        if (active) return;
+        const current = geometry();
+        if (!current) return finish(false,'target_detached_or_empty');
+        if (!fallbackAnchor) { fallbackAnchor=current; fallbackStart=win.performance.now(); }
+        else if (!same(current,fallbackAnchor)) return;
+        fallbackSamples++;
+        if (fallbackSamples >= 7 && win.performance.now()-fallbackStart >= 180) return finish(true,'geometry_stable_timer_fallback','bounded_timer');
+        if (fallbackSamples <= delays.length) fallbackTick=win.setTimeout(fallback,delays[fallbackSamples-1]);
+      };
+      timer = win.setTimeout(() => finish(false, observedFrames < 2 ? 'render_clock_unavailable' : 'geometry_did_not_settle'),2500);
+      fallbackTimer=win.setTimeout(fallback,500);
+      scheduleFrame();
     });
   }
   if (action === 'effect_state') {
@@ -285,19 +314,67 @@ export function cdpBoundDomPrimitive(action, args = {}) {
     return { ...metadata, issues: issues.slice(0, 1000), count: issues.length, complete: issues.length <= 1000 };
   }
   if (action === 'dom_snapshot') {
+    // Read-only structural projection. Never clone custom elements, inject
+    // nodes, serialize raw scripts/form values or return arbitrary attributes.
     const source = root.nodeType === 9 ? root.documentElement : root;
-    const clone = source.cloneNode(true);
-    for (const element of [clone, ...clone.querySelectorAll('*')]) {
-      if (element.matches('script,noscript,template')) { element.remove(); continue; }
-      for (const attr of ['value', 'checked', 'selected']) element.removeAttribute(attr);
-      if (element.matches('textarea,option')) element.textContent = '';
-      const marker = ['name', 'id', 'autocomplete'].map(attr => element.getAttribute(attr) || '').join(' ');
-      if (/password|passwd|pwd|passcode|otp|verification|token|secret|csrf|xsrf/i.test(marker)) {
-        if (element.hasAttribute('content')) element.setAttribute('content', '[REDACTED]');
-        element.textContent = '';
+    const excluded = new Set(['script', 'style', 'noscript', 'template', 'object', 'embed']);
+    const voidTags = new Set(['area','base','br','col','hr','img','input','link','meta','param','source','track','wbr']);
+    const allowed = new Set(['id','class','name','role','type','title','alt','lang','dir','rel','target','width','height','loading','method','autocomplete','property','charset','hidden','disabled','readonly','required','multiple','for','scope','colspan','rowspan']);
+    const urls = new Set(['href','src','action','poster']);
+    const escape = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+    const sensitive = /password|passwd|passcode|otp|verification|token|secret|csrf|xsrf|nonce|credential|api[-_]?key/i;
+    const safeUrl = raw => {
+      try {
+        const parsed = new win.URL(raw, doc.baseURI);
+        return ['http:','https:'].includes(parsed.protocol) ? parsed.origin + parsed.pathname : '';
+      } catch { return ''; }
+    };
+    const pieces = [];
+    let chars = 0, visited = 0;
+    const emit = value => {
+      chars += value.length;
+      if (chars > 2_000_000) return false;
+      pieces.push(value);
+      return true;
+    };
+    // Visit siblings one at a time: the work stack is bounded by depth.
+    const stack = [{node: source, omitText: false, depth: 0}];
+    while (stack.length) {
+      const row = stack.pop();
+      if (row.close) { if (!emit('</' + row.close + '>')) break; continue; }
+      const node = row.node;
+      if (!node) continue;
+      if (row.followSibling && node.nextSibling) stack.push({...row,node:node.nextSibling});
+      if (++visited > 50000 || row.depth > 256) return {ok:false,error:'dom_snapshot_source_limit_exceeded',message:'Use a narrower selector or the paginated structure view.'};
+      if (node.nodeType === 3) {
+        if (!row.omitText && !emit(escape(node.nodeValue || ''))) break;
+        continue;
+      }
+      if (node.nodeType !== 1) continue; // omit comments and other hidden data
+      const tag = String(node.localName || '').toLowerCase();
+      if (!/^[a-z][a-z0-9:-]*$/.test(tag) || excluded.has(tag)) continue;
+      const marker = ['name','id','autocomplete'].map(attr => node.getAttribute(attr) || '').join(' ');
+      const omitText = row.omitText || sensitive.test(marker) || node.hasAttribute('contenteditable')
+        || node.hasAttribute('hidden') || ['textarea','option'].includes(tag);
+      let head = '<' + tag;
+      for (const attr of node.attributes) {
+        const key = attr.name.toLowerCase();
+        if (sensitive.test(key) || /^on/i.test(key)) continue;
+        let value = attr.value;
+        if (urls.has(key)) { value = safeUrl(value); if (!value) continue; }
+        else if (!allowed.has(key) && !/^aria-[a-z][a-z0-9-]*$/.test(key)) continue;
+        if (value.length > 4096) value = value.slice(0,4096) + '[TRUNCATED]';
+        head += ' ' + key + '="' + escape(value) + '"';
+      }
+      if (!emit(head + '>')) break;
+      if (!voidTags.has(tag)) {
+        stack.push({close:tag});
+        if (node.firstChild) stack.push({node:node.firstChild,omitText,depth:row.depth+1,followSibling:true});
       }
     }
-    return { ...metadata, sourceText: clone.matches('script,noscript,template') ? '' : clone.outerHTML, sourceKey: 'html', scriptsOmitted: true, formValuesOmitted: true };
+    if (chars > 2_000_000) return {ok:false,error:'dom_snapshot_source_limit_exceeded',message:'Use a narrower selector or the paginated structure view.'};
+    return { ...metadata, sourceText: pieces.join(''), sourceKey:'html', scriptsOmitted:true, formValuesOmitted:true,
+      sanitizedProjection:true, urlQueryAndFragmentOmitted:true, attributePolicy:'structural_allowlist', sourceNodeCount:visited };
   }
   if (['extract_text', 'page_snapshot'].includes(action)) {
     const element = root.nodeType === 9 ? (root.body || root.documentElement) : root;
