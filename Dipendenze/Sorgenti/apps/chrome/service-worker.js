@@ -2772,11 +2772,11 @@ async function executeTask(serverTask) {
     const receipt = pendingTerminalReceipt(state);
     if (!receipt) throw codedError("TERMINAL_RECEIPT_MISSING", "Final checkpoint result is missing; execution must not be repeated.");
     await saveActiveTask(state);
-    const completionEntry = await queueTerminalDelivery(state, receipt.kind, receipt.payload);
+    const completionEntry = await queueTerminalDelivery(state, "complete", receipt.payload);
     const terminalDelivery = await flushTerminalOutbox({ onlyDeliveryId: completionEntry.deliveryId });
     await appendLog(terminalDelivery?.deliveredTaskIds?.includes(state.taskId) ? "task.completed" : "task.complete_deferred", { taskId: state.taskId, correlationId });
-    state.phase = "completed";
     await clearActiveTask();
+    state.phase = "completed";
     consecutiveTaskFailures = 0;
     await setBadge("ON", "#176b32");
   } catch (error) {
