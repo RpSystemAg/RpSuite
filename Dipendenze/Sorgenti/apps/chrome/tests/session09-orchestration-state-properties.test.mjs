@@ -106,3 +106,44 @@ test('2000 untrusted error-message hints cannot be promoted to pre-effect retry 
   assert.equal(isRetrySafeFailure({type:'native_input'},detail),false);
  }
 });
+
+import { crawlLeaseIdentityMatches, pendingTerminalReceipt, createSerialGate } from '../lib/recovery.js';
+
+test('resident crawl binds exact job, device and cursor without exposing lease secret', () => {
+ const state={taskId:'task-1',jobUuid:'job-1',leaseToken:'secret',stepIndex:0,remoteHostType:'rpconnector'};
+ const task={task_uuid:'task-1',job_uuid:'job-1',device_uuid:'device-1',step_index:0,status:'running'};
+ assert.equal(crawlLeaseIdentityMatches(state,task,'device-1'),true);
+ for (const patch of [{task_uuid:'other'},{job_uuid:'other'},{device_uuid:'other'},{step_index:1},{step_index:null},{status:'expired'},{lease_token:'wrong'}]) {
+  assert.equal(crawlLeaseIdentityMatches(state,{...task,...patch},'device-1'),false);
+ }
+ assert.equal(crawlLeaseIdentityMatches(state,task,null),false);
+ const legacy={...state,remoteHostType:'wordpress'};
+ assert.equal(crawlLeaseIdentityMatches(legacy,task),false);
+ assert.equal(crawlLeaseIdentityMatches(legacy,{...task,lease_token:'secret'}),true);
+});
+
+test('terminal recovery retains the original payload, never synthesizes success', () => {
+ const payload={ok:true,tabId:8};
+ const state={taskId:'t',leaseToken:'l',phase:'terminal_pending',checkpoint:{last_result:payload}};
+ assert.deepEqual(pendingTerminalReceipt(state),{kind:'complete',payload});
+ assert.equal(pendingTerminalReceipt({...state,checkpoint:{}}),null);
+ assert.equal(pendingTerminalReceipt({...state,phase:'ready'}),null);
+ assert.equal(pendingTerminalReceipt({...state,pendingTerminalKind:'fail'}),null);
+ const failure={code:'ORIGINAL_ERROR'};
+ assert.deepEqual(pendingTerminalReceipt({...state,pendingTerminalKind:'fail',pendingTerminalPayload:failure}),{kind:'fail',payload:failure});
+});
+
+test('terminal storage gate preserves ordered writes despite rejection', async () => {
+ const gate=createSerialGate(), order=[];
+ let release;
+ const first=gate(async()=>{order.push('first-start');await new Promise(r=>release=r);order.push('first-end');});
+ const second=gate(async()=>{order.push('second');throw Error('storage error');});
+ const third=gate(async()=>order.push('third'));
+ await Promise.resolve();
+ assert.deepEqual(order,['first-start']);
+ release();
+ await first;
+ await assert.rejects(second,/storage error/);
+ await third;
+ assert.deepEqual(order,['first-start','first-end','second','third']);
+});

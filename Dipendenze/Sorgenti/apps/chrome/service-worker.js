@@ -25,7 +25,7 @@ import {
   testUserUrlRegex,
   matchLiteralWildcard,
 } from "./lib/protocol.js";
-import { interruptionReason, digestStep, beginInFlightState, markCommittingState, clearInFlightState, recoveryDisposition } from "./lib/recovery.js";
+import { interruptionReason, digestStep, beginInFlightState, markCommittingState, clearInFlightState, recoveryDisposition, crawlLeaseIdentityMatches, pendingTerminalReceipt, createSerialGate } from "./lib/recovery.js";
 import {
   SUITE_VERSION,
   EXECUTOR_PROTOCOL_VERSION,
@@ -261,6 +261,7 @@ let screenshotStorageCacheAt = 0;
 let remoteLogFlushTimer = null;
 let remoteLogFlushRunning = false;
 let terminalOutboxFlushRunning = false;
+const withTerminalOutboxStorage = createSerialGate();
 let taskAbortController = null;
 // Tasks that failed in a row. The polling loop uses this to keep a
 // deterministically-failing task from being re-claimed with no delay: see
@@ -2273,11 +2274,7 @@ async function resumeSavedTaskAfterWake() {
     remote_issuer: latest.remoteIssuer || null,
   };
   if (latest.crawlResumeAttempt) {
-    const sameTask = serverTask?.task_uuid === latest.taskId &&
-      serverTask.lease_token === latest.leaseToken &&
-      Number(serverTask.step_index) === Number(latest.stepIndex) &&
-      String(serverTask.job_uuid || "") === String(latest.jobUuid || "");
-    if (!sameTask || !await confirmCrawlResumeLease(latest, serverTask)) {
+    if (!await confirmCrawlResumeLease(latest, serverTask)) {
       await clearActiveTask();
       return { ok: true, resumed: false, reason: "crawl_lease_no_longer_owned" };
     }
@@ -2524,6 +2521,21 @@ async function recoverSavedTask() {
     await clearActiveTask();
     return { action: "terminal", reason: "closed_tab_receipt_queued" };
   }
+  if (saved.phase === "terminal_pending") {
+    // A restart between persisting the final checkpoint and enqueueing its
+    // receipt must never resume execution or substitute a new failure.
+    const receipt = pendingTerminalReceipt(saved);
+    if (!receipt) return { action: "preserve_cancel", reason: "terminal_receipt_missing" };
+    try {
+      const entry = await queueTerminalDelivery(saved, receipt.kind, receipt.payload);
+      await flushTerminalOutbox({ onlyDeliveryId: entry.deliveryId }).catch(() => null);
+      await clearActiveTask();
+      return { action: "terminal", reason: "terminal_receipt_reconciled" };
+    } catch (error) {
+      await appendLog("terminal.recovery_deferred", { taskId: saved.taskId, error: serializeError(error) }).catch(() => {});
+      return { action: "preserve_cancel", reason: "terminal_receipt_not_durable" };
+    }
+  }
   const disposition = recoveryDisposition(saved);
   if (disposition.action === "uncertain_side_effect") {
     const crawl = await readCrawlBoundary(saved);
@@ -2535,9 +2547,15 @@ async function recoverSavedTask() {
     const evidence = { taskId: saved.taskId, inFlight: saved.inFlight, tabId: saved.tabId || null, stepIndex: saved.stepIndex, reason: disposition.reason, nonReplayable: true };
     await appendLog("task.recover.anti_crash_nonreplayable", evidence).catch(() => {});
     if (leaseToken) {
-      await queueTerminalDelivery(saved, "fail", { code: "ANTI_CRASH_NONREPLAYABLE_MUTATION", message: "A durable browser mutation was interrupted by a process crash; it will not be replayed blindly.", evidence })
-        .then((entry) => flushTerminalOutbox({ onlyDeliveryId: entry.deliveryId }))
-        .catch((error) => appendLog("task.recover.technical_terminal_deferred", serializeError(error)));
+      const payload = { code: "ANTI_CRASH_NONREPLAYABLE_MUTATION", message: "A durable browser mutation was interrupted by a process crash; it will not be replayed blindly.", evidence };
+      try {
+        await saveActiveTask({ ...saved, phase: "terminal_pending", pendingTerminalKind: "fail", pendingTerminalPayload: payload });
+        const entry = await queueTerminalDelivery(saved, "fail", payload);
+        await flushTerminalOutbox({ onlyDeliveryId: entry.deliveryId }).catch(() => null);
+      } catch (error) {
+        await appendLog("task.recover.technical_terminal_deferred", serializeError(error)).catch(() => {});
+        return { action: "preserve_cancel", reason: "terminal_receipt_not_durable" };
+      }
     }
     await clearActiveTask();
     await setBadge("CRASH", "#a32020");
@@ -2750,8 +2768,11 @@ async function executeTask(serverTask) {
     runtimeCleaned = true;
     throwIfTaskAborted(executionGeneration);
     state.phase = "terminal_pending";
+    state.pendingTerminalKind = "complete";
+    const receipt = pendingTerminalReceipt(state);
+    if (!receipt) throw codedError("TERMINAL_RECEIPT_MISSING", "Final checkpoint result is missing; execution must not be repeated.");
     await saveActiveTask(state);
-    const completionEntry = await queueTerminalDelivery(state, "complete", state.checkpoint?.last_result || { ok: true });
+    const completionEntry = await queueTerminalDelivery(state, receipt.kind, receipt.payload);
     const terminalDelivery = await flushTerminalOutbox({ onlyDeliveryId: completionEntry.deliveryId });
     await appendLog(terminalDelivery?.deliveredTaskIds?.includes(state.taskId) ? "task.completed" : "task.complete_deferred", { taskId: state.taskId, correlationId });
     state.phase = "completed";
@@ -2759,6 +2780,14 @@ async function executeTask(serverTask) {
     consecutiveTaskFailures = 0;
     await setBadge("ON", "#176b32");
   } catch (error) {
+    if (state.phase === "terminal_pending") {
+      // Preserve a completed operation's final result even when a storage,
+      // delivery or logging error interrupts terminalization.
+      await saveActiveTask(state).catch(() => {});
+      await appendLog("terminal.completion_deferred", { taskId: state.taskId, error: serializeError(error) }).catch(() => {});
+      await setBadge("RETRY", "#6f42c1").catch(() => {});
+      return;
+    }
     if (String(error?.code || "") === "FRESH_RESTART_REQUESTED" && state.leaseToken) {
       const restarted = await requestFreshTaskRestart(state, error).catch(async (restartError) => {
         await appendLog("task.fresh_restart.failed", { taskId: state.taskId, error: serializeError(restartError) });
@@ -2777,10 +2806,16 @@ async function executeTask(serverTask) {
     const aborted = leaseInvalid || ["TASK_ABORTED", "TASK_CANCELLED", "LEASE_LOST"].includes(String(error?.code || ""))
       || ["cancelled_by_user", "tab_removed", "lease_lost", "unpaired"].includes(signalReason);
     if (!aborted && state.leaseToken) {
-      const failureEntry = await queueTerminalDelivery(state, "fail", serializeTerminalBrowserError(error))
-        .catch((queueError) => { appendLog("task.fail_queue_error", { taskId: state.taskId, error: serializeError(queueError) }).catch(() => {}); return null; });
-      if (failureEntry?.deliveryId) {
-        await flushTerminalOutbox({ onlyDeliveryId: failureEntry.deliveryId }).catch((deliveryError) => appendLog("task.fail_delivery_deferred", { taskId: state.taskId, error: serializeError(deliveryError) }).catch(() => {}));
+      state.phase = "terminal_pending";
+      state.pendingTerminalKind = "fail";
+      state.pendingTerminalPayload = serializeTerminalBrowserError(error);
+      try {
+        await saveActiveTask(state);
+        const failureEntry = await queueTerminalDelivery(state, "fail", state.pendingTerminalPayload);
+        await flushTerminalOutbox({ onlyDeliveryId: failureEntry.deliveryId }).catch(() => null);
+      } catch (queueError) {
+        await appendLog("task.fail_queue_error", { taskId: state.taskId, error: serializeError(queueError) }).catch(() => {});
+        return;
       }
     }
     await appendLog(aborted ? "task.interrupted" : "task.failed", { taskId: state.taskId, correlationId, error: serializeError(error) });
@@ -2900,10 +2935,7 @@ async function executeLeaseBoundCrawlStep(state, step) {
     if (!boundary || boundary.pages.length !== result.completedPages)
       throw codedError("crawl_checkpoint_unavailable", "The completed crawl batch cannot be resumed safely.");
     const task = await api(`/tasks/${state.taskId}`, { method: "GET", timeoutMs: 10_000 });
-    if (task?.task_uuid !== state.taskId || task.lease_token !== state.leaseToken ||
-        Number(task.step_index) !== Number(state.stepIndex) ||
-        String(task.job_uuid || "") !== String(state.jobUuid || "") ||
-        !["leased", "running"].includes(task.status) || !await confirmCrawlResumeLease(state, task))
+    if (!await confirmCrawlResumeLease(state, task))
       throw codedError("LEASE_LOST", "The original crawl lease no longer authorizes continuation.");
     throwIfTaskAborted(generation);
     state.crawlResumeAttempt = boundary.attempt;
@@ -10609,17 +10641,23 @@ const CRAWL_BOUNDARY = 'rpsuite_crawl_boundary_v1';
 const CRAWL_BOUNDARY_BYTES = 2 * 1024 * 1024;
 
 async function confirmCrawlResumeLease(state, task) {
+  const config = await getConfig();
+  if (!matchesPairedIssuer(config, state) || !crawlLeaseIdentityMatches(state, task, config?.deviceId)) return false;
+  const resident = state.remoteHostType === "rpconnector";
   const expiry = String(task.lease_expires_gmt || "");
   const validDate = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(expiry);
   const deadline = validDate ? Date.parse(expiry.replace(' ', 'T') + 'Z') : NaN;
-  if (!(deadline > Date.now())) return false;
-  const lease = await api(`/tasks/${state.taskId}/heartbeat`, {
+  // For the resident issuer the server clock is authoritative. A locally
+  // skewed clock must not reject an otherwise valid lease.
+  if (!validDate || (!resident && !(deadline > Date.now()))) return false;
+  const lease = await apiWithConfig(config, `/tasks/${state.taskId}/heartbeat`, {
     method: 'POST', body: { lease_token: state.leaseToken, require_unexpired: true }, timeoutMs: 10_000,
   }).catch((error) => {
     if ([403, 404, 409].includes(Number(error?.status))) return null;
     throw error;
   });
-  return lease?.ok === true && lease.checked_unexpired === true;
+  return lease?.ok === true && lease.checked_unexpired === true &&
+    (!resident || crawlLeaseIdentityMatches(state, lease, config.deviceId));
 }
 
 async function removeCrawlBoundary() {
@@ -13859,6 +13897,7 @@ async function queueTerminalDelivery(state, kind, payload = {}, { closeActiveTab
   if (!taskId || !leaseToken || !["complete", "fail"].includes(terminalKind)) {
     throw codedError("TERMINAL_DELIVERY_INVALID", "Terminal delivery requires task id, lease and complete/fail kind.", { taskId, kind: terminalKind });
   }
+  return withTerminalOutboxStorage(async () => {
   const row = await chrome.storage.local.get(STORAGE_KEYS.TERMINAL_OUTBOX);
   const current = Array.isArray(row?.[STORAGE_KEYS.TERMINAL_OUTBOX]) ? row[STORAGE_KEYS.TERMINAL_OUTBOX] : [];
   const originHostType = String(state?.remoteHostType || state?.remote_host_type || "wordpress");
@@ -13876,12 +13915,15 @@ async function queueTerminalDelivery(state, kind, payload = {}, { closeActiveTab
   };
   // Terminal state belongs to the task issuer. If the issuer is unavailable,
   // retain the receipt durably and retry it; never create a second task ledger.
-  const next = current.filter((item) => String(item?.deliveryId || `${item?.remoteHostType || ""}:${item?.taskId || ""}`) !== entry.deliveryId);
-  next.push(entry);
-  const patch = { [STORAGE_KEYS.TERMINAL_OUTBOX]: next.slice(-100) };
+  const existing = current.find((item) => String(item?.deliveryId || `${item?.remoteHostType || ""}:${item?.taskId || ""}`) === entry.deliveryId);
+  // First durable terminal receipt wins; do not overwrite it with a later
+  // transport failure or discard older unacknowledged receipts on overflow.
+  if (!existing && current.length >= 100) throw codedError("TERMINAL_OUTBOX_CAPACITY", "Pending receipts must be reconciled before accepting another terminal receipt.");
+  const patch = { [STORAGE_KEYS.TERMINAL_OUTBOX]: existing ? current : [...current, entry] };
   if (closeActiveTab) patch[STORAGE_KEYS.ACTIVE] = { ...state, phase: "terminal_pending", closedTabReceiptQueued: true };
   await chrome.storage.local.set(patch);
-  return entry;
+  return existing || entry;
+  });
 }
 
 async function deliverTerminalEntry(entry) {
@@ -13920,13 +13962,15 @@ async function flushTerminalOutbox({ onlyTaskId = "", onlyDeliveryId = "" } = {}
         await appendLog("terminal.delivery_deferred", { taskId: entry?.taskId || "", kind: entry?.kind || "", hostType: entry?.remoteHostType || "", error: serializeError(error) }).catch(() => {});
       }
     }
-    const latestRow = await chrome.storage.local.get(STORAGE_KEYS.TERMINAL_OUTBOX);
-    const latest = Array.isArray(latestRow?.[STORAGE_KEYS.TERMINAL_OUTBOX]) ? latestRow[STORAGE_KEYS.TERMINAL_OUTBOX] : [];
-    const appendedDuringFlush = latest.filter((item) => !snapshotIds.has(String(item?.deliveryId || `${item?.remoteHostType || ""}:${item?.taskId || ""}`)));
-    const next = [...retained, ...appendedDuringFlush].slice(-100);
-    if (next.length) await chrome.storage.local.set({ [STORAGE_KEYS.TERMINAL_OUTBOX]: next });
-    else await chrome.storage.local.remove(STORAGE_KEYS.TERMINAL_OUTBOX);
-    return { ok: next.length === 0, deliveredTaskIds, pending: next.length };
+    return await withTerminalOutboxStorage(async () => {
+      const latestRow = await chrome.storage.local.get(STORAGE_KEYS.TERMINAL_OUTBOX);
+      const latest = Array.isArray(latestRow?.[STORAGE_KEYS.TERMINAL_OUTBOX]) ? latestRow[STORAGE_KEYS.TERMINAL_OUTBOX] : [];
+      const appendedDuringFlush = latest.filter((item) => !snapshotIds.has(String(item?.deliveryId || `${item?.remoteHostType || ""}:${item?.taskId || ""}`)));
+      const next = [...retained, ...appendedDuringFlush];
+      if (next.length) await chrome.storage.local.set({ [STORAGE_KEYS.TERMINAL_OUTBOX]: next });
+      else await chrome.storage.local.remove(STORAGE_KEYS.TERMINAL_OUTBOX);
+      return { ok: next.length === 0, deliveredTaskIds, pending: next.length };
+    });
   } finally {
     terminalOutboxFlushRunning = false;
   }
