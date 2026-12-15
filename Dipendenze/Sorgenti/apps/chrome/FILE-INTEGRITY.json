@@ -12,7 +12,7 @@
     },
     "COMPONENT-MANIFEST.json": {
       "size": 74035,
-      "sha256": "af32bf46a6afda6de42644cd766d9111a066e030ffac30ff0271748fcd7c4787"
+      "sha256": "926a912e95643067f4c1e6d9e3a7126cb21deab6cf194fa8a5ca494886b30dfe"
     },
     "LICENSE": {
       "size": 1077,
@@ -1567,8 +1567,8 @@
       "sha256": "5cf0fac76e0d5e7dbafddd826af0c7d44ae60232aedc32e766f660b208be2f0a"
     },
     "service-worker.js": {
-      "size": 801161,
-      "sha256": "046d44d83cbd6144b16ce51e240ab0f2a4e41466dd3cab536d8ac7bd92ede169"
+      "size": 802455,
+      "sha256": "87367150175277d7cb808034cf9acf402dee1f31bfb579c57ed483b7f8085a73"
     },
     "sidepanel.css": {
       "size": 3583,

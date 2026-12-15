@@ -14,6 +14,8 @@ ChatGPT si collega via OAuth al gateway HTTPS RpConnector. L’estensione Chrome
 
 Per leggere una sitemap, usa `prstudio_command` con `operation=browser_sitemap_crawl`, `read_only=true`, `args.device_id` e `args.url`. Leggi il risultato del job originale con `prstudio_job` e segui `next_action` per ogni pagina. Verifica che il conteggio degli URL unici coincida con `total`, che il fingerprint resti uguale su tutte le pagine e che `inventory_complete` sia vero. In caso di `SITEMAP_SNAPSHOT_CHANGED`, ricomincia da offset zero. La richiesta non invia credenziali e richiede l’URL finale della sitemap, senza redirect. Per gli URL segnalati da Semrush serve una verifica individuale del loro stato HTTP.
 
+Per una sessione ospite, abilita l'accesso in incognito o InPrivate nei dettagli dell'estensione nel profilo dedicato al lavoro. Con tutte le altre finestre private chiuse, usa `browser_guest_open` con `device_id`, `url` e una `idempotency_key`. Conserva `device_id`, `context_id` e `tab_id` nelle operazioni successive. `browser_guest_close` richiede il dispositivo e il contesto originali. Il browser gestisce cookie e storage privati. Il contesto dura fino alla chiusura del browser e supporta un solo lavoro ospite per profilo.
+
 ## Connessioni WordPress precedenti
 
 1. Scarica i pacchetti dal ramo ufficiale `RpConnectorSystem` e verifica gli SHA-256 e le ricevute QA del commit.

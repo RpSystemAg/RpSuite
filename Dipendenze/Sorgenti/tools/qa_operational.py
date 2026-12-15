@@ -36,6 +36,7 @@ CRITICAL = ("acceptance-chatgpt", "resident-browser-autonomy", "chrome-runtime",
 # Missing evidence remains MISSING; never inherit a PASS from another operation.
 STRUCTURAL_CRITICAL = (
     "abandoned-work-reconciliation", "long-running-crawl-resume",
+    "guest-session-storage-isolation",
     "device-lane-tab-affinity", "external-session-block-resume",
     "trusted-types-csp-diagnostics", "accessibility-regression",
     "repeatable-performance", "chat-interruption-continuation",

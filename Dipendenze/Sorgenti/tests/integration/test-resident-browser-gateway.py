@@ -158,11 +158,13 @@ def run_test(php, browser, directory, wordpress_offline, gateway=GATEWAY, extens
                                   RPSUITE_TEST_RESIDENT_FOREIGN_TOKEN=foreign,
                                   RPSUITE_TEST_RESIDENT_WORDPRESS_OFFLINE=str(int(wordpress_offline)),
                                   RPSUITE_TEST_RESIDENT_PAIRING=pair["code"])
+                if os.environ.get("RPSUITE_TEST_GUEST") == "1":
+                    chrome_env["RPSUITE_TEST_GUEST"] = "1"
                 command = ["node", str(ROOT / "apps/chrome/tests/cdp-only-e2e.cjs")]
                 if extension is not None:
                     command.append(str(extension))
                 browser_test = subprocess.run(command,
-                                              env=chrome_env, timeout=150, creationflags=NO_WINDOW,
+                                              env=chrome_env, timeout=240, creationflags=NO_WINDOW,
                                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
                 print(browser_test.stdout, end="", flush=True)
                 verify(browser_test.returncode == 0, "real extension completes standalone browser jobs")

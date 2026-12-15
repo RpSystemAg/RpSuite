@@ -6984,12 +6984,14 @@ async function guestContext() {
 
 async function guestWindow(record, { requireExclusive = true } = {}) {
   if (!record) return null;
-  const windows = await chrome.windows.getAll({ populate: true });
-  const live = windows.find(window => window.id === record.windowId && window.incognito === true);
+  const live = await chrome.windows.get(record.windowId, { populate: true }).catch(() => null);
   const sentinel = live?.tabs?.find(tab => tab.id === record.sentinelTabId);
-  if (!sentinel || sentinel.url !== record.sentinelUrl || sentinel.pendingUrl) return null;
-  if (requireExclusive && (record.conflicted || revokedGuestWindow === record.windowId
-      || windows.some(window => window.incognito && window.id !== record.windowId))) return null;
+  if (!live?.incognito || !sentinel || sentinel.url !== record.sentinelUrl || sentinel.pendingUrl) return null;
+  if (!requireExclusive) return live;
+  const windows = await chrome.windows.getAll();
+  if (record.conflicted || revokedGuestWindow === record.windowId
+      || windows.some(window => window.incognito && window.id !== record.windowId)
+      || live.tabs.some(tab => tab.id !== record.sentinelTabId && tab.id !== record.tabId)) return null;
   return live;
 }
 
@@ -7014,6 +7016,13 @@ async function createGuestWindow(state) {
       throw codedError("GUEST_CONTEXT_UNVERIFIED", "Chromium did not return the expected private window and sentinel.");
     }
     const record = { id, issuer, laneId, windowId: created.id, sentinelTabId: sentinel.id, sentinelUrl };
+    const deadline = Date.now() + 2000;
+    while (!await guestWindow(record)) {
+      if (Date.now() >= deadline) {
+        throw codedError("GUEST_CONTEXT_UNVERIFIED", "The private window or its sentinel never became exclusive and ready.");
+      }
+      await abortableSleep(50, taskAbortController?.signal);
+    }
     await chrome.storage.session.set({ [GUEST_CONTEXT_KEY]: record });
     return record;
   } finally {
@@ -7166,7 +7175,12 @@ async function createOwnedAgentTab(state, urlInput, meta = {}) {
     tabId = Number(tab?.id || 0);
     if (!tabId) throw codedError("agent_tab_create_failed", "Chrome non ha restituito l'identificativo della nuova scheda agente.");
     assertNavigationBudget(meta.navigationDeadlineAt, tabId, "tab_creation");
-    if (guest) await requireGuestContext(state, guest.id);
+    if (guest) {
+      const currentGuest = await guestContext();
+      if (currentGuest?.id !== guest.id) throw codedError("GUEST_CONTEXT_UNVERIFIED", "Guest identity changed while opening a tab.");
+      await chrome.storage.session.set({ [GUEST_CONTEXT_KEY]: { ...currentGuest, tabId } });
+      await requireGuestContext(state, guest.id);
+    }
     await registerOwnedTab(tabId, { windowId, taskId, laneId, expectedOrigin, url, provisionalClaim: true, guestContextId: guest?.id });
 
     // Opening a tab does not require CDP. Eagerly attaching the debugger while
@@ -7194,6 +7208,9 @@ async function createOwnedAgentTab(state, urlInput, meta = {}) {
     }
     if (meta.requireMatchingUrl && (!committedHttp || !compareUrlEvidence(committedUrl, url).matched)) {
       throw codedError("remote_local_navigation_mismatch", "La scheda non ha raggiunto l'URL della diagnosi.");
+    }
+    if (guest && (!committedHttp || new URL(committedUrl).origin !== expectedOrigin)) {
+      throw codedError("GUEST_ORIGIN_MISMATCH", "The private tab did not commit to its authorized origin.");
     }
     const urlEvidence = finalUrl ? assertNavigationDestination(loaded, url, finalUrl) : null;
     const visualStrict = stateExecutionMode(state) === VISUAL_STRICT_MODE;
@@ -7226,7 +7243,7 @@ async function createOwnedAgentTab(state, urlInput, meta = {}) {
     const visualLease = visualStrict ? await ensureVisualSessionLease(state, tabId) : null;
     return { tabId, windowId, url: resolvedUrl, title: String(loaded?.title || ""), domEvidence, readiness, provisional, created: true, reused: false, adoptedExternal: false, tabDisposition: "created_background_tab", background: true, ownedBeforeNavigation: true, laneId: laneId || null, agentWindow: "dedicated_agent_window", visualStrict, visualSession: visualSessionReceipt(visualLease),
       ...(urlEvidence ? { navigationVerified: true, requestedUrl: url, redirected: resolvedUrl !== url, urlEvidence } : {}),
-      ...(guest ? { context_id: guest.id, session_isolated: true, same_profile: false, mode: "exclusive_private_window" } : {}) };
+      ...(guest ? { context_id: guest.id, session_isolated: true, shares_regular_site_storage: false, mode: "exclusive_private_window" } : {}) };
   } catch (error) {
     if (tabId) {
       await unregisterOwnedTab(tabId).catch(() => {});
@@ -7617,7 +7634,7 @@ async function ownedTab(tabId) {
   if (tab.incognito || record?.guestContextId) {
     const guest = await guestContext();
     if (!tab.incognito || !record?.guestContextId || guest?.id !== record.guestContextId
-        || tab.windowId !== guest.windowId || !await guestWindow(guest)) return null;
+        || tab.windowId !== guest.windowId || tab.id !== guest.tabId || !await guestWindow(guest)) return null;
   }
   if (record?.adoptedExternal === true) {
     const scope = record.manualConsent;
@@ -7853,6 +7870,9 @@ async function assertTargetBinding(tabId, step = {}, state = {}, options = {}) {
   if (!tab) throw codedError("target_tab_missing", `La scheda agente ${id} non esiste più.`, { tabId: id });
   const url = validateNavigationUrl(tab.url || record.url || "");
   const actualOrigin = new URL(url).origin;
+  if (record.guestContextId && record.expectedOrigin !== actualOrigin) {
+    throw codedError("GUEST_ORIGIN_MISMATCH", "The guest tab is outside its original approved origin.");
+  }
   const expectedOrigin = String(step.expectedOrigin || step.expected_origin || record.expectedOrigin || "").trim();
   const allowedOrigins = Array.isArray(state?.arguments?.allowed_origins)
     ? state.arguments.allowed_origins.map((value) => String(value || "").trim()).filter(Boolean)
@@ -7917,6 +7937,9 @@ async function ensureOwnedPage(state, step = {}) {
     owned: true,
   });
   if (decision.action === "create_new_owned_tab") {
+    if (state.arguments?.context_id) {
+      throw codedError("GUEST_ORIGIN_MISMATCH", "This guest session is bound to the site that was opened.");
+    }
     await appendLog("tab.origin_safe_new_tab", {
       previousTabId: tabId,
       currentUrl: String(current.url || ""),

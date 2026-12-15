@@ -10,6 +10,7 @@ const inspectionOnly = process.env.RPSUITE_TEST_NODE_INSPECTION === 'only';
 const connectionsOnly = process.env.RPSUITE_TEST_CONNECTIONS === 'only';
 const environmentOnly = process.env.RPSUITE_TEST_RENDER_ENVIRONMENT === 'only';
 const residentEndpoint = process.env.RPSUITE_TEST_RESIDENT_ENDPOINT;
+const guestFixture = process.env.RPSUITE_TEST_GUEST === '1';
 const screencastOnly = process.env.RPSUITE_TEST_SCREENCAST === 'only';
 const transferOnly = process.env.RPSUITE_TEST_DOWNLOAD_BYTES === 'only';
 const transferBytes = transferOnly ? Buffer.from(Array.from({length:1024*1024},(_,i)=>(i * 13 + (i >> 7)) & 255)) : null;
@@ -166,6 +167,32 @@ if(process.env.RPSUITE_TEST_LOAD_EXTENSION_API==='1') {
   const loaded = await send('Extensions.loadUnpacked',{path:fixture});
   console.log('Isolated extension loaded',loaded);
   if (loaded.id) {
+    if (guestFixture) {
+      const settings = await send('Target.createTarget',{url:(version.Browser.startsWith('Edg/')?'edge':'chrome')+'://extensions/?id='+loaded.id});
+      const {sessionId} = await send('Target.attachToTarget',{targetId:settings.targetId,flatten:true});
+      try {
+        let enabled=false;
+        const expression=`(async()=> {
+          const api=chrome.developerPrivate;
+          if(!api?.getExtensionInfo)return false;
+          const id=${JSON.stringify(loaded.id)};
+          let info=await api.getExtensionInfo(id);
+          if(!info?.incognitoAccess?.isActive){
+            await api.updateExtensionConfiguration({extensionId:id,incognitoAccess:true});
+            info=await api.getExtensionInfo(id);
+          }
+          return info?.incognitoAccess?.isActive===true;
+        })()`;
+        for(let attempt=0;attempt<50&&!enabled;attempt++){
+          enabled=(await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true},sessionId)).result.value;
+          if(!enabled)await wait(100);
+        }
+        assert.equal(enabled,true,'allow private access only in the disposable test profile');
+        await wait(1500);
+      } finally {
+        await send('Target.closeTarget',{targetId:settings.targetId});
+      }
+    }
     const wake = await send('Target.createTarget',{url:'chrome-extension://'+loaded.id+'/sidepanel.html'});
     const wakeSession = await send('Target.attachToTarget',{targetId:wake.targetId,flatten:true});
     for(let i=0;i<50;i++) {
@@ -852,8 +879,8 @@ if (residentEndpoint) await check('real extension pairs, opens a tab and returns
   assert.equal(stale.error.retryable,false);
   assert.equal(stale.browser_evidence_delivery?.some(item=>item.available)??false,false);
 
-  const deadline=(await waitJob(await submit('browser_open',{device_id:deviceId,url:url+'fixture-slow-deadline',
-    wait_until:'interactive',timeout_ms:1200},'slow-navigation'))).structuredContent;
+  const deadline=(await waitJob(await submit('browser_open',{device_id:deviceId,url:url+'rp-recovery-slow-navigation',
+    wait_until:'interactive',timeout_ms:2500},'slow-navigation'))).structuredContent;
   assert.equal(deadline.status,'failed');
   assert.equal(deadline.error.code,'NETWORK_TIMEOUT',JSON.stringify(deadline.error));
   assert.equal(deadline.error.timeoutStage,'navigation');
@@ -862,6 +889,38 @@ if (residentEndpoint) await check('real extension pairs, opens a tab and returns
   assert.ok(Number.isInteger(reopened.result.tabId) && reopened.result.tabId!==owned);
   const replacement=await execute('browser_screenshot',{device_id:deviceId,tab_id:reopened.result.tabId,format:'png'});
   assert.equal(replacement.structuredContent.browser_evidence_delivery?.[0]?.available,true);
+  if(guestFixture){
+    const cookieAndStorage=(tabId,value)=>worker.evaluate(async ({tabId,value})=>{
+      const [row]=await chrome.scripting.executeScript({target:{tabId},args:[value],func:value=>{
+        if(value){document.cookie='fixture_guest='+value+'; path=/';localStorage.setItem('fixture_guest',value);}
+        return {cookie:document.cookie,storage:localStorage.getItem('fixture_guest')};
+      }});
+      return row.result;
+    },{tabId,value});
+    const normal=reopened.result.tabId;
+    await cookieAndStorage(normal,'regular');
+    const guest=(await execute('browser_guest_open',{device_id:deviceId,url},'guest-open')).structuredContent.result;
+    assert.equal(guest.session_isolated,true);
+    assert.match(guest.context_id,/^guest-/);
+    assert.deepEqual(await cookieAndStorage(guest.tabId,null),{cookie:'',storage:null});
+    await cookieAndStorage(guest.tabId,'private');
+    assert.deepEqual(await cookieAndStorage(normal,null),{cookie:'fixture_guest=regular',storage:'regular'});
+    const guestArgs={device_id:deviceId,tab_id:guest.tabId,context_id:guest.context_id};
+    const missingContext=(await waitJob(await submit('browser_screenshot',{device_id:deviceId,tab_id:guest.tabId}))).structuredContent;
+    assert.equal(missingContext.status,'failed');
+    assert.equal(missingContext.error.legacyCode,'GUEST_CONTEXT_NOT_OWNED');
+    const capture=await execute('browser_screenshot',guestArgs);
+    assert.equal(capture.structuredContent.browser_evidence_delivery?.[0]?.available,true);
+    const duplicate=(await waitJob(await submit('browser_guest_open',{device_id:deviceId,url},'duplicate-guest'))).structuredContent;
+    assert.equal(duplicate.status,'failed');
+    assert.equal(duplicate.error.legacyCode,'GUEST_CONTEXT_BUSY');
+    const closedGuest=await execute('browser_guest_close',{device_id:deviceId,context_id:guest.context_id},'guest-close');
+    assert.equal(closedGuest.structuredContent.result.verified,true);
+    const next=(await execute('browser_guest_open',{device_id:deviceId,url},'next-guest')).structuredContent.result;
+    assert.deepEqual(await cookieAndStorage(next.tabId,null),{cookie:'',storage:null});
+    await execute('browser_guest_close',{device_id:deviceId,context_id:next.context_id},'next-guest-close');
+    assert.deepEqual(await cookieAndStorage(normal,null),{cookie:'fixture_guest=regular',storage:'regular'});
+  }
   const redirected=await execute('browser_navigate',{device_id:deviceId,tab_id:reopened.result.tabId,
     url:url+'redirect',expected_final_url:url+'redirected'},'authorized-redirect');
   assert.equal(redirected.structuredContent.result.tabId,reopened.result.tabId);

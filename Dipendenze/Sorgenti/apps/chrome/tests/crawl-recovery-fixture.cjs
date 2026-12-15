@@ -5,6 +5,11 @@ const productPaths = Array.from({ length: 378 }, (_, index) =>
 
 function respond(req, res) {
   if (!req.url.startsWith('/rp-recovery-')) return false;
+  if (req.url === '/rp-recovery-slow-navigation') {
+    const timer=setTimeout(()=>res.end('<title>Slow navigation fixture</title>'),5000);
+    res.on('close',()=>clearTimeout(timer));
+    return true;
+  }
   hits.set(req.url, (hits.get(req.url) || 0) + 1);
   const base = 'http://' + req.headers.host;
   const document = (type, items) => {
