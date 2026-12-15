@@ -652,7 +652,7 @@ final class WPAIB_Files {
 			);
 		}
 
-		if ( false === file_put_contents( $tmp, $content, LOCK_EX ) ) {
+		if ( strlen( $content ) !== file_put_contents( $tmp, $content, LOCK_EX ) || $desired_hash !== hash_file( 'sha256', $tmp ) ) {
 			// wp_tempnam() has already created the file. Never leave a failed
 			// staging attempt behind in the destination directory.
 			@unlink( $tmp );
@@ -675,14 +675,13 @@ final class WPAIB_Files {
 
 		@chmod( $resolved['absolute'], $before_perms );
 
-		$after_hash = hash_file(
-			'sha256',
-			$resolved['absolute']
-		);
+		clearstatcache( true, $resolved['absolute'] );
+		$after_hash = @hash_file( 'sha256', $resolved['absolute'] );
+		$verified = is_string( $after_hash ) && hash_equals( $desired_hash, $after_hash );
 
 		WPAIB_Audit::log(
 			'file.write',
-			'success',
+			$verified ? 'success' : 'unverified',
 			$resolved['relative'],
 			array(
 				'before_sha256' => $before_hash,
@@ -710,6 +709,13 @@ final class WPAIB_Files {
 			'after_sha256'  => $after_hash,
 			'backup_id'     => $backup['backup_id'],
 			'bytes'         => strlen( $content ),
+			'desired_sha256' => $desired_hash,
+			'verified' => $verified,
+			'requested_effect_verified' => $verified,
+			'verification_scope' => 'filesystem_bytes_only',
+			'do_not_repeat_mutation' => ! $verified,
+			'readback_required_before_retry' => ! $verified,
+			'_control_outcome' => array( 'status'=>$verified?'completed':'execution_result_unverified', 'executed'=>true, 'mutated'=>true, 'verified'=>$verified, 'reason'=>$verified?'filesystem_sha256_match':'filesystem_sha256_unverified' ),
 		);
 	}
 
@@ -813,6 +819,7 @@ final class WPAIB_Files {
 
 		$result = self::write_raw( $resolved['relative'], $next, $current_hash );
 		if ( is_wp_error( $result ) ) { return $result; }
+		if ( true !== ( $result['requested_effect_verified'] ?? false ) ) { return $result; }
 
 		if ( preg_match( '/\.php$/i', $resolved['relative'] ) ) {
 			$disabled = array_map( 'trim', explode( ',', (string) ini_get( 'disable_functions' ) ) );
@@ -881,6 +888,17 @@ final class WPAIB_Files {
 			return new WP_Error( 'wpaib_patch_health_failed', 'Verifica HTTP non superata; rollback eseguito.', array( 'status' => 500, 'health' => $health, 'rollback' => $rollback ) );
 		}
 
+ 		clearstatcache( true, $resolved['absolute'] );
+		$final_hash = @hash_file( 'sha256', $resolved['absolute'] );
+		$bytes_verified = is_string( $final_hash ) && hash_equals( hash( 'sha256', $next ), $final_hash );
+		$health_verified = ! in_array( false, array_column( $health, 'ok' ), true );
+		$result['after_sha256'] = $final_hash;
+		$result['filesystem_bytes_verified'] = $bytes_verified;
+		$result['health_checks_verified'] = $health_verified;
+		$result['php_cli_lint_verified'] = true === $validators['php_lint'];
+		$result['verified'] = $result['requested_effect_verified'] = $bytes_verified && $health_verified;
+		$result['do_not_repeat_mutation'] = $result['readback_required_before_retry'] = ! $result['verified'];
+		$result['_control_outcome'] = array_replace( $result['_control_outcome'] ?? array(), array( 'status'=>$result['verified']?'completed':'execution_result_unverified', 'verified'=>$result['verified'], 'reason'=>$result['verified']?'patch_readback_match':'patch_readback_or_health_unverified' ) );
 		$result['patch'] = array(
 			'server_side_raw' => true,
 			'redacted_content_rewritten' => false,

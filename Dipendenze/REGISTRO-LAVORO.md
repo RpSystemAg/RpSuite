@@ -323,3 +323,10 @@
 ### 2026-12-15 — P0 bounded DOM observation and P1 pre-dispatch stability
 - Replace DOM clone-based HTML capture with a bounded structural projection, omit script/form/editor data and unreviewed attributes, remove URL query and fragment, preserve safe content, reject source limits rather than report a partial source as complete. Chromium fixture verifies live HTML and custom-element constructor count do not change.
 - Stalled rendering clock: conservative timer-based geometry evidence only for visible animation-free documents, multiple irregular samples and existing independent native hit test; never dispatch unstable targets. INPUT_FAILED can be replay-safe only when explicitly pre-dispatch with no executed/mutated effect; other results require readback. Source and real Chromium QA pending; no claim of operational certification or deployment.
+
+
+### 2026-12-15 — P0/P1 file readback and guard
+
+- Exact staged bytes and SHA-256 before rename; independent destination hash, explicit receipt and no replay after unverified mutation. Exact patch final hash/HTTP health receipts remain separate from CLI lint availability.
+- Mode-only read lock enforced through nested executor guards; no arbitrary evaluation exemption. Admission regression added.
+- Source and canonical distribution CI pending; no deployment or operational accreditation.

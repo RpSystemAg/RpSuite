@@ -85,4 +85,13 @@ check(PRSTUDIO_UC_Work_Session::$journal === [
     ['work-fixture', 'browser_fill', 'pending', 'fixture-owner'],
     ['work-fixture', 'browser_fill', 'verified', 'fixture-owner'],
 ], 'an explicit work records pending dispatch and preserves owner at verification');
+require_once $plugin.'/includes/class-prstudio-uc-execution-guard.php';
+check(PRSTUDIO_UC_Execution_Guard::read_only_requested(['mode'=>'read_only']), 'mode-only read lock recognized by executor guard');
+PRSTUDIO_UC_Execution_Guard::enter(['mode'=>'read_only']);
+PRSTUDIO_UC_Execution_Guard::enter(['mode'=>'execute']);
+check(PRSTUDIO_UC_Execution_Guard::restricted(), 'nested execute cannot remove inherited read lock');
+PRSTUDIO_UC_Execution_Guard::leave();
+check(PRSTUDIO_UC_Execution_Guard::restricted(), 'parent read lock retained');
+PRSTUDIO_UC_Execution_Guard::leave();
+check(!PRSTUDIO_UC_Execution_Guard::restricted(), 'read lock released at scope exit');
 exit($failed ? 1 : 0);
