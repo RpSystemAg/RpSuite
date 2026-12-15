@@ -130,3 +130,40 @@ export function recoveryDisposition(state = {}) {
   return { action: "resume" };
 }
 
+
+// A task read is not proof of lease ownership. The resident gateway stores a
+// hash, so identity is checked here and possession is proved by a subsequent
+// authenticated require_unexpired heartbeat. Legacy issuers still echo the
+// lease token and must continue to match it exactly.
+export function crawlLeaseIdentityMatches(state, task, deviceId = null) {
+  if (!state?.taskId || !state.jobUuid || !state.leaseToken ||
+      task?.task_uuid !== state.taskId || task.job_uuid !== state.jobUuid ||
+      !Number.isSafeInteger(state.stepIndex) || state.stepIndex < 0 ||
+      task.step_index !== state.stepIndex ||
+      !["leased", "running"].includes(task.status)) return false;
+  if (state.remoteHostType === "rpconnector") {
+    return typeof deviceId === "string" && deviceId.length > 0 &&
+      task.device_uuid === deviceId &&
+      (!Object.hasOwn(task, "lease_token") || task.lease_token === state.leaseToken);
+  }
+  return task.lease_token === state.leaseToken;
+}
+
+export function pendingTerminalReceipt(state) {
+  if (state?.phase !== "terminal_pending" || !state.taskId || !state.leaseToken) return null;
+  const kind = state.pendingTerminalKind || "complete";
+  const payload = kind === "complete" ? state.checkpoint?.last_result : state.pendingTerminalPayload;
+  if (!["complete", "fail"].includes(kind) || !payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+  return { kind, payload };
+}
+
+// Serialize only local storage updates, not network delivery. Rejected writes
+// must not poison the gate or allow a later read-modify-write to lose data.
+export function createSerialGate() {
+  let tail = Promise.resolve();
+  return (operation) => {
+    const result = tail.then(operation);
+    tail = result.catch(() => {});
+    return result;
+  };
+}
