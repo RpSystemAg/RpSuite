@@ -34,6 +34,7 @@
     "simulation and read-only guards forbid browser click dispatch",
     "computed CSS and scoped text",
     "DOM snapshot redacts values and scripts",
+    "DOM structural read does not clone custom elements or disclose hidden attributes",
     "accessibility scan reports unlabelled input and missing alt",
     "AX failure preserves DOM text and explicitly partial CDP targets",
     "shadow DOM and frame controls resolved through CDP",

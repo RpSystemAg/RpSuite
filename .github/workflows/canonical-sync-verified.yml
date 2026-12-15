@@ -6,8 +6,8 @@ on:
     paths:
       - '.github/workflows/canonical-sync-verified.yml'
       - 'Dipendenze/Sorgenti/apps/chrome/**'
-      - '!Dipendenze/Sorgenti/apps/chrome/tests/**'
-      - 'Dipendenze/Sorgenti/apps/chrome/tests/crawl-recovery-fixture.cjs'
+      - 'Dipendenze/Sorgenti/tools/qa-chrome-scenarios.json'
+      - 'Dipendenze/Sorgenti/tools/qa_chrome_extended.py'
       - 'Dipendenze/Sorgenti/apps/wordpress/**'
       - 'Dipendenze/Sorgenti/integrations/chatgpt/**'
       - 'Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-file-audit-state.php'

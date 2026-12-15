@@ -341,3 +341,8 @@
 
 - Read-only observation retries follow the bounded worker policy; explicit uncertain mutation or dispatch flags override all retry hints. Full restart is not allowed after step zero. Added regression cases.
 - Failed checkpoint storage reads block new queue claims and failed wake reconciliation blocks drain; original active task is not bypassed. Bounded exponential read retry delay. Source and canonical distribution CI pending; no latency or end-to-end accreditation claimed.
+
+
+### 2026-12-15 — Canonical qualification: exact scenario registry
+
+- Run 49529928182 / job 152493194583, source a51661f81899e59fb2c89e83e28c3e3beb43142d: both real resident gateway configurations passed 14/14; Chromium CDP passed 59/59 including structural DOM no-clone/no-sensitive-attribute regression. Qualification stopped only on the exact reviewed scenario catalog mismatch; observed CDP set differs by one explicitly named passing regression, no missing or duplicate cases. Other scenario groups passed, including crawl restart. Register the regression without weakening the exact-set validator. Include test, scenario-catalog and harness changes in canonical qualification triggers. Requalification and downstream canonical delivery still required; no deploy or actual ChatGPT acceptance claimed.
