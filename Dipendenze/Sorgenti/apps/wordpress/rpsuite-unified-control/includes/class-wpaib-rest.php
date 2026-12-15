@@ -455,7 +455,7 @@ final class WPAIB_REST {
 				'opcache_flushed'=>!empty( $prior_cache['opcache_flushed'] ),
 			);
 		$page_providers = array_values( array_intersect( (array) ( $cache['providers_executed'] ?? array() ), array(
-			'wp_rocket', 'w3_total_cache', 'litespeed', 'siteground', 'breeze', 'litespeed_hook', 'custom_page_cache', 'custom_page_cache_url'
+			'wp_rocket', 'w3_total_cache', 'litespeed', 'siteground', 'breeze', 'litespeed_hook', 'custom_page_cache', 'custom_page_cache_url', 'wp_rocket_url', 'litespeed_url'
 		) ) );
 		$response = wp_safe_remote_get( $canonical, array( 'timeout' => 15, 'redirection' => 3, 'cookies' => array(), 'limit_response_size' => 2097152, 'headers' => array( 'Accept' => 'text/html' ) ) );
 		$status = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
@@ -476,12 +476,14 @@ final class WPAIB_REST {
 		$cache_verified = ! empty( $cache['object_cache_flushed'] ) &&
 			( empty( $cache['opcache_available'] ) || ! empty( $cache['opcache_flushed'] ) ) &&
 			! empty( $page_providers );
-		$reason = empty( $page_providers ) ? 'page_cache_provider_not_detected' :
-			( 200 !== $status ? 'public_url_not_verified' :
-				( ! $change_witness_available ? 'public_change_witness_missing' :
-					( ! $content_verified ? 'public_content_mismatch' : ( ! $cache_verified ? 'cache_invalidation_unverified' : '' ) ) ) );
+		$reason = 200 !== $status ? 'public_url_not_verified' :
+			( ! $change_witness_available ? 'public_change_witness_missing' :
+				( ! $content_verified ? 'public_content_mismatch' :
+					( empty( $page_providers ) ? 'page_cache_provider_not_detected' : ( ! $cache_verified ? 'cache_invalidation_unverified' : '' ) ) ) );
 		return array( 'ok' => $cache_verified && $content_verified,
 			'canonical_url' => $canonical, 'query_string_removed' => true,
+			'cache_invalidation_verified' => $cache_verified, 'public_propagation_verified' => $content_verified,
+			'public_propagation_scope' => 'single_anonymous_canonical_url', 'page_cache_provider_detected' => ! empty( $page_providers ),
 			'page_cache_providers' => $page_providers, 'object_cache_flushed' => (bool) ( $cache['object_cache_flushed'] ?? false ),
 			'opcache_available' => (bool) ( $cache['opcache_available'] ?? false ), 'opcache_flushed' => (bool) ( $cache['opcache_flushed'] ?? false ),
 			'public_http_status' => $status, 'public_transport_verified' => 200 === $status, 'public_content_verified' => $content_verified, 'public_change_witness_available' => $change_witness_available,
@@ -511,8 +513,8 @@ final class WPAIB_REST {
 				if ( function_exists( 'has_action' ) && has_action( $hook ) ) { do_action( $hook, $urls ); $providers[] = $provider; }
 			}
 			foreach ( $urls as $url ) {
-				if ( function_exists( 'rocket_clean_files' ) ) { rocket_clean_files( array( $url ) ); }
-				if ( function_exists( 'has_action' ) && has_action( 'litespeed_purge_url' ) ) { do_action( 'litespeed_purge_url', $url ); }
+				if ( function_exists( 'rocket_clean_files' ) ) { rocket_clean_files( array( $url ) ); $providers[] = 'wp_rocket_url'; }
+				if ( function_exists( 'has_action' ) && has_action( 'litespeed_purge_url' ) ) { do_action( 'litespeed_purge_url', $url ); $providers[] = 'litespeed_url'; }
 				if ( function_exists( 'has_action' ) && has_action( 'wpaib_cache_purge_url' ) ) { do_action( 'wpaib_cache_purge_url', $url ); $providers[] = 'custom_page_cache_url'; }
 			}
 		}
@@ -528,9 +530,10 @@ final class WPAIB_REST {
 		}
 		$providers = array_values( array_unique( $providers ) );
 		$external_cdn_purged = (bool) array_intersect( $providers, array( 'cloudflare', 'custom_cdn' ) );
+		$page_purge_dispatched = (bool) array_intersect( $providers, array( 'wp_rocket','w3_total_cache','litespeed','siteground','breeze','litespeed_hook','custom_page_cache','custom_page_cache_url','wp_rocket_url','litespeed_url' ) );
 		$requested_effect_verified = $opcache_only
 			? ( ! $opcache_available || $opcache_flushed )
-			: ( 'flush_all' === $action ? $object_flushed && ( ! $opcache_available || $opcache_flushed ) : ( 'flush_cdn_cache' !== $action || $external_cdn_purged ) );
+			: ( 'flush_all' === $action ? $object_flushed && ( ! $opcache_available || $opcache_flushed ) : ( 'flush_page_cache' === $action ? $page_purge_dispatched : $external_cdn_purged ) );
 		return array(
 			'handler_executed'     => true,
 			'flushed'              => $requested_effect_verified,

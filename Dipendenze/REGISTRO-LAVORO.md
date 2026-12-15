@@ -330,3 +330,8 @@
 - Exact staged bytes and SHA-256 before rename; independent destination hash, explicit receipt and no replay after unverified mutation. Exact patch final hash/HTTP health receipts remain separate from CLI lint availability.
 - Mode-only read lock enforced through nested executor guards; no arbitrary evaluation exemption. Admission regression added.
 - Source and canonical distribution CI pending; no deployment or operational accreditation.
+
+
+### 2026-12-15 — P2 cache evidence
+
+- Record scoped WP Rocket and LiteSpeed purge callbacks as dispatched providers. No page-purge success without a detected provider. Distinguish anonymous canonical URL readback from cache invalidation; preserve strict finalization and prioritize the actual HTTP/content failure. Source CI pending; no deployment or operational accreditation.
