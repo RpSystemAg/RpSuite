@@ -757,6 +757,50 @@
           "type": "object",
           "additionalProperties": true
         },
+        "poll_policy": {},
+        "browser_evidence_delivery": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "properties": {
+              "artifact_id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "mcp_authenticated_resource",
+                  "unavailable"
+                ]
+              },
+              "uri": {
+                "type": "string"
+              },
+              "mime_type": {
+                "type": "string"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "artifact_id",
+              "available",
+              "status"
+            ]
+          }
+        },
         "compatibility_tool": {
           "type": "boolean"
         }
@@ -1027,6 +1071,50 @@
         "image_delivery": {
           "type": "object",
           "additionalProperties": true
+        },
+        "poll_policy": {},
+        "browser_evidence_delivery": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "properties": {
+              "artifact_id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "mcp_authenticated_resource",
+                  "unavailable"
+                ]
+              },
+              "uri": {
+                "type": "string"
+              },
+              "mime_type": {
+                "type": "string"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "artifact_id",
+              "available",
+              "status"
+            ]
+          }
         },
         "compatibility_tool": {
           "type": "boolean"
@@ -1309,6 +1397,50 @@
         "image_delivery": {
           "type": "object",
           "additionalProperties": true
+        },
+        "poll_policy": {},
+        "browser_evidence_delivery": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "properties": {
+              "artifact_id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "mcp_authenticated_resource",
+                  "unavailable"
+                ]
+              },
+              "uri": {
+                "type": "string"
+              },
+              "mime_type": {
+                "type": "string"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "artifact_id",
+              "available",
+              "status"
+            ]
+          }
         },
         "compatibility_tool": {
           "type": "boolean"
@@ -1634,6 +1766,50 @@
           "type": "object",
           "additionalProperties": true
         },
+        "poll_policy": {},
+        "browser_evidence_delivery": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "properties": {
+              "artifact_id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "mcp_authenticated_resource",
+                  "unavailable"
+                ]
+              },
+              "uri": {
+                "type": "string"
+              },
+              "mime_type": {
+                "type": "string"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "artifact_id",
+              "available",
+              "status"
+            ]
+          }
+        },
         "compatibility_tool": {
           "type": "boolean"
         }
@@ -1930,6 +2106,50 @@
           "type": "object",
           "additionalProperties": true
         },
+        "poll_policy": {},
+        "browser_evidence_delivery": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "properties": {
+              "artifact_id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "mcp_authenticated_resource",
+                  "unavailable"
+                ]
+              },
+              "uri": {
+                "type": "string"
+              },
+              "mime_type": {
+                "type": "string"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "artifact_id",
+              "available",
+              "status"
+            ]
+          }
+        },
         "compatibility_tool": {
           "type": "boolean"
         }
@@ -2200,6 +2420,50 @@
         "image_delivery": {
           "type": "object",
           "additionalProperties": true
+        },
+        "poll_policy": {},
+        "browser_evidence_delivery": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "properties": {
+              "artifact_id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "mcp_authenticated_resource",
+                  "unavailable"
+                ]
+              },
+              "uri": {
+                "type": "string"
+              },
+              "mime_type": {
+                "type": "string"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "artifact_id",
+              "available",
+              "status"
+            ]
+          }
         },
         "compatibility_tool": {
           "type": "boolean"
@@ -2549,6 +2813,50 @@
           "type": "object",
           "additionalProperties": true
         },
+        "poll_policy": {},
+        "browser_evidence_delivery": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "properties": {
+              "artifact_id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "mcp_authenticated_resource",
+                  "unavailable"
+                ]
+              },
+              "uri": {
+                "type": "string"
+              },
+              "mime_type": {
+                "type": "string"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "artifact_id",
+              "available",
+              "status"
+            ]
+          }
+        },
         "compatibility_tool": {
           "type": "boolean"
         }
@@ -2817,6 +3125,50 @@
         "image_delivery": {
           "type": "object",
           "additionalProperties": true
+        },
+        "poll_policy": {},
+        "browser_evidence_delivery": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "properties": {
+              "artifact_id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "mcp_authenticated_resource",
+                  "unavailable"
+                ]
+              },
+              "uri": {
+                "type": "string"
+              },
+              "mime_type": {
+                "type": "string"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "artifact_id",
+              "available",
+              "status"
+            ]
+          }
         },
         "compatibility_tool": {
           "type": "boolean"
@@ -3093,6 +3445,50 @@
         "image_delivery": {
           "type": "object",
           "additionalProperties": true
+        },
+        "poll_policy": {},
+        "browser_evidence_delivery": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "properties": {
+              "artifact_id": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "mcp_authenticated_resource",
+                  "unavailable"
+                ]
+              },
+              "uri": {
+                "type": "string"
+              },
+              "mime_type": {
+                "type": "string"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "artifact_id",
+              "available",
+              "status"
+            ]
+          }
         },
         "compatibility_tool": {
           "type": "boolean"
