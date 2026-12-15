@@ -96,7 +96,10 @@ def job_view(value):
             "image_blocks": value.get("_qa_image_blocks", [])}
 
 
-def collect_batch(identity, run, mode, checkpoint=None):
+def collect_batch(identity, run, mode, checkpoint=None, names=None):
+    names = tuple(EXTRA_DEFINITIONS) if names is None else tuple(names)
+    require(bool(names) and len(names) == len(set(names)) and set(names) <= set(EXTRA_DEFINITIONS),
+            "invalid operational batch")
     from playwright.sync_api import sync_playwright
     with tempfile.TemporaryDirectory(prefix="rpsuite-operations-") as temp, site() as (origin, hits):
         work = Path(temp)
@@ -274,7 +277,7 @@ def collect_batch(identity, run, mode, checkpoint=None):
                             sentinel_before = observe(sentinel)
                         except Exception as error:
                             raise QualificationError("sentinel setup: " + safe_error(error)) from None
-                        for name in EXTRA_DEFINITIONS:
+                        for name in names:
                             if checkpoint is not None:
                                 checkpoint("case-start", mode, name)
                             nonce = secrets.token_hex(16)

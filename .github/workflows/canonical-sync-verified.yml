@@ -5,6 +5,9 @@ on:
     branches: [RpConnectorSystem]
     paths:
       - '.github/workflows/canonical-sync-verified.yml'
+      - '.github/workflows/qa-operational.yml'
+      - 'Dipendenze/Sorgenti/tools/qa_operational*.py'
+      - 'Dipendenze/Sorgenti/tests/qa/test_qa_operational.py'
       - 'Dipendenze/Sorgenti/apps/chrome/**'
       - 'Dipendenze/Sorgenti/tools/qa-chrome-scenarios.json'
       - 'Dipendenze/Sorgenti/tools/qa-full-system-rules.json'

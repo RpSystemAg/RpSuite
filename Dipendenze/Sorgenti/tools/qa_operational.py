@@ -339,9 +339,42 @@ def engine_matches(product, user_agent, engine):
             and (("Edg/" in user_agent) if engine == "edge" else ("Edg/" not in user_agent)))
 
 
+def operation_batches():
+    """Keep short independent fixtures; artifact TTL must not span other cases."""
+    groups, pending = [], []
+    for name in EXTRA_DEFINITIONS:
+        if name in ARTIFACT_OPERATIONS:
+            if pending:
+                groups.append(tuple(pending))
+                pending = []
+            groups.append((name,))
+        else:
+            pending.append(name)
+            if len(pending) == 3:
+                groups.append(tuple(pending))
+                pending = []
+    if pending:
+        groups.append(tuple(pending))
+    return tuple(groups)
+
+
+def merge_operation_batch(target, names, batch):
+    """No missing, duplicate or unreviewed case can silently disappear."""
+    cases, errors = batch["cases"], batch["errors"]
+    expected = set(names)
+    require(len(names) == len(expected) and expected <= set(EXTRA_DEFINITIONS), "invalid case selection")
+    require(not (set(cases) & set(errors)) and set(cases) | set(errors) == expected,
+            "incomplete or overlapping batch evidence")
+    require(not (expected & (set(target["cases"]) | set(target["errors"]))), "duplicate batch evidence")
+    metadata = {k: v for k, v in batch.items() if k not in ("cases", "errors")}
+    target["cases"].update(cases)
+    target["errors"].update(errors)
+    target["batches"].update({name: metadata for name in cases})
+
+
 def extra_evidence(row, identity, run, mode, name):
     """Derive qualification from each operation's actual job and page oracle."""
-    batch = row["extra"]
+    batch = row["extra"]["batches"][name]
     require(batch["identity"] == identity and batch["run"] == run and batch["mode"] == mode,
             "foreign extra batch")
     require(batch["installed_before"] == batch["installed_after"]
@@ -353,7 +386,7 @@ def extra_evidence(row, identity, run, mode, name):
     require(batch["wordpress_configured"] is (mode == "wordpress-offline")
             and batch["gateway_pid_before"] != batch["gateway_pid_after"],
             "dependency mode or persistence not verified")
-    case = batch["cases"][name]
+    case = row["extra"]["cases"][name]
     require(case["operation"] == EXTRA_PREFIX + name, "wrong case")
     nonce = case["nonce"]
     require(re.fullmatch(r"[a-f0-9]{32}", nonce), "invalid case nonce")
@@ -667,7 +700,9 @@ def run_identity(engine):
             "attempt": os.environ.get("GITHUB_RUN_ATTEMPT", "local")}
 
 
-def measure(out, baseline, engine="chromium"):
+def measure(out, baseline, engine="chromium", selected_mode=None):
+    require(selected_mode is None or selected_mode in MODES, "invalid dependency mode")
+    modes = MODES if selected_mode is None else (selected_mode,)
     out.mkdir(parents=True, exist_ok=False)
     run = run_identity(engine)
     started = time.monotonic()
@@ -699,7 +734,7 @@ def measure(out, baseline, engine="chromium"):
     if identity:
         from qa_operational_browser import collect
         from qa_operational_actions import collect_batch
-        for mode in MODES:
+        for mode in modes:
             observations[mode] = {}
             checkpoint("open-click-start", mode)
             try:
@@ -708,13 +743,20 @@ def measure(out, baseline, engine="chromium"):
                 observations[mode]["open_error"] = safe_error(error)
             save_partial()
             checkpoint("open-click-returned", mode)
-            checkpoint("batch-start", mode)
-            try:
-                observations[mode]["extra"] = collect_batch(identity, run, mode, checkpoint=checkpoint)
-            except Exception as error:
-                observations[mode]["extra"] = {"cases": {}, "errors": {name: safe_error(error) for name in EXTRA_DEFINITIONS}}
-            save_partial()
-            checkpoint("batch-returned", mode)
+            extra = {"cases": {}, "errors": {}, "batches": {}}
+            observations[mode]["extra"] = extra
+            for names in operation_batches():
+                label = ",".join(names)
+                checkpoint("batch-start", mode, label)
+                try:
+                    batch = collect_batch(identity, run, mode, checkpoint=checkpoint, names=names)
+                    merge_operation_batch(extra, names, batch)
+                except Exception as error:
+                    # Each batch has its own disposable profile and gateway.
+                    # Never redispatch an uncertain case, even after timeout.
+                    extra["errors"].update({name: safe_error(error) for name in names})
+                save_partial()
+                checkpoint("batch-returned", mode, label)
     checkpoint("summarize-start")
     report, ledger = summarize(operations, frozen, observations, identity, run, blocked, details)
     write(out / "frozen.json", frozen)
@@ -729,16 +771,21 @@ def measure(out, baseline, engine="chromium"):
     return int(bool(blocked or report["evidence_errors"]))
 
 
-def verify_report(out, expected_run):
+def verify_report(out, expected_run, expected_mode=None, context=None):
     stored = read(out / "report.json")
     require(stored["run"] == expected_run and not stored["blocked_reason"],
             "missing exact hosted evidence or blocked run")
-    identity = package_identity()
-    operations = inventory(ROOT)
-    details = frozen_from_git()
+    identity, operations, details = context if context is not None else (
+        package_identity(), inventory(ROOT), frozen_from_git())
     require(read(out / "frozen-catalog.json") == details, "frozen definitions differ from immutable source")
+    observations = read(out / "observations.json")
+    if expected_mode is not None:
+        require(set(observations) == {expected_mode}, "wrong or missing dependency shard")
+        extra = observations[expected_mode]["extra"]
+        require(set(extra["cases"]) == set(EXTRA_DEFINITIONS) and not extra["errors"]
+                and set(extra["batches"]) == set(EXTRA_DEFINITIONS), "incomplete operation shard")
     report, ledger = summarize(operations, read(out / "frozen.json"),
-                               read(out / "observations.json"), identity, expected_run,
+                               observations, identity, expected_run,
                                frozen_details=details)
     require(report == stored and ledger == read(out / "ledger.json"),
             "operational report or evidence differs from independent recomputation")
@@ -764,23 +811,33 @@ def hosted(repo, source):
             "latest operational certification run is not successful")
     base = f"repos/{repo}/actions/runs/{run['id']}"
     jobs = gh_json(base + "/jobs?filter=latest&per_page=100")
-    expected_names = {JOB + " (chromium)", JOB + " (edge)"}
-    require(jobs["total_count"] == 2 and len(jobs["jobs"]) == 2
+    expected_names = {f"{JOB} ({engine}, {mode})"
+                      for engine in ("chromium", "edge") for mode in MODES}
+    require(jobs["total_count"] == len(expected_names) and len(jobs["jobs"]) == len(expected_names)
             and {j["name"] for j in jobs["jobs"]} == expected_names
             and all(j["conclusion"] == "success" for j in jobs["jobs"]),
             "browser certification job failed, skipped or missing")
     metadata = gh_json(base + "/artifacts?per_page=100")
     reports = []
+    identity, operations, details = package_identity(), inventory(ROOT), frozen_from_git()
+    frozen = {k: v["checks"] for k, v in details.items()}
     for engine in ("chromium", "edge"):
-        name = ARTIFACT + "-" + engine
-        artifacts = [a for a in metadata["artifacts"] if a["name"] == name and not a["expired"]]
-        require(len(artifacts) == 1, "missing or ambiguous operational evidence artifact")
         expected = {"source": source, "run_id": str(run["id"]), "attempt": str(run["run_attempt"]),
                     "engine": engine}
-        with tempfile.TemporaryDirectory() as temp:
-            sp.run(["gh", "run", "download", str(run["id"]), "--repo", repo, "--name", name,
-                    "--dir", temp], check=True, timeout=120)
-            reports.append(verify_report(Path(temp), expected))
+        observations = {}
+        for mode in MODES:
+            name = ARTIFACT + "-" + engine + "-" + mode
+            artifacts = [a for a in metadata["artifacts"] if a["name"] == name and not a["expired"]]
+            require(len(artifacts) == 1, "missing or ambiguous operational evidence artifact")
+            with tempfile.TemporaryDirectory() as temp:
+                sp.run(["gh", "run", "download", str(run["id"]), "--repo", repo, "--name", name,
+                        "--dir", temp], check=True, timeout=120)
+                directory = Path(temp)
+                shard = verify_report(directory, expected, mode, (identity, operations, details))
+                require(not shard["evidence_errors"], "shard contains evidence errors")
+                observations[mode] = read(directory / "observations.json")[mode]
+        report, _ = summarize(operations, frozen, observations, identity, expected, frozen_details=details)
+        reports.append(report)
     current = latest()
     require((current["id"], current["run_attempt"], current["conclusion"]) ==
             (run["id"], run["run_attempt"], "success"), "run changed during verification")
@@ -795,12 +852,13 @@ def main():
     m.add_argument("--out", type=Path, required=True)
     m.add_argument("--baseline", type=Path, required=True)
     m.add_argument("--engine", choices=("chromium", "edge"), default="chromium")
+    m.add_argument("--mode", choices=MODES, help="Collect one dependency shard; never certify it alone")
     h = sub.add_parser("verify-hosted")
     h.add_argument("--repo", required=True)
     h.add_argument("--source", required=True)
     args = parser.parse_args()
     if args.action == "measure":
-        return measure(args.out, args.baseline, args.engine)
+        return measure(args.out, args.baseline, args.engine, args.mode)
     hosted(args.repo, args.source)
     return 0
 

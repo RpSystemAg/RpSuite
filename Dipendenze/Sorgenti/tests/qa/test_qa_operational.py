@@ -170,6 +170,29 @@ class OperationalVerifierTests(unittest.TestCase):
             self.assertEqual(q.read(path), second)
             self.assertEqual(list(Path(directory).iterdir()), [path])
 
+    def test_operation_batches_are_exact_and_artifacts_isolated(self):
+        groups = q.operation_batches()
+        self.assertEqual([name for group in groups for name in group], list(q.EXTRA_DEFINITIONS))
+        self.assertTrue(all(1 <= len(group) <= 3 for group in groups))
+        for name in q.ARTIFACT_OPERATIONS:
+            self.assertIn((name,), groups)
+
+    def test_batch_merge_rejects_missing_duplicate_and_unreviewed_evidence(self):
+        name = next(iter(q.EXTRA_DEFINITIONS))
+        target = {"cases": {}, "errors": {}, "batches": {}}
+        before = copy.deepcopy(target)
+        for malformed in ({"cases": {}, "errors": {}},
+                          {"cases": {name: {}}, "errors": {name: "error"}},
+                          {"cases": {"unreviewed": {}}, "errors": {}}):
+            with self.assertRaises(ValueError):
+                q.merge_operation_batch(target, (name,), malformed)
+            self.assertEqual(target, before)
+        q.merge_operation_batch(target, (name,), {"cases": {name: {"proof": 1}},
+                                                  "errors": {}, "origin": "fixture"})
+        self.assertEqual(target["batches"][name], {"origin": "fixture"})
+        with self.assertRaises(ValueError):
+            q.merge_operation_batch(target, (name,), {"cases": {name: {}}, "errors": {}})
+
     def test_frozen_digest_fail_closed(self):
         with self.assertRaises(ValueError):
             q.validate_frozen(self.frozen)
