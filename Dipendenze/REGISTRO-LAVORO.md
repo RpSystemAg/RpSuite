@@ -422,3 +422,5 @@
 
 
 - 1.0.11 follow-up, based on c31a2b1efb468c2fe17f168005cf3da774e60ae5: supplement the concurrent connector alignment with explicit multi-job mission ledger, exact per-URL crawl accounting, safe checkout isolation, independent file readback and context-leak handling. Extend the packaged contract regression; preserve the existing version, identity and legacy compatibility. Recompute the changed source hashes, including prior connector changes. Canonical regeneration and CI required; no private App publication or production install claimed.
+
+2026-12-15: sincronizzazione canonica hosted dal sorgente 995664fa435af0a5e7ee745e60b11fdf54106a7a; run 49587623503; source checks, Chromium isolato nelle due configurazioni WordPress, layout e hash PASS. Non certificazione integrale, nessun deploy. QA Factory e pilot devono completarsi sul commit di distribuzione.
