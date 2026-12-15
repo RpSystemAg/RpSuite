@@ -162,7 +162,11 @@ final class RpsgResidentBrowserBroker {
     public function deviceTask(string $key, string $taskId): array {
         return $this->transaction(static function (array &$state, int $now) use ($key, $taskId): array {
             $id = self::deviceId($state, $key);
-            return self::deviceView(self::taskForDevice($state, $taskId, $id));
+            $task = self::taskForDevice($state, $taskId, $id);
+            // An authenticated read of an owned task is evidence of device
+            // connectivity, even if the separate device heartbeat was delayed.
+            self::touchDevice($state['devices'][$id], $now);
+            return self::deviceView($task);
         });
     }
 
@@ -182,6 +186,9 @@ final class RpsgResidentBrowserBroker {
             self::taskForDevice($state, $taskId, $id);
             $task =& $state['tasks'][$taskId];
             self::verifyLease($task, $body['lease_token'] ?? null);
+            // Commit device presence in the same transaction as the accepted
+            // task transition. A rejected lease/transition writes nothing.
+            self::touchDevice($state['devices'][$id], $now);
             if (in_array($operation, ['complete', 'fail'], true)) {
                 return self::finish($task, $operation, $body, $now);
             }

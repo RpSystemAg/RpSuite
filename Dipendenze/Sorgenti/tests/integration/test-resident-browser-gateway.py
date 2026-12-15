@@ -183,7 +183,38 @@ def run_test(php, browser, directory, wordpress_offline, gateway=GATEWAY, extens
                 verify(request(original + "/running", {"lease_token": secrets.token_hex(32)}, device_auth)[0] == 409,
                        "wrong lease cannot start the browser job")
                 verify(request(original + "/running", lease, device_auth)[0] == 200, "lease transitions to running")
-                verify(request(original + "/complete", lease | {"result": {"ok": True, "tabs": []}}, device_auth)[0] == 200,
+
+                # Advance only device presence in the disposable fixture, not
+                # lease expiry or task state. This avoids a 90-second sleep.
+                # This branch has no browser or concurrent device requests.
+                ledger_path = directory / "private" / "resident-browser-ledger.php"
+                prefix = b"<?php exit; ?>\n"
+
+                def age_presence():
+                    raw = ledger_path.read_bytes()
+                    assert raw.startswith(prefix)
+                    ledger = json.loads(raw[len(prefix):])
+                    ledger["devices"][device["device_id"]]["last_seen"] = int(time.time()) - 100
+                    staged = ledger_path.with_suffix(".fixture")
+                    staged.write_bytes(prefix + json.dumps(ledger, separators=(",", ":")).encode())
+                    staged.chmod(0o600)
+                    os.replace(staged, ledger_path)
+
+                def device_online():
+                    rows = call(owner, "prstudio_command", {"operation": "browser.devices", "read_only": True})[1]["structuredContent"]["devices"]
+                    return next(row["online"] for row in rows if row["device_id"] == device["device_id"])
+
+                age_presence()
+                verify(not device_online(), "stale presence is offline before authenticated task traffic")
+                verify(request(original + "/heartbeat", {"lease_token": secrets.token_hex(32)}, device_auth)[0] == 409
+                       and not device_online(), "rejected task heartbeat cannot refresh device presence")
+                verify(request(original + "/heartbeat", lease, device_auth)[0] == 200 and device_online(),
+                       "accepted task heartbeat refreshes presence without a separate device heartbeat")
+                age_presence()
+                verify(not device_online() and request(original, headers=device_auth)[0] == 200 and device_online(),
+                       "authenticated original task read refreshes presence")
+                age_presence()
+                verify(request(original + "/complete", lease | {"result": {"ok": True, "tabs": []}}, device_auth)[0] == 200 and device_online(),
                        "browser submits its terminal result to the resident gateway")
                 result = call(owner, "prstudio_job", {"job_id": job["job_id"]})[1]["structuredContent"]
                 verify(result["terminal"] and result["status"] == "completed", "RpConnector reads the original job result")
