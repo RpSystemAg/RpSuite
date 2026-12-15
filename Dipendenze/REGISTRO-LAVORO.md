@@ -335,3 +335,9 @@
 ### 2026-12-15 — P2 cache evidence
 
 - Record scoped WP Rocket and LiteSpeed purge callbacks as dispatched providers. No page-purge success without a detected provider. Distinguish anonymous canonical URL readback from cache invalidation; preserve strict finalization and prioritize the actual HTTP/content failure. Source CI pending; no deployment or operational accreditation.
+
+
+### 2026-12-15 — P1 network and P2 recovery/queue safety
+
+- Read-only observation retries follow the bounded worker policy; explicit uncertain mutation or dispatch flags override all retry hints. Full restart is not allowed after step zero. Added regression cases.
+- Failed checkpoint storage reads block new queue claims and failed wake reconciliation blocks drain; original active task is not bypassed. Bounded exponential read retry delay. Source and canonical distribution CI pending; no latency or end-to-end accreditation claimed.

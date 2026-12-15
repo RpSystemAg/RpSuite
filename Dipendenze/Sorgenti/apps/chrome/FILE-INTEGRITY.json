@@ -12,7 +12,7 @@
     },
     "COMPONENT-MANIFEST.json": {
       "size": 74035,
-      "sha256": "e78e071989d33839647053e9807c1f153c066fa0481e1e97e7f463eb85b17d30"
+      "sha256": "cd3b70522893230009accb167037ead6bb234927aae2f167e9339aec07171e2c"
     },
     "LICENSE": {
       "size": 1077,
@@ -1467,8 +1467,8 @@
       "sha256": "5c979429b9aee63cf3d198614b28497c33afa798c77c917d83ab214444715e74"
     },
     "lib/remote-recovery.js": {
-      "size": 4544,
-      "sha256": "10b20d65d70b6c520333c31ee1bb223afbdfce96d841784b59819b673ad4f1b0"
+      "size": 5083,
+      "sha256": "d7a4ca3ab6485216d2ef855a818033433d63402531349b9106b704d897012d73"
     },
     "lib/resident-tab-consent.js": {
       "size": 4359,
@@ -1567,8 +1567,8 @@
       "sha256": "5cf0fac76e0d5e7dbafddd826af0c7d44ae60232aedc32e766f660b208be2f0a"
     },
     "service-worker.js": {
-      "size": 803411,
-      "sha256": "ff11e35fbfd5609ee5338b6b657d0d9b847dddff022b06599aacd144d319c9ff"
+      "size": 803628,
+      "sha256": "2e5b43903d7f4327210a0f110c5dc1cb79c610fb78dcc4018f783802cac4fe27"
     },
     "sidepanel.css": {
       "size": 3583,

@@ -61,3 +61,18 @@ test('tab replacement does not claim random tabs and interruption does not affec
   assert.equal(migrateTabReplacementState({registry:{}},{id:9000+i,url:'https://site.example'},100+i),null);
  }
 });
+
+import {isRetrySafeFailure,canFreshRestart} from '../lib/remote-recovery.js';
+test('timeouts repeat only read steps or proven pre-dispatch failures; uncertain effects never restart',()=>{
+ const timeout={code:'NETWORK_TIMEOUT',details:{retrySafe:true}};
+ for(const type of ['dom_snapshot','page_snapshot','extract_text','computed_styles','network_report','console_report']) assert.equal(isRetrySafeFailure({type},timeout),true,type);
+ for(const type of ['click','fill','press','scroll','hover','focus','blur']) assert.equal(isRetrySafeFailure({type},timeout),false,type);
+ for(const flag of ['do_not_repeat_mutation','do_not_replay','readback_required_before_retry','executed','mutated']){
+  const error={code:'technical_tab_not_controlled',details:{preDispatch:true,[flag]:true}};
+  assert.equal(isRetrySafeFailure({type:'click'},error),false,flag);
+  assert.equal(canFreshRestart({stepIndex:0},{type:'dom_snapshot'},error,3),false,flag);
+ }
+ assert.equal(canFreshRestart({stepIndex:1},{type:'dom_snapshot'},timeout,3),false);
+ assert.equal(canFreshRestart({stepIndex:0,checkpoint:{last_completed_step:0,fresh_restart_count:0}},{type:'dom_snapshot'},timeout,3),false);
+ assert.equal(canFreshRestart({stepIndex:0,checkpoint:{last_completed_step:-1,fresh_restart_count:0}},{type:'dom_snapshot'},timeout,3),true);
+});
