@@ -6988,9 +6988,9 @@ async function guestWindow(record, { requireExclusive = true } = {}) {
   const sentinel = live?.tabs?.find(tab => tab.id === record.sentinelTabId);
   if (!live?.incognito || !sentinel || sentinel.url !== record.sentinelUrl || sentinel.pendingUrl) return null;
   if (!requireExclusive) return live;
-  const windows = await chrome.windows.getAll();
+  const privateTabs = (await chrome.tabs.query({})).filter(tab => tab.incognito);
   if (record.conflicted || revokedGuestWindow === record.windowId
-      || windows.some(window => window.incognito && window.id !== record.windowId)
+      || privateTabs.some(tab => tab.windowId !== record.windowId)
       || live.tabs.some(tab => tab.id !== record.sentinelTabId && tab.id !== record.tabId)) return null;
   return live;
 }
@@ -7005,7 +7005,9 @@ async function createGuestWindow(state) {
     if (!await chrome.extension.isAllowedIncognitoAccess()) {
       throw codedError("GUEST_INCOGNITO_PERMISSION_REQUIRED", "Enable the browser's private-window permission for RpSuite Browser Bridge.");
     }
-    if ((await chrome.windows.getAll()).some(window => window.incognito)) {
+    const recorded = await guestContext();
+    if ((recorded && await guestWindow(recorded, { requireExclusive: false }))
+        || (await chrome.tabs.query({})).some(tab => tab.incognito)) {
       throw codedError("GUEST_CONTEXT_BUSY", "An existing private window already uses this browser's private storage.");
     }
     const id = "guest-" + crypto.randomUUID();
@@ -7049,7 +7051,8 @@ async function closeGuestContext(state, id) {
   }
   await chrome.windows.remove(window.id);
   await chrome.storage.session.remove(GUEST_CONTEXT_KEY);
-  return { context_id: id, closed: true, verified: !(await chrome.windows.getAll()).some(candidate => candidate.id === window.id), executed: true };
+  const stillOpen = await chrome.tabs.get(record.sentinelTabId).catch(() => null);
+  return { context_id: id, closed: !stillOpen, verified: !stillOpen, executed: true };
 }
 
 const tabRegistrySnapshots = new WeakMap();

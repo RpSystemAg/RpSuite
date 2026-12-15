@@ -852,6 +852,13 @@
           "group": "browser-real",
           "case": "chrome-extended",
           "oracle": "real-isolated-mv3-crawl-browser"
+        },
+        {
+          "check": "long",
+          "kind": "system-extra",
+          "group": "browser-real",
+          "case": "chrome-extended",
+          "oracle": "real-isolated-mv3-crawl-browser"
         }
       ]
     },

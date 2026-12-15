@@ -235,7 +235,7 @@ let tabId=await worker.evaluate(async id=>{await testEngine.registerOwnedTab(id)
 const call=(action,args={})=>worker.evaluate(async ({tabId,action,args})=>testEngine.runDomAction(tabId,action,args),{tabId,action,args});
 
 
-const check=async(name,fn)=>{try {await fn();results.push({name,status:'passed'});console.log('PASS',name)}catch(e){results.push({name,status:'failed',error:String(e.stack||e)});console.error('FAIL',name,e.message)}};
+const check=async(name,fn)=>{try {await fn();results.push({name,status:'passed'});console.log('PASS',name)}catch(e){results.push({name,status:'failed',error:String(e.stack||e)});console.error('FAIL',name,e.stack||e.message)}};
 const profile=(family,operation,args={})=>worker.evaluate(async ({family,operation,args})=>{const arguments_={domain:'browser',operation:family,facet:operation,args};const [step]=testEngine.actionToSteps('prstudio_command',arguments_);return testEngine.executeStepWithRetry({action:'prstudio_command',arguments:arguments_,taskId:'profile-fixture',stepIndex:0},step)},{family,operation,args});
 if (chatOnly) await chatFixture.checkContinuation({check, worker, url, wait});
 if (pixelOnly) await check('offscreen region delivers exact visible pixels and dimensions', async () => {
@@ -881,7 +881,7 @@ if (residentEndpoint) await check('real extension pairs, opens a tab and returns
 
   const deadline=(await waitJob(await submit('browser_open',{device_id:deviceId,url:url+'rp-recovery-slow-navigation',
     wait_until:'interactive',timeout_ms:2500},'slow-navigation'))).structuredContent;
-  assert.equal(deadline.status,'failed');
+  assert.equal(deadline.status,'failed','slow navigation must time out');
   assert.equal(deadline.error.code,'NETWORK_TIMEOUT',JSON.stringify(deadline.error));
   assert.equal(deadline.error.timeoutStage,'navigation');
   assert.equal(deadline.error.retryable,false);
@@ -907,13 +907,13 @@ if (residentEndpoint) await check('real extension pairs, opens a tab and returns
     assert.deepEqual(await cookieAndStorage(normal,null),{cookie:'fixture_guest=regular',storage:'regular'});
     const guestArgs={device_id:deviceId,tab_id:guest.tabId,context_id:guest.context_id};
     const missingContext=(await waitJob(await submit('browser_screenshot',{device_id:deviceId,tab_id:guest.tabId}))).structuredContent;
-    assert.equal(missingContext.status,'failed');
-    assert.equal(missingContext.error.legacyCode,'GUEST_CONTEXT_NOT_OWNED');
+    assert.equal(missingContext.status,'failed','private tab ID alone does not grant guest scope');
+    assert.equal(missingContext.error.code,'GUEST_CONTEXT_NOT_OWNED');
     const capture=await execute('browser_screenshot',guestArgs);
     assert.equal(capture.structuredContent.browser_evidence_delivery?.[0]?.available,true);
     const duplicate=(await waitJob(await submit('browser_guest_open',{device_id:deviceId,url},'duplicate-guest'))).structuredContent;
-    assert.equal(duplicate.status,'failed');
-    assert.equal(duplicate.error.legacyCode,'GUEST_CONTEXT_BUSY');
+    assert.equal(duplicate.status,'failed','a second guest must not reuse the active private partition');
+    assert.equal(duplicate.error.code,'GUEST_CONTEXT_BUSY');
     const closedGuest=await execute('browser_guest_close',{device_id:deviceId,context_id:guest.context_id},'guest-close');
     assert.equal(closedGuest.structuredContent.result.verified,true);
     const next=(await execute('browser_guest_open',{device_id:deviceId,url},'next-guest')).structuredContent.result;
@@ -929,7 +929,7 @@ if (residentEndpoint) await check('real extension pairs, opens a tab and returns
   assert.equal(redirected.structuredContent.result.modelFeedback.action.verified,true);
   const mismatch=(await waitJob(await submit('browser_navigate',{device_id:deviceId,tab_id:reopened.result.tabId,
     url:url+'redirect',expected_final_url:url+'another-destination'},'mismatched-redirect'))).structuredContent;
-  assert.equal(mismatch.status,'failed');
+  assert.equal(mismatch.status,'failed','redirect to a different destination must fail');
   assert.equal(mismatch.error.code,'NAVIGATION_FAILED');
   assert.equal(mismatch.error.retryable,false);
   assert.equal(mismatch.error.details.actualUrl,url+'redirected');

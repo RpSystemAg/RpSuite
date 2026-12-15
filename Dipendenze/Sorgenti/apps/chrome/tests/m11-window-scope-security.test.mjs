@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 function fixture(owned = true) {
   const source = fs.readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-  const start = source.indexOf('async function executeStep(state, step) {');
+  const start = source.indexOf('async function executeStep(state, step, internal = null) {');
   const end = source.indexOf('\nfunction cdpDomArgs(', start);
   assert.ok(start >= 0 && end > start, 'must exercise resident executeStep');
   const tab = { id: 17, windowId: 2, active: false };
