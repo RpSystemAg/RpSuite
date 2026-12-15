@@ -10975,8 +10975,8 @@
     },
     {
       "path": "standalone-gateway/index.php",
-      "bytes": 162267,
-      "sha256": "e6a8a8efef0580de886e146e59c28b1b68d6c9c3dab33f56eeae48a17a0c6bda"
+      "bytes": 165753,
+      "sha256": "ecdac1404651ea00a9a1fc66c3879cedc2623c4c1dc8ccc6c8cac84c97f69c3e"
     },
     {
       "path": "standalone-gateway/mcp-http.php",
@@ -11028,7 +11028,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "b6deb11e41545100509bb914287c8a5fe225579618b5c774b0a6ab9121b9066a",
+  "tree_digest": "570380f9e51dd57cd50ed7e62bf27ed894ef791c421e4a2d0f6578fc6ab2084d",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.66",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

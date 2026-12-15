@@ -19,6 +19,8 @@ const RPSG_PAIR_RATE_MAX = 20;
 const RPSG_MAX_STATE_BYTES = 1048576;
 const RPSG_MAX_OPERATIONAL_SCALAR_BYTES = 65536;
 
+final class RpsgWorkerLeaseLost extends RuntimeException {}
+
 require_once __DIR__ . '/mcp-http.php';
 require_once __DIR__ . '/resident-gateway-auth.php';
 require_once __DIR__ . '/resident-browser-http.php';
@@ -1719,6 +1721,13 @@ function rpsg_consume_terminal_job(string $jobId): void {
     rpsg_with_state(static function(array &$s) use($jobId) {
         $job=is_array($s['jobs'][$jobId]??null)?$s['jobs'][$jobId]:null;if(!$job)return false;
         if(!in_array((string)($job['status']??''),['completed','failed','cancelled','dead_letter','execution_result_unverified'],true))return false;
+        // Consumption is not cancellation of an in-flight worker.
+        foreach (['leases','resource_locks'] as $bucket) {
+            foreach ((array)$s[$bucket] as $row) {
+                if (is_array($row) && ($row['job_id'] ?? '') === $jobId
+                    && (int)($row['expires_at'] ?? 0) > time()) return false;
+            }
+        }
         $job['delivered_at']=time();$job['updated_at']=time();
         foreach(['args','request','response','checkpoint','steps','observations'] as $field)unset($job[$field]);
         $s['jobs'][$jobId]=$job;
@@ -1815,7 +1824,8 @@ function rpsg_acquire_job_lease(string $jobId): ?array {
         foreach ($resources as $resource) {
             if (isset($s['resource_locks'][(string)$resource])) return null;
         }
-        $lease = ['job_id'=>$jobId, 'expires_at'=>$now+900, 'effect'=>$effect];
+        $leaseToken = rpsg_id(16);
+        $lease = ['job_id'=>$jobId, 'expires_at'=>$now+900, 'effect'=>$effect, 'lease_token'=>$leaseToken];
         if ($effect === 'read') {
             $s['leases']['read:'.$jobId] = $lease;
         } else {
@@ -1823,30 +1833,73 @@ function rpsg_acquire_job_lease(string $jobId): ?array {
             if ($kind === 'recovery') $s['leases']['recovery'] = $lease;
         }
         foreach ($resources as $resource) {
-            $s['resource_locks'][(string)$resource] = ['job_id'=>$jobId, 'expires_at'=>$lease['expires_at']];
+            $s['resource_locks'][(string)$resource] = ['job_id'=>$jobId, 'expires_at'=>$lease['expires_at'], 'lease_token'=>$leaseToken];
         }
+        $job['_worker_lease_token'] = $leaseToken;
         return $job;
     }, true);
     return is_array($claimed) ? $claimed : null;
 }
 
-function rpsg_release_job_lease(string $jobId): void {
-    rpsg_with_state(static function(array &$s) use($jobId) {
-        foreach((array)$s['leases'] as $k=>$lease){if(is_array($lease)&&($lease['job_id']??'')===$jobId){unset($s['leases'][$k]);}}
-        foreach((array)$s['resource_locks'] as $k=>$lock){if(is_array($lock)&&($lock['job_id']??'')===$jobId){unset($s['resource_locks'][$k]);}}
+/** A lease identifies an acquisition, not just a job. Never expose its token on the wire. */
+function rpsg_lease_row_matches($row, string $jobId, string $token, bool $live = true): bool {
+    return $token !== '' && is_array($row) && ($row['job_id'] ?? '') === $jobId
+        && is_string($row['lease_token'] ?? null) && hash_equals($row['lease_token'], $token)
+        && (!$live || (int)($row['expires_at'] ?? 0) > time());
+}
+
+function rpsg_worker_has_lease(array $s, string $jobId, string $token): bool {
+    $job = $s['jobs'][$jobId] ?? null;
+    if (!is_array($job) || rpsg_job_terminal((string)($job['status'] ?? ''))) return false;
+    $key = ($job['effect'] ?? 'write') === 'read' ? 'read:' . $jobId : 'write';
+    if (!rpsg_lease_row_matches($s['leases'][$key] ?? null, $jobId, $token)) return false;
+    if ($key === 'write' && ($job['kind'] ?? '') === 'recovery'
+        && !rpsg_lease_row_matches($s['leases']['recovery'] ?? null, $jobId, $token)) return false;
+    foreach ((array)($job['resources'] ?? []) as $resource) {
+        if (!rpsg_lease_row_matches($s['resource_locks'][(string)$resource] ?? null, $jobId, $token)) return false;
+    }
+    return true;
+}
+
+function rpsg_release_job_lease(string $jobId, string $leaseToken): void {
+    rpsg_with_state(static function(array &$s) use($jobId,$leaseToken) {
+        foreach (['leases','resource_locks'] as $bucket) {
+            foreach ((array)$s[$bucket] as $key=>$row) {
+                if (rpsg_lease_row_matches($row,$jobId,$leaseToken,false)) unset($s[$bucket][$key]);
+            }
+        }
         return true;
     },true);
 }
 
-function rpsg_update_job(string $jobId, array $patch): ?array {
-    $job=rpsg_with_state(static function(array &$s) use($jobId,$patch){if(!is_array($s['jobs'][$jobId]??null)){return null;}$job=$s['jobs'][$jobId];if(rpsg_job_terminal((string)($job['status']??''))&&isset($patch['status'])&&$patch['status']!==$job['status'])return $job;foreach($patch as $k=>$v){$job[$k]=$v;}$job['updated_at']=time();$s['jobs'][$jobId]=$job;return $job;},true);
-    return is_array($job)?$job:null;
+function rpsg_update_job(string $jobId, array $patch, ?string $leaseToken = null): ?array {
+    $job = rpsg_with_state(static function(array &$s) use($jobId,$patch,$leaseToken) {
+        if (!is_array($s['jobs'][$jobId] ?? null)) return null;
+        if ($leaseToken !== null && !rpsg_worker_has_lease($s,$jobId,$leaseToken)) return null;
+        $job = $s['jobs'][$jobId];
+        if (rpsg_job_terminal((string)($job['status'] ?? '')) && isset($patch['status']) && $patch['status'] !== $job['status']) return $job;
+        foreach ($patch as $k=>$v) $job[$k] = $v;
+        $job['updated_at'] = time();
+        $s['jobs'][$jobId] = $job;
+        return $job;
+    },true);
+    return is_array($job) ? $job : null;
 }
 
-function rpsg_effect_state(string $effectId,string $state,array $extra=[]): void {
-    if($effectId===''){return;}
-    rpsg_with_state(static function(array &$s) use($effectId,$state,$extra){$e=is_array($s['effects'][$effectId]??null)?$s['effects'][$effectId]:['effect_id'=>$effectId];$e['state']=$state;$e['updated_at']=time();foreach($extra as $k=>$v){$e[$k]=$v;}$s['effects'][$effectId]=$e;return true;},true);
-    rpsg_telemetry('effect.transition',['effect_id'=>$effectId,'state'=>$state]);
+function rpsg_effect_state(string $effectId,string $state,array $extra,string $jobId,string $leaseToken): bool {
+    if ($effectId === '') return true;
+    $ok = rpsg_with_state(static function(array &$s) use($effectId,$state,$extra,$jobId,$leaseToken) {
+        if (!rpsg_worker_has_lease($s,$jobId,$leaseToken) || ($s['jobs'][$jobId]['effect_id'] ?? '') !== $effectId) return false;
+        $e = is_array($s['effects'][$effectId] ?? null) ? $s['effects'][$effectId] : ['effect_id'=>$effectId,'job_id'=>$jobId];
+        if (($e['job_id'] ?? $jobId) !== $jobId) return false;
+        $e['state']=$state;
+        $e['updated_at']=time();
+        foreach ($extra as $k=>$v) $e[$k]=$v;
+        $s['effects'][$effectId]=$e;
+        return true;
+    },true);
+    if ($ok === true) rpsg_telemetry('effect.transition',['effect_id'=>$effectId,'state'=>$state]);
+    return $ok === true;
 }
 
 function rpsg_worker_signature(array $state,string $jobId,int $ts): string { return rpsg_hash($state,'worker:' . $jobId . ':' . $ts); }
@@ -1920,13 +1973,26 @@ function rpsg_run_worker(array $state,string $jobId): array {
         $current = rpsg_get_job($jobId);
         return $current ? rpsg_job_view($current) : ['ok'=>false,'error'=>'job_not_found'];
     }
+    $leaseToken = (string)$job['_worker_lease_token'];
+    unset($job['_worker_lease_token']);
     $effectId = (string)($job['effect_id'] ?? '');
+    $assertLease = static function() use($jobId,$leaseToken): void {
+        if (rpsg_with_state(static fn(array &$s) => rpsg_worker_has_lease($s,$jobId,$leaseToken),false) !== true) throw new RpsgWorkerLeaseLost();
+    };
+    $update = static function(array $patch) use($jobId,$leaseToken): array {
+        $current = rpsg_update_job($jobId,$patch,$leaseToken);
+        if (!is_array($current)) throw new RpsgWorkerLeaseLost();
+        return $current;
+    };
+    $mark = static function(string $state,array $extra=[]) use($effectId,$jobId,$leaseToken): void {
+        if (!rpsg_effect_state($effectId,$state,$extra,$jobId,$leaseToken)) throw new RpsgWorkerLeaseLost();
+    };
     try {
         // Never resume an old queued action under an ambiguous common owner.
         // Preserve the receipt and require independent reconciliation.
         if (hash_equals((string)($job['principal_hash'] ?? ''),hash('sha256','legacy-migrated'))) {
-            if ($effectId !== '') rpsg_effect_state($effectId,'UNKNOWN',['reason'=>'legacy_owner_unverified']);
-            return rpsg_job_view(rpsg_update_job($jobId,[
+            if ($effectId !== '') $mark('UNKNOWN',['reason'=>'legacy_owner_unverified']);
+            return rpsg_job_view($update([
                 'status'=>'execution_result_unverified','error'=>['class'=>'legacy_owner_unverified','readback_required'=>true],
                 'next_action'=>null,'poll_after_ms'=>0,
             ]) ?? $job);
@@ -1940,8 +2006,8 @@ function rpsg_run_worker(array $state,string $jobId): array {
             && (($job['status'] ?? '') === 'running' || ($effect['state'] ?? '') === 'UNKNOWN');
         if ($nextAction === null || $uncertain) {
             $reason = $uncertain ? 'dispatch_effect_unknown' : 'missing_or_invalid_upstream_continuation';
-            if ($effectId !== '') rpsg_effect_state($effectId, 'UNKNOWN', ['reason'=>$reason]);
-            return rpsg_job_view(rpsg_update_job($jobId, [
+            if ($effectId !== '') $mark('UNKNOWN', ['reason'=>$reason]);
+            return rpsg_job_view($update([
                 'status'=>'execution_result_unverified', 'error'=>['class'=>$reason,'readback_required'=>true],
                 'next_action'=>null, 'poll_after_ms'=>0,
             ]) ?? $job);
@@ -1949,12 +2015,12 @@ function rpsg_run_worker(array $state,string $jobId): array {
         // Reserve backend budget before claiming a half-open circuit probe.
         $retry_at = rpsg_backend_retry_at();
         if ($retry_at !== 0) {
-            return rpsg_job_view(rpsg_update_job($jobId, [
+            return rpsg_job_view($update([
                 'status'=>'waiting', 'not_before'=>$retry_at, 'poll_after_ms'=>max(500, ($retry_at - time()) * 1000),
                 'error'=>['class'=>'backend_budget_exhausted','retryable'=>true,'retry_at'=>$retry_at],
             ]) ?? $job);
         }
-        if(!rpsg_circuit_allow()){return rpsg_job_view(rpsg_update_job($jobId,['status'=>'waiting','not_before'=>time()+60,'poll_after_ms'=>60000,'error'=>['class'=>'wordpress_circuit_open']])??$job);}
+        if(!rpsg_circuit_allow()){return rpsg_job_view($update(['status'=>'waiting','not_before'=>time()+60,'poll_after_ms'=>60000,'error'=>['class'=>'wordpress_circuit_open']])??$job);}
         $upstreamTool = $nextAction['tool'];
         $args = $nextAction['arguments'];
         // Only operational command continuations receive effect/idempotency metadata.
@@ -1971,13 +2037,15 @@ function rpsg_run_worker(array $state,string $jobId): array {
         }
         $rpc=['jsonrpc'=>'2.0','id'=>'worker-'.$jobId,'method'=>'tools/call','params'=>['name'=>$upstreamTool,'arguments'=>$args]];$body=json_encode($rpc,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE);
         $siteCalls = (int)($job['site_calls'] ?? 0) + 1;
-        $dispatch = rpsg_update_job($jobId, ['status'=>'running','site_calls'=>$siteCalls]);
+        $dispatch = $update(['status'=>'running','site_calls'=>$siteCalls]);
         if ($dispatch === null || ($dispatch['status'] ?? '') !== 'running' || ($dispatch['site_calls'] ?? null) !== $siteCalls) {
             return rpsg_job_view($dispatch ?? $job);
         }
-        if ($effectId !== '') rpsg_effect_state($effectId, 'SENT');
+        if ($effectId !== '') $mark('SENT');
+        $assertLease();
         $ownerBinding=trim((string)($job['owner_binding']??''));
         $started=microtime(true);$resp=rpsg_proxy($state,is_string($body)?$body:'{}','2025-11-25',null,$ownerBinding);$duration=(int)round((microtime(true)-$started)*1000);$decoded=json_decode((string)($resp['body']??''),true);
+        $assertLease();
         $success=$resp['ok']&&(int)$resp['status']>=200&&(int)$resp['status']<300&&is_array($decoded)&&!isset($decoded['error']);rpsg_circuit_record($success||((int)$resp['status']>=400&&(int)$resp['status']<500));
         rpsg_telemetry('wordpress.backend',['job_id'=>$jobId,'duration_ms'=>$duration,'status'=>(int)$resp['status'],'backend'=>'wordpress']);
         if($success){
@@ -1993,20 +2061,27 @@ function rpsg_run_worker(array $state,string $jobId): array {
                 $nextArgs=is_array($next)?($next['arguments']??null):null;
                 if(!in_array($nextTool,['prstudio_command','prstudio_job','prstudio_recover'],true)||!is_array($nextArgs)
                     ||($nextTool==='prstudio_job'&&(trim((string)($nextArgs['job_id']??''))===''||hash_equals($jobId,trim((string)($nextArgs['job_id']??'')))))){
-                    if($effectId!=='')rpsg_effect_state($effectId,'UNKNOWN',['reason'=>'missing_or_invalid_upstream_continuation']);
-                    return rpsg_job_view(rpsg_update_job($jobId,['status'=>'execution_result_unverified','result'=>$structured,'error'=>['class'=>'missing_or_invalid_upstream_continuation','readback_required'=>$effectId!==''],'next_action'=>null,'poll_after_ms'=>0])??$job);
+                    if($effectId!=='')$mark('UNKNOWN',['reason'=>'missing_or_invalid_upstream_continuation']);
+                    return rpsg_job_view($update(['status'=>'execution_result_unverified','result'=>$structured,'error'=>['class'=>'missing_or_invalid_upstream_continuation','readback_required'=>$effectId!==''],'next_action'=>null,'poll_after_ms'=>0])??$job);
                 }
                 $structured['next_action'] = $next;
-                $waiting=rpsg_update_job($jobId,[
+                $waiting=$update([
                     'status'=>'waiting','result'=>$structured,'error'=>null,'not_before'=>time()+max(1,(int)ceil($poll/1000)),
                     'next_action'=>$next,'poll_after_ms'=>$poll,
                 ]);
                 return rpsg_job_view($waiting??$job);
             }
             $outcome=rpsg_worker_outcome($structured,($job['effect']??'write')!=='read');
-            if($effectId!==''){rpsg_effect_state($effectId,$outcome==='completed'?'COMMITTED':($outcome==='failed'?'FAILED':'UNKNOWN'));}
-            if ($outcome === 'completed') { rpsg_store_job_image($jobId, $decoded); }
-            $done=rpsg_update_job($jobId,['status'=>$outcome,'result'=>$structured,'error'=>$outcome==='completed'?null:['class'=>$outcome,'readback_required'=>$outcome==='execution_result_unverified'],'next_action'=>null,'poll_after_ms'=>0]);return rpsg_job_view($done??$job);
+            if($effectId!==''){$mark($outcome==='completed'?'COMMITTED':($outcome==='failed'?'FAILED':'UNKNOWN'));}
+            if ($outcome === 'completed') {
+                $saved = rpsg_with_state(static function(array &$s) use($jobId,$leaseToken,$decoded) {
+                    if (!rpsg_worker_has_lease($s,$jobId,$leaseToken)) return false;
+                    rpsg_store_job_image($jobId,$decoded);
+                    return true;
+                },false);
+                if ($saved !== true) throw new RpsgWorkerLeaseLost();
+            }
+            $done=$update(['status'=>$outcome,'result'=>$structured,'error'=>$outcome==='completed'?null:['class'=>$outcome,'readback_required'=>$outcome==='execution_result_unverified'],'next_action'=>null,'poll_after_ms'=>0]);return rpsg_job_view($done??$job);
         }
         $http = (int)($resp['status'] ?? 0);
         $transient = in_array($http, [0,408,425,429], true) || $http >= 500
@@ -2015,22 +2090,26 @@ function rpsg_run_worker(array $state,string $jobId): array {
             // Repeat only the existing read step. Retain the last receipt and
             // the exact original child handle even if WordPress is unavailable.
             $delay = rpsg_retry_delay($resp);
-            $retry = rpsg_update_job($jobId, ['status'=>'waiting','not_before'=>time()+$delay,'poll_after_ms'=>$delay*1000,
+            $retry = $update(['status'=>'waiting','not_before'=>time()+$delay,'poll_after_ms'=>$delay*1000,
                 'error'=>['code'=>'wordpress_status_temporarily_unavailable','http_status'=>$http,'retryable'=>true]]);
             return rpsg_job_view($retry ?? $job);
         }
         if ($transient && $effectId !== '') {
-            rpsg_effect_state($effectId, 'UNKNOWN', ['reason'=>'response_lost_or_backend_failure']);
-            $unverified = rpsg_update_job($jobId, ['status'=>'execution_result_unverified','next_action'=>null,'poll_after_ms'=>0,
+            $mark('UNKNOWN', ['reason'=>'response_lost_or_backend_failure']);
+            $unverified = $update(['status'=>'execution_result_unverified','next_action'=>null,'poll_after_ms'=>0,
                 'error'=>['code'=>'wordpress_dispatch_outcome_unknown','http_status'=>$http,'readback_required'=>true]]);
             return rpsg_job_view($unverified ?? $job);
         }
-        if((int)$resp['status']>=400&&(int)$resp['status']<500&&is_array($decoded)){if($effectId!==''){rpsg_effect_state($effectId,'FAILED');}$failed=rpsg_update_job($jobId,['status'=>'failed','error'=>['class'=>'wordpress_application_error','http_status'=>(int)$resp['status'],'rpc'=>$decoded],'next_action'=>null]);return rpsg_job_view($failed??$job);}
-        if($effectId!==''){rpsg_effect_state($effectId,'UNKNOWN',['reason'=>'response_lost_or_backend_failure']);}
+        if((int)$resp['status']>=400&&(int)$resp['status']<500&&is_array($decoded)){if($effectId!==''){$mark('FAILED');}$failed=$update(['status'=>'failed','error'=>['class'=>'wordpress_application_error','http_status'=>(int)$resp['status'],'rpc'=>$decoded],'next_action'=>null]);return rpsg_job_view($failed??$job);}
+        if($effectId!==''){$mark('UNKNOWN',['reason'=>'response_lost_or_backend_failure']);}
         $recovery=rpsg_recovery($state,$args,$resp);
         if(!empty($recovery['ok'])&&(($recovery['effect']??'')!==''||($recovery['status']??'')==='read_only_guarded')){$status='completed';$result=$recovery;$error=null;}else{$status='waiting';$result=null;$error=['class'=>'wordpress_unavailable','http_status'=>(int)($resp['status']??0),'message'=>'Backend response unavailable; mutation is not retried while effect state is UNKNOWN.'];}
-        $updated=rpsg_update_job($jobId,['status'=>$status,'result'=>$result,'error'=>$error,'not_before'=>time()+60,'poll_after_ms'=>60000,'next_action'=>$status==='completed'?null:($job['next_action']??null)]);return rpsg_job_view($updated??$job);
-    }finally{rpsg_release_job_lease($jobId);}
+        $updated=$update(['status'=>$status,'result'=>$result,'error'=>$error,'not_before'=>time()+60,'poll_after_ms'=>60000,'next_action'=>$status==='completed'?null:($job['next_action']??null)]);return rpsg_job_view($updated??$job);
+    } catch (RpsgWorkerLeaseLost $lost) {
+        // A successor (or a cancellation) owns the durable truth now. Do not
+        // overwrite its receipt or repeat the remote request.
+        return rpsg_job_view(rpsg_get_job($jobId) ?? $job);
+    } finally { rpsg_release_job_lease($jobId,$leaseToken); }
 }
 
 function rpsg_handle_worker(array $state): never {

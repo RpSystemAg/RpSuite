@@ -255,11 +255,41 @@ $badDelivery=array_replace($delivery,['sha256'=>str_repeat('0',64)]);
 $imageView=rpsg_job_tool_result($successful,['result'=>['image_delivery'=>$badDelivery]]);
 expect_gateway(!$imageView['structuredContent']['image_delivery']['available'] && count($imageView['content'])===1,'wrong image hash cannot claim pixel delivery');
 
-expect_gateway((bool)rpsg_acquire_job_lease($jobId), 'first competing worker obtains the lease');
+$firstLease = rpsg_acquire_job_lease($jobId);
+expect_gateway(is_array($firstLease) && !empty($firstLease['_worker_lease_token']), 'first competing worker obtains a fenced lease');
 expect_gateway(!rpsg_acquire_job_lease($jobId), 'duplicate worker cannot reacquire the same job lease');
 $parallel = rpsg_run_worker($state, $jobId);
 expect_gateway($parallel['site_calls'] === 0 && rpsg_get_job($jobId)['status'] === 'queued', 'competing worker cannot change owner state');
-rpsg_release_job_lease($jobId);
+$firstToken = $firstLease['_worker_lease_token'];
+rpsg_with_state(static function(array &$s) use($jobId): bool {
+    foreach (['leases','resource_locks'] as $bucket) {
+        foreach ($s[$bucket] as &$row) {
+            if (($row['job_id'] ?? '') === $jobId) $row['expires_at'] = time()-1;
+        }
+        unset($row);
+    }
+    return true;
+},true);
+$secondLease = rpsg_acquire_job_lease($jobId);
+expect_gateway(is_array($secondLease) && $secondLease['_worker_lease_token'] !== $firstToken, 'expired worker receives a different lease acquisition identity');
+$secondToken = $secondLease['_worker_lease_token'];
+expect_gateway(rpsg_update_job($jobId,['status'=>'running','site_calls'=>99],$firstToken) === null
+    && rpsg_get_job($jobId)['site_calls'] === 0, 'stale worker cannot overwrite the successor state');
+rpsg_release_job_lease($jobId,$firstToken);
+expect_gateway(!rpsg_acquire_job_lease($jobId) && !rpsg_acquire_job_lease($competitorId), 'stale release cannot unlock successor or competing write');
+expect_gateway(rpsg_update_job($jobId,['not_before'=>time()],$secondToken) !== null
+    && !isset(rpsg_get_job($jobId)['_worker_lease_token']), 'current fence permits updates without leaking token into job record');
+$fixtureEffect = 'effect_lease_fixture';
+$previousEffect = (string)($secondLease['effect_id'] ?? '');
+rpsg_update_job($jobId,['effect_id'=>$fixtureEffect],$secondToken);
+expect_gateway(!rpsg_effect_state($fixtureEffect,'COMMITTED',[],$jobId,$firstToken)
+    && rpsg_effect_state($fixtureEffect,'PREPARED',[],$jobId,$secondToken)
+    && !rpsg_effect_state($fixtureEffect,'UNKNOWN',[],$jobId,$firstToken)
+    && rpsg_with_state(static fn(array &$s) => $s['effects'][$fixtureEffect]['state'] ?? null) === 'PREPARED',
+    'stale worker cannot overwrite the successor effect receipt');
+rpsg_update_job($jobId,['effect_id'=>$previousEffect],$secondToken);
+rpsg_with_state(static function(array &$s) use($fixtureEffect): bool { unset($s['effects'][$fixtureEffect]); return true; },true);
+rpsg_release_job_lease($jobId,$secondToken);
 
 $job = rpsg_update_job($jobId, ['not_before'=>time()+20]);
 expect_gateway(!rpsg_acquire_job_lease($jobId), 'a stale snapshot cannot bypass the persisted poll time');
@@ -287,14 +317,16 @@ expect_gateway($result['terminal'] && $result['status'] === 'execution_result_un
     && $result['site_calls'] === 1 && $result['readback_required_before_retry'], 'missing continuation settles without re-dispatch');
 expect_gateway(!rpsg_acquire_job_lease($jobId), 'a stale queued snapshot cannot acquire a terminal job');
 
-expect_gateway((bool)rpsg_acquire_job_lease($cancelledId), 'running cancellation fixture holds the exclusive write lease');
+$cancelledLease = rpsg_acquire_job_lease($cancelledId);
+expect_gateway(is_array($cancelledLease), 'running cancellation fixture holds the exclusive write lease');
 rpsg_update_job($cancelledId, ['status'=>'running','site_calls'=>1]);
 rpsg_cancel_job($cancelledId);
 rpsg_consume_terminal_job($cancelledId);
 expect_gateway(!rpsg_acquire_job_lease($competitorId), 'consuming cancellation cannot unlock an in-flight worker');
-rpsg_release_job_lease($cancelledId);
-expect_gateway((bool)rpsg_acquire_job_lease($competitorId), 'another write can proceed after the worker releases the lease');
-rpsg_release_job_lease($competitorId);
+rpsg_release_job_lease($cancelledId,$cancelledLease['_worker_lease_token']);
+$competitorLease = rpsg_acquire_job_lease($competitorId);
+expect_gateway(is_array($competitorLease), 'another write can proceed after the worker releases the lease');
+rpsg_release_job_lease($competitorId,$competitorLease['_worker_lease_token']);
 
 $interruptedResult = rpsg_run_worker($state, $interruptedId);
 expect_gateway($interruptedResult['status'] === 'execution_result_unverified'
