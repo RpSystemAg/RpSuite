@@ -38,6 +38,8 @@ Before WordPress, Chrome or ChatGPT replacement, inventory exact artifacts and i
 
 Device online means the gateway recently heard from the extension. For tab readiness, submit a read-only `browser_tabs` job with the original `device_id` and inspect the returned tab IDs in the current browser context.
 
+On the resident gateway, use `browser_guest_open` with the exact `device_id`, authorized `url` and a stable `idempotency_key` for a private session. The user must have enabled the extension in incognito or InPrivate. Retain the returned `context_id` with the device and tab in subsequent calls. Use `browser_guest_close` with that device and context, then verify the terminal receipt. If a separate private window is present, preserve the current job and ask the user to close it or select another already authorized device. Keep guest work on the original authorized origin.
+
 - `NETWORK_TIMEOUT`: read the original `prstudio_job`. Inspect `timeoutStage`, the result and checkpoint. A timeout receiving a response can follow a dispatched action. Reconcile its observable effect before issuing another mutation.
 - `CONTROLLED_TAB_CLOSED`: the original tab is gone. Keep its failure receipt with the original job ID and reconcile any earlier effects. If the task requires a working tab, issue one new `browser_open` on the same device with the authorized URL and a new idempotency key. Read its terminal result and use the new tab ID for subsequent jobs.
 - `TAB_NOT_CONTROLLED`: check `browser_tabs` on the same device and use only a valid controlled tab. To operate on an existing personal tab, follow the extension's explicit consent flow. A fresh opening does not authorize replay of a failed or uncertain job.

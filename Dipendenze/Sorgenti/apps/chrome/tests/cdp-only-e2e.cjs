@@ -899,6 +899,18 @@ if (residentEndpoint) await check('real extension pairs, opens a tab and returns
     },{tabId,value});
     const normal=reopened.result.tabId;
     await cookieAndStorage(normal,'regular');
+    const competing=await worker.evaluate(async()=>{
+      const {id}=await chrome.windows.create({url:'about:blank',incognito:true,focused:false});
+      return id;
+    });
+    try {
+      const blocked=(await waitJob(await submit('browser_guest_open',{device_id:deviceId,url},'existing-private'))).structuredContent;
+      assert.equal(blocked.status,'failed','a personal private window blocks new guest work');
+      assert.equal(blocked.error.code,'GUEST_CONTEXT_BUSY');
+      assert.equal(await worker.evaluate(async id=>(await chrome.windows.get(id)).incognito,competing),true);
+    } finally {
+      await worker.evaluate(async id=>chrome.windows.remove(id),competing);
+    }
     const guest=(await execute('browser_guest_open',{device_id:deviceId,url},'guest-open')).structuredContent.result;
     assert.equal(guest.session_isolated,true);
     assert.match(guest.context_id,/^guest-/);
@@ -915,7 +927,9 @@ if (residentEndpoint) await check('real extension pairs, opens a tab and returns
     assert.equal(duplicate.status,'failed','a second guest must not reuse the active private partition');
     assert.equal(duplicate.error.code,'GUEST_CONTEXT_BUSY');
     const closedGuest=await execute('browser_guest_close',{device_id:deviceId,context_id:guest.context_id},'guest-close');
-    assert.equal(closedGuest.structuredContent.result.verified,true);
+    assert.equal(closedGuest.structuredContent.result.verified,true,JSON.stringify(closedGuest.structuredContent.result));
+    assert.equal(closedGuest.structuredContent.result.effectVerified,true);
+    assert.equal(await worker.evaluate(async id=>(await chrome.tabs.query({})).some(tab=>tab.id===id),guest.tabId),false);
     const next=(await execute('browser_guest_open',{device_id:deviceId,url},'next-guest')).structuredContent.result;
     assert.deepEqual(await cookieAndStorage(next.tabId,null),{cookie:'',storage:null});
     await execute('browser_guest_close',{device_id:deviceId,context_id:next.context_id},'next-guest-close');

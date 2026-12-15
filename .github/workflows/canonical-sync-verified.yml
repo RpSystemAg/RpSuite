@@ -40,6 +40,8 @@ jobs:
         run: python -B tools/check.py
       - name: Real isolated Chromium in both dependency modes
         working-directory: Dipendenze/Sorgenti
+        env:
+          RPSUITE_TEST_GUEST: '1'
         run: |
           python -m pip --isolated install --only-binary=:all: --require-hashes -r tools/qa-browser-requirements.txt
           python -m playwright install --with-deps chromium
@@ -81,12 +83,15 @@ jobs:
         run: |
           python -B - <<'PY'
           import hashlib, os
+          from datetime import datetime
           from pathlib import Path
+          from zoneinfo import ZoneInfo
           registry=Path('Dipendenze/REGISTRO-LAVORO.md')
           source=os.environ['GITHUB_SHA']
           run=os.environ['GITHUB_RUN_ID']
+          date=datetime.now(ZoneInfo('Europe/Rome')).date().isoformat()
           with registry.open('ab') as f:
-              f.write(('\n2026-12-14: sincronizzazione canonica hosted dal sorgente '+source+'; run '+run+'; source checks, Chromium isolato nelle due configurazioni WordPress, layout e hash PASS. Non certificazione integrale, nessun deploy. QA Factory e pilot devono completarsi sul commit di distribuzione.\n').encode())
+              f.write(('\n'+date+': sincronizzazione canonica hosted dal sorgente '+source+'; run '+run+'; source checks, Chromium isolato nelle due configurazioni WordPress, layout e hash PASS. Non certificazione integrale, nessun deploy. QA Factory e pilot devono completarsi sul commit di distribuzione.\n').encode())
           sums=Path('Dipendenze/SHA256SUMS.txt')
           lines=sums.read_text(encoding='utf-8').splitlines()
           target='  Dipendenze/REGISTRO-LAVORO.md'
@@ -118,10 +123,26 @@ jobs:
           gh auth setup-git
           git push origin HEAD:refs/heads/RpConnectorSystem
           delivered=$(git rev-parse HEAD)
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/RpConnectorSystem" --jq .object.sha)" = "$delivered"
+          verify_remote() {
+            local attempts=${1:-1}
+            local published_git published_api
+            for (( check=1; check<=attempts; check++ )); do
+              published_git=$(git ls-remote --exit-code origin refs/heads/RpConnectorSystem | cut -f 1)
+              if [[ "$published_git" != "$delivered" ]]; then
+                echo "::error::RpConnectorSystem points to $published_git; expected $delivered"
+                return 1
+              fi
+              published_api=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/RpConnectorSystem" --jq .object.sha) || published_api=
+              if [[ "$published_api" == "$delivered" ]]; then return 0; fi
+              if (( check<attempts )); then sleep 2; fi
+            done
+            echo "::error::GitHub API did not confirm the pushed commit $delivered (last observed $published_api)"
+            return 1
+          }
+          verify_remote 10
           echo "Published exact canonical snapshot $delivered" >> "$GITHUB_STEP_SUMMARY"
           # GITHUB_TOKEN pushes do not trigger ordinary push workflows.
           for workflow in qa-factory.yml qa-phase-pilot.yml distribution.yml check.yml qa-operational.yml; do
-            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/RpConnectorSystem" --jq .object.sha)" = "$delivered"
+            verify_remote
             gh workflow run "$workflow" --ref RpConnectorSystem
           done
