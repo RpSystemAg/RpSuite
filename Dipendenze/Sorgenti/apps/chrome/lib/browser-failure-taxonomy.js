@@ -2,6 +2,7 @@ export const BROWSER_FAILURE_CODES = new Set([
   "DEVICE_OFFLINE",
   "CONTROLLED_TAB_CLOSED",
   "SITEMAP_SNAPSHOT_CHANGED",
+  "CDP_SESSION_BUSY",
   "CDP_TARGET_NOT_STABLE",
   "ELEMENT_NOT_FOUND",
   "SEMANTIC_TARGET_STALE",
@@ -31,6 +32,7 @@ export const BROWSER_FAILURE_CODES = new Set([
 
 const EXACT = new Map([
   ["device_offline", "DEVICE_OFFLINE"],
+  ["cdp_target_busy_unowned", "CDP_SESSION_BUSY"],
   ["controlled_tab_closed", "CONTROLLED_TAB_CLOSED"],
   ["tab_not_controlled", "TAB_NOT_CONTROLLED"],
   ["technical_tab_not_controlled", "TAB_NOT_CONTROLLED"],
@@ -75,7 +77,7 @@ const TIMEOUT_STAGES = new Map([
 ]);
 
 const TARGET_PRECONDITIONS = new Set(["CONTROLLED_TAB_CLOSED", "TAB_NOT_CONTROLLED", "SITEMAP_SNAPSHOT_CHANGED",
-  "CDP_TARGET_NOT_STABLE", "ELEMENT_NOT_FOUND", "SEMANTIC_TARGET_STALE", "SEMANTIC_TARGET_AMBIGUOUS",
+  "CDP_SESSION_BUSY", "CDP_TARGET_NOT_STABLE", "ELEMENT_NOT_FOUND", "SEMANTIC_TARGET_STALE", "SEMANTIC_TARGET_AMBIGUOUS",
   "GUEST_CONTEXT_BUSY", "GUEST_CONTEXT_NOT_OWNED", "GUEST_CONTEXT_UNVERIFIED", "GUEST_CONTEXT_FOREIGN_TAB", "GUEST_ORIGIN_MISMATCH"]);
 
 function failureSemantics(originalCode, canonicalCode, details = {}, message = "") {
@@ -86,7 +88,7 @@ function failureSemantics(originalCode, canonicalCode, details = {}, message = "
   const lower = raw.toLowerCase();
   const text = String(message || "").toLowerCase();
   if (TARGET_PRECONDITIONS.has(canonicalCode)) {
-    return { failureClass: "precondition_failure", httpStatus: 409, retryable: false, userActionRequired: false };
+    return { failureClass: "precondition_failure", httpStatus: 409, retryable: false, userActionRequired: canonicalCode === "CDP_SESSION_BUSY" };
   }
   if (lower === "host_permission_required" || /permission|forbidden|not_allowed/.test(lower) || /permission/.test(text)) {
     return { failureClass: "permission_failure", httpStatus: 403, retryable: Boolean(details?.retryable), userActionRequired: true };
@@ -155,7 +157,7 @@ export function normalizeBrowserFailure(error = {}) {
     httpStatus: Number(error?.httpStatus || semantics.httpStatus),
     retryable: !rawPolicyDenial && (replayRestricted ? semantics.retryable && error?.retryable !== false
       : (typeof error?.retryable === "boolean" ? error.retryable : semantics.retryable)),
-    userActionRequired: typeof error?.userActionRequired === "boolean" ? error.userActionRequired : semantics.userActionRequired,
+    userActionRequired: code === "CDP_SESSION_BUSY" || (typeof error?.userActionRequired === "boolean" ? error.userActionRequired : semantics.userActionRequired),
     ...(timeoutStage ? { timeoutStage } : {}),
   };
 }

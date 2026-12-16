@@ -29,6 +29,39 @@ final class PRSTUDIO_UC_Job_Engine {
 		return $task;
 	}
 
+	/** Use the same replay policy for live callbacks, persisted failures and public reads. */
+	public static function browser_failure( array $error, bool $expired = false ): array {
+		if ( ! $error ) {
+			$error = $expired
+				? array( 'code'=>'browser_task_expired', 'message'=>'Browser task expired before completion.' )
+				: array( 'code'=>'browser_task_failed', 'message'=>'Browser task terminated without a result.' );
+		}
+		// Expiration is not proof of non-execution. Preserve the store's original diagnostic.
+		$blocked = $expired;
+		foreach ( array( $error, (array) ( $error['details'] ?? array() ) ) as $source ) {
+			foreach ( array( 'code', 'canonicalCode', 'legacyCode', 'legacy_code' ) as $field ) {
+				if ( in_array( $source[$field] ?? null, array( 'CDP_SESSION_BUSY', 'cdp_target_busy_unowned' ), true ) ) {
+					$error['userActionRequired'] = true;
+					$blocked = true;
+				}
+			}
+			if ( ! empty( $source['readbackRequired'] ) || ! empty( $source['readback_required'] )
+				|| ! empty( $source['mutated'] ) || ! empty( $source['executed'] )
+				|| 'rpsuite.task-effect.v1' === ( $source['receipt']['schema'] ?? '' ) ) {
+				$error['readback_required'] = true;
+				$blocked = true;
+			}
+			if ( ! empty( $source['doNotReplay'] ) || ! empty( $source['do_not_replay'] )
+				|| ! empty( $source['do_not_repeat_mutation'] ) || ! empty( $source['userActionRequired'] )
+				|| ! empty( $source['user_action_required'] ) ) {
+				$blocked = true;
+			}
+		}
+		if ( $blocked ) { $error['do_not_replay'] = true; }
+		$error['retryable'] = ! $blocked && true === ( $error['retryable'] ?? false );
+		return $error;
+	}
+
 	private static function persistent_browser_payload( array $payload ): array {
 		if ( ! class_exists( 'PRSTUDIO_UC_Memory' ) ) { return $payload; }
 		$clean = PRSTUDIO_UC_Memory::redact( $payload );
@@ -61,12 +94,7 @@ final class PRSTUDIO_UC_Job_Engine {
 			$checkpoint['browser_error'] = $persistent_error;
 			return is_array( PRSTUDIO_UC_Store::set_job_state( $job_uuid, 'CANCELLED', array( 'checkpoint'=>$checkpoint, 'error'=>$persistent_error, 'failure_class'=>'browser_cancelled' ) ) );
 		}
-		if ( PRSTUDIO_UC_State_Machine::EXPIRED === $status && empty( $payload ) ) {
-			$payload = array( 'code'=>'browser_task_expired', 'message'=>'Browser task expired before completion.', 'retryable'=>true );
-		}
-		if ( empty( $payload ) ) {
-			$payload = (array) ( $task['error'] ?? array( 'code'=>'browser_task_failed', 'message'=>'Browser task terminated without a result.', 'retryable'=>false ) );
-		}
+		$payload = self::browser_failure( $payload ?: (array) ( $task['error'] ?? array() ), PRSTUDIO_UC_State_Machine::EXPIRED === $status );
 		$persistent_error = self::persistent_browser_payload( $payload );
 		$checkpoint['browser_error'] = $persistent_error;
 		if ( ! empty( $payload['retryable'] ) && empty( $payload['do_not_replay'] ) &&
@@ -84,14 +112,11 @@ final class PRSTUDIO_UC_Job_Engine {
 			$verification=(array)($task['verification']??array());
 			return self::reconcile_browser_parent( $task, !empty($verification['ok']), array( 'result'=>(array)($task['result']??array()), 'verification'=>$verification ) );
 		}
-		if ( PRSTUDIO_UC_State_Machine::FAILED === $status ) {
+		if ( PRSTUDIO_UC_State_Machine::FAILED === $status || PRSTUDIO_UC_State_Machine::EXPIRED === $status ) {
 			return self::reconcile_browser_parent( $task, false, (array)($task['error']??array()) );
 		}
 		if ( PRSTUDIO_UC_State_Machine::CANCELLED === $status ) {
 			return self::reconcile_browser_parent( $task, false, array( 'code'=>'browser_task_cancelled', 'message'=>'Browser task cancelled.', 'retryable'=>false ) );
-		}
-		if ( PRSTUDIO_UC_State_Machine::EXPIRED === $status ) {
-			return self::reconcile_browser_parent( $task, false, array( 'code'=>'browser_task_expired', 'message'=>'Browser task expired before completion.', 'retryable'=>true ) );
 		}
 		return false;
 	}
@@ -125,6 +150,7 @@ final class PRSTUDIO_UC_Job_Engine {
 			$task['idempotent_replay'] = true;
 			return $task;
 		}
+		$error = self::browser_failure( $error );
 		$receipt = is_array( $error['receipt'] ?? null ) ? $error['receipt'] : null;
 		$verification = null;
 		if ( null !== $receipt && ( 'rpsuite.task-effect.v1' === ( $receipt['schema'] ?? '' ) || ! empty( $error['readback_required'] ) ) ) {

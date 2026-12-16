@@ -9755,8 +9755,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-bridge.php",
-      "bytes": 23483,
-      "sha256": "548f360ca30747b1c36f9298282cf33db0d8dfe8a64af3c1201edd31b96c7238"
+      "bytes": 23224,
+      "sha256": "b57e581d3c966e00e3a0cc3185eee8da83580a248592a926de3e9f67a5b86ed9"
     },
     {
       "path": "includes/class-prstudio-uc-browser-orchestrator-v3.php",
@@ -9985,8 +9985,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-job-engine.php",
-      "bytes": 13268,
-      "sha256": "476c7609a0e4c0776911c210e43ed7b9e3c5c2a24b4f5f03e68390bfff6c422d"
+      "bytes": 14509,
+      "sha256": "317fb21a9449b62261774f30f712ed5156e530f56b44f40cded7ea8685e17c75"
     },
     {
       "path": "includes/class-prstudio-uc-legacy-capability-executor.php",
@@ -11005,8 +11005,8 @@
     },
     {
       "path": "standalone-gateway/resident-browser-http.php",
-      "bytes": 18100,
-      "sha256": "4f1d9b04391d93451fabe88c4cbd5f7f45ccd53f68bfd26156bf2244363ebe7e"
+      "bytes": 18327,
+      "sha256": "fd1259c04aee7ce59d48be28149bd72a80007863ecf18583d7b6dc41070e92e0"
     },
     {
       "path": "standalone-gateway/resident-gateway-auth.php",
@@ -11028,7 +11028,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "e9446560e62b63f0bb7b22a270f25e5e9e7dc0988a4f161bb9ef56923db4e9e8",
+  "tree_digest": "ad8d104c69138ef909759f4d0f0f7867ae59467fd10d1b9b4a18db0d8f151e0e",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.66",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

@@ -106,6 +106,7 @@ function rpsg_browser_resident_instructions(): string {
         .'If several devices are online, resolve the intended device from browser.devices and use browser_tabs on that device before any interaction. Never infer the executor from a tab ID. '
         .'Use browser_guest_open for an exclusive private session when the user has enabled private-window access for RpSuite. Use the returned device_id, tab_id and context_id together, then close it with browser_guest_close. A competing private window blocks new guest work. '
         .'For a known redirect, browser_open and browser_navigate accept exactly one authorized expected_final_url. For a mismatched destination, read the actual URL on the original job before dispatching more input. '
+        .'For CDP_SESSION_BUSY or cdp_target_busy_unowned, stop. Keep the original job and tab, check for effects and ask the user to release the other debugger. Never detach it, switch devices or replay input automatically. '
         .'For ELEMENT_NOT_FOUND, SEMANTIC_TARGET_STALE or CDP_TARGET_NOT_STABLE, obtain a fresh observation on the same authorized tab before choosing the next action. '
         .'Follow the original browser_ job ID with prstudio_job. For NETWORK_TIMEOUT inspect error.timeoutStage and reconcile the original action effect before another mutation. '
         .'For CONTROLLED_TAB_CLOSED or TAB_NOT_CONTROLLED, refresh browser_tabs. If a new tab is needed, open it as a new authorized operation with its own idempotency key and use only the verified new tab ID. '

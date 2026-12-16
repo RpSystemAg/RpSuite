@@ -1,8 +1,54 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { canFreshRestart, isDebuggerSessionBusy, isRetrySafeFailure, REMOTE_MAX_STEP_ATTEMPTS } from '../lib/remote-recovery.js';
 import { validateCdpCommand, RAW_CDP_METHODS } from '../lib/policy.js';
 import { actionToSteps } from '../lib/protocol.js';
 import { normalizeBrowserFailure } from '../lib/browser-failure-taxonomy.js';
+
+test('foreign debugger blocks waits without AX fallback, timeout, retry or fresh restart', async () => {
+  const source = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
+  const section = (start, end) => {
+    const from = source.indexOf(start), to = source.indexOf(end, from);
+    assert.ok(from >= 0 && to > from);
+    return source.slice(from, to);
+  };
+  const functions = [
+    section('async function waitForCdpSelector(', 'async function waitForOwnedSelectorCondition('),
+    section('function unavailableCdpMatch(', 'async function focusViaCdp('),
+    section('function serializeError(', 'function logError('),
+  ].join('\n');
+  for (const code of ['cdp_target_busy_unowned', 'CDP_SESSION_BUSY']) {
+    const busy = Object.assign(new Error('debugger unavailable'), { code, details: { tabId: 7, owned: false } });
+    const calls = [];
+    const runtime = runInNewContext(functions + '\n({waitForCdpSelector,serializeTerminalBrowserError})', {
+      normalizeBrowserFailure, isDebuggerSessionBusy, isCdpElementRef: () => false, cdpDomArgs: step => step,
+      attachDebuggerIfNeeded: async id => { calls.push(id); throw busy; },
+      locateViaAccessibilityCdp: async () => { calls.push('AX'); return null; },
+      sleep: () => assert.fail('debugger conflict must not be polled'),
+    });
+    await assert.rejects(runtime.waitForCdpSelector(7, { selector: '#proof' }), error => error === busy);
+    assert.deepEqual(calls, [7]);
+    const receipt = runtime.serializeTerminalBrowserError(busy);
+    assert.equal(receipt.code, 'CDP_SESSION_BUSY');
+    assert.equal(receipt.legacyCode, code === receipt.code ? null : code);
+    assert.equal(receipt.httpStatus, 409);
+    assert.equal(receipt.failureClass, 'precondition_failure');
+    assert.equal(receipt.userActionRequired, true);
+    assert.equal(receipt.retryable, false);
+    assert.equal(receipt.details.owned, false);
+    for (const raw of [busy, receipt]) {
+      const hints = { ...raw, preDispatch: true, retryable: true, userActionRequired: false };
+      assert.equal(normalizeBrowserFailure(hints).retryable, false);
+      assert.equal(normalizeBrowserFailure(hints).userActionRequired, true);
+      for (const type of ['wait_selector', 'dom_snapshot', 'click']) {
+        assert.equal(isRetrySafeFailure({ type }, hints), false);
+        assert.equal(canFreshRestart({ stepIndex: 0 }, { type }, hints, REMOTE_MAX_STEP_ATTEMPTS), false);
+      }
+    }
+  }
+});
 
 test('deadline errors keep their phase and do not authorize an uncertain mutation replay', () => {
   const error = { code:'STEP_EXECUTION_TIMEOUT', message:'Il passaggio ensure_page non ha terminato entro 45000 ms.',

@@ -5,6 +5,17 @@ function wp_json_encode($value, $flags = 0) { return json_encode($value, $flags)
 function sanitize_key($value) { return preg_replace('/[^a-z0-9_-]/', '', strtolower((string)$value)); }
 function sanitize_text_field($value) { return trim((string)$value); }
 final class PRSTUDIO_UC_Store {
+    public static array $terminal = [];
+    public static array $updates = [];
+    public static function recover_stale_tasks() { return 0; }
+    public static function recover_stale_jobs() { return 0; }
+    public static function terminal_browser_tasks_with_waiting_parents($limit) { return self::$terminal; }
+    public static function get_job($id) {
+        return ['status'=>'WAITING_FOR_BROWSER', 'attempts'=>1, 'max_attempts'=>3, 'checkpoint'=>['browser_task_id'=>'task-'.$id]];
+    }
+    public static function set_job_state($id, $status, $changes) {
+        return self::$updates[$id] = ['status'=>$status] + $changes;
+    }
     public static function browser_devices() {
         $rows = [];
         for ($index = 0; $index < 90; ++$index) {
@@ -28,6 +39,8 @@ final class PRSTUDIO_UC_REST {
     }
 }
 require $argv[1] . '/includes/class-prstudio-uc-bridge.php';
+require $argv[1] . '/includes/class-prstudio-uc-state-machine.php';
+require $argv[1] . '/includes/class-prstudio-uc-job-engine.php';
 
 function check_page($condition, $label) {
     if (!$condition) { throw new RuntimeException($label); }
@@ -49,3 +62,36 @@ check_page(count($seen) === 90 && count(array_unique($seen)) === 90, 'all device
 $online = PRSTUDIO_UC_Bridge::dispatch(null, ['device_status'=>'online','target'=>'live'], ['action'=>'playwright_status']);
 check_page(array_column($online['devices'], 'device_uuid') === ['fixture-0','fixture-1'] && $online['page']['next_offset'] === null,
     'online filter has consistent paging');
+
+$failures = [
+    'expired'=>['code'=>'task_owner_unavailable_after_ttl', 'retryable'=>false],
+    'expired-empty'=>[],
+    'blocked'=>['code'=>'PAGE_RUNTIME_ERROR', 'legacyCode'=>'cdp_target_busy_unowned', 'retryable'=>true],
+    'busy'=>['code'=>'CDP_SESSION_BUSY', 'retryable'=>true],
+    'human'=>['code'=>'VISUAL_FOREGROUND_BLOCKED', 'userActionRequired'=>true, 'retryable'=>true],
+    'readback'=>['code'=>'STEP_TIMEOUT', 'timeoutStage'=>'dispatch', 'details'=>['readbackRequired'=>true], 'retryable'=>true],
+    'delivery'=>['code'=>'observation_bundle_budget_exceeded', 'details'=>['doNotReplay'=>true], 'retryable'=>true],
+    'receipt'=>['code'=>'STEP_TIMEOUT', 'receipt'=>['schema'=>'rpsuite.task-effect.v1'], 'retryable'=>true],
+    'malformed'=>['code'=>'NETWORK_TIMEOUT', 'retryable'=>'false'],
+    'transient'=>['code'=>'NETWORK_TIMEOUT', 'executed'=>false, 'mutated'=>false, 'retryable'=>true],
+];
+foreach ($failures as $id=>$failure) {
+    PRSTUDIO_UC_Store::$terminal[$id] = ['job_uuid'=>$id, 'task_uuid'=>'task-'.$id,
+        'status'=>str_starts_with($id, 'expired') ? 'expired' : 'failed', 'error'=>$failure];
+}
+$recovery = PRSTUDIO_UC_Job_Engine::recover();
+check_page($recovery['reconciled_browser_parents'] === count($failures), 'all waiting parents reconciled');
+foreach (PRSTUDIO_UC_Store::$terminal as $id=>$task) {
+    $job = PRSTUDIO_UC_Store::$updates[$id];
+    $response = PRSTUDIO_UC_Bridge::task_response($task);
+    $error = $response['error'];
+    $retry = $id === 'transient';
+    check_page($job['status'] === ($retry ? 'READY' : 'TECHNICAL_ERROR') && $error['retryable'] === $retry
+        && $job['checkpoint']['browser_error'] === $error && $job['error'] === $error && $response['next_action'] === null
+        && $error['code'] === ($task['error']['code'] ?? 'browser_task_expired'), 'same terminal evidence and retry policy for '.$id);
+}
+check_page(PRSTUDIO_UC_Store::$updates['blocked']['error']['legacyCode'] === 'cdp_target_busy_unowned'
+    && PRSTUDIO_UC_Store::$updates['blocked']['error']['userActionRequired']
+    && PRSTUDIO_UC_Store::$updates['readback']['error']['readback_required']
+    && PRSTUDIO_UC_Store::$updates['readback']['error']['timeoutStage'] === 'dispatch'
+    && PRSTUDIO_UC_Store::$updates['delivery']['error']['do_not_replay'], 'extension diagnostics survive parent recovery');

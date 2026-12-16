@@ -291,10 +291,8 @@ final class PRSTUDIO_UC_Bridge {
 			);
 			if ( $error ) { $verification_warning['executor_details'] = $error; }
 			$error = array();
-		} elseif ( $failed && empty( $error ) ) {
-			$error = array( 'code'=>'browser_task_failed', 'message'=>'Il Browser Agent ha terminato il task con errore.', 'retryable'=>false );
-		} elseif ( $expired && empty( $error ) ) {
-			$error = array( 'code'=>'browser_task_expired', 'message'=>'Il task Browser Agent è scaduto prima della conclusione.', 'retryable'=>true );
+		} elseif ( $failed || $expired ) {
+			$error = PRSTUDIO_UC_Job_Engine::browser_failure( $error, $expired );
 		}
 
 		$ok = ! $terminal || $executed || $cancelled;

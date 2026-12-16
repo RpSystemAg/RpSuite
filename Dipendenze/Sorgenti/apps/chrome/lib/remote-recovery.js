@@ -65,7 +65,14 @@ export function isPreEffectOwnershipError(error = {}) {
   return PRE_EFFECT_OWNERSHIP_CODES.includes(code);
 }
 
+export function isDebuggerSessionBusy(error) {
+  const code = authoritativeErrorCode(error);
+  return code === "cdp_target_busy_unowned" || code === "cdp_session_busy";
+}
+
 export function isRetrySafeFailure(step = {}, error = {}) {
+  // Neither polling nor restarting this task can grant debugger ownership.
+  if (isDebuggerSessionBusy(error)) return false;
   const type = stepType(step);
   // Explicit uncertainty or observed dispatch always overrides retry hints.
   for (const receipt of [error, error?.details]) {
