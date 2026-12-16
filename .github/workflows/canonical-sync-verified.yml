@@ -16,6 +16,7 @@ on:
       - 'Dipendenze/Sorgenti/integrations/chatgpt/**'
       - 'Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-file-audit-state.php'
       - 'Dipendenze/Sorgenti/tests/integration/test-file-audit-state.php'
+      - 'Dipendenze/Sorgenti/tests/integration/test-resident-browser-gateway.py'
 
 permissions:
   contents: read

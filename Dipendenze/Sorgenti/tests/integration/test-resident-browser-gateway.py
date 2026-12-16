@@ -273,8 +273,9 @@ def run_test(php, browser, directory, wordpress_offline, gateway=GATEWAY, extens
                         verify(request(task_url + "/fail", token | {"error": {"code": "different"}}, device_auth)[0] == 409,
                                "conflicting late receipt cannot replace original evidence")
                         recovered = call(owner, "prstudio_job", {"job_id": pending["job_id"]})[1]["structuredContent"]
-                        verify(recovered["status"] == "expired" and recovered["result"] is None and
-                               recovered["executed"] is None and recovered["late_receipt"]["kind"] == "complete" and
+                        verify(recovered["status"] == "expired" and recovered["result"] == expired["result"] and
+                               recovered["error"] == expired["error"] and recovered["executed"] is None and
+                               recovered["late_receipt"]["kind"] == "complete" and
                                recovered["late_receipt"]["payload"] == late_payload and
                                len(recovered["late_receipt"]["sha256"]) == 64,
                                "original OAuth job exposes the receipt without promoting expiry to success")
