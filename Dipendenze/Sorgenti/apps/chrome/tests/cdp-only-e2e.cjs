@@ -863,6 +863,18 @@ if (residentEndpoint) await check('real extension pairs, opens a tab and returns
     assert.fail('wait did not reach the real worker: '+JSON.stringify(
       {status:observed.status,error:observed.error,checkpoint:observed.checkpoint?.last_completed_step}));
   };
+  const cancelledWait = await waitOnBrowser('#resident-cancel-probe-missing');
+  const cancelledJobId = cancelledWait.structuredContent.job_id;
+  const cancellation = (await call('prstudio_cancel', {job_id:cancelledJobId})).structuredContent;
+  assert.equal(cancellation.status, 'cancelled');
+  assert.equal(cancellation.error.cancelled_after_start, true);
+  assert.equal(cancellation.executed, null);
+  const independent = (await execute('browser_tabs', {device_id:deviceId})).structuredContent;
+  assert.notEqual(independent.job_id, cancelledJobId);
+  const finalCancellation = (await call('prstudio_job', {job_id:cancelledJobId})).structuredContent;
+  assert.equal(finalCancellation.status, 'cancelled');
+  assert.deepEqual(finalCancellation.result, cancellation.result);
+  console.log('PASS cancellation of an active browser wait releases the lane for an independent job');
   if(process.env.RPSUITE_TEST_RESIDENT_WORDPRESS_OFFLINE==='1'){
     const pending=await waitOnBrowser('#optional-site-outage-marker');
     const request=await call('prstudio_command',{operation:'media.image.read',read_only:true,args:{attachment_id:1}});
