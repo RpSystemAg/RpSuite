@@ -261,9 +261,11 @@ final class RpsgResidentBrowserBroker {
         self::bounded($payload, self::MAX_RECEIPT_BYTES);
         $signature = hash('sha256', self::encode([$operation, self::canonical($payload)]));
         if (self::terminal($task['status'])) {
-            if ($task['status'] === 'expired' && ($task['error']['code'] ?? null) === 'browser_lease_lost') {
+            $afterExpiry = $task['status'] === 'expired' && ($task['error']['code'] ?? null) === 'browser_lease_lost';
+            $afterCancellation = $task['status'] === 'cancelled' && ($task['error']['cancelled_after_start'] ?? false) === true;
+            if ($afterExpiry || $afterCancellation) {
                 // The original device and lease are authenticated above. Keep
-                // the expiry authoritative and retain its receipt as evidence.
+                // the terminal status authoritative and retain its receipt as evidence.
                 $previous = $task['late_receipt'] ?? null;
                 if ($previous !== null && !hash_equals($previous['sha256'], $signature)) self::leaseRejected();
                 $task['late_receipt'] = $previous ?? [
@@ -285,10 +287,12 @@ final class RpsgResidentBrowserBroker {
 
     private static function cancelTask(array &$task, int $now): void {
         if (self::terminal($task['status'])) return;
+        $started = $task['status'] === 'running';
         $task['error'] = [
             'code' => 'browser_task_cancelled', 'retryable' => false,
-            'executed' => $task['status'] === 'queued' ? false : null,
-            'mutated' => $task['status'] === 'queued' ? false : null,
+            'cancelled_after_start' => $started,
+            'executed' => $started ? null : false,
+            'mutated' => $started ? null : false,
         ];
         $task['status'] = 'cancelled';
         $task['updated'] = $now;

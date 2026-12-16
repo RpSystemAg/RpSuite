@@ -1,8 +1,77 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import {createVisualSessionLease,validateVisualSessionLease} from '../lib/visual-session-lease.js';
 import {migrateTabReplacementState, tabBindingCompatibility} from '../lib/tab-ownership.js';
-import {interruptionReason} from '../lib/recovery.js';
+import {interruptionReason,residentTaskIdentityMatches,terminalReceiptAcknowledgement} from '../lib/recovery.js';
+
+const worker = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
+
+test('a late heartbeat rejection cannot abort a newer task or overwrite its checkpoint', async () => {
+  const task = {taskId: 'original', jobUuid: 'job', leaseToken: 'lease', remoteIssuer: 'issuer', remoteHostType: 'rpconnector', phase: 'in_flight'};
+  let active = task;
+  let request;
+  let writes = 0;
+  let aborts = 0;
+  const config = {deviceId: 'paired'};
+  const context = {
+    taskExecutionGeneration: 1, taskAbortController: {abort: () => { aborts++; }},
+    getActiveTask: async () => active, getConfig: async () => config, matchesPairedIssuer: () => true,
+    apiWithConfig: (...args) => new Promise((resolve, reject) => { request = {args, resolve, reject}; }),
+    saveActiveTask: async () => { writes++; }, stopHeartbeat: () => {}, cleanupTaskRuntime: async () => {},
+    setBadge: async () => {}, residentTaskIdentityMatches, codedError: code => Object.assign(Error(code), {code}),
+  };
+  runInNewContext(worker.slice(worker.indexOf('let activeLeaseHeartbeat'), worker.indexOf('function throwIfTaskAborted')), context);
+  const heartbeat = context.heartbeatActiveTask();
+  await heartbeatRequestStarted();
+  assert.equal(request.args[0], config);
+  assert.equal(request.args[2].body.lease_token, 'lease');
+  active = {...task, taskId: 'newer', checkpoint: {last_completed_step: 2}};
+  context.taskExecutionGeneration++;
+  request.reject(Object.assign(Error('late conflict'), {status: 409}));
+  assert.equal((await heartbeat).skipped, 'superseded_lease');
+  assert.equal(aborts, 0);
+  assert.equal(writes, 0);
+
+  active = task;
+  request = null;
+  const accepted = context.heartbeatActiveTask();
+  await heartbeatRequestStarted();
+  request.resolve({ok: true, task_uuid: task.taskId, job_uuid: task.jobUuid, device_uuid: 'paired', status: 'running'});
+  assert.equal((await accepted).ok, true);
+  assert.equal(writes, 0);
+
+  async function heartbeatRequestStarted() {
+    await new Promise(resolve => setImmediate(resolve));
+    assert.ok(request);
+  }
+});
+
+test('only an authenticated terminal read of the original resident job releases a lost lease', async () => {
+  const saved = {taskId:'task',jobUuid:'job',phase:'lease_lost',remoteHostType:'rpconnector',remoteIssuer:'issuer'};
+  const remote = {task_uuid:'task',job_uuid:'job',device_uuid:'device',status:'cancelled'};
+  let response = remote;
+  let cleared = 0;
+  const context = {
+    taskExecutionGeneration:1, getActiveTask: async () => saved, getConfig: async () => ({deviceId:'device'}),
+    matchesPairedIssuer: () => true, residentTaskIdentityMatches, apiWithConfig: async () => response,
+    clearActiveTask: async () => { cleared++; }, appendLog: async () => {},
+  };
+  runInNewContext(worker.slice(worker.indexOf('async function recoverSavedTask'), worker.indexOf('async function executeTask')), context);
+  for (const candidate of [{...remote,status:'running'},{...remote,task_uuid:'other'},{...remote,device_uuid:'other'},{...remote,job_uuid:'other'},null]) {
+    response = candidate;
+    assert.equal((await context.recoverSavedTask()).action, 'lease_lost');
+  }
+  assert.equal(cleared, 0);
+  response = remote;
+  assert.equal((await context.recoverSavedTask()).action, 'terminal');
+  assert.equal(cleared, 1);
+  const entry = {taskId:'task',kind:'complete',remoteHostType:'rpconnector'};
+  const ack = {...remote,late_receipt_ack:'complete',error:{code:'browser_task_cancelled',cancelled_after_start:true}};
+  assert.equal(terminalReceiptAcknowledgement(entry, ack), 'late');
+  assert.equal(terminalReceiptAcknowledgement(entry, {...ack,error:{...ack.error,cancelled_after_start:false}}), null);
+});
 
 function rand(seed=690){return ()=>((seed=(Math.imul(seed,1103515245)+12345)>>>0)/2**32)}
 const r=rand();const int=max=>Math.floor(r()*max);

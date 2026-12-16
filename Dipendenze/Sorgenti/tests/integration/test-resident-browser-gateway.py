@@ -283,6 +283,34 @@ def run_test(php, browser, directory, wordpress_offline, gateway=GATEWAY, extens
                         verify(late[0] == 409, "an undispatched expiry cannot accept completion evidence")
                     verify(request(endpoint + "?browser=/tasks/next", headers=device_auth)[2]["task"] is None,
                            "expired job is never silently replayed")
+
+                for started in (False, True):
+                    pending = call(owner, "prstudio_command", before)[1]["structuredContent"]
+                    assignment = request(endpoint + "?browser=/tasks/next", headers=device_auth)[2]["task"]
+                    verify(assignment["task_uuid"] == pending["task_id"], "cancellation uses original assignment")
+                    task_url = endpoint + "?browser=/tasks/" + assignment["task_uuid"]
+                    credential = {"lease_token": assignment["lease_token"]}
+                    if started:
+                        verify(request(task_url + "/running", credential, device_auth)[0] == 200,
+                               "cancellation fixture acknowledges execution")
+                    cancelled = call(owner, "prstudio_cancel", {"job_id": pending["job_id"]})[1]["structuredContent"]
+                    verify(cancelled["status"] == "cancelled" and cancelled["error"]["cancelled_after_start"] is started
+                           and cancelled["executed"] is (None if started else False),
+                           "cancellation records whether running was acknowledged")
+                    verify(request(task_url + "/heartbeat", credential, device_auth)[0] == 409,
+                           "cancelled lease cannot authorize further execution")
+                    wire = credential | {"result": {"fixture": "original cancelled job receipt"}}
+                    delivery = request(task_url + "/complete", wire, device_auth)
+                    if started:
+                        verify(delivery[0] == 200 and delivery[2].get("late_receipt_ack") == "complete",
+                               "running cancellation accepts evidence on the original device")
+                        saved = call(owner, "prstudio_job", {"job_id": pending["job_id"]})[1]["structuredContent"]
+                        verify(saved["status"] == "cancelled" and saved["late_receipt"]["payload"] == wire["result"],
+                               "late receipt preserves cancellation and is readable on the original job")
+                    else:
+                        verify(delivery[0] == 409, "cancellation before running rejects completion evidence")
+                    verify(request(endpoint + "?browser=/tasks/next", headers=device_auth)[2]["task"] is None,
+                           "cancelled jobs cannot be dispatched again")
         finally:
             service.terminate()
             service.wait(timeout=10)
