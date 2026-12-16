@@ -23,13 +23,19 @@ from qa_operational_browser import unpack, tree, authorize, request
 
 @contextmanager
 def site():
-    hits = []
+    hits, triggers = [], {}
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             hits.append(self.path)
             nonce = self.path.rsplit("/", 1)[-1]
             if not re.fullmatch(r"[a-f0-9]{32}", nonce):
                 self.send_error(404)
+                return
+            if self.path == "/trigger/" + nonce:
+                trigger = triggers.get(nonce)
+                self.send_response(204 if trigger and trigger.wait(75) else 408)
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
                 return
             if self.path.startswith("/style/"):
                 css = b"#style-proof { color:rgb(23,45,67);font-size:19px;width:123px }"
@@ -82,7 +88,7 @@ def site():
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield f"http://127.0.0.1:{server.server_port}", hits
+        yield f"http://127.0.0.1:{server.server_port}", hits, triggers
     finally:
         server.shutdown()
         server.server_close()
@@ -101,7 +107,7 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
     require(bool(names) and len(names) == len(set(names)) and set(names) <= set(EXTRA_DEFINITIONS),
             "invalid operational batch")
     from playwright.sync_api import sync_playwright
-    with tempfile.TemporaryDirectory(prefix="rpsuite-operations-") as temp, site() as (origin, hits):
+    with tempfile.TemporaryDirectory(prefix="rpsuite-operations-") as temp, site() as (origin, hits, triggers):
         work = Path(temp)
         gateway_zip = REPO / "Dipendenze/RpConnector-Gateway.zip"
         chrome_zip = REPO / f"Dipendenze/RpSuite-Chrome-{identity['browser_version']}.zip"
@@ -210,13 +216,11 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
                 pairing = call("prstudio_command", {"operation": "browser.pairing.create"})
                 require(pairing["endpoint"] == endpoint, "pairing endpoint differs")
                 with sync_playwright() as pw:
-                    context = pw.chromium.launch_persistent_context(str(work / "profile"),
-                        channel="msedge" if run.get("engine") == "edge" else "chromium",
-                        headless=False, args=[f"--disable-extensions-except={extension}",
-                                              f"--load-extension={extension}",
-                                              "--no-first-run", "--no-default-browser-check"])
+                    from qa_browser_observer import BrowserObserver
+                    observer = BrowserObserver(pw, work / "profile", extension, run.get("engine"))
                     try:
-                        worker = context.service_workers[0] if context.service_workers else context.wait_for_event("serviceworker", timeout=30000)
+                        context = observer.context
+                        worker = observer.worker()
                         panel = context.new_page()
                         panel.goto(f"chrome-extension://{urllib.parse.urlsplit(worker.url).netloc}/sidepanel.html")
                         panel.locator("#siteUrl").fill(endpoint)
@@ -231,27 +235,23 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
 
                         def open_page(nonce):
                             url = origin + "/case/" + nonce
+                            observer.release()
                             initial = call("prstudio_command", {"operation": "browser_open",
                                 "idempotency_key": "setup-" + nonce,
                                 "args": {"device_id": device, "url": url, "expected_final_url": url, "wait_until": "complete"}})
                             result = wait_job(initial)["result"]
                             require(result["url"] == url, "setup job returned a different URL")
-                            # HTTP polling does not service synchronous Playwright's event
-                            # queue. Observe the already-created page; never dispatch again.
-                            deadline = time.monotonic() + 10
-                            while True:
-                                pages = [p for p in context.pages if not p.is_closed() and p.url == url]
-                                require(len(pages) <= 1, "setup page duplicated")
-                                if pages and pages[0].title() == nonce:
-                                    require(pages[0].locator("h1").inner_text(timeout=3000) == nonce,
-                                            "setup fixture marker differs")
-                                    return pages[0], result["tabId"]
-                                require(time.monotonic() < deadline,
-                                        "setup page not independently observed before deadline")
-                                panel.wait_for_timeout(100)
+                            # Reconnect only once the gateway reports a terminal job.
+                            pages = [p for p in observer.context.pages if not p.is_closed() and p.url == url]
+                            require(len(pages) == 1, "setup page missing or duplicated")
+                            page = pages[0]
+                            require(page.title() == nonce and page.locator("h1").inner_text(timeout=3000) == nonce,
+                                    "setup fixture marker differs")
+                            return observer.target(page), result["tabId"]
 
-                        def observe(page):
-                            if page.is_closed():
+                        def observe(target):
+                            page = observer.find(target)
+                            if page is None:
                                 return {"present": False}
                             return page.evaluate("""() => ({
                                 present:true,url:location.href,title:document.title,value:document.querySelector('#field').value,
@@ -270,7 +270,7 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
                                 })})""")
 
                         def owned_urls():
-                            return sorted(p.url for p in context.pages if p.url.startswith(origin + "/"))
+                            return sorted(p.url for p in observer.context.pages if p.url.startswith(origin + "/"))
 
                         try:
                             sentinel, _ = open_page(secrets.token_hex(16))
@@ -282,8 +282,10 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
                                 checkpoint("case-start", mode, name)
                             nonce = secrets.token_hex(16)
                             try:
-                                page, tab = open_page(nonce)
-                                before = observe(page)
+                                target_id, tab = open_page(nonce)
+                                before = observe(target_id)
+                                page = observer.find(target_id)
+                                require(page is not None, "original tab missing before dispatch")
                                 args = {"device_id": device, "tab_id": tab}
                                 conflict = {}
                                 if name == "browser_navigate":
@@ -352,6 +354,28 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
                                         });
                                         window.qaLongObserver.observe({type:'longtask'});
                                     }""")
+                                if name in ("browser_wait", "browser_core_web_vitals"):
+                                    # Arm the fixture before releasing the observer. The HTTP
+                                    # response cannot arrive until the original job is running.
+                                    trigger = triggers[nonce] = threading.Event()
+                                    page.evaluate("""wait => {
+                                        window.qaTriggered = false;
+                                        fetch('/trigger/' + document.title).then(response => {
+                                            if (response.status !== 204 || document.querySelector('#late-ready')) return;
+                                            setTimeout(() => {
+                                                window.qaTriggered = true;
+                                                if (wait) {
+                                                    const el = document.createElement('span');
+                                                    el.id = 'late-ready'; el.textContent = 'Ready';
+                                                    document.body.appendChild(el);
+                                                } else {
+                                                    const start = performance.now();
+                                                    while (performance.now() - start < 125) {}
+                                                }
+                                            }, 400);
+                                        });
+                                    }""", name == "browser_wait")
+                                observer.release()
                                 initial = call("prstudio_command", command)
                                 if name in ("browser_wait", "browser_core_web_vitals"):
                                     started = time.monotonic()
@@ -360,23 +384,19 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
                                         time.sleep(.15)
                                         current = call("prstudio_job", {"job_id": initial["job_id"]})
                                     require(current.get("status") == "running"
-                                            and page.locator("#late-ready").count() == 0,
+                                            and current.get("job_id") == initial["job_id"] and before["ready_count"] == 0,
                                             "original job did not enter running before fixture event")
                                     wait_running = True
                                     started = time.monotonic()
-                                    if name == "browser_wait":
-                                        page.evaluate("""() => setTimeout(()=> {
-                                            const el=document.createElement('span');el.id='late-ready';
-                                            el.textContent='Ready';document.body.appendChild(el);
-                                        }, 400)""")
-                                    else:
-                                        page.evaluate("""() => setTimeout(()=> {
-                                            const t=performance.now();while(performance.now()-t<125){}
-                                        }, 400)""")
+                                    trigger.set()
                                     initial = current
                                 job = job_view(wait_job(initial))
                                 if wait_running:
                                     wait_elapsed_ms = round((time.monotonic() - started) * 1000)
+                                    page = observer.find(target_id)
+                                    require(page is not None and page.evaluate("() => window.qaTriggered") is True
+                                            and hits.count("/trigger/" + nonce) == 1,
+                                            "independent fixture event not observed exactly once")
                                 if name == "browser_core_web_vitals":
                                     long_task_oracle_ms = page.evaluate("() => window.qaTaskMs")
                                     page.evaluate("() => window.qaLongObserver.disconnect()")
@@ -391,7 +411,8 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
                                     until = time.monotonic() + 5
                                     while hits.count("/pressed/" + nonce) < 1 and time.monotonic() < until:
                                         time.sleep(.1)
-                                after = observe(page)
+                                after = observe(target_id)
+                                observer.release()
                                 denied = deny("prstudio_command", {**command,
                                     "idempotency_key": "foreign-" + nonce}, foreign)
                                 foreign_job = deny("prstudio_job", {"job_id": job["job_id"]}, foreign)
@@ -414,7 +435,7 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
                                     bad = wait_job(call("prstudio_command", invalid), allow_failure=True)
                                     negative = {"job_id": bad["job_id"], "terminal": bad["terminal"],
                                                 "status": bad["status"], "code": bad.get("error", {}).get("code")}
-                                final = observe(page)
+                                final = observe(target_id)
                                 cases[name] = {"operation": EXTRA_PREFIX + name, "nonce": nonce, "tab_id": tab,
                                     "original": job, "replay": replay, "foreign_denial": denied,
                                     "foreign_job_denial": foreign_job, "conflict_denial": conflict_denial,
@@ -436,7 +457,7 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
                             if checkpoint is not None:
                                 checkpoint("case-error" if name in errors else "case-returned", mode, name)
                     finally:
-                        context.close()
+                        observer.close()
                 service.terminate()
                 service.wait(timeout=10)
                 service = start(log)

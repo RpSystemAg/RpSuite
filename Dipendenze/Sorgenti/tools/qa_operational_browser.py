@@ -216,12 +216,11 @@ def collect(identity, run, mode):
                 pairing = call("prstudio_command", {"operation": "browser.pairing.create"})
                 require(pairing["endpoint"] == endpoint, "wrong pairing endpoint")
                 with sync_playwright() as pw:
-                    context = pw.chromium.launch_persistent_context(str(work / "profile"),
-                        channel="msedge" if run.get("engine") == "edge" else "chromium", headless=False,
-                        args=[f"--disable-extensions-except={extension}", f"--load-extension={extension}",
-                              "--no-first-run", "--no-default-browser-check"])
+                    from qa_browser_observer import BrowserObserver
+                    observer = BrowserObserver(pw, work / "profile", extension, run.get("engine"))
                     try:
-                        worker = context.service_workers[0] if context.service_workers else context.wait_for_event("serviceworker", timeout=30000)
+                        context = observer.context
+                        worker = observer.worker()
                         extension_origin = urllib.parse.urlsplit(worker.url).netloc
                         require(extension_origin, "extension not installed")
                         panel = context.new_page()
@@ -240,8 +239,9 @@ def collect(identity, run, mode):
                         args = {"operation": "browser_open", "idempotency_key": "operational-" + nonce,
                                 "args": {"device_id": device, "url": origin + "/redirect/" + nonce,
                                          "expected_final_url": target, "wait_until": "complete"}}
-                        original = job_view(wait_job(call("prstudio_command", args)))
                         version_info = context.new_cdp_session(panel).send("Browser.getVersion")
+                        observer.release()
+                        original = job_view(wait_job(call("prstudio_command", args)))
                         browser_engine = version_info["product"]
                         browser_user_agent = version_info["userAgent"]
                         foreign_args = {**args, "idempotency_key": "foreign-" + nonce,
@@ -251,7 +251,7 @@ def collect(identity, run, mode):
                         conflict_denial = deny("prstudio_command", {**args,
                             "args": {**args["args"], "url": origin + "/conflict/" + nonce}})
                         replay = job_view(wait_job(call("prstudio_command", args)))
-                        pages = [p for p in context.pages if p.url == target]
+                        pages = [p for p in observer.context.pages if p.url == target]
                         browser_observation = [{"url": p.url, "title": p.title(),
                                                 "text": p.locator("h1").inner_text()} for p in pages]
                         positive_hits = list(hits)
@@ -265,12 +265,17 @@ def collect(identity, run, mode):
                                           "idempotency_key": "click-" + click_id,
                                           "args": {"device_id": device, "tab_id": original["tab_id"],
                                                    "selector": "#action"}}
+                            click_target = observer.target(page)
+                            observer.release()
                             clicked = click_view(wait_job(call("prstudio_command", click_args)))
+                            page = observer.find(click_target)
+                            require(page is not None, "original click target disappeared")
                             page.locator("#count").wait_for(state="visible")
                             until = time.monotonic() + 5
                             while hits.count("/clicked/" + nonce) < 1 and time.monotonic() < until:
                                 time.sleep(.1)
                             after = page.locator("#count").inner_text()
+                            observer.release()
                             denied = deny("prstudio_command", {**click_args,
                                 "idempotency_key": "foreign-click-" + click_id}, foreign)
                             foreign_click_job = deny("prstudio_job", {"job_id": clicked["job_id"]}, foreign)
@@ -280,6 +285,8 @@ def collect(identity, run, mode):
                             missing = wait_job(call("prstudio_command", {**click_args,
                                 "idempotency_key": "negative-click-" + click_id,
                                 "args": {**click_args["args"], "selector": "#missing"}}), allow_failure=True)
+                            page = observer.find(click_target)
+                            require(page is not None, "click target disappeared after negative control")
                             after_negative = page.locator("#count").inner_text()
                             click = {"operation": CLICK, "execution_id": click_id,
                                      "original": clicked, "replay": clicked_replay,
@@ -293,6 +300,7 @@ def collect(identity, run, mode):
                         except Exception as error:
                             # Never replay an uncertain click. Keep independent open evidence.
                             click_error = safe_error(error)
+                        observer.release()
                         negative_args = {**args, "idempotency_key": "negative-" + nonce,
                             "args": {**args["args"], "url": origin + "/negative/" + nonce}}
                         negative = wait_job(call("prstudio_command", negative_args), allow_failure=True)
@@ -300,7 +308,7 @@ def collect(identity, run, mode):
                             "terminal": negative["terminal"], "code": negative.get("error", {}).get("code")}
                         foreign_page_requests = hits.count("/foreign/" + nonce) + hits.count("/conflict/" + nonce)
                     finally:
-                        context.close()
+                        observer.close()
                 service.terminate()
                 service.wait(timeout=10)
                 service = start(log)

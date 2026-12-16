@@ -3,9 +3,47 @@ import copy
 from pathlib import Path
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import qa_operational as q
+
+
+class BrowserObserverTests(unittest.TestCase):
+    def setUp(self):
+        from qa_browser_observer import BrowserObserver
+        self.observer = BrowserObserver.__new__(BrowserObserver)
+        self.browser = self.observer.browser = Mock()
+        self.context = Mock()
+        self.browser.contexts = [self.context]
+
+    def test_selects_manifest_worker_and_rejects_an_ambiguous_match(self):
+        self.observer.worker_path = "/service-worker-bootstrap.js"
+        expected = Mock(url="chrome-extension://qa/service-worker-bootstrap.js")
+        self.context.service_workers = [Mock(url="chrome-extension://other/background.js"), expected]
+        self.assertIs(self.observer.worker(), expected)
+        self.context.service_workers.append(Mock(url="chrome-extension://other/service-worker-bootstrap.js"))
+        with self.assertRaises(q.QualificationError):
+            self.observer.worker()
+
+    def test_release_disconnects_once_and_observations_reconnect(self):
+        self.observer.pw = Mock()
+        self.observer.endpoint = "ws://127.0.0.1:1234/devtools/browser/test"
+        self.observer.release()
+        self.observer.release()
+        self.browser.close.assert_called_once_with()
+        self.assertIsNone(self.observer.browser)
+        self.observer.pw.chromium.connect_over_cdp.return_value.contexts = [self.context]
+        self.assertIs(self.observer.context, self.context)
+        self.assertIsNot(self.observer.browser, self.browser)
+
+    def test_absence_from_stale_pages_alone_cannot_pass_close(self):
+        self.context.pages = []
+        session = self.browser.new_browser_cdp_session.return_value
+        session.send.return_value = {"targetInfos": [{"targetId": "owned"}]}
+        with self.assertRaises(q.QualificationError):
+            self.observer.find("owned")
+        self.assertIsNone(self.observer.find("closed"))
+        self.assertEqual(session.detach.call_count, 2)
 
 
 class OperationalVerifierTests(unittest.TestCase):
