@@ -46,7 +46,7 @@ import { mapPointThroughFrameOwner, selectFrameOwnerCandidate } from "./lib/fram
 import { bestSemanticTarget, rankSemanticTargets, semanticSelectionAmbiguous } from "./lib/semantic-ranking.js";
 import { selectArmForCdpDownload } from "./lib/download-correlation.js";
 import { candidateTabUrl, provisionalOwnershipState, migrateTabReplacementState, tabBindingCompatibility, mergeTabRegistryDelta } from "./lib/tab-ownership.js";
-import { REMOTE_MAX_STEP_ATTEMPTS, canFreshRestart, isRetrySafeFailure } from "./lib/remote-recovery.js";
+import { REMOTE_MAX_STEP_ATTEMPTS, canFreshRestart, isDebuggerSessionBusy, isRetrySafeFailure } from "./lib/remote-recovery.js";
 const STEP_EXECUTION_DEADLINE_MS = 60_000;
 import { createObservationEnvelope, redactObservation } from "./lib/observation-security.js";
 import { migrateOneGuardLegacyState } from "./lib/legacy-one-guard-migration.js";
@@ -5055,6 +5055,12 @@ async function locateViaAccessibilityCdp(tabId, args = {}) {
   return { ok: true, matched: true, element: target, match: { strategy: "cdp_accessibility", score: best.score, semanticStrength: best.semanticStrength, reasons: best.reasons } };
 }
 
+function unavailableCdpMatch(error) {
+  // A debugger conflict is not evidence that the selector or AX node is absent.
+  if (isDebuggerSessionBusy(error)) throw error;
+  return null;
+}
+
 async function locateViaCdp(tabId, args = {}, geometryRequired = true) {
   const id = Number(tabId || 0);
   if (!id) return null;
@@ -5070,7 +5076,7 @@ async function locateViaCdp(tabId, args = {}, geometryRequired = true) {
     return { ok: false, matched: false, error: "semantic_target_stale", requiresRegrounding: true, target_ref: requestedRef, message: "Tipo di targetRef non riconosciuto; acquisire un nuovo snapshot." };
   }
   if (requestedRef.startsWith("ax_")) {
-    const exactAx = await locateViaAccessibilityCdp(id, args).catch(() => null);
+    const exactAx = await locateViaAccessibilityCdp(id, args).catch(unavailableCdpMatch);
     if (exactAx?.error || exactAx?.element) return exactAx;
     return { ok: false, matched: false, error: "semantic_target_stale", requiresRegrounding: true, target_ref: requestedRef, message: "Il targetRef AX/CDP non è più risolvibile; acquisire un nuovo snapshot." };
   }
@@ -5080,7 +5086,7 @@ async function locateViaCdp(tabId, args = {}, geometryRequired = true) {
       return { ok: false, matched: false, error: "visual_capture_required", requiresRegrounding: true, message: "Le coordinate mutanti richiedono un capture_id valido e una trasformazione verificata." };
     }
     const x = Number(coordinates.x), y = Number(coordinates.y);
-    const dims = await pageDimensions(id).catch(() => null);
+    const dims = await pageDimensions(id).catch(unavailableCdpMatch);
     if (!dims || x < 0 || y < 0 || x >= Number(dims.viewportWidth || 0) || y >= Number(dims.viewportHeight || 0)) {
       return { ok: false, matched: false, error: "visual_coordinate_out_of_bounds", requiresRegrounding: true, coordinates: { x, y }, viewport: dims ? { width: dims.viewportWidth, height: dims.viewportHeight } : null };
     }
@@ -5120,12 +5126,13 @@ async function locateViaCdp(tabId, args = {}, geometryRequired = true) {
           runtimePath: found.cdpSessionId ? "cdp_child_selector" : "cdp_direct",
         };
       }
-    } catch {
+    } catch (error) {
+      if (isDebuggerSessionBusy(error)) throw error;
       // Semantic/AX fallback below.
     }
   }
 
-  const semantic = await locateViaAccessibilityCdp(id, args).catch(() => null);
+  const semantic = await locateViaAccessibilityCdp(id, args).catch(unavailableCdpMatch);
   if (semantic?.error) return semantic;
   if (semantic?.element?.boundingBox) {
     const hitPoint = semantic.element.hitPoint || centerOfBox(semantic.element.boundingBox);
@@ -6443,7 +6450,7 @@ async function runNativeElementActionForeground(tabId, action, step = {}) {
   const hasLocator = Boolean(step.targetRef || step.target_ref || step.selector || step.text || step.role || step.name || step.label || step.xpath || step.coordinates);
   let located = null;
   if (hasLocator || action !== "press") {
-    located = await locateViaCdp(tabId, cdpDomArgs({ ...step, intendedAction: action }, "locate")).catch(() => null);
+    located = await locateViaCdp(tabId, cdpDomArgs({ ...step, intendedAction: action }, "locate")).catch(unavailableCdpMatch);
     if (located?.error === "semantic_target_ambiguous" || located?.error === "semantic_target_stale") {
       return { tabId: Number(tabId), action, executed: false, degraded: false, blocking: true, requiresRegrounding: true, ...located };
     }
