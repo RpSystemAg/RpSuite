@@ -157,6 +157,16 @@ export function pendingTerminalReceipt(state) {
   return { kind, payload };
 }
 
+export function terminalReceiptAcknowledgement(entry, response) {
+  if (!entry?.taskId || response?.task_uuid !== entry.taskId || !["complete", "fail"].includes(entry.kind)) return null;
+  const expectedStatus = entry.kind === "complete" ? "completed" : "failed";
+  if (response.status === expectedStatus &&
+      (!Object.hasOwn(response, "terminal_receipt_ack") || response.terminal_receipt_ack === entry.kind)) return "terminal";
+  if (entry.remoteHostType === "rpconnector" && response.status === "expired" &&
+      response.error?.code === "browser_lease_lost" && response.late_receipt_ack === entry.kind) return "late";
+  return null;
+}
+
 // Serialize only local storage updates, not network delivery. Rejected writes
 // must not poison the gate or allow a later read-modify-write to lose data.
 export function createSerialGate() {

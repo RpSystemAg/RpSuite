@@ -25,7 +25,7 @@ import {
   testUserUrlRegex,
   matchLiteralWildcard,
 } from "./lib/protocol.js";
-import { interruptionReason, digestStep, beginInFlightState, markCommittingState, clearInFlightState, recoveryDisposition, crawlLeaseIdentityMatches, pendingTerminalReceipt, createSerialGate } from "./lib/recovery.js";
+import { interruptionReason, digestStep, beginInFlightState, markCommittingState, clearInFlightState, recoveryDisposition, crawlLeaseIdentityMatches, pendingTerminalReceipt, terminalReceiptAcknowledgement, createSerialGate } from "./lib/recovery.js";
 import {
   SUITE_VERSION,
   EXECUTOR_PROTOCOL_VERSION,
@@ -2774,7 +2774,9 @@ async function executeTask(serverTask) {
     await saveActiveTask(state);
     const completionEntry = await queueTerminalDelivery(state, "complete", receipt.payload);
     const terminalDelivery = await flushTerminalOutbox({ onlyDeliveryId: completionEntry.deliveryId });
-    await appendLog(terminalDelivery?.deliveredTaskIds?.includes(state.taskId) ? "task.completed" : "task.complete_deferred", { taskId: state.taskId, correlationId });
+    const completionEvent = terminalDelivery?.lateTaskIds?.includes(state.taskId) ? "task.expired_receipt_preserved"
+      : terminalDelivery?.deliveredTaskIds?.includes(state.taskId) ? "task.completed" : "task.complete_deferred";
+    await appendLog(completionEvent, { taskId: state.taskId, correlationId });
     await clearActiveTask();
     state.phase = "completed";
     consecutiveTaskFailures = 0;
@@ -13936,7 +13938,10 @@ async function deliverTerminalEntry(entry) {
   if (!config?.apiBase || config?.authExpired || !matchesPairedIssuer(config, entry)) {
     throw codedError("TERMINAL_CONTROL_PLANE_UNAVAILABLE", "The task issuer is unavailable; terminal receipt remains in the durable outbox.", { originHostType });
   }
-  return await apiWithConfig(config, `/tasks/${String(entry.taskId || "")}/${kind}`, { method: "POST", body, timeoutMs: 10_000 });
+  const response = await apiWithConfig(config, `/tasks/${String(entry.taskId || "")}/${kind}`, { method: "POST", body, timeoutMs: 10_000 });
+  const acknowledgement = terminalReceiptAcknowledgement(entry, response);
+  if (!acknowledgement) throw codedError("TERMINAL_RECEIPT_ACK_INVALID", "The issuer did not acknowledge the original terminal receipt.");
+  return acknowledgement;
 }
 
 async function flushTerminalOutbox({ onlyTaskId = "", onlyDeliveryId = "" } = {}) {
@@ -13949,14 +13954,16 @@ async function flushTerminalOutbox({ onlyTaskId = "", onlyDeliveryId = "" } = {}
     const snapshotIds = new Set(snapshot.map((item) => String(item?.deliveryId || `${item?.remoteHostType || ""}:${item?.taskId || ""}`)));
     const retained = [];
     const deliveredTaskIds = [];
+    const lateTaskIds = [];
     for (const entry of snapshot) {
       const entryDeliveryId = String(entry?.deliveryId || `${entry?.remoteHostType || ""}:${entry?.taskId || ""}`);
       if (onlyDeliveryId && entryDeliveryId !== String(onlyDeliveryId)) { retained.push(entry); continue; }
       if (!onlyDeliveryId && onlyTaskId && String(entry?.taskId || "") !== String(onlyTaskId)) { retained.push(entry); continue; }
       try {
-        await deliverTerminalEntry(entry);
+        const acknowledgement = await deliverTerminalEntry(entry);
         deliveredTaskIds.push(String(entry.taskId || ""));
-        await appendLog("terminal.delivery_ack", { taskId: entry.taskId, kind: entry.kind, hostType: entry.remoteHostType }).catch(() => {});
+        if (acknowledgement === "late") lateTaskIds.push(String(entry.taskId || ""));
+        await appendLog("terminal.delivery_ack", { taskId: entry.taskId, kind: entry.kind, hostType: entry.remoteHostType, acknowledgement }).catch(() => {});
       } catch (error) {
         retained.push({ ...entry, attempts: Number(entry?.attempts || 0) + 1, lastAttemptAt: Date.now(), lastError: serializeError(error) });
         await appendLog("terminal.delivery_deferred", { taskId: entry?.taskId || "", kind: entry?.kind || "", hostType: entry?.remoteHostType || "", error: serializeError(error) }).catch(() => {});
@@ -13969,7 +13976,7 @@ async function flushTerminalOutbox({ onlyTaskId = "", onlyDeliveryId = "" } = {}
       const next = [...retained, ...appendedDuringFlush];
       if (next.length) await chrome.storage.local.set({ [STORAGE_KEYS.TERMINAL_OUTBOX]: next });
       else await chrome.storage.local.remove(STORAGE_KEYS.TERMINAL_OUTBOX);
-      return { ok: next.length === 0, deliveredTaskIds, pending: next.length };
+      return { ok: next.length === 0, deliveredTaskIds, lateTaskIds, pending: next.length };
     });
   } finally {
     terminalOutboxFlushRunning = false;
