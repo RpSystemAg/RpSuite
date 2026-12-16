@@ -68,16 +68,18 @@ def safe_job_failure(value):
     fields = [safe_code(value) or "unknown"]
     error = value.get("error") if isinstance(value, dict) else None
     if isinstance(error, dict):
-        for key in ("name", "legacy_code", "failure_class"):
-            part = error.get(key)
-            if isinstance(part, str) and re.fullmatch(r"[a-zA-Z0-9_]{1,100}", part):
-                fields.append(key + "=" + part)
+        for key, alias in (("name", "name"), ("legacy_code", "legacyCode"),
+                           ("failure_class", "failureClass"), ("timeout_stage", "timeoutStage")):
+            for name in dict.fromkeys((key, alias)):
+                part = error.get(name)
+                if isinstance(part, str) and re.fullmatch(r"[a-zA-Z0-9_]{1,100}", part):
+                    fields.append(key + "=" + part)
+                    break
         for key in ("message", "stack"):
             part = error.get(key)
             if isinstance(part, str):
-                loc = re.search(r"service-worker\.js:\d+:\d+", part)
-                if loc:
-                    fields.append(loc.group(0))
+                locations = dict.fromkeys(re.findall(r"service-worker\.js:\d{1,7}:\d{1,5}\b", part))
+                fields.extend(list(locations)[:2])
     return " ".join(dict.fromkeys(fields))
 
 

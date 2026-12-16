@@ -9,6 +9,18 @@ import qa_operational as q
 
 
 class OperationalVerifierTests(unittest.TestCase):
+    def test_browser_failure_keeps_typed_context_and_caller_without_raw_stack(self):
+        error = {"code": "PAGE_RUNTIME_ERROR", "name": "Error", "legacyCode": "agent_tab_not_controlled",
+                 "failureClass": "provider_failure", "timeoutStage": "navigation",
+                 "legacy_code": "https://private.example/?key=sensitive",
+                 "message": "private target https://private.example",
+                 "stack": "at codedError (service-worker.js:6860:17)\n"
+                          "at caller (chrome-extension://private-id/service-worker.js:7123:4)"}
+        self.assertEqual(q.safe_job_failure({"error": error}),
+                         "PAGE_RUNTIME_ERROR name=Error legacy_code=agent_tab_not_controlled "
+                         "failure_class=provider_failure timeout_stage=navigation "
+                         "service-worker.js:6860:17 service-worker.js:7123:4")
+
     def setUp(self):
         self.identity = {"package_source": "a" * 40, "packages": {"test": "b" * 64},
                          "extension_inventory_sha256": "f" * 64}
