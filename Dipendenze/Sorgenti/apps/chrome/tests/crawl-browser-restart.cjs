@@ -216,6 +216,7 @@ async function scenario(executable, extension, profile, mode) {
         const kind = route.split('/').at(-1);
         terminal.push({ kind, body });
         task.status = kind === 'complete' ? 'completed' : 'failed';
+        result = { task_uuid: task.task_uuid, status: task.status };
       }
     }
     response.setHeader('Content-Type', 'application/json');

@@ -259,6 +259,27 @@ def run_test(php, browser, directory, wordpress_offline, gateway=GATEWAY, extens
                            "expired running lease preserves uncertainty" if started else "expired assignment proves no dispatch")
                     verify(request(task_url + "/running", token, device_auth)[0] == 409,
                            "expired lease cannot authorize a new dispatch")
+                    late_payload = {"executed": True, "fixture": "original browser report"}
+                    wire_receipt = token | {"result": late_payload}
+                    verify(request(task_url + "/complete", wire_receipt | {"lease_token": secrets.token_hex(32)}, device_auth)[0] == 409,
+                           "late receipt rejects a replacement lease")
+                    late = request(task_url + "/complete", wire_receipt, device_auth)
+                    if started:
+                        verify(late[0] == 200 and late[2]["status"] == "expired" and late[2]["late_receipt_ack"] == "complete",
+                               "original device receives an explicit evidence-only acknowledgement")
+                        repeated = request(task_url + "/complete", wire_receipt, device_auth)
+                        verify(repeated[0] == 200 and repeated[2]["idempotent_replay"] is True,
+                               "identical late receipt is acknowledged idempotently")
+                        verify(request(task_url + "/fail", token | {"error": {"code": "different"}}, device_auth)[0] == 409,
+                               "conflicting late receipt cannot replace original evidence")
+                        recovered = call(owner, "prstudio_job", {"job_id": pending["job_id"]})[1]["structuredContent"]
+                        verify(recovered["status"] == "expired" and recovered["result"] is None and
+                               recovered["executed"] is None and recovered["late_receipt"]["kind"] == "complete" and
+                               recovered["late_receipt"]["payload"] == late_payload and
+                               len(recovered["late_receipt"]["sha256"]) == 64,
+                               "original OAuth job exposes the receipt without promoting expiry to success")
+                    else:
+                        verify(late[0] == 409, "an undispatched expiry cannot accept completion evidence")
                     verify(request(endpoint + "?browser=/tasks/next", headers=device_auth)[2]["task"] is None,
                            "expired job is never silently replayed")
         finally:

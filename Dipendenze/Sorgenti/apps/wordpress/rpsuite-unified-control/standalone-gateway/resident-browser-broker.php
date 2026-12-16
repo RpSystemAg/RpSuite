@@ -261,6 +261,16 @@ final class RpsgResidentBrowserBroker {
         self::bounded($payload, self::MAX_RECEIPT_BYTES);
         $signature = hash('sha256', self::encode([$operation, self::canonical($payload)]));
         if (self::terminal($task['status'])) {
+            if ($task['status'] === 'expired' && ($task['error']['code'] ?? null) === 'browser_lease_lost') {
+                // The original device and lease are authenticated above. Keep
+                // the expiry authoritative and retain its receipt as evidence.
+                $previous = $task['late_receipt'] ?? null;
+                if ($previous !== null && !hash_equals($previous['sha256'], $signature)) self::leaseRejected();
+                $task['late_receipt'] = $previous ?? [
+                    'kind' => $operation, 'sha256' => $signature, 'received_gmt' => self::gmt($now), 'payload' => $payload,
+                ];
+                return self::deviceView($task) + ['late_receipt_ack' => $operation, 'idempotent_replay' => $previous !== null];
+            }
             if (hash_equals($task['terminal_hash'], $signature)) return self::deviceView($task) + ['idempotent_replay' => true];
             self::leaseRejected();
         }
@@ -309,7 +319,7 @@ final class RpsgResidentBrowserBroker {
 
     private static function jobView(array $task): array {
         $terminal = self::terminal($task['status']);
-        return [
+        $view = [
             'ok' => !in_array($task['status'], ['failed', 'expired'], true),
             'task_id' => $task['task_uuid'], 'job_id' => $task['job_uuid'], 'device_id' => $task['device_uuid'],
             'status' => $task['status'], 'terminal' => $terminal, 'checkpoint' => $task['checkpoint'],
@@ -321,6 +331,8 @@ final class RpsgResidentBrowserBroker {
                 default => $task['error']['executed'] ?? null,
             },
         ];
+        if (isset($task['late_receipt'])) $view['late_receipt'] = $task['late_receipt'];
+        return $view;
     }
 
     private static function terminal(string $status): bool {

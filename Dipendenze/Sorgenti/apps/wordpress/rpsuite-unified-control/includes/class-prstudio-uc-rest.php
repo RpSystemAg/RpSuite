@@ -414,23 +414,27 @@ final class PRSTUDIO_UC_REST {
 		if ( null !== $receipt && ! is_array( $receipt ) ) {
 			return new WP_Error( 'prstudio_uc_invalid_effect_receipt', 'Formato ricevuta task non valido.', array( 'status' => 400 ) );
 		}
-		return PRSTUDIO_UC_Job_Engine::complete_browser_task(
+		$task = PRSTUDIO_UC_Job_Engine::complete_browser_task(
 			(string) $request['task'],
 			self::lease( $request ),
 			(array) $request->get_param( 'result' ),
 			(string) ( $device['device_uuid'] ?? '' ),
 			$receipt
-		) ?: new WP_Error( 'prstudio_uc_task_conflict', 'Completamento non persistito per conflitto tecnico di lease/stato.', array( 'status' => 409 ) );
+		);
+		if ( ! $task ) { return new WP_Error( 'prstudio_uc_task_conflict', 'Completamento non persistito per conflitto tecnico di lease/stato.', array( 'status' => 409 ) ); }
+		return $task + array( 'terminal_receipt_ack' => 'complete' );
 	}
 
 	public static function task_fail( WP_REST_Request $request ) {
 		$device = (array) $request->get_param( '_prstudio_device' );
-		return PRSTUDIO_UC_Job_Engine::fail_browser_task(
+		$task = PRSTUDIO_UC_Job_Engine::fail_browser_task(
 			(string) $request['task'],
 			self::lease( $request ),
 			(array) $request->get_param( 'error' ),
 			(string) ( $device['device_uuid'] ?? '' )
-		) ?: new WP_Error( 'prstudio_uc_task_conflict', 'Errore task rifiutato.', array( 'status' => 409 ) );
+		);
+		if ( ! $task ) { return new WP_Error( 'prstudio_uc_task_conflict', 'Errore task rifiutato.', array( 'status' => 409 ) ); }
+		return $task + array( 'terminal_receipt_ack' => 'fail' );
 	}
 
 	public static function task_status( WP_REST_Request $request ) {
