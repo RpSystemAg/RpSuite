@@ -22,7 +22,7 @@ import urllib.parse
 from zipfile import ZipFile
 
 from qa_operational import (ROOT, REPO, OPEN, CLICK, digest, require, file_digest,
-                            denial_view, safe_error, safe_code, safe_job_failure)
+                            denial_view, safe_error, safe_job_failure)
 
 _spec = importlib.util.spec_from_file_location(
     "resident_http_fixture", ROOT / "tests/integration/test-resident-browser-gateway.py")
@@ -194,7 +194,7 @@ def collect(identity, run, mode):
                 def call(tool, args):
                     status, value, error = rpc(tool, args)
                     require(status == 200 and not error and isinstance(value, dict),
-                            "MCP " + tool + " failed: " + str(safe_code(value) or status))
+                            "MCP " + tool + " failed: " + safe_job_failure(value) + " HTTP=" + str(status))
                     return value
 
                 def wait_job(initial, allow_failure=False):
