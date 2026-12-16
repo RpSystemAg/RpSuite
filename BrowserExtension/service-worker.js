@@ -25,7 +25,7 @@ import {
   testUserUrlRegex,
   matchLiteralWildcard,
 } from "./lib/protocol.js";
-import { interruptionReason, digestStep, beginInFlightState, markCommittingState, clearInFlightState, recoveryDisposition, crawlLeaseIdentityMatches, pendingTerminalReceipt, terminalReceiptAcknowledgement, createSerialGate } from "./lib/recovery.js";
+import { interruptionReason, digestStep, beginInFlightState, markCommittingState, clearInFlightState, recoveryDisposition, crawlLeaseIdentityMatches, pendingTerminalReceipt, residentTaskIdentityMatches, terminalReceiptAcknowledgement, createSerialGate } from "./lib/recovery.js";
 import {
   SUITE_VERSION,
   EXECUTOR_PROTOCOL_VERSION,
@@ -2514,7 +2514,22 @@ async function startPolling() {
 async function recoverSavedTask() {
   const saved = await getActiveTask();
   if (!saved?.taskId) return { action: "none" };
-  if (!matchesPairedIssuer(await getConfig(), saved)) return { action: "preserve_cancel", reason: "previous_task_issuer_requires_reconciliation" };
+  const config = await getConfig();
+  if (!matchesPairedIssuer(config, saved)) return { action: "preserve_cancel", reason: "previous_task_issuer_requires_reconciliation" };
+  if (saved.phase === "lease_lost" && saved.remoteHostType === "rpconnector") {
+    const generation = taskExecutionGeneration;
+    const task = await apiWithConfig(config, `/tasks/${saved.taskId}`, { method: "GET", timeoutMs: 10_000 }).catch(() => null);
+    if (residentTaskIdentityMatches(saved, task, config.deviceId) && ["completed", "failed", "cancelled", "expired"].includes(task.status)) {
+      const active = await getActiveTask();
+      if (generation === taskExecutionGeneration && active?.phase === "lease_lost" &&
+          active.taskId === saved.taskId && active.jobUuid === saved.jobUuid && active.remoteIssuer === saved.remoteIssuer) {
+        await clearActiveTask();
+        await appendLog("task.recover.lease_terminal", { taskId: saved.taskId, status: task.status }).catch(() => {});
+        return { action: "terminal", reason: "original_lease_terminal" };
+      }
+    }
+    return { action: "lease_lost", reason: "original_lease_requires_readback" };
+  }
   if (saved.phase === "terminal_pending" && saved.closedTabReceiptQueued === true) {
     // The marker and outbox receipt were written together. The original task
     // must not resume even if the gateway has not yet acknowledged the failure.
@@ -2774,7 +2789,7 @@ async function executeTask(serverTask) {
     await saveActiveTask(state);
     const completionEntry = await queueTerminalDelivery(state, "complete", receipt.payload);
     const terminalDelivery = await flushTerminalOutbox({ onlyDeliveryId: completionEntry.deliveryId });
-    const completionEvent = terminalDelivery?.lateTaskIds?.includes(state.taskId) ? "task.expired_receipt_preserved"
+    const completionEvent = terminalDelivery?.lateTaskIds?.includes(state.taskId) ? "task.late_receipt_preserved"
       : terminalDelivery?.deliveredTaskIds?.includes(state.taskId) ? "task.completed" : "task.complete_deferred";
     await appendLog(completionEvent, { taskId: state.taskId, correlationId });
     await clearActiveTask();
@@ -2803,7 +2818,7 @@ async function executeTask(serverTask) {
       }
     }
     const leaseInvalid = [401, 403, 409].includes(Number(error?.status)) || ["AUTH_EXPIRED", "FORBIDDEN", "LEASE_LOST"].includes(String(error?.code || ""));
-    if (leaseInvalid) await handleLeaseLoss(state, error).catch(() => {});
+    if (leaseInvalid) await handleLeaseLoss(state, error, executionGeneration).catch(() => {});
     const signalReason = String(executionController.signal.reason || "");
     const aborted = leaseInvalid || ["TASK_ABORTED", "TASK_CANCELLED", "LEASE_LOST"].includes(String(error?.code || ""))
       || ["cancelled_by_user", "tab_removed", "lease_lost", "unpaired"].includes(signalReason);
@@ -13516,47 +13531,56 @@ function stopHeartbeat() {
   taskExtensionKeepaliveTimer = null;
 }
 
+let activeLeaseHeartbeat = null;
+
 async function heartbeatActiveTask() {
-  const state = await getActiveTask();
-  if (!state?.taskId || !state?.leaseToken || ["cancel_requested", "lease_lost"].includes(state.phase)) {
+  const generation = taskExecutionGeneration;
+  const [state, config] = await Promise.all([getActiveTask(), getConfig()]);
+  if (generation !== taskExecutionGeneration || !state?.taskId || !state?.leaseToken ||
+      ["terminal_pending", "cancel_requested", "lease_lost", "completed", "failed", "cancelled"].includes(state.phase)) {
     return { skipped: "no_active_lease" };
   }
   try {
-    const heartbeat = await api(`/tasks/${state.taskId}/heartbeat`, {
+    if (!matchesPairedIssuer(config, state) || config.authExpired) {
+      throw codedError("LEASE_LOST", "Il gateway originale del task non è più disponibile.");
+    }
+    const heartbeat = await apiWithConfig(config, `/tasks/${state.taskId}/heartbeat`, {
       method: "POST",
       body: { lease_token: state.leaseToken },
     });
-    if (!heartbeat?.ok) throw codedError("LEASE_LOST", "Il server ha rifiutato il rinnovo della lease del task.", { taskId: state.taskId });
-    const latest = await getActiveTask();
-    if (latest?.taskId === state.taskId && latest?.leaseToken === state.leaseToken) {
-      latest.lastHeartbeatAt = Date.now();
-      await saveActiveTask(latest);
+    if (generation !== taskExecutionGeneration) return { skipped: "superseded_lease" };
+    if (!heartbeat?.ok || (state.remoteHostType === "rpconnector" &&
+        (!residentTaskIdentityMatches(state, heartbeat, config.deviceId) || heartbeat.status !== "running"))) {
+      throw codedError("LEASE_LOST", "Il server non ha confermato la lease del task originale.", { taskId: state.taskId });
     }
+    // Diagnostics must not rewrite a checkpoint, cursor or terminal receipt.
+    activeLeaseHeartbeat = { taskId: state.taskId, generation, at: Date.now() };
     return { ok: true, taskId: state.taskId };
   } catch (error) {
     if ([401, 403, 409].includes(Number(error?.status)) || ["AUTH_EXPIRED", "FORBIDDEN", "LEASE_LOST"].includes(String(error?.code || ""))) {
-      await handleLeaseLoss(state, error);
-      return { ok: false, leaseLost: true };
+      return await handleLeaseLoss(state, error, generation)
+        ? { ok: false, leaseLost: true } : { skipped: "superseded_lease" };
     }
     throw error;
   }
 }
 
-async function handleLeaseLoss(state, error) {
+async function handleLeaseLoss(state, error, generation) {
+  const persisted = await getActiveTask();
+  if (generation !== taskExecutionGeneration || !persisted?.taskId || persisted.taskId !== state?.taskId ||
+      persisted.leaseToken !== state.leaseToken || persisted.remoteIssuer !== state.remoteIssuer ||
+      ["terminal_pending", "cancel_requested", "lease_lost", "completed", "failed", "cancelled"].includes(persisted.phase)) return false;
   if (taskAbortController) taskAbortController.abort("lease_lost");
   taskExecutionGeneration += 1;
   stopHeartbeat();
-  const latest = await getActiveTask();
-  const persisted = latest?.taskId === state?.taskId ? latest : null;
-  if (persisted?.taskId) {
-    persisted.phase = "lease_lost";
-    persisted.leaseLostAt = Date.now();
-    persisted.leaseLoss = { status: Number(error?.status || 0), code: String(error?.code || "LEASE_LOST") };
-    persisted.leaseToken = null;
-    await saveActiveTask(persisted);
-    await cleanupTaskRuntime(persisted).catch(() => {});
-  }
+  persisted.phase = "lease_lost";
+  persisted.leaseLostAt = Date.now();
+  persisted.leaseLoss = { status: Number(error?.status || 0), code: String(error?.code || "LEASE_LOST") };
+  persisted.leaseToken = null;
+  await saveActiveTask(persisted);
+  await cleanupTaskRuntime(persisted).catch(() => {});
   await setBadge("LEASE", "#a32020");
+  return true;
 }
 
 function throwIfTaskAborted(expectedGeneration = taskExecutionGeneration) {
@@ -13827,7 +13851,8 @@ async function statusPayload() {
     observationSecurityVersion: OBSERVATION_SECURITY_VERSION,
     observationTrust: "untrusted_web_content",
     taskPhase: active?.phase || null,
-    heartbeatAt: active?.lastHeartbeatAt || null,
+    heartbeatAt: activeLeaseHeartbeat?.taskId === active?.taskId &&
+      activeLeaseHeartbeat?.generation === taskExecutionGeneration ? activeLeaseHeartbeat.at : active?.lastHeartbeatAt || null,
     authChallenge: safeActive?.authChallenge || null,
     hostPermissionChallenge: safeActive?.hostPermissionChallenge || null,
     agentWindowId,

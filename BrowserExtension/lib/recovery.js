@@ -157,13 +157,21 @@ export function pendingTerminalReceipt(state) {
   return { kind, payload };
 }
 
+export function residentTaskIdentityMatches(state, response, deviceId) {
+  return Boolean(state?.taskId && state?.jobUuid && deviceId && response?.task_uuid === state.taskId &&
+    response.job_uuid === state.jobUuid && response.device_uuid === deviceId);
+}
+
 export function terminalReceiptAcknowledgement(entry, response) {
   if (!entry?.taskId || response?.task_uuid !== entry.taskId || !["complete", "fail"].includes(entry.kind)) return null;
   const expectedStatus = entry.kind === "complete" ? "completed" : "failed";
   if (response.status === expectedStatus &&
       (!Object.hasOwn(response, "terminal_receipt_ack") || response.terminal_receipt_ack === entry.kind)) return "terminal";
-  if (entry.remoteHostType === "rpconnector" && response.status === "expired" &&
-      response.error?.code === "browser_lease_lost" && response.late_receipt_ack === entry.kind) return "late";
+  if (entry.remoteHostType !== "rpconnector" || response.late_receipt_ack !== entry.kind) return null;
+  const afterExpiry = response.status === "expired" && response.error?.code === "browser_lease_lost";
+  const afterCancellation = response.status === "cancelled" && response.error?.code === "browser_task_cancelled" &&
+    response.error?.cancelled_after_start === true;
+  if (afterExpiry || afterCancellation) return "late";
   return null;
 }
 

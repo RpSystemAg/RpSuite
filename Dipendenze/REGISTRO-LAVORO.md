@@ -445,3 +445,5 @@
 - Verificati 203 test Node e la regressione HTTP con OAuth, pairing e ledger persistente in entrambe le configurazioni, WordPress assente e irraggiungibile. Le prove browser e i gate di distribuzione restano aperti. Nessuna certificazione operativa e nessuna modifica in produzione.
 
 - Estesa la prova browser reale. Un job di attesa già in esecuzione viene annullato tramite OAuth e un secondo job sullo stesso dispositivo deve completarsi mentre lo stato del primo resta annullato. Il primo avvio Chrome della sessione ha perso il service worker della fixture prima del pairing. La prova è stata rilanciata con la nuova regressione e l’esito di quel tentativo resta da verificare.
+
+2026-12-16: sincronizzazione canonica hosted dal sorgente 753a38e30e56d117947828dea875c639e67d4b0e; run 49770680473; source checks, Chromium isolato nelle due configurazioni WordPress, layout e hash PASS. Non certificazione integrale, nessun deploy. QA Factory e pilot devono completarsi sul commit di distribuzione.
