@@ -8925,7 +8925,8 @@ async function applyEmulation(tabId, command, value) {
   return { command, applied: true, value };
 }
 
-const BROWSER_RESOURCE_TYPES = new Set(["Image", "Font", "Media"]);
+// Inventory metadata is separate from permission to read resource bodies.
+const BROWSER_RESOURCE_CONTENT_TYPES = new Set(["Image", "Font", "Media"]);
 const BROWSER_RESOURCE_BYTES = 6 * 1024 * 1024;
 const BROWSER_RESOURCE_INLINE_BYTES = 32 * 1024;
 
@@ -8960,14 +8961,17 @@ async function observeBrowserResources(tabId, step) {
         truncated = true;
         break;
       }
-      if (!BROWSER_RESOURCE_TYPES.has(resource.type) || resource.failed || resource.canceled) continue;
+      if (resource.failed || resource.canceled) continue;
+      const stylesheet = resource.type === "Stylesheet" && /^text\/css(?:\s*;|$)/i.test(String(resource.mimeType || ""));
+      if (!stylesheet && !BROWSER_RESOURCE_CONTENT_TYPES.has(resource.type)) continue;
       if (originBindingDecision({ currentUrl: resource.url, requiredUrl: origin, owned: true }).action !== "reuse_owned_tab") continue;
       const url = new URL(resource.url);
       if (!["http:", "https:"].includes(url.protocol)) continue;
       const id = await sha256Text(JSON.stringify([identity.documentKey, frame.id, resource.type, url.href]));
       if (identifiers.has(id)) continue;
       identifiers.add(id);
-      const item = { id, type: resource.type, path: url.pathname.slice(0, 500), mime: resource.mimeType,
+      const item = { id, type: resource.type, path: url.pathname.slice(0, 500), mime: stylesheet ? "text/css" : resource.mimeType,
+        ...(stylesheet ? { metadataOnly: true } : {}),
         bytes: Number.isFinite(resource.contentSize) ? resource.contentSize : null };
       if (resourceId === id) {
         chosen = { item, url: resource.url, frameId: frame.id };
@@ -8984,6 +8988,9 @@ async function observeBrowserResources(tabId, step) {
   let extracted = null;
   if (resourceId) {
     if (!chosen) throw codedError("browser_resource_missing", "The identified resource is no longer present in the authorized document.");
+    if (!BROWSER_RESOURCE_CONTENT_TYPES.has(chosen.item.type)) {
+      throw codedError("browser_resource_metadata_only", "This resource supports inventory metadata only. Select an Image, Font or Media ID to read content.");
+    }
     if (chosen.item.bytes !== null && chosen.item.bytes > BROWSER_RESOURCE_BYTES) {
       throw codedError("browser_resource_too_large", "Resource exceeds the 6 MiB evidence limit.");
     }
