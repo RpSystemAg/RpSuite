@@ -256,8 +256,14 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
                             if expected_size is not None:
                                 # Wait out the transient debugger infobar. Never discard a
                                 # viewport difference or substitute the pre-action observation.
-                                page.wait_for_function("size => innerWidth === size[0] && innerHeight === size[1]",
-                                                       arg=expected_size, polling=100, timeout=10000)
+                                deadline = time.monotonic() + 15
+                                while True:
+                                    measured = page.evaluate("() => [innerWidth, innerHeight]")
+                                    if measured == expected_size:
+                                        break
+                                    require(time.monotonic() < deadline,
+                                            "viewport did not return to baseline: " + str(expected_size) + " vs " + str(measured))
+                                    time.sleep(.2)
                             return page.evaluate("""() => ({
                                 present:true,url:location.href,title:document.title,value:document.querySelector('#field').value,
                                 document_marker:window.docMarker,input_events:window.inputEvents,presses:window.presses,
@@ -419,7 +425,8 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
                                     until = time.monotonic() + 5
                                     while hits.count("/pressed/" + nonce) < 1 and time.monotonic() < until:
                                         time.sleep(.1)
-                                size = before["viewport_size"] if name in ("browser_fill", "browser_press") else None
+                                size = before["viewport_size"] if name in (
+                                    "browser_fill", "browser_press", "browser_core_web_vitals") else None
                                 after = observe(target_id, size)
                                 observer.release()
                                 denied = deny("prstudio_command", {**command,

@@ -2286,7 +2286,9 @@ async function resumeSavedTaskAfterWake() {
 // A short handoff between consecutive connector commands. No task, credential
 // or lease survives in the timers. A suspended worker falls back to its alarms.
 const connectorWakeTimers = new Set();
+let connectorWakeGeneration = 0;
 function scheduleConnectorFollowUp(issuer, delays) {
+  const generation = ++connectorWakeGeneration;
   for (const timer of connectorWakeTimers) clearTimeout(timer);
   connectorWakeTimers.clear();
   if (!issuer || !Array.isArray(delays) || delays.length !== 2 || delays[0] !== 4500 || delays[1] !== 11000) return;
@@ -2297,7 +2299,8 @@ function scheduleConnectorFollowUp(issuer, delays) {
         const config = await getControlPlaneConfig();
         if (pairingInProgress || runtimeWakePromise || remoteDrainPromise || config?.authExpired ||
             pairedHostType(config) !== "rpconnector" || pairedIssuer(config) !== issuer) return;
-        if (!shouldClaimRemoteTask(await getActiveTask()) || runtimeWakePromise || remoteDrainPromise) return;
+        if (!shouldClaimRemoteTask(await getActiveTask()) || runtimeWakePromise || remoteDrainPromise ||
+            generation !== connectorWakeGeneration || pairingInProgress) return;
         await startRuntime("connector_follow_up", { connectorIssuer: issuer });
       } catch (error) {
         logError(error);

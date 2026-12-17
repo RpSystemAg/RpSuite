@@ -19,3 +19,61 @@ for(const name of ['startRuntime','drainRemoteQueues','recoverStalledPolling','r
  }
 }
 console.log('Session06 no-window wake, drain, recovery, schedule, polling and pairing gates: passed');
+
+import test from 'node:test';
+import {shouldClaimRemoteTask} from '../lib/mv3-wake.js';
+
+test('connector hints only wake the original idle issuer, twice at most', async () => {
+  const timers = new Map(), calls = [];
+  let serial = 0, config = {hostType:'rpconnector',deviceId:'owned',deviceKey:'fixture',apiBase:'https://example.invalid'};
+  const context = {
+    setTimeout(fn, delay) { timers.set(++serial, {fn,delay}); return serial; },
+    clearTimeout(id) { timers.delete(id); },
+    pairingInProgress:false, runtimeWakePromise:null, remoteDrainPromise:null,
+    getControlPlaneConfig: async () => config,
+    getActiveTask:async () => null, shouldClaimRemoteTask,
+    startRuntime:async (reason,options) => calls.push([reason,options.connectorIssuer]),
+    logError:err=>{throw err;},
+  };
+  const helper = source.slice(source.indexOf('const connectorWakeTimers'), source.indexOf('async function drainRemoteQueues('));
+  const issuerFunctions = source.slice(source.indexOf('function pairedHostType('),source.indexOf('function matchesPairedIssuer('));
+  vm.runInNewContext(issuerFunctions+helper, context);
+  const issuer = context.pairedIssuer(config);
+  const schedule = (delays=[4500,11000]) => context.scheduleConnectorFollowUp(issuer,delays);
+  for(const hint of [null,{},[],[1,2],[4500,11000,15000],['4500',11000]]) {
+    schedule(hint);
+    assert.equal(timers.size,0);
+  }
+  schedule();
+  const stale=[...timers.values()];
+  schedule();
+  assert.deepEqual([...timers.values()].map(t=>t.delay),[4500,11000]);
+  for (const t of stale) await t.fn();
+  assert.equal(calls.length,0);
+  for (const t of timers.values()) { await t.fn(); await t.fn(); }
+  assert.deepEqual(calls,[['connector_follow_up',issuer],['connector_follow_up',issuer]]);
+  const original=config;
+  for (const change of [{deviceId:'other'}, {authExpired:true}, {hostType:'wordpress'}, {deviceKey:''}]) {
+    config={...original,...change};
+    schedule();
+    for(const t of timers.values()) await t.fn();
+    timers.clear();
+  }
+  config=original;
+  for (const blocker of ['runtimeWakePromise','remoteDrainPromise','pairingInProgress']) {
+    context[blocker]=true;
+    schedule();
+    for(const t of timers.values()) await t.fn();
+    timers.clear();
+    context[blocker]=null;
+  }
+  // A new lease can arrive while a timer is checking persisted lane state.
+  context.getActiveTask=async()=>{context.scheduleConnectorFollowUp(null,null);return null;};
+  schedule();
+  await [...timers.values()][0].fn();
+  assert.equal(calls.length,2);
+  context.getActiveTask=async()=>({taskId:'busy'});
+  schedule();
+  for(const t of timers.values()) await t.fn();
+  assert.equal(calls.length,2);
+});
