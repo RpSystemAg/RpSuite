@@ -154,6 +154,9 @@ final class RpsgResidentBrowserBroker {
                 $task['status'] = 'leased';
                 $task['updated'] = $now;
                 $response['task'] = self::deviceView($task) + ['lease_token' => $lease];
+                // A client typically reads the result at 3.5 s before sending the
+                // next command. Only an actual lease can arm a bounded follow-up.
+                $response['queue_follow_up_ms'] = [4500, 11000];
             }
             return $response;
         });

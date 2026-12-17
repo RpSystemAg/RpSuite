@@ -175,7 +175,11 @@ def run_test(php, browser, directory, wordpress_offline, gateway=GATEWAY, extens
                 before = {"operation": "browser_tabs", "read_only": True, "args": {"device_id": device["device_id"]}}
                 job = call(owner, "prstudio_command", before)[1]["structuredContent"]
                 device_auth = {"X-PRStudio-Device-Key": device["device_key"]}
-                claimed = request(endpoint + "?browser=/tasks/next", headers=device_auth)[2]["task"]
+                leased = request(endpoint + "?browser=/tasks/next", headers=device_auth)[2]
+                claimed = leased["task"]
+                verify(leased.get("queue_follow_up_ms") == [4500, 11000], "only a new lease schedules bounded follow-up")
+                busy = request(endpoint + "?browser=/tasks/next", headers=device_auth)[2]
+                verify(busy["task"] is None and "queue_follow_up_ms" not in busy, "busy lane never schedules more polling")
                 verify(claimed["task_uuid"] == job["task_id"] and claimed["action"] == "playwright_list_pages",
                        "browser receives the exact MCP job from the resident queue")
                 original = endpoint + "?browser=/tasks/" + claimed["task_uuid"]

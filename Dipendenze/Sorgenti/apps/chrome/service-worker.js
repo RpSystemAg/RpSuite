@@ -2283,6 +2283,30 @@ async function resumeSavedTaskAfterWake() {
   return { ok: true, resumed: true, taskId: latest.taskId, status };
 }
 
+// A short handoff between consecutive connector commands. No task, credential
+// or lease survives in the timers. A suspended worker falls back to its alarms.
+const connectorWakeTimers = new Set();
+function scheduleConnectorFollowUp(issuer, delays) {
+  for (const timer of connectorWakeTimers) clearTimeout(timer);
+  connectorWakeTimers.clear();
+  if (!issuer || !Array.isArray(delays) || delays.length !== 2 || delays[0] !== 4500 || delays[1] !== 11000) return;
+  for (const delay of delays) {
+    const timer = setTimeout(async () => {
+      if (!connectorWakeTimers.delete(timer)) return;
+      try {
+        const config = await getControlPlaneConfig();
+        if (pairingInProgress || runtimeWakePromise || remoteDrainPromise || config?.authExpired ||
+            pairedHostType(config) !== "rpconnector" || pairedIssuer(config) !== issuer) return;
+        if (!shouldClaimRemoteTask(await getActiveTask()) || runtimeWakePromise || remoteDrainPromise) return;
+        await startRuntime("connector_follow_up", { connectorIssuer: issuer });
+      } catch (error) {
+        logError(error);
+      }
+    }, delay);
+    connectorWakeTimers.add(timer);
+  }
+}
+
 async function drainRemoteQueues(reason = "worker_wake", options = {}) {
   if (!await hasBrowserWindows()) { clearResidentTabConsents(); return { ok: false, skipped: "browser_windows_closed", continuationRequired: false }; }
   if (remoteDrainPromise) return remoteDrainPromise;
@@ -2312,6 +2336,7 @@ async function drainRemoteQueues(reason = "worker_wake", options = {}) {
           const payload = await apiWithConfig(config, "/tasks/next", { method: "GET", timeoutMs: 12_000 });
           if (!payload?.task) { queueExhausted = true; break; }
           claimed += 1;
+          scheduleConnectorFollowUp(null, null);
           const task = bindTaskIssuer(payload.task, config);
           const state = resumableState(null, task);
           await saveActiveTask(state);
@@ -2320,6 +2345,7 @@ async function drainRemoteQueues(reason = "worker_wake", options = {}) {
           const remainingActive = await getActiveTask();
           if (remainingActive?.taskId) { globalBlocked = true; break; }
           completed += 1;
+          if (hostType === "rpconnector") scheduleConnectorFollowUp(pairedIssuer(config), payload.queue_follow_up_ms);
         }
         continuationRequired = continuationRequired || drainContinuationRequired({
           claimed, queueExhausted, activeTask: globalBlocked ? await getActiveTask().catch(() => null) : null,
@@ -13928,6 +13954,7 @@ async function getActiveRemoteConfig() {
 
 async function getOrderedRemoteConfigs(options = {}) {
   const config = await getControlPlaneConfig();
+  if (options.connectorIssuer && pairedIssuer(config) !== options.connectorIssuer) return [];
   if (options.wordpressOnly && pairedHostType(config) !== "wordpress") return [];
   return config?.deviceKey && !config?.authExpired ? [config] : [];
 }
