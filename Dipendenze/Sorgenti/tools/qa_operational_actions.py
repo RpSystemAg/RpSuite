@@ -245,10 +245,6 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
                             pages = [p for p in observer.context.pages if not p.is_closed() and p.url == url]
                             require(len(pages) == 1, "setup page missing or duplicated")
                             page = pages[0]
-                            # Agent-owned tabs may be opened in the background. Long tasks
-                            # and native input need a visible renderer in this isolated profile.
-                            page.bring_to_front()
-                            page.wait_for_function("() => document.visibilityState === 'visible'", timeout=5000)
                             require(page.title() == nonce and page.locator("h1").inner_text(timeout=3000) == nonce,
                                     "setup fixture marker differs")
                             return observer.target(page), result["tabId"]
@@ -292,9 +288,11 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
                             nonce = secrets.token_hex(16)
                             try:
                                 target_id, tab = open_page(nonce)
-                                before = observe(target_id)
                                 page = observer.find(target_id)
                                 require(page is not None, "original tab missing before dispatch")
+                                if name in ("browser_fill", "browser_press", "browser_core_web_vitals", "browser_screenshot"):
+                                    observer.foreground(page)
+                                before = observe(target_id)
                                 args = {"device_id": device, "tab_id": tab}
                                 conflict = {}
                                 if name == "browser_navigate":

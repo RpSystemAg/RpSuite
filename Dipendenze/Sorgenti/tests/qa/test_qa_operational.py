@@ -36,6 +36,19 @@ class BrowserObserverTests(unittest.TestCase):
         self.context = Mock()
         self.browser.contexts = [self.context]
 
+    def test_covered_window_uses_visibility_readback_before_input(self):
+        page = Mock()
+        page.evaluate.side_effect = ["hidden", "visible"]
+        with patch("qa_browser_observer.time.sleep") as pause:
+            self.observer.foreground(page)
+        page.bring_to_front.assert_called_once_with()
+        pause.assert_called_once()
+        self.assertEqual(page.evaluate.call_count, 2)
+        page.evaluate.side_effect = ["hidden"]
+        with patch("qa_browser_observer.time.monotonic", side_effect=[0, 9]):
+            with self.assertRaisesRegex(q.QualificationError, "did not become visible"):
+                self.observer.foreground(page)
+
     def test_selects_manifest_worker_and_rejects_an_ambiguous_match(self):
         self.observer.worker_path = "/service-worker-bootstrap.js"
         expected = Mock(url="chrome-extension://qa/service-worker-bootstrap.js")

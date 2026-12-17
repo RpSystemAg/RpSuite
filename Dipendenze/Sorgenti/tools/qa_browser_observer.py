@@ -32,6 +32,9 @@ class BrowserObserver:
                 "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0",
                 f"--disable-extensions-except={extension}", f"--load-extension={extension}",
                 "--no-first-run", "--no-default-browser-check", "--disable-background-mode",
+                # Keep the isolated renderer schedulable when a different test window
+                # covers it, just as Playwright does when it launches Chromium itself.
+                "--disable-backgrounding-occluded-windows",
                 "--disable-background-networking", "--window-size=1280,900", "about:blank"],
                 stdout=subprocess.DEVNULL, stderr=diagnostics)
             try:
@@ -83,6 +86,16 @@ class BrowserObserver:
         if self.browser is not None:
             self.browser.close()
             self.browser = None
+
+    @staticmethod
+    def foreground(page):
+        page.bring_to_front()
+        # A covered window may not receive animation frames. Poll through the
+        # observer without adding an animation loop to the document being measured.
+        deadline = time.monotonic() + 8
+        while page.evaluate("() => document.visibilityState") != "visible":
+            require(time.monotonic() < deadline, "fixture tab did not become visible before dispatch")
+            time.sleep(.1)
 
     @staticmethod
     def target(page):
