@@ -49,6 +49,18 @@ class BrowserObserverTests(unittest.TestCase):
             with self.assertRaisesRegex(q.QualificationError, "did not become visible"):
                 self.observer.foreground(page)
 
+    def test_viewport_requires_stable_real_reads_and_original_size(self):
+        page = Mock()
+        page.evaluate.side_effect = [[1280, 749], [1280, 750], [1280, 750]]
+        with patch("qa_browser_observer.time.sleep"), patch(
+                "qa_browser_observer.time.monotonic", side_effect=[0, .1, .3, 1.4]):
+            self.assertEqual(self.observer.settled_viewport(page, [1280, 750]), [1280, 750])
+        page.evaluate.side_effect = [[1280, 710], [1280, 710]]
+        with patch("qa_browser_observer.time.sleep"), patch(
+                "qa_browser_observer.time.monotonic", side_effect=[0, 1, 16]):
+            with self.assertRaisesRegex(q.QualificationError, "viewport did not stabilize"):
+                self.observer.settled_viewport(page, [1280, 750])
+
     def test_selects_manifest_worker_and_rejects_an_ambiguous_match(self):
         self.observer.worker_path = "/service-worker-bootstrap.js"
         expected = Mock(url="chrome-extension://qa/service-worker-bootstrap.js")

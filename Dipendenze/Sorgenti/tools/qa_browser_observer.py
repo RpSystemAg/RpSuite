@@ -98,6 +98,21 @@ class BrowserObserver:
             time.sleep(.1)
 
     @staticmethod
+    def settled_viewport(page, expected=None):
+        deadline = time.monotonic() + 15
+        previous = None
+        stable_since = None
+        while True:
+            size = page.evaluate("() => [innerWidth, innerHeight]")
+            now = time.monotonic()
+            if size != previous:
+                previous, stable_since = size, now
+            elif now - stable_since >= 1 and (expected is None or size == expected):
+                return size
+            require(now < deadline, "viewport did not stabilize: expected " + str(expected) + ", observed " + str(size))
+            time.sleep(.2)
+
+    @staticmethod
     def target(page):
         session = page.context.new_cdp_session(page)
         try:

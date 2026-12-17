@@ -846,6 +846,22 @@ if (residentEndpoint) await check('real extension pairs, opens a tab and returns
   assert.equal((await call('prstudio_job',{job_id:screenshot.structuredContent.job_id},other)).isError,true);
 
   const deviceId=paired.deviceId;
+  // Issue the next command through OAuth alone. Unlike submit(), this
+  // request must be serviced without the fixture waking the worker.
+  const followUpStarted=Date.now();
+  const followUp=await call('prstudio_command',{operation:'browser_tabs',read_only:true,args:{device_id:deviceId}});
+  assert.equal(followUp.isError,false,JSON.stringify(followUp.structuredContent));
+  assert.notEqual(followUp.structuredContent.job_id,screenshot.structuredContent.job_id);
+  const followUpJob=(await waitJob(followUp)).structuredContent;
+  assert.equal(followUpJob.status,'completed',JSON.stringify(followUpJob));
+  assert.ok(followUpJob.result.tabs.some(tab=>(tab.tabId??tab.id)===owned));
+  const claim=(await worker.evaluate(async taskId=>{
+    const {prstudioLogs=[]}=await chrome.storage.local.get('prstudioLogs');
+    return prstudioLogs.findLast(log=>log.type==='wake.task_claimed'&&log.payload?.taskId===taskId)?.payload?.reason;
+  },followUpJob.task_id));
+  assert.ok(claim && claim!=='fixture_browser_wake','follow-up must have an autonomous browser wake');
+  console.log('Resident follow-up claimed through',claim,'in',Date.now()-followUpStarted,'ms');
+
   const waitOnBrowser=async selector=>{
     const waiting=await submit('browser_wait',{device_id:deviceId,tab_id:owned,mode:'selector',
       selector,timeout_ms:20000});

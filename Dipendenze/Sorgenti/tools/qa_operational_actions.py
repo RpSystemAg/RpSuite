@@ -249,22 +249,13 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
                                     "setup fixture marker differs")
                             return observer.target(page), result["tabId"]
 
-                        def observe(target, expected_size=None):
+                        def observe(target, expected_size=None, *, settle=False):
                             page = observer.find(target)
                             if page is None:
                                 return {"present": False}
-                            if expected_size is not None:
-                                # Wait out the transient debugger infobar. Never discard a
-                                # viewport difference or substitute the pre-action observation.
-                                deadline = time.monotonic() + 15
-                                while True:
-                                    measured = page.evaluate("() => [innerWidth, innerHeight]")
-                                    if measured == expected_size:
-                                        break
-                                    require(time.monotonic() < deadline,
-                                            "viewport did not return to baseline: " + str(expected_size) + " vs " + str(measured))
-                                    time.sleep(.2)
-                            return page.evaluate("""() => ({
+                            if settle or expected_size is not None:
+                                settled_size = observer.settled_viewport(page, expected_size)
+                            snapshot = page.evaluate("""() => ({
                                 present:true,url:location.href,title:document.title,value:document.querySelector('#field').value,
                                 document_marker:window.docMarker,input_events:window.inputEvents,presses:window.presses,
                                 scroll:[document.querySelector('#scrollbox').scrollLeft,document.querySelector('#scrollbox').scrollTop],
@@ -279,6 +270,10 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
                                 visual_patches:[...document.querySelectorAll('.visual-proof')].map(e=>{
                                     const r=e.getBoundingClientRect();return {rect:[r.x,r.y,r.width,r.height],color:getComputedStyle(e).backgroundColor};
                                 })})""")
+
+                            if settle or expected_size is not None:
+                                require(snapshot["viewport_size"] == settled_size, "viewport changed during observation")
+                            return snapshot
 
                         def owned_urls():
                             return sorted(p.url for p in observer.context.pages if p.url.startswith(origin + "/"))
@@ -298,7 +293,8 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
                                 require(page is not None, "original tab missing before dispatch")
                                 if name in ("browser_fill", "browser_press", "browser_core_web_vitals", "browser_screenshot"):
                                     observer.foreground(page)
-                                before = observe(target_id)
+                                stable_layout = name in ("browser_fill", "browser_press", "browser_core_web_vitals")
+                                before = observe(target_id, settle=stable_layout)
                                 args = {"device_id": device, "tab_id": tab}
                                 conflict = {}
                                 if name == "browser_navigate":
@@ -425,8 +421,7 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
                                     until = time.monotonic() + 5
                                     while hits.count("/pressed/" + nonce) < 1 and time.monotonic() < until:
                                         time.sleep(.1)
-                                size = before["viewport_size"] if name in (
-                                    "browser_fill", "browser_press", "browser_core_web_vitals") else None
+                                size = before["viewport_size"] if stable_layout else None
                                 after = observe(target_id, size)
                                 observer.release()
                                 denied = deny("prstudio_command", {**command,
