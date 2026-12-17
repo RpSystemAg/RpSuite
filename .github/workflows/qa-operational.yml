@@ -9,7 +9,9 @@ jobs:
   operation-certification:
     name: operation-certification (${{ matrix.engine }}, ${{ matrix.mode }})
     if: github.repository == 'RpSystemAg/RpSuite' && github.ref == 'refs/heads/RpConnectorSystem'
-    runs-on: ubuntu-24.04
+    # Keep Chromium sandboxed on the hosted LTS runner that supports the unpacked
+    # browser's user namespaces. Edge uses its installed distribution on 24.04.
+    runs-on: ${{ matrix.engine == 'chromium' && 'ubuntu-22.04' || 'ubuntu-24.04' }}
     strategy:
       fail-fast: false
       matrix:

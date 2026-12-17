@@ -1872,7 +1872,7 @@ final class PRSTUDIO_UC_MCP_V5 {
         $tools[]=self::tool('browser_extract','Browser extract text','Read text from the narrowest target in bounded pages; follow next_arguments until complete.',self::obj(array_merge($selector,$observation)),self::annotations(true,false,true,true));
         $tools[]=self::tool('browser_network','Browser network','Inspect live network activity or sample same-origin TLS, WebSocket and SSE metadata in the selected tab.',self::obj(array_merge($tab,array(
             'view'=>self::str('connections for a bounded metadata sample; resources for loaded same-origin assets; omit for the standard network log.'),
-            'resource_id'=>self::str('An exact ID from the current resource inventory.'),
+            'resource_id'=>self::str('An exact Image, Font or Media ID from the current resource inventory. Stylesheet entries are metadata only.'),
             'include_bytes'=>self::bool('Return up to 32 KiB of the selected resource as base64 alongside its SHA-256.'),
             'sample_ms'=>self::number('Connection observation window from 250 to 5000 ms.')
         ))),self::annotations(true,false,true,true));

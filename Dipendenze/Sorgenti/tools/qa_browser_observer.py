@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import time
+import tempfile
 
 from qa_operational import require
 
@@ -25,25 +26,35 @@ class BrowserObserver:
         profile.mkdir()
         self.pw = pw
         self.browser = None
-        self.process = subprocess.Popen([executable, f"--user-data-dir={profile}",
-            "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0",
-            f"--disable-extensions-except={extension}", f"--load-extension={extension}",
-            "--no-first-run", "--no-default-browser-check", "--disable-background-mode",
-            "--disable-background-networking", "--window-size=1280,900", "about:blank"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            active = profile / "DevToolsActivePort"
-            deadline = time.monotonic() + 30
-            while self.process.poll() is None and time.monotonic() < deadline:
-                lines = active.read_text().splitlines() if active.is_file() else []
-                if len(lines) >= 2 and lines[0].isdigit() and lines[1].startswith("/devtools/browser/"):
-                    self.endpoint = f"ws://127.0.0.1:{int(lines[0])}{lines[1]}"
-                    return
-                time.sleep(.1)
-            raise RuntimeError("isolated browser did not become ready")
-        except BaseException:
-            self.stop()
-            raise
+        with tempfile.TemporaryFile() as diagnostics:
+            self.process = subprocess.Popen([
+                executable, f"--user-data-dir={profile}",
+                "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0",
+                f"--disable-extensions-except={extension}", f"--load-extension={extension}",
+                "--no-first-run", "--no-default-browser-check", "--disable-background-mode",
+                "--disable-background-networking", "--window-size=1280,900", "about:blank"],
+                stdout=subprocess.DEVNULL, stderr=diagnostics)
+            try:
+                active = profile / "DevToolsActivePort"
+                deadline = time.monotonic() + 30
+                while self.process.poll() is None and time.monotonic() < deadline:
+                    lines = active.read_text().splitlines() if active.is_file() else []
+                    if len(lines) >= 2 and lines[0].isdigit() and lines[1].startswith("/devtools/browser/"):
+                        self.endpoint = f"ws://127.0.0.1:{int(lines[0])}{lines[1]}"
+                        return
+                    time.sleep(.1)
+                diagnostics.seek(0)
+                startup = diagnostics.read(16384).lower()
+                reason = "timeout" if self.process.poll() is None else "exit=" + str(self.process.returncode)
+                for marker, category in ((b"no usable sandbox", "sandbox"), (b"failed to move to new namespace", "namespace"),
+                                         (b"missing x server", "display"), (b"error while loading shared libraries", "library")):
+                    if marker in startup:
+                        reason += " " + category
+                        break
+                require(False, "isolated browser startup failed: " + reason)
+            except BaseException:
+                self.stop()
+                raise
 
     def stop(self):
         if self.process.poll() is None:

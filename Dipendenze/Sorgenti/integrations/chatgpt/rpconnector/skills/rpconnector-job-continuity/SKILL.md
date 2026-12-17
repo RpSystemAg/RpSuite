@@ -82,7 +82,7 @@ Use these operations with prstudio_command.
 | --- | --- |
 | browser_dom | view=structure, tab_id, optional properties and pagination |
 | browser_computed_styles | view=node for layout fragments, ARIA and control state, or matched, listeners or fonts. Pass tab_id and target_ref or selector. |
-| browser_network | view=connections or resources, tab_id and sample_ms or resource_id |
+| browser_network | view=connections or resources and tab_id. Stylesheets expose metadata only. Never request content for a metadataOnly entry. Use sample_ms or resource_id only where supported. |
 | browser_sitemap_crawl | Exact sitemap URL and device_id. Poll each job and read result.observation.data. Follow next_arguments with the same device_id until has_more is false. Require inventory_complete and a consistent fingerprint. |
 | browser_core_web_vitals | view=runtime for main-thread and timing data, or view=memory for aggregate heap trends. Pass tab_id and optional sample_ms between 250 and 3000. |
 | browser_screenshot | tab_id, annotate=true for numbered PNG evidence, format=webp for ordinary capture, or comparison for a two-capture viewport PNG comparison |

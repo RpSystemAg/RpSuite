@@ -259,6 +259,8 @@ def collect(identity, run, mode):
                         try:
                             require(len(pages) == 1, "click prerequisite tab ambiguous")
                             page = pages[0]
+                            page.bring_to_front()
+                            page.wait_for_function("() => document.visibilityState === 'visible'", timeout=5000)
                             before = page.locator("#count").inner_text()
                             click_id = secrets.token_hex(16)
                             click_args = {"operation": "browser_click",

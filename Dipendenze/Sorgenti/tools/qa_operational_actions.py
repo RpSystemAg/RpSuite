@@ -245,14 +245,23 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
                             pages = [p for p in observer.context.pages if not p.is_closed() and p.url == url]
                             require(len(pages) == 1, "setup page missing or duplicated")
                             page = pages[0]
+                            # Agent-owned tabs may be opened in the background. Long tasks
+                            # and native input need a visible renderer in this isolated profile.
+                            page.bring_to_front()
+                            page.wait_for_function("() => document.visibilityState === 'visible'", timeout=5000)
                             require(page.title() == nonce and page.locator("h1").inner_text(timeout=3000) == nonce,
                                     "setup fixture marker differs")
                             return observer.target(page), result["tabId"]
 
-                        def observe(target):
+                        def observe(target, expected_size=None):
                             page = observer.find(target)
                             if page is None:
                                 return {"present": False}
+                            if expected_size is not None:
+                                # Wait out the transient debugger infobar. Never discard a
+                                # viewport difference or substitute the pre-action observation.
+                                page.wait_for_function("size => innerWidth === size[0] && innerHeight === size[1]",
+                                                       arg=expected_size, polling=100, timeout=10000)
                             return page.evaluate("""() => ({
                                 present:true,url:location.href,title:document.title,value:document.querySelector('#field').value,
                                 document_marker:window.docMarker,input_events:window.inputEvents,presses:window.presses,
@@ -370,7 +379,7 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
                                                     document.body.appendChild(el);
                                                 } else {
                                                     const start = performance.now();
-                                                    while (performance.now() - start < 125) {}
+                                                    while (performance.now() - start < 180) {}
                                                 }
                                             }, 400);
                                         });
@@ -398,6 +407,7 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
                                             and hits.count("/trigger/" + nonce) == 1,
                                             "independent fixture event not observed exactly once")
                                 if name == "browser_core_web_vitals":
+                                    page.wait_for_function("() => window.qaTaskMs >= 100", polling=100, timeout=3000)
                                     long_task_oracle_ms = page.evaluate("() => window.qaTaskMs")
                                     page.evaluate("() => window.qaLongObserver.disconnect()")
                                 if name in ARTIFACT_OPERATIONS:
@@ -411,7 +421,8 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
                                     until = time.monotonic() + 5
                                     while hits.count("/pressed/" + nonce) < 1 and time.monotonic() < until:
                                         time.sleep(.1)
-                                after = observe(target_id)
+                                size = before["viewport_size"] if name in ("browser_fill", "browser_press") else None
+                                after = observe(target_id, size)
                                 observer.release()
                                 denied = deny("prstudio_command", {**command,
                                     "idempotency_key": "foreign-" + nonce}, foreign)
@@ -435,7 +446,7 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
                                     bad = wait_job(call("prstudio_command", invalid), allow_failure=True)
                                     negative = {"job_id": bad["job_id"], "terminal": bad["terminal"],
                                                 "status": bad["status"], "code": bad.get("error", {}).get("code")}
-                                final = observe(target_id)
+                                final = observe(target_id, size)
                                 cases[name] = {"operation": EXTRA_PREFIX + name, "nonce": nonce, "tab_id": tab,
                                     "original": job, "replay": replay, "foreign_denial": denied,
                                     "foreign_job_denial": foreign_job, "conflict_denial": conflict_denial,

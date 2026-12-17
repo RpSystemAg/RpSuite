@@ -8,6 +8,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import qa_operational as q
 
 
+class HostedEvidenceTimingTests(unittest.TestCase):
+    def test_waits_for_exact_latest_run_and_preserves_terminal_failures(self):
+        import qa_wait_for_evidence as wait
+        rows = [dict(head_sha="a" * 40, head_branch="RpConnectorSystem", path=path, id=n,
+                     event="workflow_dispatch", status="completed", conclusion="failure")
+                for n, path in enumerate(wait.WORKFLOWS)]
+        self.assertEqual(wait.pending(rows, "a" * 40), [])
+        self.assertEqual(wait.pending(rows, "b" * 40), list(wait.WORKFLOWS))
+        self.assertEqual(wait.pending([{**r, "event": "pull_request"} for r in rows], "a" * 40), list(wait.WORKFLOWS))
+        newer = {**rows[1], "id": 3, "status": "in_progress", "conclusion": None}
+        self.assertEqual(wait.pending([newer, *rows], "a" * 40), [wait.WORKFLOWS[1]])
+        with self.assertRaises(TimeoutError):
+            wait.wait_for_runs(lambda: [*rows, newer], "a" * 40, timeout=0)
+        fetch = Mock(side_effect=[[newer, *rows], [{**newer, "status": "completed", "conclusion": "failure"}, *rows]])
+        with patch.object(wait.time, "sleep") as pause:
+            wait.wait_for_runs(fetch, "a" * 40)
+        pause.assert_called_once()
+        self.assertEqual(fetch.call_count, 2)
+
+
 class BrowserObserverTests(unittest.TestCase):
     def setUp(self):
         from qa_browser_observer import BrowserObserver

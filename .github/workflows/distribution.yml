@@ -54,7 +54,7 @@ jobs:
     if: github.ref == 'refs/heads/RpConnectorSystem'
     needs: distribution-layout
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 105
     steps:
       - name: Check out the exact delivery for the operational usability gate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -69,6 +69,10 @@ jobs:
           path: source
           fetch-depth: 2
           persist-credentials: false
+      - name: Wait for the exact delivery evidence producers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B delivery/Dipendenze/Sorgenti/tools/qa_wait_for_evidence.py
       - name: Require full exact-source hosted QA Factory evidence - no exceptions
         env:
           GH_TOKEN: ${{ github.token }}
