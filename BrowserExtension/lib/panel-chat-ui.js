@@ -1,4 +1,4 @@
-import { CHAT_PROVIDERS, providerConfig, sendChat } from "./panel-chat-api.js";
+import { CHAT_PROVIDERS, listModels, providerConfig, sendChat } from "./panel-chat-api.js";
 
 const get = id => document.getElementById(id);
 const provider = get("chatProvider");
@@ -14,6 +14,7 @@ let history = [];
 let config;
 let active;
 let pending;
+let loadingModels;
 
 function updateControls() {
   get("chatSend").disabled = !config || Boolean(active || pending);
@@ -52,29 +53,88 @@ function reset() {
 }
 
 for (const [value, entry] of Object.entries(CHAT_PROVIDERS)) provider.add(new Option(entry.label, value));
+function settingsConfig(requireModel = true) {
+  return providerConfig({
+    provider: provider.value,
+    model: model.value.trim(),
+    key: key.value.trim(),
+    endpoint: endpoint.value.trim(),
+  }, requireModel);
+}
+
+function activateConfig(next) {
+  reset();
+  config = next;
+  key.value = "";
+  get("chatConnection").textContent = CHAT_PROVIDERS[next.provider].label + " · " + next.model;
+  get("chatSettingsStatus").textContent = "Configurazione attiva per questo pannello.";
+  status.textContent = "Pronta.";
+  updateControls();
+}
+
+function resetModels() {
+  loadingModels?.abort();
+  get("chatModelList").replaceChildren();
+}
+
 provider.addEventListener("change", () => {
   get("chatEndpointLabel").hidden = provider.value !== "compatible";
   model.value = "";
   key.value = "";
+  resetModels();
 });
+endpoint.addEventListener("input", resetModels);
+key.addEventListener("input", resetModels);
+
+async function discoverModels() {
+  if (loadingModels) return;
+  const settingsStatus = get("chatSettingsStatus");
+  const button = get("chatLoadModels");
+  const controller = new AbortController();
+  loadingModels = controller;
+  button.disabled = true;
+  const deadline = setTimeout(() => controller.abort(), 20_000);
+  try {
+    const draft = settingsConfig(false);
+    settingsStatus.textContent = "Caricamento dei modelli disponibili…";
+    const models = await listModels(draft, controller.signal);
+    if (controller.signal.aborted) return;
+    get("chatModelList").replaceChildren(...models.map(({id, label}) => new Option(label, id)));
+    if (models.length === 1 && !model.value.trim()) {
+      model.value = models[0].id;
+      activateConfig(settingsConfig());
+      return;
+    }
+    settingsStatus.textContent = models.length ? models.length + " modelli disponibili. Scegline uno oppure inserisci un ID." :
+      "Catalogo vuoto. Inserisci l’ID di un modello abilitato alla chat.";
+    model.focus();
+  } catch {
+    if (!controller.signal.aborted) settingsStatus.textContent =
+      "Caricamento non riuscito. Controlla chiave ed endpoint oppure inserisci l’ID manualmente.";
+  } finally {
+    clearTimeout(deadline);
+    if (loadingModels === controller) loadingModels = null;
+    button.disabled = false;
+  }
+}
+get("chatLoadModels").addEventListener("click", () => void discoverModels());
 get("chatSettings").addEventListener("submit", event => {
   event.preventDefault();
+  if (!model.value.trim()) {
+    void discoverModels();
+    return;
+  }
   try {
-    const next = providerConfig({ provider: provider.value, model: model.value.trim(), key: key.value.trim(), endpoint: endpoint.value.trim() });
-    reset();
-    config = next;
-    key.value = "";
-    get("chatConnection").textContent = CHAT_PROVIDERS[next.provider].label + " · " + next.model;
-    get("chatSettingsStatus").textContent = "Configurazione attiva per questo pannello.";
-    status.textContent = "Pronta.";
+    loadingModels?.abort();
+    activateConfig(settingsConfig());
   } catch (error) {
     get("chatSettingsStatus").textContent = error instanceof TypeError ? "Endpoint non valido." : error.message;
   }
-  updateControls();
 });
 
 get("chatForget").addEventListener("click", () => {
   config = null;
+  resetModels();
   key.value = "";
   reset();
   get("chatConnection").textContent = "Provider da configurare";
@@ -149,5 +209,5 @@ get("chatSkip").addEventListener("click", () => {
   status.textContent = "Metriche non condivise.";
   updateControls();
 });
-window.addEventListener("pagehide", stop);
+window.addEventListener("pagehide", () => { stop(); loadingModels?.abort(); });
 updateControls();
