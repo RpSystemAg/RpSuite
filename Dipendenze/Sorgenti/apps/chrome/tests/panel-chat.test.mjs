@@ -109,3 +109,15 @@ test("supported compatible providers discover models at the sibling route and hi
   });
   assert.deepEqual(list, [{ id: "example/fixture", label: "[chiave rimossa]" }]);
 });
+
+test("providers with account-scoped catalogs accept model IDs without sending a discovery request", async () => {
+  for (const id of ["fireworks", "zai"]) {
+    const config = configFor(id);
+    assert.deepEqual(await listModels(config, null, async () => assert.fail("unsupported catalog")), []);
+    await sendChat(config, history, null, null, async (url, options) => {
+      assert.equal(url, CHAT_PROVIDERS[id].endpoint);
+      assert.equal(JSON.parse(options.body).model, "fixture-model");
+      return json({ choices: [{ message: { content: "ok" } }] });
+    });
+  }
+});

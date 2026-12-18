@@ -9,6 +9,14 @@ export const CHAT_PROVIDERS = Object.freeze({
   xai: compatible("xAI", "https://api.x.ai/v1"),
   deepseek: compatible("DeepSeek", "https://api.deepseek.com/v1"),
   openrouter: compatible("OpenRouter", "https://openrouter.ai/api/v1"),
+  together: compatible("Together AI", "https://api.together.ai/v1"),
+  fireworks: { ...compatible("Fireworks AI", "https://api.fireworks.ai/inference/v1"), manualModels: true },
+  cerebras: compatible("Cerebras Inference", "https://api.cerebras.ai/v1"),
+  huggingface: compatible("Hugging Face Inference Providers", "https://router.huggingface.co/v1"),
+  kimi: compatible("Kimi · Moonshot AI", "https://api.moonshot.ai/v1"),
+  zai: { ...compatible("Z.ai · GLM", "https://api.z.ai/api/paas/v4"), manualModels: true },
+  siliconflow: compatible("SiliconFlow", "https://api.siliconflow.com/v1"),
+  vercel: compatible("Vercel AI Gateway", "https://ai-gateway.vercel.sh/v1"),
   compatible: { label: "Altro provider compatibile OpenAI" },
 });
 
@@ -122,6 +130,7 @@ async function parseProviderResponse(response) {
 }
 
 export async function listModels(config, signal, transport = fetch) {
+  if (CHAT_PROVIDERS[config.provider]?.manualModels) return [];
   const target = new URL(config.endpoint);
   target.pathname = target.pathname.replace(/\/(?:chat\/completions|messages)$/, "/models");
   const headers = providerHeaders(config);

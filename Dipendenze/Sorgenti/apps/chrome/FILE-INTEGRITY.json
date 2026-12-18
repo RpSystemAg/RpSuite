@@ -12,7 +12,7 @@
     },
     "COMPONENT-MANIFEST.json": {
       "size": 74346,
-      "sha256": "2a3aaafa52bfa5207a6d716d7e23b8c671a4a449a99e4a8645318a11dcecb108"
+      "sha256": "91fe578ba051f20ec1959f56c58f7d559ddb9fa173b62e649f5c7dbebf4a22b4"
     },
     "LICENSE": {
       "size": 1077,
@@ -1443,12 +1443,12 @@
       "sha256": "67f5cff841ab5c37f53b7ecac1ee903968c6ef617dd86af11220802a74cfff49"
     },
     "lib/panel-chat-api.js": {
-      "size": 8974,
-      "sha256": "c6e004b3b03b8ad08dfda6dab8537d3ed0d822c799832b4c4c11e342790df946"
+      "size": 9711,
+      "sha256": "a698e472592a4dbc89942524a60bd3399eb232a854f78cbb4fd0e01445390970"
     },
     "lib/panel-chat-ui.js": {
-      "size": 7421,
-      "sha256": "6024e548e0bbd86114deeaafa551b9036c883c8af2425d51e72c698d6ad605b2"
+      "size": 7688,
+      "sha256": "10ae37493fc051e8fc0aeefc2a2f7ec21be76178d0e723a60d40a160204d69e6"
     },
     "lib/panel-refresh.js": {
       "size": 2073,
