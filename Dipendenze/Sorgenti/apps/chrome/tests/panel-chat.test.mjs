@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CHAT_PROVIDERS, PAGE_HEALTH_TOOL, providerConfig, sendChat } from "../lib/panel-chat-api.js";
+import { CHAT_PROVIDERS, PAGE_HEALTH_TOOL, listModels, providerConfig, sendChat } from "../lib/panel-chat-api.js";
 
 const key = "test-key-not-real";
 const history = [{ role: "user", content: "Controlla la pagina" }];
@@ -69,4 +69,43 @@ test("unexpected tools and arguments are rejected, plain chat and HTTP failures 
     return json({ choices: [{ message: { content: "Pronta" } }] });
   }, false);
   assert.equal(reply.text, "Pronta");
+});
+
+test("discovers model lists using the provider key and supports Anthropic pagination", async () => {
+  const draft = providerConfig({ provider: "anthropic", key }, false);
+  let page = 0;
+  const list = await listModels(draft, null, async (url, options) => {
+    assert.equal(options.method, "GET");
+    assert.equal(options.headers["x-api-key"], key);
+    assert.equal(options.redirect, "error");
+    assert.equal(options.credentials, "omit");
+    assert.equal(url, "https://api.anthropic.com/v1/models" + (page ? "?after_id=claude-one" : ""));
+    return !page++ ? json({ data: [{ id: "claude-one", display_name: "Primo" }], has_more: true, last_id: "claude-one" }) :
+      json({ data: [{ id: "claude-two", display_name: "Secondo" }], has_more: false });
+  });
+  assert.deepEqual(list.map(row => row.id), ["claude-one", "claude-two"]);
+});
+
+test("Gemini models require generateContent and use the native authenticated catalog", async () => {
+  const result = await listModels(configFor("gemini"), null, async (url, options) => {
+    assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/models");
+    assert.equal(options.headers["x-goog-api-key"], key);
+    assert.equal(options.headers.Authorization, undefined);
+    return json({ models: [
+      { name: "models/gemini-fixture", supportedGenerationMethods: ["generateContent"] },
+      { name: "models/embedding-fixture", supportedGenerationMethods: ["embedContent"] },
+    ] });
+  });
+  assert.deepEqual(result.map(row => row.id), ["gemini-fixture"]);
+});
+
+test("supported compatible providers discover models at the sibling route and hide echoed keys", async () => {
+  const draft = providerConfig({ provider: "compatible", key,
+    endpoint: "https://example.net/v42/chat/completions" }, false);
+  const list = await listModels(draft, null, async (url, options) => {
+    assert.equal(new URL(url).pathname, "/v42/models");
+    assert.equal(options.headers.Authorization, "Bearer " + key);
+    return json({ data: [{ id: "example/fixture", name: key }, { id: key }] });
+  });
+  assert.deepEqual(list, [{ id: "example/fixture", label: "[chiave rimossa]" }]);
 });
