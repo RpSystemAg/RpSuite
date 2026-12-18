@@ -1,7 +1,7 @@
 {
   "algorithm": "SHA-256",
   "component": "browser_agent",
-  "file_count": 394,
+  "file_count": 396,
   "files": [
     {
       "path": "BUILD-INFO.json",
@@ -1799,6 +1799,16 @@
       "sha256": "67f5cff841ab5c37f53b7ecac1ee903968c6ef617dd86af11220802a74cfff49"
     },
     {
+      "path": "lib/panel-chat-api.js",
+      "bytes": 6536,
+      "sha256": "9f69506ae06522b4cfca35e40c43b10373f8942931fd4be7978ec41c8096d6df"
+    },
+    {
+      "path": "lib/panel-chat-ui.js",
+      "bytes": 5481,
+      "sha256": "9b1c5ac07496ae81af8502de3e479868c5e59d09d16373cca7d2b3a83454fb40"
+    },
+    {
       "path": "lib/panel-refresh.js",
       "bytes": 2073,
       "sha256": "1871fc2671b713598d18ef1356d733dd1629870cfb6ccd28f5b7a3c149c57f86"
@@ -1955,18 +1965,18 @@
     },
     {
       "path": "service-worker.js",
-      "bytes": 812593,
-      "sha256": "b749ee1e2c90eca01bfa2e8c820d812755dc733927d3f98bad14c386d630bfea"
+      "bytes": 813822,
+      "sha256": "784001248c59ed0d2630e45b95d5de68278ab5f3cf7f570a71bf034992c7f0b5"
     },
     {
       "path": "sidepanel.css",
-      "bytes": 3583,
-      "sha256": "c5f6670f53b3384a454ca3e5f1f97c8e8e10cee017a99db5e222800f102adcc4"
+      "bytes": 4085,
+      "sha256": "332dff9ba6c3fbe3ceecd3c0e5537156684d6e03aa60c6fa51e16cda5290c371"
     },
     {
       "path": "sidepanel.html",
-      "bytes": 7261,
-      "sha256": "7f26fb4d1cf3e119ae84054f4e68901844240c1d5163a251e18e3e29026ecf2e"
+      "bytes": 9771,
+      "sha256": "8c954f61881df3f9bb3a648904a9b87ce802bff62fddd893bb1ceb31c82748ca"
     },
     {
       "path": "sidepanel.js",
@@ -1983,7 +1993,7 @@
   "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "8920ae0dd6e894353f33e67ef049680f1942862cb6f47d4697b8bdcb6ec93555",
+  "tree_digest": "65511537b346dd221151dd35db3ab164dd5ef1d7a7e74eb6f415b29fef93beec",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.31",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
