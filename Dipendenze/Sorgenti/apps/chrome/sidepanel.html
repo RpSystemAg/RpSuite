@@ -4,8 +4,40 @@
 <body><main>
 <header class="topbar"><div><h1>RpSuite Browser</h1><p class="subtitle">Recovery, automazione remota e log</p></div><span id="localBadge" class="pill">AUTO</span></header>
 <section class="commandBox" hidden data-internal-tool="command-palette"><label for="commandPalette">Comando rapido</label><div class="commandRow"><input id="commandPalette" type="search" placeholder="analizza, registra, debug, workflow, monitor…"><button id="runCommandButton" class="secondary">Esegui</button></div><div id="commandSuggestions" class="suggestions"></div></section>
-<nav class="tabs" aria-label="Sezioni"><button class="tabButton active" data-tab="automation">Controllo</button><button class="tabButton" data-tab="logs">Log</button></nav>
-<div id="tab-automation" class="tabPane active">
+<nav class="tabs" aria-label="Sezioni"><button class="tabButton active" data-tab="chat" type="button">Chat</button><button class="tabButton" data-tab="automation">Controllo</button><button class="tabButton" data-tab="logs">Log</button></nav>
+<div id="tab-chat" class="tabPane active">
+<section aria-labelledby="chatTitle" class="chatCard">
+  <div class="sectionTitle"><h2 id="chatTitle">Chat</h2><button id="chatClear" type="button" class="secondary">Svuota</button></div>
+  <p id="chatConnection" class="hint">Provider da configurare</p>
+  <p class="hint">Configura provider, modello e chiave in Controllo → Provider API. I messaggi vengono inviati al provider scelto.</p>
+  <div id="chatTranscript" class="chatTranscript" role="log" aria-label="Conversazione"></div>
+  <div id="chatApproval" class="chatApproval" hidden>
+    <strong>Condividere queste metriche con il provider?</strong>
+    <pre id="chatPreview"></pre>
+    <div class="buttons"><button id="chatShare" type="button">Condividi metriche</button><button id="chatSkip" type="button" class="secondary">Ignora</button></div>
+  </div>
+  <form id="chatComposer">
+    <label for="chatPrompt">Messaggio</label><textarea id="chatPrompt" rows="3" maxlength="8000" required></textarea>
+    <label class="chatContinuationToggle"><input id="chatTools" type="checkbox" checked> Consenti al modello di chiedere la diagnosi pagina</label>
+    <div class="buttons"><button id="chatSend" type="submit" disabled>Invia</button><button id="chatStop" type="button" class="secondary" hidden>Interrompi</button></div>
+  </form>
+  <p id="chatStatus" role="status" class="hint"></p>
+</section>
+</div>
+<div id="tab-automation" class="tabPane">
+<details id="chatProviderSettings">
+  <summary>Provider API</summary>
+  <p class="hint">La chiave vale per questo pannello e viene inviata all’indirizzo del provider. Con un endpoint personalizzato, usa solo un servizio HTTPS di fiducia.</p>
+  <form id="chatSettings" autocomplete="off">
+    <label>Provider<select id="chatProvider"></select></label>
+    <label id="chatEndpointLabel" hidden>Endpoint completo<input id="chatEndpoint" type="url" placeholder="https://api.example.com/v1/chat/completions"></label>
+    <label>ID modello<input id="chatModel" maxlength="160" required spellcheck="false"></label>
+    <label>Chiave API<input id="chatKey" type="password" maxlength="2048" required autocomplete="off" spellcheck="false"></label>
+    <div class="buttons"><button type="submit">Usa in questa sessione</button><button id="chatForget" type="button" class="secondary">Rimuovi chiave</button></div>
+    <p id="chatSettingsStatus" class="hint" role="status"></p>
+  </form>
+</details>
+
 <section hidden data-internal-tool="recorder"><div class="sectionTitle"><h2>Registra automazione</h2><span id="recorderState" class="pill neutral">fermo</span></div><label>Nome automazione<input id="workflowName" type="text" placeholder="Es. Controllo Merchant"></label><div class="buttons"><button id="recordStartButton">● Registra</button><button id="recordStopButton" class="warning" hidden>■ Ferma e salva</button><button id="localCancelButton" class="danger">STOP esecuzione</button></div><p id="recorderInfo" class="hint"></p></section>
 <section hidden data-internal-tool="baselines"><h2>Baseline</h2><div class="buttons"><button id="baselineCaptureButton" class="secondary">Salva baseline</button><select id="baselineSelect" class="inlineSelect"></select><button id="baselineCompareButton" class="secondary">Confronta</button></div><p id="baselineResult" class="hint"></p></section>
 <section hidden data-internal-tool="saved-automations"><div class="sectionTitle"><h2>Automazioni salvate</h2><div class="buttons compact"><button id="exportButton" class="secondary">Esporta</button><button id="importButton" class="secondary">Importa</button><input id="importFile" type="file" accept="application/json,.json" hidden></div></div><div id="workflowList" class="cardList"></div><h2>Workspace</h2><label>Nome workspace<input id="workspaceName" type="text" placeholder="Es. Google + WooCommerce"></label><button id="workspaceSaveButton" class="secondary">Salva finestra corrente</button><div id="workspaceList" class="cardList"></div></section>
@@ -20,4 +52,4 @@
 
 </div>
 <div id="tab-logs" class="tabPane"><section><h2>Log Automazione</h2><pre id="localLogs"></pre></section><section><h2>Log remoto</h2><pre id="logs"></pre></section></div>
-<p id="message" role="status"></p></main><script type="module" src="sidepanel.js"></script><script type="module" src="lib/manual-tab-grant-ui.js"></script></body></html>
+<p id="message" role="status"></p></main><script type="module" src="sidepanel.js"></script><script type="module" src="lib/manual-tab-grant-ui.js"></script><script type="module" src="lib/panel-chat-ui.js"></script></body></html>
