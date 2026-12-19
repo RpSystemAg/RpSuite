@@ -287,7 +287,7 @@ async function ask(messages) {
           if(event.kind==="assistant") line("Assistente",event.text);
           else if(event.kind==="call") status.textContent = "Esecuzione " + event.name + "…";
           else line("RpConnector",event.name + (event.isError ? " · errore ricevuto" : " · risposta ricevuta") +
-            (event.jobId ? " · job " + event.jobId : ""));
+            (event.jobId ? " · job " + event.jobId : "") + (event.workId ? " · lavoro " + event.workId : ""));
         },
       });
     } else {

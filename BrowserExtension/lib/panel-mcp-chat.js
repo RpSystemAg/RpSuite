@@ -129,11 +129,13 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
       try {
         const result=await mcp.call(call.name,args,signal);
         const jobId = result?.structuredContent?.job_id;
-        if(typeof jobId==="string" && jobId.length<=128) previousJobs.add(jobId);
+        const workId = result?.structuredContent?.work_id;
+        if(typeof jobId==="string" && /^[\w-]{1,128}$/.test(jobId)) previousJobs.add(jobId);
+        if(typeof workId==="string" && /^work_[\w-]{1,122}$/.test(workId)) previousJobs.add(workId);
         const projected=toolContent(result,config.key);
         history.push({role:"tool",id:call.id,...projected});
         onEvent({kind:"result",name:call.name,isError:Boolean(result?.isError),
-          jobId:typeof jobId==="string" && /^[\w-]{1,128}$/.test(jobId) ? jobId : ""});
+          jobId:previousJobs.has(jobId) ? jobId : "",workId:previousJobs.has(workId) ? workId : ""});
       } catch(error) {
         // The outcome may be unknown. Retain the original call and stop this
         // turn so that reconciling its effect is an explicit next action.

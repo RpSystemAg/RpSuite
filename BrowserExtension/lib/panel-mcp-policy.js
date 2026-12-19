@@ -46,7 +46,10 @@ function allowedValue(field,value) {
 
 export function panelMcpTools(tools) {
   const commandFields = Array.from(safeOps, ([name, [, fields]]) => name + " (" + fields.join(", ") + ")").join(". ");
-  return tools.filter(tool=>["prstudio_command","prstudio_health","prstudio_job"].includes(tool.originalName)).map(tool=>{
+  return tools.filter(tool=>["prstudio_command","prstudio_health","prstudio_job","prstudio_recover"].includes(tool.originalName)).map(tool=>{
+    if(tool.originalName==="prstudio_recover") return {...tool,description:"Legge lo stato del lavoro WordPress restituito in questa sessione.",
+      parameters:{type:"object",properties:{operation:{type:"string",enum:["work_status"]},
+        work_id:{type:"string"}},required:["operation","work_id"],additionalProperties:false}};
     if(tool.originalName!=="prstudio_command") return tool;
     return {...tool,description:"Invia un singolo comando esatto dal catalogo autorizzato del pannello. Ogni richiesta richiede l’approvazione dell’utente.",
       parameters:{type:"object",properties:{
@@ -60,6 +63,11 @@ export function approvedArguments(toolName, input, previousJobs) {
   if (!isObject(input)) return null;
   if(toolName==="prstudio_health") return Object.keys(input).length===0 ? {} : null;
   if(toolName==="prstudio_job") return Object.keys(input).length===1 && previousJobs.has(input.job_id) ? {job_id:input.job_id} : null;
+  if(toolName==="prstudio_recover") {
+    if (Object.keys(input).length!==2 || input.operation!=="work_status" ||
+        typeof input.work_id!=="string" || !input.work_id.startsWith("work_") || !previousJobs.has(input.work_id)) return null;
+    return {operation:"work_status",work_id:input.work_id,read_only:true};
+  }
   if(toolName!=="prstudio_command" || Object.keys(input).some(field=>!["operation","args","read_only"].includes(field))) return null;
   const entry = safeOps.get(input.operation);
   if(!entry) return null;
