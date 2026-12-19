@@ -19,10 +19,10 @@ check_editorial(current_user_can('edit_posts') && current_user_can('upload_files
 $rpc=new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class,'dispatch_rpc');
 $owner=['client_id'=>'wordpress-editorial-'.wp_generate_uuid4(),'scope'=>'prstudio.read prstudio.write'];
 $objective='RpSuite editorial fixture ' . wp_generate_uuid4();
-$send=function(string $operation,array $args)use($rpc,$owner,$objective):array{
+$send=function(string $operation,array $args,bool $read_only=false)use($rpc,$owner,$objective):array{
     $wire=$rpc->invoke(null,['jsonrpc'=>'2.0','id'=>1,'method'=>'tools/call',
         'params'=>['name'=>'prstudio_command','arguments'=>[
-            'operation'=>$operation,'args'=>$args,'read_only'=>false,
+            'operation'=>$operation,'args'=>$args,'read_only'=>$read_only,
             'objective'=>$objective,
             'idempotency_key'=>'panel-'.wp_generate_uuid4(),
         ]]],$owner);
@@ -63,3 +63,14 @@ check_editorial(get_post_thumbnail_id($id)===$media,'MCP sets featured image');
 $send($prefix.'remove-featured-media',['post_id'=>$id]);
 check_editorial(get_post_thumbnail_id($id)===0 && get_post($media)->post_type==='attachment',
  'MCP removes featured image and keeps the attachment');
+
+$posts=$send($prefix.'list',['post_type'=>'post','status'=>'draft','page'=>1,'per_page'=>1,'search'=>'RpSuite editorial updated'],true)['data'];
+check_editorial($posts['page']===1 && $posts['total']===1 && (int)$posts['items'][0]['id']===$id,
+    'MCP locates the actual draft with paged WordPress search');
+$attachments=$send('legacy.media-stories.media-manage.list',['page'=>1,'per_page'=>1,'search'=>'Titolo immagine'],true)['data'];
+check_editorial($attachments['page']===1 && $attachments['total']===1 && (int)$attachments['items'][0]['id']===$media,
+    'MCP locates the exact image with media search');
+$metadata=$send('legacy.media-stories.media-manage.get',['id'=>$media],true)['data'];
+check_editorial((int)$metadata['id']===$media && $metadata['alt']==='Solo alt modificato'
+    && $metadata['modified_gmt']===get_post_modified_time(DATE_ATOM,true,get_post($media)),
+    'MCP reads the selected attachment and its exact concurrency timestamp');

@@ -175,5 +175,9 @@ test("browser navigation, evidence and pagination use the existing typed RpConne
   assert.equal(command("browser_sitemap_crawl",page),null);
   assert.equal(command("browser_sitemap_crawl",{...page,expected_fingerprint:"a".repeat(64)}).read_only,true);
   assert.equal(command("browser_sitemap_crawl",{...page,url:"https://127.0.0.1/sitemap.xml"}),null);
-  assert.equal(command("legacy.content-seo.content-manage.list",{post_type:"post",page:5,per_page:20}).read_only,true);
+  assert.equal(command("legacy.content-seo.content-manage.list",{post_type:"post",status:"draft",page:5,per_page:20}).read_only,true);
+  const operation="legacy.media-stories.media-manage.update";
+  const timestamp="2026-12-19T15:41:16+00:00";
+  assert.equal(command(operation,{id:5,alt:"",expected_modified_gmt:timestamp}).args.expected_modified_gmt,timestamp);
+  assert.equal(command(operation,{id:5,expected_modified_gmt:timestamp}),null);
 });
