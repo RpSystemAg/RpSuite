@@ -225,6 +225,7 @@ def collect(identity, run, mode):
                         require(extension_origin, "extension not installed")
                         panel = context.new_page()
                         panel.goto(f"chrome-extension://{extension_origin}/sidepanel.html")
+                        panel.get_by_role("button", name="Controllo", exact=True).click()
                         panel.locator("#siteUrl").fill(endpoint)
                         panel.locator("#pairCode").fill(pairing["code"])
                         panel.locator("#deviceName").fill("Operational QA " + nonce)

@@ -223,6 +223,7 @@ def collect_batch(identity, run, mode, checkpoint=None, names=None):
                         worker = observer.worker()
                         panel = context.new_page()
                         panel.goto(f"chrome-extension://{urllib.parse.urlsplit(worker.url).netloc}/sidepanel.html")
+                        panel.get_by_role("button", name="Controllo", exact=True).click()
                         panel.locator("#siteUrl").fill(endpoint)
                         panel.locator("#pairCode").fill(pairing["code"])
                         panel.locator("#deviceName").fill("Operational QA")
