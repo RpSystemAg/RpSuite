@@ -4,9 +4,22 @@ const safeOps = new Map([
   ["browser_open", [false, ["device_id", "url"]]],
   ["browser_navigate", [false, ["device_id", "tab_id", "url", "expected_final_url"]]],
   ["browser_close", [false, ["device_id", "tab_id"]]],
+  ["browser_reload", [false, ["device_id", "tab_id", "ignore_cache"]]],
+  ["browser_click", [false, ["device_id", "tab_id", "selector"]]],
+  ["browser_fill", [false, ["device_id", "tab_id", "selector", "value"]]],
+  ["browser_scroll", [false, ["device_id", "tab_id", "selector", "scroll_top", "scroll_left"]]],
+  ["browser_wait", [true, ["device_id", "tab_id", "selector", "mode", "timeout_ms", "expected_text"]]],
+  ["browser_dom", [true, ["device_id", "tab_id", "selector", "max_chars", "max_bytes"]]],
+  ["browser_accessibility", [true, ["device_id", "tab_id", "selector", "max_items", "max_bytes"]]],
+  ["browser_screenshot", [true, ["device_id", "tab_id"]]],
+  ["browser_core_web_vitals", [true, ["device_id", "tab_id", "sample_ms"]]],
+  ["browser_sitemap_crawl", [true, ["device_id", "url", "page_size", "offset", "expected_fingerprint", "max_sitemaps"]]],
   ["browser.studio.page_health", [true, ["device_id", "tab_id"]]],
-  ["browser_computed_styles", [true, ["device_id", "tab_id", "selector", "properties"]]],
+  ["browser_computed_styles", [true, ["device_id", "tab_id", "selector", "properties", "view"]]],
   ["media.image.read", [true, ["attachment_id", "variant"]]],
+  ["legacy.media-stories.media-manage.list", [true, ["page", "per_page", "search"]]],
+  ["legacy.media-stories.media-manage.get", [true, ["id"]]],
+  ["legacy.content-seo.content-manage.list", [true, ["page", "per_page", "search", "post_type"]]],
   ["legacy.media-stories.media-manage.update", [false, ["id", "title", "alt", "caption", "description", "expected_modified_gmt"]]],
   ["legacy.content-seo.content-manage.get", [true, ["id"]]],
   ["legacy.content-seo.content-manage.create", [false, ["title", "content", "excerpt", "post_type", "status"]]],
@@ -19,9 +32,27 @@ const isObject = value => Boolean(value && typeof value === "object" && !Array.i
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const style = new Set(["display","visibility","opacity","z-index","pointer-events","position","color","font-size","width","height"]);
 const identifiers = new Set(["id","attachment_id","tab_id","post_id","media_id"]);
+const ranges = {
+  scroll_top:[-100000,100000], scroll_left:[-100000,100000], timeout_ms:[100,20000],
+  max_chars:[1,12000], max_bytes:[1024,64000], max_items:[1,150], sample_ms:[0,5000],
+  page:[1,50000], per_page:[1,100], page_size:[1,100], offset:[0,50000], max_sitemaps:[1,100],
+};
+const selectorOperations = new Set(["browser_click","browser_fill","browser_scroll","browser_wait",
+  "browser_dom","browser_computed_styles"]);
 
 function allowedValue(field,value) {
   if (identifiers.has(field)) return Number.isSafeInteger(value) && value > 0;
+  if (Object.hasOwn(ranges,field)) {
+    const [min,max] = ranges[field];
+    return Number.isSafeInteger(value) && value>=min && value<=max;
+  }
+  if (field==="ignore_cache") return typeof value==="boolean";
+  if (field==="view") return value==="node";
+  if (field==="mode") return ["selector","hidden","text"].includes(value);
+  if (field==="expected_fingerprint") return typeof value==="string" && /^[a-f0-9]{64}$/.test(value);
+  if (field==="search" || field==="expected_text" || field==="value") {
+    return typeof value==="string" && value.length<=1000 && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value);
+  }
   if (field==="device_id") return typeof value==="string" && uuid.test(value);
   if (field==="url" || field==="expected_final_url") {
     if (typeof value !== "string" || value.length > 2000) return false;
@@ -54,7 +85,7 @@ export function panelMcpTools(tools) {
     return {...tool,description:"Invia un singolo comando esatto dal catalogo autorizzato del pannello. Ogni richiesta richiede l’approvazione dell’utente.",
       parameters:{type:"object",properties:{
         operation:{type:"string",enum:[...safeOps.keys()]},
-        args:{type:"object",description:"Campi per operazione. Usa device_id e tab_id restituiti dal gateway. Gli ID WordPress sono interi positivi. " + commandFields},
+        args:{type:"object",description:"Campi per operazione. Usa device_id e tab_id restituiti dal gateway. Gli ID WordPress sono interi positivi. Per la sitemap riprendi con offset e fingerprint della pagina precedente. Per leggere il DOM indica un selettore specifico. " + commandFields},
       },required:["operation"],additionalProperties:false}};
   });
 }
@@ -81,7 +112,15 @@ export function approvedArguments(toolName, input, previousJobs) {
   if (fields.includes("id") && !args.id) return null;
   if (fields.includes("post_id") && !args.post_id) return null;
   if (fields.includes("media_id") && !args.media_id) return null;
+  if (selectorOperations.has(input.operation) && !args.selector) return null;
+  if (input.operation==="browser_wait" && ((args.mode==="text")!==Boolean(args.expected_text))) return null;
+  if (input.operation==="browser_scroll" && args.scroll_top===undefined && args.scroll_left===undefined) return null;
+  if (input.operation==="browser_fill" && args.value===undefined) return null;
+  if (input.operation==="browser_sitemap_crawl" && args.offset>0 && !args.expected_fingerprint) return null;
   const payload = {operation:input.operation,read_only:readOnly,args:{...args}};
+  if (input.operation==="browser_scroll") payload.args.mode="container";
+  if (input.operation==="browser_screenshot") Object.assign(payload.args,{format:"png",full_page:false});
+  if (input.operation==="browser_core_web_vitals") payload.args.view="runtime";
   if(input.operation==="legacy.content-seo.content-manage.create") {
     if (!args.title || !args.content) return null;
     payload.args.status="draft";

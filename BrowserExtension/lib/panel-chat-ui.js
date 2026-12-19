@@ -314,6 +314,7 @@ async function ask(messages) {
         onEvent:event=>{
           if(event.kind==="assistant") line("assistant",using.model,event.text);
           else if(event.kind==="call") status.textContent = "Esecuzione " + event.name + "…";
+          else if(event.kind==="job") line("tool","RpConnector",event.name + " · attendo il job " + event.jobId);
           else line("tool","RpConnector",event.name + (event.isError ? " · errore ricevuto" : " · risposta ricevuta") +
             (event.jobId ? " · job " + event.jobId : "") + (event.workId ? " · lavoro " + event.workId : ""));
         },
