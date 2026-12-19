@@ -30,6 +30,8 @@ export const CHAT_PROVIDERS = Object.freeze({
   azure: { label: "Azure OpenAI", parameter: "Nome risorsa Azure OpenAI", placeholder: "nome-risorsa", manualModels: true },
   cloudflare: { label: "Cloudflare Workers AI", parameter: "Account ID Cloudflare", placeholder: "32 caratteri esadecimali", manualModels: true },
   alibaba: { label: "Alibaba Model Studio · Qwen", parameter: "Workspace e regione", placeholder: "workspace:ap-southeast-1", manualModels: true },
+  ollama: {label:"Ollama · modello locale",local:true,port:11434,parameter:"Porta locale (facoltativa)",placeholder:"11434"},
+  lmstudio: {label:"LM Studio · modello locale",local:true,port:1234,parameter:"Porta locale (facoltativa)",placeholder:"1234"},
   compatible: { label: "Altro provider compatibile OpenAI", parameter: "Endpoint HTTPS completo", placeholder: "https://api.example.com/v1/chat/completions" },
 });
 
@@ -45,6 +47,13 @@ const INSTRUCTIONS = "Sei l'assistente di RpSuite Browser. Rispondi nella lingua
 
 function presetEndpoint(provider, preset, input = "") {
   if (preset.endpoint) return preset.endpoint;
+  if (preset.local) {
+    const port = input || String(preset.port);
+    if (!/^[1-9]\d{0,4}$/.test(port) || Number(port)<1024 || Number(port)>65535) {
+      throw new Error("Indica una porta locale tra 1024 e 65535.");
+    }
+    return "http://127.0.0.1:" + port + "/v1/chat/completions";
+  }
   if (provider === "compatible") return input;
   if (provider === "bedrock" && /^[a-z]{2}(?:-[a-z]+)+-[1-9]$/.test(input)) {
     return "https://bedrock-mantle." + input + ".api.aws/v1/chat/completions";
@@ -62,18 +71,18 @@ function presetEndpoint(provider, preset, input = "") {
   throw new Error("Controlla il dato richiesto per questo provider.");
 }
 
-export function providerConfig({ provider, endpoint, model = "", key }, requireModel = true) {
+export function providerConfig({ provider, endpoint, model = "", key = "" }, requireModel = true) {
   if (!Object.hasOwn(CHAT_PROVIDERS, provider)) throw new Error("Seleziona un provider.");
   const preset = CHAT_PROVIDERS[provider];
   const target = new URL(presetEndpoint(provider, preset, endpoint) || "about:blank");
-  if (target.protocol !== "https:" || target.username || target.password || target.search || target.hash ||
+  if (!preset.local && (target.protocol !== "https:" || target.username || target.password || target.search || target.hash ||
       target.port || !target.hostname.includes(".") || /^(?:[\d.]+|\[.*\])$/.test(target.hostname) ||
       /\.(?:localhost|local|internal|home\.arpa)\.?$/i.test(target.hostname) ||
-      (!preset.endpoint && !target.pathname.endsWith("/chat/completions"))) {
+      (!preset.endpoint && !target.pathname.endsWith("/chat/completions")))) {
     throw new Error("Inserisci l’endpoint HTTPS completo che termina con /chat/completions.");
   }
   if ((requireModel || model) && !validModelId(model)) throw new Error("Inserisci l’ID del modello del provider.");
-  if (!/^[!-~]{1,2048}$/.test(key || "")) throw new Error("Inserisci una chiave API valida.");
+  if ((!preset.local || key) && !/^[!-~]{1,2048}$/.test(key)) throw new Error("Inserisci una chiave API valida.");
   return { provider, endpoint: target.href, model, key, native: Boolean(preset.native) };
 }
 
@@ -133,7 +142,7 @@ function providerHeaders(config) {
     headers["anthropic-dangerous-direct-browser-access"] = "true";
   } else if (config.provider === "azure") {
     headers["api-key"] = config.key;
-  } else {
+  } else if (config.key) {
     headers.Authorization = "Bearer " + config.key;
   }
   return headers;
@@ -192,14 +201,15 @@ export async function listModels(config, signal, transport = fetch) {
       if (cohere && (row?.is_deprecated || (row?.endpoints != null &&
           (!Array.isArray(row.endpoints) || !row.endpoints.includes("chat"))))) continue;
       const id = gemini ? row.name?.replace(/^models\//, "") : cohere ? row?.name : row?.id;
-      if (!validModelId(id) || id.includes(config.key)) continue;
+      if (!validModelId(id) || config.key && id.includes(config.key)) continue;
       const rawLabel = row.display_name || row.displayName || row.name || id;
-      const label = typeof rawLabel === "string" ? rawLabel.slice(0, 150).replaceAll(config.key, "[chiave rimossa]") : id;
+      const candidate = typeof rawLabel === "string" ? rawLabel.slice(0,150) : id;
+      const label = config.key ? candidate.replaceAll(config.key,"[chiave rimossa]") : candidate;
       models.set(id, { id, label });
     }
     const cursor = gemini ? data.nextPageToken : cohere ? data.next_page_token : config.native && data.has_more ? data.last_id : null;
     if (!cursor) return [...models.values()].sort((a, b) => a.id.localeCompare(b.id));
-    if (typeof cursor !== "string" || cursor.length > 1024 || cursor.includes(config.key) || cursors.has(cursor)) {
+    if (typeof cursor !== "string" || cursor.length > 1024 || config.key && cursor.includes(config.key) || cursors.has(cursor)) {
       throw new Error("Il catalogo modelli ha restituito un cursore non valido.");
     }
     cursors.add(cursor);
@@ -225,5 +235,5 @@ export async function sendChat(config, history, approved = null, signal, transpo
   });
   const reply = parseReply(config, await parseProviderResponse(response), !approved && allowTool);
   // A provider may echo the key. Keep it out of the conversation and the DOM.
-  return { ...reply, text: reply.text.replaceAll(config.key, "[chiave rimossa]") };
+  return { ...reply, text:config.key ? reply.text.replaceAll(config.key,"[chiave rimossa]") : reply.text };
 }

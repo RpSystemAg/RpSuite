@@ -114,12 +114,15 @@ function resetModels() {
 provider.addEventListener("change", () => {
   const selected = CHAT_PROVIDERS[provider.value];
   get("chatEndpointLabel").hidden = !selected.parameter;
+  key.required = !selected.local;
+  get("chatKeyCaption").textContent = selected.local ? "Chiave API (se richiesta dal server)" : "Chiave API";
   get("chatEndpointCaption").textContent = selected.parameter || "Endpoint";
   endpoint.value = "";
   endpoint.placeholder = selected.placeholder || "";
   get("chatLoadModels").hidden = Boolean(CHAT_PROVIDERS[provider.value].manualModels);
   get("chatSettingsStatus").textContent = CHAT_PROVIDERS[provider.value].manualModels
-    ? "Questo endpoint richiede l’ID del modello. Copialo dal catalogo del provider." : "";
+    ? "Questo endpoint richiede l’ID del modello. Copialo dal catalogo del provider."
+    : selected.local ? "Avvia il server del modello sul PC e carica il catalogo. Il modello deve supportare le chiamate a strumenti per usare RpConnector." : "";
   model.value = "";
   key.value = "";
   resetModels();
@@ -356,7 +359,7 @@ composer.addEventListener("submit", event => {
   event.preventDefault();
   const text = prompt.value.trim();
   if (!config || !text || active || pending) return;
-  if (text.includes(config.key) || tokenInput.value && text.includes(tokenInput.value)) {
+  if (config.key && text.includes(config.key) || tokenInput.value && text.includes(tokenInput.value)) {
     status.textContent = "Rimuovi le credenziali dal messaggio.";
     return;
   }
