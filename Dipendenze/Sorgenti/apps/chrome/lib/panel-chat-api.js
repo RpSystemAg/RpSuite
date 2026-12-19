@@ -32,6 +32,7 @@ export const CHAT_PROVIDERS = Object.freeze({
   alibaba: { label: "Alibaba Model Studio · Qwen", parameter: "Workspace e regione", placeholder: "workspace:ap-southeast-1", manualModels: true },
   ollama: {label:"Ollama · modello locale",local:true,port:11434,parameter:"Porta locale (facoltativa)",placeholder:"11434"},
   lmstudio: {label:"LM Studio · modello locale",local:true,port:1234,parameter:"Porta locale (facoltativa)",placeholder:"1234"},
+  local_compatible: {label:"Server locale compatibile OpenAI",local:true,port:8080,parameter:"Porta locale (facoltativa)",placeholder:"8080"},
   compatible: { label: "Altro provider compatibile OpenAI", parameter: "Endpoint HTTPS completo", placeholder: "https://api.example.com/v1/chat/completions" },
 });
 

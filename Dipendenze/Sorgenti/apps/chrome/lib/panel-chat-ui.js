@@ -119,7 +119,8 @@ provider.addEventListener("change", () => {
   get("chatEndpointCaption").textContent = selected.parameter || "Endpoint";
   endpoint.value = "";
   endpoint.placeholder = selected.placeholder || "";
-  get("chatLoadModels").hidden = Boolean(CHAT_PROVIDERS[provider.value].manualModels);
+  get("chatLoadModels").hidden = Boolean(selected.manualModels);
+  get("chatLoadModels").textContent = selected.local ? "Carica modelli locali" : "Carica modelli con la chiave";
   get("chatSettingsStatus").textContent = CHAT_PROVIDERS[provider.value].manualModels
     ? "Questo endpoint richiede l’ID del modello. Copialo dal catalogo del provider."
     : selected.local ? "Avvia il server del modello sul PC e carica il catalogo. Il modello deve supportare le chiamate a strumenti per usare RpConnector." : "";
@@ -300,7 +301,9 @@ async function ask(messages) {
   const connected = gateway;
   history = messages;
   active = turn;
-  const deadline = setTimeout(() => turn.abort(), connected ? 180_000 : 50_000);
+  const localModel = Boolean(CHAT_PROVIDERS[using.provider].local);
+  const timeout = localModel ? 300_000 : connected ? 180_000 : 50_000;
+  const deadline = setTimeout(() => turn.abort(), timeout);
   updateControls();
   status.textContent = "In attesa del modello…";
   try {
@@ -341,7 +344,8 @@ async function ask(messages) {
     if (using === config) status.textContent = turn.signal.aborted ?
       "Richiesta interrotta o scaduta. Verifica gli identificativi dei job originali prima di ripetere." :
       (connected ? "Esecuzione interrotta. Verifica gli strumenti, le autorizzazioni e l’eventuale job originale." :
-      "Risposta non disponibile. Controlla chiave e modello.");
+      (localModel ? "Risposta non disponibile. Verifica che il server locale sia attivo e che il modello sia caricato." :
+        "Risposta non disponibile. Controlla chiave e modello."));
   } finally {
     clearTimeout(deadline);
     if (active === turn) active = null;

@@ -185,6 +185,8 @@ test("account-bound presets build endpoints on the provider authority and reject
 test("local providers use a loopback-only model API with optional credentials", async()=>{
   const config=providerConfig({provider:"ollama",model:"qwen3:8b"});
   assert.equal(config.endpoint,"http://127.0.0.1:11434/v1/chat/completions");
+  assert.equal(providerConfig({provider:"local_compatible",model:"fixture",endpoint:"8000"}).endpoint,
+    "http://127.0.0.1:8000/v1/chat/completions");
   assert.equal(providerConfig({provider:"lmstudio",model:"fixture",endpoint:"8123"}).endpoint,
     "http://127.0.0.1:8123/v1/chat/completions");
   for(const endpoint of ["https://example.net","127.0.0.1:1234","1","65536","1234/path","1234@127.0.0.1"]) {
