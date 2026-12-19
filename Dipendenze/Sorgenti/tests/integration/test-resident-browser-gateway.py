@@ -212,6 +212,14 @@ def run_test(php, browser, directory, wordpress_offline, gateway=GATEWAY, extens
                        ["structuredContent"]["devices"] == [], "panel consent never inherits another client's devices")
                 verify(request(endpoint, headers=panel_headers | {"Authorization":"Bearer " + device["device_key"]})[0] == 401,
                        "a device key cannot act as the panel OAuth token")
+                panel_fixture = Path(__file__).with_name("panel-mcp-resident.mjs")
+                node_input = json.dumps({
+                    "endpoint": endpoint, "token": owner, "deviceId": device["device_id"],
+                    "wordpressOffline": wordpress_offline,
+                    "moduleDir": str((extension or ROOT / "apps/chrome") / "lib"),
+                })
+                subprocess.run(["node", str(panel_fixture)], input=node_input, text=True,
+                               check=True, timeout=35, creationflags=NO_WINDOW)
                 before = {"operation": "browser_tabs", "read_only": True, "args": {"device_id": device["device_id"]}}
                 job = call(owner, "prstudio_command", before)[1]["structuredContent"]
                 device_auth = {"X-PRStudio-Device-Key": device["device_key"]}

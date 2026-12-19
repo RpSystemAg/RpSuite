@@ -92,7 +92,11 @@ function resetModels() {
 }
 
 provider.addEventListener("change", () => {
-  get("chatEndpointLabel").hidden = provider.value !== "compatible";
+  const selected = CHAT_PROVIDERS[provider.value];
+  get("chatEndpointLabel").hidden = !selected.parameter;
+  get("chatEndpointCaption").textContent = selected.parameter || "Endpoint";
+  endpoint.value = "";
+  endpoint.placeholder = selected.placeholder || "";
   get("chatLoadModels").hidden = Boolean(CHAT_PROVIDERS[provider.value].manualModels);
   get("chatSettingsStatus").textContent = CHAT_PROVIDERS[provider.value].manualModels
     ? "Questo endpoint richiede l’ID del modello. Copialo dal catalogo del provider." : "";

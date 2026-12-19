@@ -39,7 +39,7 @@
   <p class="hint">La chiave vale per questo pannello e viene inviata all’indirizzo del provider. Con un endpoint personalizzato, usa solo un servizio HTTPS di fiducia.</p>
   <form id="chatSettings" autocomplete="off">
     <label>Provider<select id="chatProvider"></select></label>
-    <label id="chatEndpointLabel" hidden>Endpoint completo<input id="chatEndpoint" type="url" placeholder="https://api.example.com/v1/chat/completions"></label>
+    <label id="chatEndpointLabel" hidden><span id="chatEndpointCaption">Endpoint completo</span><input id="chatEndpoint" type="text" placeholder="https://api.example.com/v1/chat/completions"></label>
     <label>Modello<input id="chatModel" list="chatModelList" maxlength="160" spellcheck="false"><datalist id="chatModelList"></datalist></label>
     <button id="chatLoadModels" type="button" class="secondary">Carica modelli con la chiave</button>
     <label>Chiave API<input id="chatKey" type="password" maxlength="2048" required autocomplete="off" spellcheck="false"></label>
