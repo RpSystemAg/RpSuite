@@ -41,17 +41,6 @@ function rpsg_browser_device_request(array $state, string $route): never {
         if ($method==='POST' && $route==='/device/heartbeat') {
             rpsg_json($broker->heartbeatDevice($key,(array)(rpsg_browser_body(65536)['capabilities']??[])));
         }
-        if ($method==='GET' && $route==='/device/catalog') {
-            $broker->heartbeatDevice($key);
-            header('Cache-Control: no-store');
-            $operations = [];
-            foreach (rpsg_browser_operations() as $name => $definition) {
-                [, $readOnly, $fields] = $definition;
-                $operations[] = ['name'=>$name, 'read_only'=>$readOnly, 'arguments'=>$fields];
-            }
-            rpsg_json(['schema'=>'rpsuite.resident.browser.catalog.v1', 'operations'=>$operations,
-                'wordpress_configured'=>rpsg_resident_wordpress_provider()!==null]);
-        }
         if ($method==='GET' && $route==='/tasks/next') rpsg_json($broker->claim($key));
         if ($method==='GET' && $route==='/artifact/screenshot') {
             $broker->heartbeatDevice($key);

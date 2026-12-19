@@ -19,15 +19,15 @@
   <p class="hint">Configura provider, modello e chiave in Controllo → Provider API. I messaggi vengono inviati al provider scelto.</p>
   <div id="chatTranscript" class="chatTranscript" role="log" aria-label="Conversazione"></div>
   <div id="chatApproval" class="chatApproval" hidden>
-    <strong>Condividere queste metriche con il provider?</strong>
+    <strong>Eseguire il comando e condividere la risposta con il provider?</strong>
     <pre id="chatPreview"></pre>
-    <div class="buttons"><button id="chatShare" type="button">Condividi metriche</button><button id="chatSkip" type="button" class="secondary">Ignora</button></div>
+    <div class="buttons"><button id="chatShare" type="button">Approva comando</button><button id="chatSkip" type="button" class="secondary">Rifiuta comando</button></div>
   </div>
   <form id="chatComposer">
     <label for="chatPrompt">Messaggio</label><textarea id="chatPrompt" rows="3" maxlength="8000" required></textarea>
     <label class="chatContinuationToggle"><input id="chatUseCatalog" type="checkbox" checked> Consenti consultazione del catalogo del gateway associato</label>
     <p id="chatCatalogStatus" class="hint" role="status"></p>
-    <label class="chatContinuationToggle"><input id="chatTools" type="checkbox" checked> Consenti al modello di eseguire i comandi RpConnector autorizzati</label>
+    <label class="chatContinuationToggle"><input id="chatTools" type="checkbox" checked> Consenti al modello di proporre comandi RpConnector</label>
     <div class="buttons"><button id="chatSend" type="submit" disabled>Invia</button><button id="chatStop" type="button" class="secondary" hidden>Interrompi</button></div>
   </form>
   <p id="chatStatus" role="status" class="hint"></p>

@@ -505,46 +505,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       case "local_status":
         sendResponse(await localStatusPayload());
         break;
-      case "panel_chat_connector_catalog": {
-        if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL("sidepanel.html")) {
-          sendResponse({ ok: false, error: "panel_chat_sender_denied" });
-          break;
-        }
-        try {
-          const config = await getControlPlaneConfig();
-          if (!config?.deviceKey || pairedHostType(config) !== "rpconnector" || config.authExpired) {
-            sendResponse({ ok: false, error: "resident_connector_unpaired" });
-            break;
-          }
-          const catalog = await apiWithConfig(config, "/device/catalog", { method: "GET", timeoutMs: 3500 });
-          if (pairedIssuer(config) !== pairedIssuer(await getControlPlaneConfig())) throw new Error("pairing_changed");
-          sendResponse({ ok: true, catalog });
-        } catch {
-          sendResponse({ ok: false, error: "resident_connector_catalog_unavailable" });
-        }
-        break;
-      }
-      case "panel_chat_page_health": {
-        if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL("sidepanel.html")) {
-          sendResponse({ ok: false, error: "panel_chat_sender_denied" });
-          break;
-        }
-        try {
-          const tab = await getEligibleLocalTab();
-          if (tab.incognito) throw new Error("private_tab");
-          const audit = await localPageHealthForTab(tab.id);
-          const current = await getEligibleLocalTab();
-          if (current.id !== tab.id || current.url !== tab.url || audit.url !== tab.url) throw new Error("tab_changed");
-          const metrics = ["score", "titleLength", "descriptionLength", "h1Count", "headingCount", "imageCount",
-            "imagesMissingAlt", "linkCount", "badLinkCount", "formCount", "unlabeledControls", "duplicateIdCount",
-            "schemaCount", "schemaParseErrors", "mixedContentCount", "resourceCount"];
-          const result = Object.fromEntries(metrics.filter(name => Number.isFinite(audit[name])).map(name => [name, audit[name]]));
-          sendResponse({ ok: true, result });
-        } catch {
-          sendResponse({ ok: false, error: "panel_chat_page_unavailable" });
-        }
-        break;
-      }
       case "local_page_health":
         sendResponse(await localPageHealth());
         break;

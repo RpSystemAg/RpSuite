@@ -18,6 +18,7 @@ export const CHAT_PROVIDERS = Object.freeze({
   siliconflow: compatible("SiliconFlow", "https://api.siliconflow.com/v1"),
   vercel: compatible("Vercel AI Gateway", "https://ai-gateway.vercel.sh/v1"),
   nvidia: compatible("NVIDIA NIM", "https://integrate.api.nvidia.com/v1"),
+  kilo: compatible("Kilo Gateway · Kilo Code", "https://ai-gateway.kilo.ai/api/v1"),
   sambanova: compatible("SambaNova", "https://api.sambanova.ai/v1"),
   nebius: compatible("Nebius Token Factory", "https://api.tokenfactory.nebius.com/v1"),
   perplexity: compatible("Perplexity Orchestrator", "https://api.perplexity.ai/orchestrator/v1"),
@@ -52,26 +53,8 @@ export function providerConfig({ provider, endpoint, model = "", key }, requireM
   return { provider, endpoint: target.href, model, key, native: Boolean(preset.native) };
 }
 
-export function projectConnectorCatalog(payload) {
-  if (!payload?.ok || payload.catalog?.schema !== "rpsuite.resident.browser.catalog.v1") return null;
-  const { operations, wordpress_configured } = payload.catalog;
-  const operationName = /^[a-z][a-z0-9_.]{1,79}$/;
-  const argumentName = /^[a-zA-Z][a-zA-Z0-9_]{0,40}$/;
-  if (!Array.isArray(operations) || operations.length > 200 ||
-      typeof wordpress_configured !== "boolean" || new Set(operations.map(row => row?.name)).size !== operations.length) return null;
-  const projected = [];
-  for (const row of operations) {
-    if (!row || typeof row.name !== "string" || !operationName.test(row.name) ||
-        typeof row.read_only !== "boolean" || !Array.isArray(row.arguments) || row.arguments.length > 30 ||
-        row.arguments.some(field => typeof field !== "string" || !argumentName.test(field))) return null;
-    projected.push({ name: row.name, read_only: row.read_only, arguments: row.arguments });
-  }
-  return { wordpress_configured, operations: projected };
-}
-
-function requestPayload(config, history, approved, allowTool, catalog) {
-  const system = catalog ? INSTRUCTIONS + "\nCatalogo browser del gateway associato (sola consultazione):\n" +
-    JSON.stringify(catalog) : INSTRUCTIONS;
+function requestPayload(config, history, approved, allowTool) {
+  const system = INSTRUCTIONS;
   const request = { model: config.model, messages: [...history] };
   const tool = PAGE_HEALTH_TOOL;
   if (config.native) {
@@ -208,10 +191,10 @@ export async function requestProvider(config, payload, signal, transport = fetch
   return parseProviderResponse(response);
 }
 
-export async function sendChat(config, history, approved = null, signal, transport = fetch, allowTool = true, catalog = null) {
+export async function sendChat(config, history, approved = null, signal, transport = fetch, allowTool = true) {
   const headers = providerHeaders(config);
   const response = await transport(config.endpoint, {
-    method: "POST", headers, body: JSON.stringify(requestPayload(config, history, approved, allowTool, catalog)),
+    method: "POST", headers, body: JSON.stringify(requestPayload(config, history, approved, allowTool)),
     credentials: "omit", redirect: "error", cache: "no-store", referrerPolicy: "no-referrer", signal,
   });
   const reply = parseReply(config, await parseProviderResponse(response), !approved && allowTool);

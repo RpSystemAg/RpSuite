@@ -1,3 +1,4 @@
+import { approvedArguments, panelMcpTools } from "./panel-mcp-policy.js";
 // Translate the exact gateway tool catalog to the selected provider wire format.
 // A neutral transcript retains tool identifiers and results across turns.
 const safeText = (value, key) => String(value ?? "").replaceAll(key, "[REDACTED]");
@@ -68,7 +69,7 @@ function wireHistory(config, history) {
 }
 
 export function buildMcpRequest(config, mcp, history) {
-  const tools = mcp.tools();
+  const tools = panelMcpTools(mcp.tools());
   const rules = "Sei RpConnector in RpSuite Browser. Usa il catalogo MCP effettivo e segui le istruzioni del gateway. " +
     "Conserva device_id, tab_id, job_id e chiave di idempotenza. " +
     "Dopo un errore o un esito ambiguo, leggi il job originale e verifica l’effetto prima di ripetere una mutazione. " +
@@ -103,21 +104,31 @@ export function parseMcpModelReply(config, data, tools) {
   return {role:"assistant",content:safeText(content,config.key), calls};
 }
 
-export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent=()=>{}}) {
+export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent=()=>{},approve=async()=>false,previousJobs=new Set()}) {
   for (let round=0; round<MAX_ROUNDS; round++) {
     signal?.throwIfAborted();
     const data = await requestModel(buildMcpRequest(config,mcp,history),signal);
     signal?.throwIfAborted();
-    const response = parseMcpModelReply(config,data,mcp.tools());
+    const response = parseMcpModelReply(config,data,panelMcpTools(mcp.tools()));
     history.push(response);
     if(response.content) onEvent({kind:"assistant",text:response.content});
     if(!response.calls.length) return;
     for(const call of response.calls) {
       signal?.throwIfAborted();
-      onEvent({kind:"call",name:call.name,args:call.args});
+      const tool = panelMcpTools(mcp.tools()).find(row=>row.name===call.name);
+      const args = approvedArguments(tool?.originalName, call.args, previousJobs);
+      if (!args || !await approve({name:tool.originalName,args},signal)) {
+        history.push({role:"tool",id:call.id,text:JSON.stringify({isError:true,status:"not_executed",
+          message:"Comando fuori dal perimetro del pannello o non approvato."}),images:[]});
+        continue;
+      }
+      signal?.throwIfAborted();
+      onEvent({kind:"call",name:call.name,args});
       // One submission per model call. No automatic replay on transport failure.
       try {
-        const result=await mcp.call(call.name,call.args,signal);
+        const result=await mcp.call(call.name,args,signal);
+        const jobId = result?.structuredContent?.job_id;
+        if(typeof jobId==="string" && jobId.length<=128) previousJobs.add(jobId);
         const projected=toolContent(result,config.key);
         history.push({role:"tool",id:call.id,...projected});
         onEvent({kind:"result",name:call.name,isError:Boolean(result?.isError)});

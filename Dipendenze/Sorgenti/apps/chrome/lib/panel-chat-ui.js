@@ -1,5 +1,6 @@
 import { CHAT_PROVIDERS, listModels, providerConfig, requestProvider, sendChat } from "./panel-chat-api.js";
 import { authorizeGateway, PanelMCP } from "./panel-mcp.js";
+import { panelMcpTools } from "./panel-mcp-policy.js";
 import { runMcpTurn } from "./panel-mcp-chat.js";
 
 const get = id => document.getElementById(id);
@@ -19,7 +20,7 @@ let pending;
 let loadingModels;
 let gateway = null;
 let gatewayBusy = false;
-let gatewayEndpoint = "";
+let previousJobs = new Set();
 let turnCount = 0;
 
 function updateControls() {
@@ -33,8 +34,8 @@ function updateControls() {
   get("chatDisconnectGateway").disabled = Boolean(active || gatewayBusy);
   get("chatPairGateway").hidden = !gateway;
   get("chatPairGateway").disabled = Boolean(active || gatewayBusy);
-  get("chatShare").disabled = Boolean(active);
-  get("chatSkip").disabled = Boolean(active);
+  get("chatShare").disabled = !pending;
+  get("chatSkip").disabled = !pending;
 }
 
 function line(label, text) {
@@ -58,7 +59,7 @@ function reset() {
   stop();
   history = [];
   turnCount = 0;
-  pending = null;
+  settleApproval(false);
   preview.textContent = "";
   transcript.replaceChildren();
   prompt.value = "";
@@ -191,10 +192,10 @@ get("chatConnectGateway").addEventListener("click", async () => {
     if (!tools.length) throw new Error("Il gateway non ha esposto strumenti MCP.");
     reset();
     gateway = client;
-    gatewayEndpoint = client.endpoint;
+    previousJobs = new Set();
     tokenInput.value = "";
     get("chatOAuthSettings").open = false;
-    gatewayStatus.textContent = tools.length + " strumenti MCP disponibili. Verifica il dispositivo associato per i comandi browser.";
+    gatewayStatus.textContent = tools.length + " strumenti nel catalogo MCP. " + panelMcpTools(tools).length + " disponibili dalla chat con conferma.";
   } catch (error) {
     tokenInput.value = "";
     gatewayStatus.textContent = "Autorizzazione o catalogo non disponibili. Verifica il gateway, il token e il consenso OAuth.";
@@ -224,11 +225,37 @@ get("chatPairGateway").addEventListener("click", async () => {
 get("chatDisconnectGateway").addEventListener("click", () => {
   if (active || gatewayBusy) return;
   gateway = null;
-  gatewayEndpoint = "";
+  previousJobs = new Set();
   tokenInput.value = "";
   reset();
   gatewayStatus.textContent = "RpConnector non autorizzato.";
 });
+
+function settleApproval(approved) {
+  const operation = pending;
+  pending = null;
+  if (operation) operation.resolve(approved);
+  preview.textContent = "";
+  updateControls();
+}
+
+function approveCommand(call, signal) {
+  if (signal.aborted) return Promise.resolve(false);
+  return new Promise(resolve => {
+    const cancel = () => settleApproval(false);
+    pending = {resolve: value => {
+      signal.removeEventListener("abort", cancel);
+      resolve(value);
+    }};
+    preview.textContent = JSON.stringify(call, null, 2);
+    status.textContent = "Approva il comando e la condivisione della sua risposta con il provider.";
+    signal.addEventListener("abort", cancel, {once:true});
+    updateControls();
+  });
+}
+
+get("chatShare").addEventListener("click", () => settleApproval(true));
+get("chatSkip").addEventListener("click", () => settleApproval(false));
 
 async function ask(messages) {
   const turn = new AbortController();
@@ -248,7 +275,7 @@ async function ask(messages) {
         get("chatCatalogStatus").textContent = tools.length + " strumenti MCP dal gateway.";
       }
       await runMcpTurn({
-        config:using,mcp:connected,history,signal:turn.signal,
+        config:using,mcp:connected,history,signal:turn.signal,approve:approveCommand,previousJobs,
         requestModel:(payload,signal)=>requestProvider(using,payload,signal),
         onEvent:event=>{
           if(event.kind==="assistant") line("Assistente",event.text);
@@ -259,7 +286,7 @@ async function ask(messages) {
     } else {
       const plain = messages.filter(row=>row.role==="user" || row.role==="assistant" && !row.calls?.length)
         .map(row=>({role:row.role,content:row.content}));
-      const reply = await sendChat(using,plain.slice(-15),null,turn.signal,fetch,false,null);
+      const reply = await sendChat(using,plain.slice(-15),null,turn.signal,fetch,false);
       if (turn.signal.aborted) return;
       history = [...messages,{role:"assistant",content:reply.text}];
       line("Assistente",reply.text);
