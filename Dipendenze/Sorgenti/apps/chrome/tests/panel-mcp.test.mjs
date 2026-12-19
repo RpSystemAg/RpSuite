@@ -138,7 +138,7 @@ test("an approved command follows its original job without repeating the command
   const approvals=[];
   let requests=0;
   const history=[{role:"user",content:"Elenca le schede"}];
-  await runMcpTurn({config:{native:false,model:"test",key:"model-fixture-key"},mcp,history,
+  await runMcpTurn({config:{native:false,model:"local-fixture",key:""},mcp,history,
     signal:AbortSignal.timeout(6000),
     onEvent:event=>events.push(event),
     approve:async proposal=>{approvals.push(proposal);return true;},

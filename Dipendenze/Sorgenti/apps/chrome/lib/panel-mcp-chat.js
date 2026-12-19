@@ -1,11 +1,11 @@
 import { approvedArguments, panelMcpTools } from "./panel-mcp-policy.js";
 // Translate the exact gateway tool catalog to the selected provider wire format.
 // A neutral transcript retains tool identifiers and results across turns.
-const safeText = (value, key) => String(value ?? "").replaceAll(key, "[REDACTED]");
+const safeText = (value,key) => key ? String(value ?? "").replaceAll(key,"[REDACTED]") : String(value ?? "");
 const MAX_ROUNDS = 32;
 
 function toolContent(result, key) {
-  const clean = JSON.parse(JSON.stringify(result).replaceAll(key, "[REDACTED]"));
+  const clean = JSON.parse(safeText(JSON.stringify(result),key));
   const imageBlocks = Array.isArray(clean?.content)
     ? clean.content.filter(row=>row.type==="image" && /^image\/(png|jpeg|webp|gif)$/.test(row.mimeType || "") &&
         typeof row.data==="string" && /^[A-Za-z0-9+/=\r\n]+$/.test(row.data))
