@@ -11,12 +11,14 @@ const safeOps = new Map([
   ["legacy.content-seo.content-manage.get", [true, ["id"]]],
   ["legacy.content-seo.content-manage.create", [false, ["title", "content", "excerpt", "post_type", "status"]]],
   ["legacy.content-seo.content-manage.update", [false, ["id", "title", "content", "excerpt", "expected_modified_gmt"]]],
+  ["legacy.content-seo.content-manage.set-featured-media", [false, ["post_id", "media_id"]]],
+  ["legacy.content-seo.content-manage.remove-featured-media", [false, ["post_id"]]],
 ]);
 
 const isObject = value => Boolean(value && typeof value === "object" && !Array.isArray(value));
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const style = new Set(["display","visibility","opacity","z-index","pointer-events","position","color","font-size","width","height"]);
-const identifiers = new Set(["id","attachment_id","tab_id"]);
+const identifiers = new Set(["id","attachment_id","tab_id","post_id","media_id"]);
 
 function allowedValue(field,value) {
   if (identifiers.has(field)) return Number.isSafeInteger(value) && value > 0;
@@ -43,12 +45,13 @@ function allowedValue(field,value) {
 }
 
 export function panelMcpTools(tools) {
+  const commandFields = Array.from(safeOps, ([name, [, fields]]) => name + " (" + fields.join(", ") + ")").join(". ");
   return tools.filter(tool=>["prstudio_command","prstudio_health","prstudio_job"].includes(tool.originalName)).map(tool=>{
     if(tool.originalName!=="prstudio_command") return tool;
     return {...tool,description:"Invia un singolo comando esatto dal catalogo autorizzato del pannello. Ogni richiesta richiede l’approvazione dell’utente.",
       parameters:{type:"object",properties:{
         operation:{type:"string",enum:[...safeOps.keys()]},
-        args:{type:"object",description:"Argomenti nativi del comando selezionato. Usa device_id e tab_id restituiti dal gateway per i comandi browser."},
+        args:{type:"object",description:"Campi per operazione. Usa device_id e tab_id restituiti dal gateway. Gli ID WordPress sono interi positivi. " + commandFields},
       },required:["operation"],additionalProperties:false}};
   });
 }
@@ -68,6 +71,8 @@ export function approvedArguments(toolName, input, previousJobs) {
   if (fields.includes("url") && !args.url) return null;
   if (fields.includes("attachment_id") && !args.attachment_id) return null;
   if (fields.includes("id") && !args.id) return null;
+  if (fields.includes("post_id") && !args.post_id) return null;
+  if (fields.includes("media_id") && !args.media_id) return null;
   const payload = {operation:input.operation,read_only:readOnly,args:{...args}};
   if(input.operation==="legacy.content-seo.content-manage.create") {
     if (!args.title || !args.content) return null;

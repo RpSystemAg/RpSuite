@@ -90,6 +90,18 @@ test("MCP is discovered from the gateway and only an approved typed editorial op
   assert.match(history[2].text,/not_executed/);
 });
 
+test("featured media uses the native setter and detach command with explicit positive IDs", ()=>{
+  const prefix="legacy.content-seo.content-manage.";
+  const set={operation:prefix+"set-featured-media",args:{post_id:14,media_id:9}};
+  const detach={operation:prefix+"remove-featured-media",args:{post_id:14}};
+  const approve=input=>approvedArguments("prstudio_command",input,new Set());
+  assert.deepEqual(approve(set).args,set.args);
+  assert.equal(approve(detach).read_only,false);
+  assert.equal(approve({...set,args:{post_id:14}}),null);
+  assert.equal(approve({...detach,args:{post_id:-1}}),null);
+  assert.equal(approve({...detach,args:{post_id:14,delete_file:true}}),null);
+});
+
 test("rejects generic batches, arbitrary script, unauthorized job IDs, and unsafe editable content", ()=>{
   const jobs=new Set(["browser_fixture"]);
   for(const payload of [{operation:"browser_eval",args:{expression:"document.title"}},
