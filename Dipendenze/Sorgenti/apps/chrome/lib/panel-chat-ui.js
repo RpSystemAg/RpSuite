@@ -21,6 +21,7 @@ let loadingModels;
 let gateway = null;
 let gatewayBusy = false;
 let previousJobs = new Set();
+let wordpressObjective = "RpSuite Browser " + crypto.randomUUID();
 let turnCount = 0;
 
 function updateControls() {
@@ -197,6 +198,7 @@ get("chatConnectGateway").addEventListener("click", async () => {
     reset();
     gateway = client;
     previousJobs = new Set();
+    wordpressObjective = "RpSuite Browser " + crypto.randomUUID();
     tokenInput.value = "";
     get("chatOAuthSettings").open = false;
     gatewayStatus.textContent = tools.length + " strumenti nel catalogo MCP. " + panelMcpTools(tools).length + " disponibili dalla chat con conferma.";
@@ -279,7 +281,7 @@ async function ask(messages) {
         get("chatCatalogStatus").textContent = tools.length + " strumenti MCP dal gateway.";
       }
       await runMcpTurn({
-        config:using,mcp:connected,history,signal:turn.signal,approve:approveCommand,previousJobs,
+        config:using,mcp:connected,history,signal:turn.signal,approve:approveCommand,previousJobs,wordpressObjective,
         requestModel:(payload,signal)=>requestProvider(using,payload,signal),
         onEvent:event=>{
           if(event.kind==="assistant") line("Assistente",event.text);

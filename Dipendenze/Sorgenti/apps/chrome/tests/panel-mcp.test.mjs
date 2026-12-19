@@ -64,6 +64,7 @@ test("MCP is discovered from the gateway and only an approved typed editorial op
       assert.equal(wire.params.name,name);
       assert.equal(wire.params.arguments.operation,"legacy.content-seo.content-manage.create");
       assert.equal(wire.params.arguments.args.status,"draft");
+      assert.match(wire.params.arguments.objective,/^RpSuite Browser /);
       assert.match(wire.params.arguments.idempotency_key,/^panel-/);
       result={structuredContent:{job_id:"browser_fixture",sensitive:token}};
     }

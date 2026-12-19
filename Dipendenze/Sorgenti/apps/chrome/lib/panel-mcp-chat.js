@@ -104,7 +104,7 @@ export function parseMcpModelReply(config, data, tools) {
   return {role:"assistant",content:safeText(content,config.key), calls};
 }
 
-export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent=()=>{},approve=async()=>false,previousJobs=new Set()}) {
+export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent=()=>{},approve=async()=>false,previousJobs=new Set(),wordpressObjective="RpSuite Browser "+crypto.randomUUID()}) {
   for (let round=0; round<MAX_ROUNDS; round++) {
     signal?.throwIfAborted();
     const data = await requestModel(buildMcpRequest(config,mcp,history),signal);
@@ -117,6 +117,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
       signal?.throwIfAborted();
       const tool = panelMcpTools(mcp.tools()).find(row=>row.name===call.name);
       const args = approvedArguments(tool?.originalName, call.args, previousJobs);
+      if (args?.operation?.startsWith("legacy.") && !args.read_only) args.objective = wordpressObjective;
       if (!args || !await approve({name:tool.originalName,args},signal)) {
         history.push({role:"tool",id:call.id,text:JSON.stringify({isError:true,status:"not_executed",
           message:"Comando fuori dal perimetro del pannello o non approvato."}),images:[]});

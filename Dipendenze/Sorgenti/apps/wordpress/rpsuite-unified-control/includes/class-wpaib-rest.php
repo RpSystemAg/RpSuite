@@ -657,7 +657,17 @@ final class WPAIB_REST {
 		$id = absint( self::value( $args, 'id', self::value( $args, 'attachment_id', 0 ) ) );
 		if ( 'list' === $action ) { return WPAIB_Enterprise::list_media( array( 'page' => max( 1, (int) self::value( $args, 'page', 1 ) ), 'per_page' => max( 1, min( 100, (int) self::value( $args, 'per_page', 50 ) ) ), 'search' => (string) self::value( $args, 'search', '' ), 'mime_type' => (string) self::value( $args, 'mime_type', 'image' ) ) ); }
 		if ( 'get' === $action || 'verify' === $action ) { return WPAIB_Enterprise::get_media( array( 'id' => $id ) ); }
-		if ( in_array( $action, array( 'update', 'set_alt_text' ), true ) ) { return WPAIB_Enterprise::update_media( array( 'id' => $id, 'title' => self::value( $args, 'title', null ), 'alt' => self::value( $args, 'alt', self::value( $args, 'alt_text', null ) ), 'caption' => self::value( $args, 'caption', null ), 'description' => self::value( $args, 'description', null ), 'expected_modified_gmt' => self::value( $args, 'expected_modified_gmt', null ) ) ); }
+		if ( in_array( $action, array( 'update', 'set_alt_text' ), true ) ) {
+			$patch = array(
+				'id' => $id,
+				'title' => self::value( $args, 'title', null ),
+				'alt' => self::value( $args, 'alt', self::value( $args, 'alt_text', null ) ),
+				'caption' => self::value( $args, 'caption', null ),
+				'description' => self::value( $args, 'description', null ),
+				'expected_modified_gmt' => self::value( $args, 'expected_modified_gmt', null ),
+			);
+			return WPAIB_Enterprise::update_media( array_filter( $patch, static fn( $value ) => null !== $value ) );
+		}
 		if ( 'attach' === $action || 'detach' === $action ) { $r = wp_update_post( array( 'ID' => $id, 'post_parent' => 'attach' === $action ? absint( self::value( $args, 'post_id', 0 ) ) : 0 ), true ); return is_wp_error( $r ) ? $r : array( 'id' => $id, 'parent' => 'attach' === $action ? absint( self::value( $args, 'post_id', 0 ) ) : 0 ); }
 		if ( in_array( $action, array( 'trash', 'restore' ), true ) ) { $r = 'trash' === $action ? wp_trash_post( $id ) : wp_untrash_post( $id ); return $r ? array( 'id' => $id, 'status' => get_post_status( $id ) ) : new WP_Error( 'wpaib_media_state_failed', 'Modifica stato media non riuscita.', array( 'status' => 500 ) ); }
 		if ( 'delete' === $action ) { return wp_delete_attachment( $id, (bool) self::value( $args, 'force', true ) ) ? array( 'deleted' => true, 'id' => $id ) : new WP_Error( 'wpaib_media_delete_failed', 'Eliminazione media non riuscita.', array( 'status' => 500 ) ); }
