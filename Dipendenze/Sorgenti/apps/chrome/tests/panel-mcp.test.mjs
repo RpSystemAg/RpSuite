@@ -119,3 +119,61 @@ test("rejects generic batches, arbitrary script, unauthorized job IDs, and unsaf
   assert.equal(approvedArguments("prstudio_job",{job_id:"other"},jobs),null);
   assert.deepEqual(approvedArguments("prstudio_job",{job_id:"browser_fixture"},jobs),{job_id:"browser_fixture"});
 });
+
+test("an approved command follows its original job without repeating the command", async()=>{
+  const names=["prstudio_command","prstudio_job","prstudio_recover"];
+  const mcp={
+    tools:()=>names.map(name=>({name,originalName:name,parameters:{type:"object"}})),
+    async call(name,args) {
+      calls.push({name,args});
+      return calls.length===1 ? {structuredContent:{
+        job_id:"browser_original",status:"queued",terminal:false,poll_after_ms:1
+      }} : {structuredContent:{
+        job_id:"browser_original",status:"completed",terminal:true,result:{tabs:[{id:7}]}
+      }};
+    },
+  };
+  const events=[];
+  const calls=[];
+  const approvals=[];
+  let requests=0;
+  const history=[{role:"user",content:"Elenca le schede"}];
+  await runMcpTurn({config:{native:false,model:"test",key:"model-fixture-key"},mcp,history,
+    signal:AbortSignal.timeout(6000),
+    onEvent:event=>events.push(event),
+    approve:async proposal=>{approvals.push(proposal);return true;},
+    requestModel:async request=>{
+      if(requests++===0) return {choices:[{message:{tool_calls:[{id:"fixture",function:{
+        name:"prstudio_command",arguments:JSON.stringify({operation:"browser_tabs",args:{
+          device_id:"4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+        }})
+      }}]}}]};
+      const receipt=JSON.parse(request.messages.at(-1).content).structuredContent;
+      assert.deepEqual(receipt.result.tabs,[{id:7}]);
+      assert.equal(receipt.terminal,true);
+      return {choices:[{message:{content:"Una scheda"}}]};
+    },
+  });
+  assert.equal(approvals.length,1);
+  assert.equal(approvals[0].followJob,true);
+  assert.deepEqual(calls.map(call=>call.name),["prstudio_command","prstudio_job"]);
+  assert.deepEqual(calls[1].args,{job_id:"browser_original"});
+  assert.equal(events.find(event=>event.kind==="job").jobId,"browser_original");
+});
+
+test("browser navigation, evidence and pagination use the existing typed RpConnector operations", ()=>{
+  const device_id="4bf6ffa4-762a-4141-851a-7b6e392f2ca0";
+  const target={device_id,tab_id:20};
+  const command=(operation,args)=>approvedArguments("prstudio_command",{operation,args},new Set());
+  assert.deepEqual(command("browser_screenshot",target).args,{...target,format:"png",full_page:false});
+  assert.equal(command("browser_screenshot",{...target,full_page:true}),null);
+  assert.equal(command("browser_dom",{...target,selector:"#summary",max_chars:2000}).read_only,true);
+  assert.equal(command("browser_dom",{...target,max_chars:2000}),null);
+  assert.equal(command("browser_scroll",{...target,selector:"#panel",scroll_top:250}).args.mode,"container");
+  assert.equal(command("browser_wait",{...target,selector:"#finished",mode:"text"}),null);
+  const page={device_id,url:"https://example.test/sitemap.xml",offset:100,page_size:100};
+  assert.equal(command("browser_sitemap_crawl",page),null);
+  assert.equal(command("browser_sitemap_crawl",{...page,expected_fingerprint:"a".repeat(64)}).read_only,true);
+  assert.equal(command("browser_sitemap_crawl",{...page,url:"https://127.0.0.1/sitemap.xml"}),null);
+  assert.equal(command("legacy.content-seo.content-manage.list",{post_type:"post",page:5,per_page:20}).read_only,true);
+});

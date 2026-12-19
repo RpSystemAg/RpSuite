@@ -104,6 +104,48 @@ export function parseMcpModelReply(config, data, tools) {
   return {role:"assistant",content:safeText(content,config.key), calls};
 }
 
+function pause(ms, signal) {
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted();
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", cancel);
+      resolve();
+    }, ms);
+    function cancel() {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }
+    signal.addEventListener("abort", cancel, {once:true});
+  });
+}
+
+async function followOriginalJob(mcp, tool, first, signal) {
+  const jobId = first?.structuredContent?.job_id;
+  if (!tool || typeof jobId!=="string" || !/^[\w-]{1,128}$/.test(jobId)) return first;
+  const budget = AbortSignal.timeout(45_000);
+  const pollSignal = signal ? AbortSignal.any([signal,budget]) : budget;
+  let latest = first;
+  try {
+    while (!latest.isError && latest.structuredContent?.terminal===false) {
+      const current = latest.structuredContent;
+      const next = current.next_action;
+      const delay = current.poll_after_ms;
+      if (!Number.isFinite(delay) || delay<0 ||
+          next && (next.tool!=="prstudio_job" || next.arguments?.job_id!==jobId)) break;
+      await pause(Math.max(delay,500),pollSignal);
+      const refreshed = await mcp.call(tool.name,{job_id:jobId},pollSignal);
+      if (refreshed?.structuredContent?.job_id!==jobId ||
+          typeof refreshed.structuredContent.terminal!=="boolean") break;
+      latest = refreshed;
+    }
+  } catch {
+    // An unavailable status request cannot replace the last correlated receipt.
+    // The following turn can inspect the same job; the write is never resubmitted.
+    signal?.throwIfAborted();
+  }
+  return latest;
+}
+
 export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent=()=>{},approve=async()=>false,previousJobs=new Set(),wordpressObjective="RpSuite Browser "+crypto.randomUUID()}) {
   for (let round=0; round<MAX_ROUNDS; round++) {
     signal?.throwIfAborted();
@@ -113,33 +155,40 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
     history.push(response);
     if(response.content) onEvent({kind:"assistant",text:response.content});
     if(!response.calls.length) return;
-    for(const call of response.calls) {
-      signal?.throwIfAborted();
-      const tool = panelMcpTools(mcp.tools()).find(row=>row.name===call.name);
-      const args = approvedArguments(tool?.originalName, call.args, previousJobs);
-      if (args?.operation?.startsWith("legacy.") && !args.read_only) args.objective = wordpressObjective;
-      if (!args || !await approve({name:tool.originalName,args},signal)) {
-        history.push({role:"tool",id:call.id,text:JSON.stringify({isError:true,status:"not_executed",
-          message:"Comando fuori dal perimetro del pannello o non approvato."}),images:[]});
-        continue;
-      }
-      signal?.throwIfAborted();
-      onEvent({kind:"call",name:call.name,args});
-      // One submission per model call. No automatic replay on transport failure.
+    for(const [index,call] of response.calls.entries()) {
       try {
-        const result=await mcp.call(call.name,args,signal);
-        const jobId = result?.structuredContent?.job_id;
-        const workId = result?.structuredContent?.work_id;
+        signal?.throwIfAborted();
+        const tools = panelMcpTools(mcp.tools());
+        const tool = tools.find(row=>row.name===call.name);
+        const args = approvedArguments(tool?.originalName, call.args, previousJobs);
+        if (args?.operation?.startsWith("legacy.") && !args.read_only) args.objective = wordpressObjective;
+        const jobTool = tool?.originalName==="prstudio_command" && tools.find(row=>row.originalName==="prstudio_job");
+        if (!args || !await approve({name:tool.originalName,args,followJob:Boolean(jobTool)},signal)) {
+          history.push({role:"tool",id:call.id,text:JSON.stringify({isError:true,status:"not_executed",
+            message:"Comando fuori dal perimetro del pannello o non approvato."}),images:[]});
+          continue;
+        }
+        signal?.throwIfAborted();
+        const operation = args.operation || call.name;
+        onEvent({kind:"call",name:operation,args});
+        // Only the original command can execute. A continuation reads its job ID.
+        const first = await mcp.call(call.name,args,signal);
+        const jobId = first?.structuredContent?.job_id;
         if(typeof jobId==="string" && /^[\w-]{1,128}$/.test(jobId)) previousJobs.add(jobId);
+        if(jobTool && previousJobs.has(jobId) && first.structuredContent.terminal===false) {
+          onEvent({kind:"job",name:operation,jobId});
+        }
+        const result = await followOriginalJob(mcp,jobTool,first,signal);
+        const workId = result?.structuredContent?.work_id ?? result?.structuredContent?.result?.work_id;
         if(typeof workId==="string" && /^work_[\w-]{1,122}$/.test(workId)) previousJobs.add(workId);
         const projected=toolContent(result,config.key);
         history.push({role:"tool",id:call.id,...projected});
-        onEvent({kind:"result",name:call.name,isError:Boolean(result?.isError),
+        onEvent({kind:"result",name:operation,isError:Boolean(result?.isError),terminal:result?.structuredContent?.terminal,
           jobId:previousJobs.has(jobId) ? jobId : "",workId:previousJobs.has(workId) ? workId : ""});
       } catch(error) {
         // The outcome may be unknown. Retain the original call and stop this
         // turn so that reconciling its effect is an explicit next action.
-        for (const remaining of response.calls.filter(c=>!history.some(row=>row.role==="tool"&&row.id===c.id))) {
+        for (const remaining of response.calls.slice(index)) {
           history.push({role:"tool",id:remaining.id,text:JSON.stringify({
             isError:true,status:"unverified",message:"Trasporto interrotto. Verificare il job o l'effetto prima di ripetere.",
           }),images:[]});
