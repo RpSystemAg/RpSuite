@@ -487,6 +487,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       case "unpair":
         sendResponse(await forgetPairing());
         break;
+      case "chat_browser_job_ready": {
+        if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL("sidepanel.html")) {
+          sendResponse({ok:false, skipped:"panel_required"});
+          break;
+        }
+        const config = await getConfig();
+        const issuer = pairedIssuer(config);
+        if (!issuer || !config?.deviceKey || pairedHostType(config)!=="rpconnector" || config.authExpired ||
+            config.deviceId!==message.deviceId || !/^browser_[a-f0-9-]{36}$/.test(message.jobId ?? "")) {
+          sendResponse({ok:false, skipped:"no_matching_paired_device"});
+          break;
+        }
+        sendResponse(await startRuntime("chat_approved_job", {connectorIssuer:issuer}));
+        break;
+      }
       case "start":
         sendResponse(await startRuntime("manual_start"));
         break;

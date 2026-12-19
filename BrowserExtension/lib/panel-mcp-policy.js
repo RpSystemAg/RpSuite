@@ -19,7 +19,7 @@ const safeOps = new Map([
   ["media.image.read", [true, ["attachment_id", "variant"]]],
   ["legacy.media-stories.media-manage.list", [true, ["page", "per_page", "search"]]],
   ["legacy.media-stories.media-manage.get", [true, ["id"]]],
-  ["legacy.content-seo.content-manage.list", [true, ["page", "per_page", "search", "post_type"]]],
+  ["legacy.content-seo.content-manage.list", [true, ["page", "per_page", "search", "post_type", "status"]]],
   ["legacy.media-stories.media-manage.update", [false, ["id", "title", "alt", "caption", "description", "expected_modified_gmt"]]],
   ["legacy.content-seo.content-manage.get", [true, ["id"]]],
   ["legacy.content-seo.content-manage.create", [false, ["title", "content", "excerpt", "post_type", "status"]]],
@@ -66,10 +66,10 @@ function allowedValue(field,value) {
   if (field==="selector") return typeof value==="string" && /^[#.]?[a-zA-Z][\w-]{0,100}$/.test(value);
   if (field==="properties") return Array.isArray(value) && value.length>0 && value.length<=12 &&
     value.every(name=>style.has(name));
-  if (field==="status") return value==="draft";
+  if (field==="status") return ["draft","publish","pending","private","future","any"].includes(value);
   if (field==="post_type") return value==="post" || value==="page";
   if (field==="variant") return value==="original" || value==="preview";
-  if (field==="expected_modified_gmt") return typeof value==="string" && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}Z?$/.test(value);
+  if (field==="expected_modified_gmt") return typeof value==="string" && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})?$/.test(value);
   // Editorial updates accept text. Active markup, shortcodes and generated
   // scripts do not pass through this provider-controlled surface.
   return typeof value==="string" && value.length<=30000 && !/[<>\[\]\u0000]/.test(value);
@@ -122,10 +122,12 @@ export function approvedArguments(toolName, input, previousJobs) {
   if (input.operation==="browser_screenshot") Object.assign(payload.args,{format:"png",full_page:false});
   if (input.operation==="browser_core_web_vitals") payload.args.view="runtime";
   if(input.operation==="legacy.content-seo.content-manage.create") {
-    if (!args.title || !args.content) return null;
+    if (!args.title || !args.content || args.status!==undefined && args.status!=="draft") return null;
     payload.args.status="draft";
     payload.args.post_type=args.post_type || "post";
   }
+  if(input.operation==="legacy.media-stories.media-manage.update" &&
+      !["title","alt","caption","description"].some(field=>Object.hasOwn(args,field))) return null;
   if(!readOnly) payload.idempotency_key="panel-"+crypto.randomUUID();
   return payload;
 }

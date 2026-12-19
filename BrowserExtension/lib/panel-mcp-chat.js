@@ -176,7 +176,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         const jobId = first?.structuredContent?.job_id;
         if(typeof jobId==="string" && /^[\w-]{1,128}$/.test(jobId)) previousJobs.add(jobId);
         if(jobTool && previousJobs.has(jobId) && first.structuredContent.terminal===false) {
-          onEvent({kind:"job",name:operation,jobId});
+          onEvent({kind:"job",name:operation,jobId,deviceId:first.structuredContent.device_id});
         }
         const result = await followOriginalJob(mcp,jobTool,first,signal);
         const workId = result?.structuredContent?.work_id ?? result?.structuredContent?.result?.work_id;

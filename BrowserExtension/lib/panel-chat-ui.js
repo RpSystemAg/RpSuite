@@ -314,8 +314,14 @@ async function ask(messages) {
         onEvent:event=>{
           if(event.kind==="assistant") line("assistant",using.model,event.text);
           else if(event.kind==="call") status.textContent = "Esecuzione " + event.name + "…";
-          else if(event.kind==="job") line("tool","RpConnector",event.name + " · attendo il job " + event.jobId);
-          else line("tool","RpConnector",event.name + (event.isError ? " · errore ricevuto" : " · risposta ricevuta") +
+          else if(event.kind==="job") {
+            line("tool","RpConnector",event.name + " · attendo il job " + event.jobId);
+            if (event.deviceId && event.jobId.startsWith("browser_")) {
+              chrome.runtime.sendMessage({type:"chat_browser_job_ready",deviceId:event.deviceId,jobId:event.jobId}).catch(()=>{});
+            }
+          }
+          else line("tool","RpConnector",event.name + (event.isError ? " · errore ricevuto" :
+            event.terminal===false ? " · job in corso" : " · risposta ricevuta") +
             (event.jobId ? " · job " + event.jobId : "") + (event.workId ? " · lavoro " + event.workId : ""));
         },
       });
