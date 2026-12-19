@@ -47,6 +47,7 @@ COMMON_INPUTS = (
 DEFERRED = {
     "test-crawl-lease-wordpress.php": "isolated WordPress wp-load.php",
     "test-image-mcp-wordpress.php": "isolated WordPress and image fixture",
+    "test-panel-editorial-wordpress.php": "isolated WordPress wp-load.php",
     "test-postgres-budget.php": "isolated PostgreSQL service and PDO driver",
     "test-redirect-work-wordpress.php": "isolated WordPress wp-load.php",
     "test-rest-response-wordpress.php": "isolated WordPress wp-load.php",

@@ -111,6 +111,11 @@ test("rejects generic batches, arbitrary script, unauthorized job IDs, and unsaf
     {operation:"legacy.content-seo.content-manage.create",args:{title:"Bozza",content:"Testo",status:"publish"}},
     {operation:"browser_open",args:{device_id:"4bf6ffa4-762a-4141-851a-7b6e392f2ca0",url:"https://127.0.0.1/"}}
   ]) assert.equal(approvedArguments("prstudio_command",payload,jobs),null);
+  jobs.add("work_fixture");
+  assert.deepEqual(approvedArguments("prstudio_recover",{operation:"work_status",work_id:"work_fixture"},jobs),
+    {operation:"work_status",work_id:"work_fixture",read_only:true});
+  assert.equal(approvedArguments("prstudio_recover",{operation:"work_status",work_id:"work_other"},jobs),null);
+  assert.equal(approvedArguments("prstudio_recover",{operation:"work_finalize",work_id:"work_fixture"},jobs),null);
   assert.equal(approvedArguments("prstudio_job",{job_id:"other"},jobs),null);
   assert.deepEqual(approvedArguments("prstudio_job",{job_id:"browser_fixture"},jobs),{job_id:"browser_fixture"});
 });
