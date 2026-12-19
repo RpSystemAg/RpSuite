@@ -11,7 +11,7 @@ const openAiToolReply = (args = "{}", name = PAGE_HEALTH_TOOL.name, id = "tool_1
 
 test("preset origins fixed and custom HTTPS endpoint validated", () => {
   for (const [provider, entry] of Object.entries(CHAT_PROVIDERS)) {
-    if (provider === "compatible") continue;
+    if (!entry.endpoint) continue;
     assert.equal(providerConfig({ provider, model: "test", key, endpoint: "https://example.net" }).endpoint, entry.endpoint);
   }
   for (const endpoint of ["http://example.net/v1/chat/completions", "https://127.0.0.1/v1/chat/completions",
@@ -158,4 +158,26 @@ test("Cohere uses its native chat catalog, filters deprecated models and rejects
   });
   assert.deepEqual(models.map(row => row.id), ["command", "command-next"]);
   await assert.rejects(listModels(config, null, async () => json({ models: [], next_page_token: "same" })), /cursore/);
+});
+
+test("account-bound presets build endpoints on the provider authority and reject crafted account fields", async () => {
+  const cases = [
+    ["bedrock","us-east-1","https://bedrock-mantle.us-east-1.api.aws/v1/chat/completions"],
+    ["azure","my-foundry","https://my-foundry.openai.azure.com/openai/v1/chat/completions"],
+    ["cloudflare","11".repeat(16),"https://api.cloudflare.com/client/v4/accounts/"+"11".repeat(16)+"/ai/v1/chat/completions"],
+    ["alibaba","ws-abc:ap-southeast-1","https://ws-abc.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions"],
+  ];
+  for (const [provider, endpoint, expected] of cases) {
+    const config = providerConfig({ provider, endpoint, model:"fixture-model", key });
+    assert.equal(config.endpoint,expected);
+    assert.throws(()=>providerConfig({provider,endpoint:"https://other.invalid",model:"fixture-model",key}));
+    await sendChat(config,history,null,null,async (url,options)=>{
+      assert.equal(url,expected);
+      if (provider==="azure") {
+        assert.equal(options.headers["api-key"],key);
+        assert.equal(options.headers.Authorization,undefined);
+      } else assert.equal(options.headers.Authorization,"Bearer "+key);
+      return json({choices:[{message:{content:"ok"}}]});
+    });
+  }
 });
