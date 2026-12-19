@@ -1,4 +1,7 @@
-import { CHAT_PROVIDERS, listModels, providerConfig, sendChat } from "./panel-chat-api.js";
+import { CHAT_PROVIDERS, listModels, providerConfig, requestProvider, sendChat } from "./panel-chat-api.js";
+import { authorizeGateway, PanelMCP } from "./panel-mcp.js";
+import { panelMcpTools } from "./panel-mcp-policy.js";
+import { runMcpTurn } from "./panel-mcp-chat.js";
 
 const get = id => document.getElementById(id);
 const provider = get("chatProvider");
@@ -15,14 +18,24 @@ let config;
 let active;
 let pending;
 let loadingModels;
+let gateway = null;
+let gatewayBusy = false;
+let previousJobs = new Set();
+let turnCount = 0;
 
 function updateControls() {
-  get("chatSend").disabled = !config || Boolean(active || pending);
+  get("chatSend").disabled = !config || Boolean(active || pending || gatewayBusy);
   get("chatStop").hidden = !active;
   approval.hidden = !pending;
   get("chatTools").disabled = Boolean(active || pending);
-  get("chatShare").disabled = Boolean(active);
-  get("chatSkip").disabled = Boolean(active);
+  get("chatUseCatalog").disabled = Boolean(active);
+  get("chatConnectGateway").disabled = Boolean(active || gatewayBusy);
+  get("chatDisconnectGateway").hidden = !gateway;
+  get("chatDisconnectGateway").disabled = Boolean(active || gatewayBusy);
+  get("chatPairGateway").hidden = !gateway;
+  get("chatPairGateway").disabled = Boolean(active || gatewayBusy);
+  get("chatShare").disabled = !pending;
+  get("chatSkip").disabled = !pending;
 }
 
 function line(label, text) {
@@ -45,7 +58,8 @@ function stop() {
 function reset() {
   stop();
   history = [];
-  pending = null;
+  turnCount = 0;
+  settleApproval(false);
   preview.textContent = "";
   transcript.replaceChildren();
   prompt.value = "";
@@ -79,6 +93,9 @@ function resetModels() {
 
 provider.addEventListener("change", () => {
   get("chatEndpointLabel").hidden = provider.value !== "compatible";
+  get("chatLoadModels").hidden = Boolean(CHAT_PROVIDERS[provider.value].manualModels);
+  get("chatSettingsStatus").textContent = CHAT_PROVIDERS[provider.value].manualModels
+    ? "Questo endpoint richiede l’ID del modello. Copialo dal catalogo del provider." : "";
   model.value = "";
   key.value = "";
   resetModels();
@@ -147,36 +164,139 @@ get("chatClear").addEventListener("click", () => {
 });
 get("chatStop").addEventListener("click", stop);
 
-async function ask(messages, approved = null) {
+const gatewayStatus = get("chatGatewayStatus");
+const endpointInput = get("chatGatewayEndpoint");
+const tokenInput = get("chatGatewayToken");
+chrome.runtime.sendMessage({type:"status"}).then(remote=>{
+  if (!endpointInput.value && remote?.siteUrl) endpointInput.value = remote.siteUrl;
+}).catch(()=>{});
+
+get("chatConnectGateway").addEventListener("click", async () => {
+  if (gatewayBusy || active) return;
+  if (!endpointInput.value.trim()) {
+    get("chatOAuthSettings").open = true;
+    endpointInput.focus();
+    gatewayStatus.textContent = "Indica l’endpoint MCP del gateway.";
+    return;
+  }
+  gatewayBusy = true;
+  updateControls();
+  gatewayStatus.textContent = "Autorizzazione e lettura del catalogo MCP…";
+  try {
+    const manual = tokenInput.value.trim();
+    const authorization = manual ?
+      {endpoint:endpointInput.value.trim(), token:manual} :
+      await authorizeGateway(endpointInput.value.trim(), chrome.identity);
+    const client = new PanelMCP(authorization.endpoint, authorization.token);
+    const tools = await client.discover(AbortSignal.timeout(30000));
+    if (!tools.length) throw new Error("Il gateway non ha esposto strumenti MCP.");
+    reset();
+    gateway = client;
+    previousJobs = new Set();
+    tokenInput.value = "";
+    get("chatOAuthSettings").open = false;
+    gatewayStatus.textContent = tools.length + " strumenti nel catalogo MCP. " + panelMcpTools(tools).length + " disponibili dalla chat con conferma.";
+  } catch (error) {
+    tokenInput.value = "";
+    gatewayStatus.textContent = "Autorizzazione o catalogo non disponibili. Verifica il gateway, il token e il consenso OAuth.";
+  } finally {
+    gatewayBusy = false;
+    updateControls();
+  }
+});
+get("chatPairGateway").addEventListener("click", async () => {
+  if (!gateway || gatewayBusy || active) return;
+  if (!confirm("Associare il browser a questo client OAuth? L’associazione corrente verrà sostituita. I job del client precedente restano separati.")) return;
+  gatewayBusy = true;
+  updateControls();
+  gatewayStatus.textContent = "Associazione del browser al client OAuth…";
+  try {
+    const pair = await gateway.pair(AbortSignal.timeout(15000));
+    const result = await chrome.runtime.sendMessage({type:"pair",siteUrl:pair.endpoint,code:pair.code,name:"RpSuite Browser"});
+    if (!result?.ok) throw new Error("pairing_failed");
+    gatewayStatus.textContent = "Browser associato alla sessione OAuth.";
+  } catch {
+    gatewayStatus.textContent = "Associazione non riuscita. Verifica Controllo e lo stato del job corrente.";
+  } finally {
+    gatewayBusy = false;
+    updateControls();
+  }
+});
+get("chatDisconnectGateway").addEventListener("click", () => {
+  if (active || gatewayBusy) return;
+  gateway = null;
+  previousJobs = new Set();
+  tokenInput.value = "";
+  reset();
+  gatewayStatus.textContent = "RpConnector non autorizzato.";
+});
+
+function settleApproval(approved) {
+  const operation = pending;
+  pending = null;
+  if (operation) operation.resolve(approved);
+  preview.textContent = "";
+  updateControls();
+}
+
+function approveCommand(call, signal) {
+  if (signal.aborted) return Promise.resolve(false);
+  return new Promise(resolve => {
+    const cancel = () => settleApproval(false);
+    pending = {resolve: value => {
+      signal.removeEventListener("abort", cancel);
+      resolve(value);
+    }};
+    preview.textContent = JSON.stringify(call, null, 2);
+    status.textContent = "Approva il comando e la condivisione della sua risposta con il provider.";
+    signal.addEventListener("abort", cancel, {once:true});
+    updateControls();
+  });
+}
+
+get("chatShare").addEventListener("click", () => settleApproval(true));
+get("chatSkip").addEventListener("click", () => settleApproval(false));
+
+async function ask(messages) {
   const turn = new AbortController();
   const using = config;
+  const connected = gateway;
   active = turn;
-  const deadline = setTimeout(() => turn.abort(), 50_000);
+  const deadline = setTimeout(() => turn.abort(), connected ? 180_000 : 50_000);
   updateControls();
   status.textContent = "In attesa del modello…";
   try {
-    const reply = await sendChat(using, messages, approved, turn.signal, fetch, get("chatTools").checked);
-    if (turn.signal.aborted) return;
-    if (reply.tool) {
-      // The worker is called only to build the local preview. The provider
-      // receives the preview solely from the explicit Share handler below.
-      const audit = await chrome.runtime.sendMessage({ type: "panel_chat_page_health" }).catch(() => null);
-      if (turn.signal.aborted) return;
-      if (!audit?.ok) {
-        history = messages;
-        status.textContent = "Diagnosi non disponibile sulla scheda attiva. Apri una scheda web personale e riprova.";
-        return;
+    if (connected && get("chatTools").checked) {
+      // The exact same public MCP tools as the gateway client. No local
+      // execution shortcuts or duplicate operation catalog.
+      history = messages;
+      if (get("chatUseCatalog").checked) {
+        const tools = await connected.discover(turn.signal);
+        get("chatCatalogStatus").textContent = tools.length + " strumenti MCP dal gateway.";
       }
-      pending = { id: reply.tool.id, result: audit.result };
-      preview.textContent = JSON.stringify(audit.result, null, 2);
+      await runMcpTurn({
+        config:using,mcp:connected,history,signal:turn.signal,approve:approveCommand,previousJobs,
+        requestModel:(payload,signal)=>requestProvider(using,payload,signal),
+        onEvent:event=>{
+          if(event.kind==="assistant") line("Assistente",event.text);
+          else if(event.kind==="call") status.textContent = "Esecuzione " + event.name + "…";
+          else line("RpConnector",event.name + (event.isError ? " · errore ricevuto" : " · risposta ricevuta"));
+        },
+      });
+    } else {
+      const plain = messages.filter(row=>row.role==="user" || row.role==="assistant" && !row.calls?.length)
+        .map(row=>({role:row.role,content:row.content}));
+      const reply = await sendChat(using,plain.slice(-15),null,turn.signal,fetch,false);
+      if (turn.signal.aborted) return;
+      history = [...messages,{role:"assistant",content:reply.text}];
+      line("Assistente",reply.text);
     }
-    history = [...messages, ...(reply.text ? [{ role: "assistant", content: reply.text }] : [])];
-    line("Assistente", reply.text);
-    status.textContent = pending ? "Il modello ha richiesto la diagnosi pagina." : "Risposta completata.";
+    status.textContent = "Risposta completata.";
   } catch (error) {
-    if (using === config) status.textContent = turn.signal.aborted ? "Richiesta interrotta o scaduta." :
-      (/^Il provider ha restituito HTTP \d{3}\.$/.test(error?.message) ? error.message :
-      "Risposta non disponibile. Controlla chiave, modello e supporto agli strumenti del provider.");
+    if (using === config) status.textContent = turn.signal.aborted ?
+      "Richiesta interrotta o scaduta. Verifica gli identificativi dei job originali prima di ripetere." :
+      (connected ? "Esecuzione interrotta. Verifica gli strumenti, le autorizzazioni e l’eventuale job originale." :
+      "Risposta non disponibile. Controlla chiave e modello.");
   } finally {
     clearTimeout(deadline);
     if (active === turn) active = null;
@@ -188,26 +308,17 @@ get("chatComposer").addEventListener("submit", event => {
   event.preventDefault();
   const text = prompt.value.trim();
   if (!config || !text || active || pending) return;
-  if (text.includes(config.key)) {
-    status.textContent = "Rimuovi la chiave API dal messaggio.";
+  if (text.includes(config.key) || tokenInput.value && text.includes(tokenInput.value)) {
+    status.textContent = "Rimuovi le credenziali dal messaggio.";
+    return;
+  }
+  if (++turnCount > 40) {
+    status.textContent = "Conversazione estesa. Salva gli identificativi necessari e avvia una nuova chat.";
     return;
   }
   prompt.value = "";
   line("Tu", text);
-  void ask([...history.slice(-15), { role: "user", content: text }]);
-});
-get("chatShare").addEventListener("click", () => {
-  if (!config || !pending || active) return;
-  const approved = pending;
-  pending = null;
-  preview.textContent = "";
-  void ask(history.at(-1)?.role === "assistant" ? history.slice(0, -1) : history, approved);
-});
-get("chatSkip").addEventListener("click", () => {
-  pending = null;
-  preview.textContent = "";
-  status.textContent = "Metriche non condivise.";
-  updateControls();
+  void ask([...history,{role:"user",content:text}]);
 });
 window.addEventListener("pagehide", () => { stop(); loadingModels?.abort(); });
 updateControls();
