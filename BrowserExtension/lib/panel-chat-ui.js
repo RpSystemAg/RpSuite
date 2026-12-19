@@ -10,6 +10,8 @@ const endpoint = get("chatEndpoint");
 const key = get("chatKey");
 const prompt = get("chatPrompt");
 const transcript = get("chatTranscript");
+const timeline = get("chatTimeline");
+const composer = get("chatComposer");
 const status = get("chatStatus");
 const approval = get("chatApproval");
 const preview = get("chatPreview");
@@ -23,9 +25,16 @@ let gatewayBusy = false;
 let previousJobs = new Set();
 let wordpressObjective = "RpSuite Browser " + crypto.randomUUID();
 let turnCount = 0;
+let returnToChat = false;
 
 function updateControls() {
-  get("chatSend").disabled = !config || Boolean(active || pending || gatewayBusy);
+  get("chatSend").disabled = !config || !prompt.value.trim() || Boolean(active || pending || gatewayBusy);
+  get("chatSend").hidden = Boolean(active);
+  get("chatClear").disabled = Boolean(active || pending) || transcript.childElementCount===0;
+  get("chatEmpty").hidden = transcript.childElementCount > 0;
+  get("chatGatewayBadge").textContent = gateway ? "RpConnector attivo" : "Gateway scollegato";
+  get("chatGatewayBadge").classList.toggle("neutral", !gateway);
+  composer.setAttribute("aria-busy", String(Boolean(active)));
   get("chatStop").hidden = !active;
   approval.hidden = !pending;
   get("chatTools").disabled = Boolean(active || pending);
@@ -39,17 +48,22 @@ function updateControls() {
   get("chatSkip").disabled = !pending;
 }
 
-function line(label, text) {
+function scrollConversation() {
+  timeline.scrollTop = timeline.scrollHeight;
+}
+
+function line(role, label, text) {
   if (!text) return;
   const row = document.createElement("article");
+  row.dataset.role = role;
   const heading = document.createElement("strong");
   heading.textContent = label;
   const content = document.createElement("p");
   content.textContent = text;
   row.append(heading, content);
   transcript.append(row);
-  if (transcript.childElementCount > 40) transcript.firstElementChild.remove();
-  transcript.scrollTop = transcript.scrollHeight;
+  get("chatEmpty").hidden = true;
+  scrollConversation();
 }
 
 function stop() {
@@ -83,8 +97,13 @@ function activateConfig(next) {
   key.value = "";
   get("chatConnection").textContent = CHAT_PROVIDERS[next.provider].label + " · " + next.model;
   get("chatSettingsStatus").textContent = "Configurazione attiva per questo pannello.";
-  status.textContent = "Pronta.";
+  status.textContent = "";
   updateControls();
+  if (returnToChat) {
+    returnToChat = false;
+    document.querySelector('.tabButton[data-tab="chat"]').click();
+    prompt.focus();
+  }
 }
 
 function resetModels() {
@@ -163,9 +182,17 @@ get("chatForget").addEventListener("click", () => {
   get("chatSettingsStatus").textContent = "Chiave rimossa dalla sessione.";
   status.textContent = "";
 });
+get("chatConfigure").addEventListener("click", () => {
+  if (active) return;
+  returnToChat = true;
+  document.querySelector('.tabButton[data-tab="automation"]').click();
+  get("chatProviderSettings").open = true;
+  provider.focus();
+});
 get("chatClear").addEventListener("click", () => {
   reset();
-  status.textContent = "Conversazione svuotata.";
+  status.textContent = "";
+  prompt.focus();
 });
 get("chatStop").addEventListener("click", stop);
 
@@ -195,7 +222,7 @@ get("chatConnectGateway").addEventListener("click", async () => {
     const client = new PanelMCP(authorization.endpoint, authorization.token);
     const tools = await client.discover(AbortSignal.timeout(30000));
     if (!tools.length) throw new Error("Il gateway non ha esposto strumenti MCP.");
-    reset();
+    if (gateway) reset();
     gateway = client;
     previousJobs = new Set();
     wordpressObjective = "RpSuite Browser " + crypto.randomUUID();
@@ -254,9 +281,10 @@ function approveCommand(call, signal) {
       resolve(value);
     }};
     preview.textContent = JSON.stringify(call, null, 2);
-    status.textContent = "Approva il comando e la condivisione della sua risposta con il provider.";
+    status.textContent = "Il modello attende la tua conferma.";
     signal.addEventListener("abort", cancel, {once:true});
     updateControls();
+    scrollConversation();
   });
 }
 
@@ -267,6 +295,7 @@ async function ask(messages) {
   const turn = new AbortController();
   const using = config;
   const connected = gateway;
+  history = messages;
   active = turn;
   const deadline = setTimeout(() => turn.abort(), connected ? 180_000 : 50_000);
   updateControls();
@@ -275,7 +304,6 @@ async function ask(messages) {
     if (connected && get("chatTools").checked) {
       // The exact same public MCP tools as the gateway client. No local
       // execution shortcuts or duplicate operation catalog.
-      history = messages;
       if (get("chatUseCatalog").checked) {
         const tools = await connected.discover(turn.signal);
         get("chatCatalogStatus").textContent = tools.length + " strumenti MCP dal gateway.";
@@ -284,9 +312,9 @@ async function ask(messages) {
         config:using,mcp:connected,history,signal:turn.signal,approve:approveCommand,previousJobs,wordpressObjective,
         requestModel:(payload,signal)=>requestProvider(using,payload,signal),
         onEvent:event=>{
-          if(event.kind==="assistant") line("Assistente",event.text);
+          if(event.kind==="assistant") line("assistant",using.model,event.text);
           else if(event.kind==="call") status.textContent = "Esecuzione " + event.name + "…";
-          else line("RpConnector",event.name + (event.isError ? " · errore ricevuto" : " · risposta ricevuta") +
+          else line("tool","RpConnector",event.name + (event.isError ? " · errore ricevuto" : " · risposta ricevuta") +
             (event.jobId ? " · job " + event.jobId : "") + (event.workId ? " · lavoro " + event.workId : ""));
         },
       });
@@ -296,9 +324,9 @@ async function ask(messages) {
       const reply = await sendChat(using,plain.slice(-15),null,turn.signal,fetch,false);
       if (turn.signal.aborted) return;
       history = [...messages,{role:"assistant",content:reply.text}];
-      line("Assistente",reply.text);
+      line("assistant",using.model,reply.text);
     }
-    status.textContent = "Risposta completata.";
+    status.textContent = "";
   } catch (error) {
     if (using === config) status.textContent = turn.signal.aborted ?
       "Richiesta interrotta o scaduta. Verifica gli identificativi dei job originali prima di ripetere." :
@@ -311,7 +339,13 @@ async function ask(messages) {
   }
 }
 
-get("chatComposer").addEventListener("submit", event => {
+prompt.addEventListener("input", updateControls);
+prompt.addEventListener("keydown", event => {
+  if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+  event.preventDefault();
+  if (!get("chatSend").disabled) composer.requestSubmit();
+});
+composer.addEventListener("submit", event => {
   event.preventDefault();
   const text = prompt.value.trim();
   if (!config || !text || active || pending) return;
@@ -324,7 +358,8 @@ get("chatComposer").addEventListener("submit", event => {
     return;
   }
   prompt.value = "";
-  line("Tu", text);
+  line("user","Tu",text);
+  prompt.focus();
   void ask([...history,{role:"user",content:text}]);
 });
 window.addEventListener("pagehide", () => { stop(); loadingModels?.abort(); });
