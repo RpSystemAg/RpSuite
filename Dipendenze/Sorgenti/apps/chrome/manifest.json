@@ -44,6 +44,7 @@
   "name": "RpSuite Browser Bridge",
   "permissions": [
     "storage",
+    "identity",
     "alarms",
     "tabs",
     "scripting",

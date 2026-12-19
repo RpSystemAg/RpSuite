@@ -8,6 +8,13 @@
 <div id="tab-chat" class="tabPane active">
 <section aria-labelledby="chatTitle" class="chatCard">
   <div class="sectionTitle"><h2 id="chatTitle">Chat</h2><button id="chatClear" type="button" class="secondary">Svuota</button></div>
+  <p id="chatGatewayStatus" role="status" class="hint">RpConnector non autorizzato.</p>
+  <div class="buttons"><button id="chatConnectGateway" type="button" class="secondary">Autorizza RpConnector</button><button id="chatPairGateway" type="button" class="secondary" hidden>Associa browser a questa sessione</button><button id="chatDisconnectGateway" type="button" class="secondary" hidden>Disconnetti RpConnector</button></div>
+  <details id="chatOAuthSettings"><summary>Gateway e OAuth</summary>
+    <label>Endpoint MCP HTTPS<input id="chatGatewayEndpoint" type="url" autocomplete="off"></label>
+    <label>Token OAuth esistente (facoltativo)<input id="chatGatewayToken" type="password" autocomplete="off"></label>
+    <p class="hint">L’autorizzazione avviene tramite il gateway. Il token del modello e il token RpConnector sono separati. Se hai già un token del client proprietario, puoi usare la scheda associata. Un nuovo client ha un pairing distinto.</p>
+  </details>
   <p id="chatConnection" class="hint">Provider da configurare</p>
   <p class="hint">Configura provider, modello e chiave in Controllo → Provider API. I messaggi vengono inviati al provider scelto.</p>
   <div id="chatTranscript" class="chatTranscript" role="log" aria-label="Conversazione"></div>
@@ -18,7 +25,9 @@
   </div>
   <form id="chatComposer">
     <label for="chatPrompt">Messaggio</label><textarea id="chatPrompt" rows="3" maxlength="8000" required></textarea>
-    <label class="chatContinuationToggle"><input id="chatTools" type="checkbox" checked> Consenti al modello di chiedere la diagnosi pagina</label>
+    <label class="chatContinuationToggle"><input id="chatUseCatalog" type="checkbox" checked> Consenti consultazione del catalogo del gateway associato</label>
+    <p id="chatCatalogStatus" class="hint" role="status"></p>
+    <label class="chatContinuationToggle"><input id="chatTools" type="checkbox" checked> Consenti al modello di eseguire i comandi RpConnector autorizzati</label>
     <div class="buttons"><button id="chatSend" type="submit" disabled>Invia</button><button id="chatStop" type="button" class="secondary" hidden>Interrompi</button></div>
   </form>
   <p id="chatStatus" role="status" class="hint"></p>

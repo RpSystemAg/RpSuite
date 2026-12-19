@@ -18,6 +18,11 @@ const RPSG_PAIR_RATE_WINDOW = 600;
 const RPSG_PAIR_RATE_MAX = 20;
 const RPSG_MAX_STATE_BYTES = 1048576;
 const RPSG_MAX_OPERATIONAL_SCALAR_BYTES = 65536;
+// SHA-256-derived identifier of the published manifest key. This only permits
+// the browser transport. It never authenticates an OAuth client or a device.
+const RPSG_PANEL_ID = 'ocpopmjnfhmpbijhghggejdohfakfkpg';
+const RPSG_PANEL_ORIGIN = 'chrome-extension://' . RPSG_PANEL_ID;
+const RPSG_PANEL_REDIRECT = 'https://' . RPSG_PANEL_ID . '.chromiumapp.org/rpconnector';
 
 final class RpsgWorkerLeaseLost extends RuntimeException {}
 
@@ -330,6 +335,7 @@ function rpsg_origin_allowed(): bool {
     // trailing spaces/tabs must not silently become a trusted browser origin.
     $origin = (string)($_SERVER['HTTP_ORIGIN'] ?? '');
     if ($origin === '') { return true; }
+    if ($origin === RPSG_PANEL_ORIGIN) { return true; }
     if ($origin !== trim($origin)) { return false; }
     // An Origin is an https scheme/host/optional-default-port, not an arbitrary URL.
     // Checking just parse_url(..., HOST) accepted forged headers containing userinfo,
@@ -368,6 +374,7 @@ function rpsg_scope(string $scope): string {
 }
 
 function rpsg_redirect_valid(string $uri): bool {
+    if ($uri === RPSG_PANEL_REDIRECT) { return true; }
     if ($uri === '' || strlen($uri) > 2048) { return false; }
     $parts = parse_url($uri);
     if (!is_array($parts) || empty($parts['scheme']) || empty($parts['host']) || isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment'])) { return false; }
@@ -418,7 +425,18 @@ function rpsg_register(array $state): never {
     $p = rpsg_body_params();
     $redirects = is_array($p['redirect_uris'] ?? null) ? array_slice($p['redirect_uris'], 0, 10) : [];
     $clean = [];
-    foreach ($redirects as $uri) { $uri = trim((string)$uri); if (!rpsg_redirect_valid($uri)) { rpsg_fail('invalid_client_metadata', 'redirect_uri non consentita.', 400); } $clean[] = $uri; }
+    foreach ($redirects as $raw) {
+        $uri = is_string($raw) ? trim($raw) : '';
+        if (!rpsg_redirect_valid($uri) || ($uri === RPSG_PANEL_REDIRECT && $raw !== $uri)) {
+            rpsg_fail('invalid_client_metadata', 'redirect_uri non consentita.', 400);
+        }
+        $clean[] = $uri;
+    }
+    if (in_array(RPSG_PANEL_REDIRECT, $clean, true) || ($_SERVER['HTTP_ORIGIN'] ?? '') === RPSG_PANEL_ORIGIN) {
+        if (($p['redirect_uris'] ?? null) !== [RPSG_PANEL_REDIRECT]) {
+            rpsg_fail('invalid_client_metadata', 'Use only the exact RpSuite panel callback.', 400);
+        }
+    }
     if (!$clean) { rpsg_fail('invalid_client_metadata', 'redirect_uris Ã¨ obbligatorio.', 400); }
     $clientId = 'prstudio_client_' . rpsg_id(16);
     $record = [
@@ -594,7 +612,8 @@ function rpsg_token_endpoint(array $state): never {
         $codeId = preg_replace('/[^a-zA-Z0-9-]/', '', $m[1]);
         $record = rpsg_with_state(static function(array &$s) use ($codeId) { $r = $s['codes'][$codeId] ?? null; unset($s['codes'][$codeId]); return is_array($r) ? $r : null; }, true);
         if (!is_array($record) || (int)($record['expires_at'] ?? 0) < time() || !hash_equals((string)($record['hash'] ?? ''), rpsg_hash($state, $code))) { rpsg_fail('invalid_grant', 'Codice scaduto o giÃ  utilizzato.', 400); }
-        $redirect = trim((string)($p['redirect_uri'] ?? '')); $resource = trim((string)($p['resource'] ?? $mcp));
+        $redirect = (string)($p['redirect_uri'] ?? ''); $resource = trim((string)($p['resource'] ?? $mcp));
+        if (($record['redirect_uri'] ?? '') !== RPSG_PANEL_REDIRECT) { $redirect = trim($redirect); }
         if ($clientId !== (string)($record['client_id'] ?? '') || $redirect !== (string)($record['redirect_uri'] ?? '')) { rpsg_fail('invalid_grant', 'Client o redirect URI non corrispondente.', 400); }
         if (!rpsg_resource_equivalent($state, $resource, (string)($record['resource'] ?? '')) || !rpsg_resource_equivalent($state, $resource, $mcp)) { rpsg_fail('invalid_target', 'Resource OAuth non corrispondente.', 400); }
         $verifier = (string)($p['code_verifier'] ?? '');

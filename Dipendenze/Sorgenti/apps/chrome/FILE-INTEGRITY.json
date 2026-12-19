@@ -11,8 +11,8 @@
       "sha256": "6124e7acc8a6224229290d70b80d5429f4aab869acd05c89f96ab875389844bc"
     },
     "COMPONENT-MANIFEST.json": {
-      "size": 74346,
-      "sha256": "91fe578ba051f20ec1959f56c58f7d559ddb9fa173b62e649f5c7dbebf4a22b4"
+      "size": 74656,
+      "sha256": "e4eefabd7eaf210cb397e61a1ef7ce57b80fa7e163e6509258313d0001ed8747"
     },
     "LICENSE": {
       "size": 1077,
@@ -1443,12 +1443,20 @@
       "sha256": "67f5cff841ab5c37f53b7ecac1ee903968c6ef617dd86af11220802a74cfff49"
     },
     "lib/panel-chat-api.js": {
-      "size": 9711,
-      "sha256": "a698e472592a4dbc89942524a60bd3399eb232a854f78cbb4fd0e01445390970"
+      "size": 12299,
+      "sha256": "2bc1175faa117e76ca65bd5d818a5ea0d40d6bf2fa959baad977f2abfc1d9546"
     },
     "lib/panel-chat-ui.js": {
-      "size": 7688,
-      "sha256": "10ae37493fc051e8fc0aeefc2a2f7ec21be76178d0e723a60d40a160204d69e6"
+      "size": 11351,
+      "sha256": "eb89a6893fdc9268e82a6c15b88215057e44f702516bbefa60693580ec6ec534"
+    },
+    "lib/panel-mcp-chat.js": {
+      "size": 6993,
+      "sha256": "8a4441c5f9cda29168ebefb02f74b4208a78933043389c1281387417e5704caa"
+    },
+    "lib/panel-mcp.js": {
+      "size": 8827,
+      "sha256": "2811dadbb3ddc5f8c0df07b6ccf70abb79c23b865afc3b4df7d1a27d0176d1ef"
     },
     "lib/panel-refresh.js": {
       "size": 2073,
@@ -1559,8 +1567,8 @@
       "sha256": "056556494c9d39fb9d9cd845a5065bd9569232d4d90ebf6daf481d13c83c7f5c"
     },
     "manifest.json": {
-      "size": 1758,
-      "sha256": "34a44bbf6002269f2222b00528937c90acb390c30eaad737325cf3c27bc3530c"
+      "size": 1774,
+      "sha256": "6d4dc47213c2df67cb54d54874cbeac58ae5fc78cc867f4bcab713c4bc67dee3"
     },
     "page-runtime-main.js": {
       "size": 640,
@@ -1575,16 +1583,16 @@
       "sha256": "5cf0fac76e0d5e7dbafddd826af0c7d44ae60232aedc32e766f660b208be2f0a"
     },
     "service-worker.js": {
-      "size": 813822,
-      "sha256": "784001248c59ed0d2630e45b95d5de68278ab5f3cf7f570a71bf034992c7f0b5"
+      "size": 814771,
+      "sha256": "34b84468e70a65ab66a3cdab278640d8f387376d9f30c61ca546f4aca4ce442d"
     },
     "sidepanel.css": {
       "size": 4085,
       "sha256": "332dff9ba6c3fbe3ceecd3c0e5537156684d6e03aa60c6fa51e16cda5290c371"
     },
     "sidepanel.html": {
-      "size": 9922,
-      "sha256": "5dcbd853b4d3738c72a5a8202b89170635f6a42e4969e1bb0167d0cc1136478a"
+      "size": 11136,
+      "sha256": "d4d3d7cad27d711e72e4b392bbafb84e2a61fc64ecde62446cee07b70aeb4d9d"
     },
     "sidepanel.js": {
       "size": 20688,

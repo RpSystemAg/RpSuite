@@ -1,7 +1,7 @@
 {
   "algorithm": "SHA-256",
   "component": "browser_agent",
-  "file_count": 396,
+  "file_count": 398,
   "files": [
     {
       "path": "BUILD-INFO.json",
@@ -1800,13 +1800,23 @@
     },
     {
       "path": "lib/panel-chat-api.js",
-      "bytes": 9711,
-      "sha256": "a698e472592a4dbc89942524a60bd3399eb232a854f78cbb4fd0e01445390970"
+      "bytes": 12299,
+      "sha256": "2bc1175faa117e76ca65bd5d818a5ea0d40d6bf2fa959baad977f2abfc1d9546"
     },
     {
       "path": "lib/panel-chat-ui.js",
-      "bytes": 7688,
-      "sha256": "10ae37493fc051e8fc0aeefc2a2f7ec21be76178d0e723a60d40a160204d69e6"
+      "bytes": 11351,
+      "sha256": "eb89a6893fdc9268e82a6c15b88215057e44f702516bbefa60693580ec6ec534"
+    },
+    {
+      "path": "lib/panel-mcp-chat.js",
+      "bytes": 6993,
+      "sha256": "8a4441c5f9cda29168ebefb02f74b4208a78933043389c1281387417e5704caa"
+    },
+    {
+      "path": "lib/panel-mcp.js",
+      "bytes": 8827,
+      "sha256": "2811dadbb3ddc5f8c0df07b6ccf70abb79c23b865afc3b4df7d1a27d0176d1ef"
     },
     {
       "path": "lib/panel-refresh.js",
@@ -1945,8 +1955,8 @@
     },
     {
       "path": "manifest.json",
-      "bytes": 1758,
-      "sha256": "34a44bbf6002269f2222b00528937c90acb390c30eaad737325cf3c27bc3530c"
+      "bytes": 1774,
+      "sha256": "6d4dc47213c2df67cb54d54874cbeac58ae5fc78cc867f4bcab713c4bc67dee3"
     },
     {
       "path": "page-runtime-main.js",
@@ -1965,8 +1975,8 @@
     },
     {
       "path": "service-worker.js",
-      "bytes": 813822,
-      "sha256": "784001248c59ed0d2630e45b95d5de68278ab5f3cf7f570a71bf034992c7f0b5"
+      "bytes": 814771,
+      "sha256": "34b84468e70a65ab66a3cdab278640d8f387376d9f30c61ca546f4aca4ce442d"
     },
     {
       "path": "sidepanel.css",
@@ -1975,8 +1985,8 @@
     },
     {
       "path": "sidepanel.html",
-      "bytes": 9922,
-      "sha256": "5dcbd853b4d3738c72a5a8202b89170635f6a42e4969e1bb0167d0cc1136478a"
+      "bytes": 11136,
+      "sha256": "d4d3d7cad27d711e72e4b392bbafb84e2a61fc64ecde62446cee07b70aeb4d9d"
     },
     {
       "path": "sidepanel.js",
@@ -1993,7 +2003,7 @@
   "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "319659b61ca5a462cc9b2183008482d38f7f7fe82ece96de85dc197de5b4bac6",
+  "tree_digest": "517dbae2673f81203c022260a6ef10920262ea51bf59ee56187c8df2a3ae2c5c",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.31",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

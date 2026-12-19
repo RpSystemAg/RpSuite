@@ -121,3 +121,41 @@ test("providers with account-scoped catalogs accept model IDs without sending a 
     });
   }
 });
+
+test("hosted provider catalogs use their fixed chat API prefix and never follow redirects", async () => {
+  for (const [provider, base] of Object.entries({
+    nvidia: "https://integrate.api.nvidia.com/v1",
+    sambanova: "https://api.sambanova.ai/v1",
+    nebius: "https://api.tokenfactory.nebius.com/v1",
+    perplexity: "https://api.perplexity.ai/orchestrator/v1",
+    venice: "https://api.venice.ai/api/v1",
+    novita: "https://api.novita.ai/openai/v1",
+  })) {
+    const config = configFor(provider);
+    assert.equal(config.endpoint, base + "/chat/completions");
+    const models = await listModels(config, null, async (url, options) => {
+      assert.equal(url, base + "/models");
+      assert.equal(options.headers.Authorization, "Bearer " + key);
+      assert.equal(options.redirect, "error");
+      assert.equal(options.credentials, "omit");
+      return json({ data: [{ id: "org/chat-model" }, { id: key }] });
+    });
+    assert.deepEqual(models, [{ id: "org/chat-model", label: "org/chat-model" }]);
+  }
+});
+
+test("Cohere uses its native chat catalog, filters deprecated models and rejects cursor loops", async () => {
+  const config = configFor("cohere");
+  assert.equal(config.endpoint, "https://api.cohere.ai/compatibility/v1/chat/completions");
+  let page = 0;
+  const models = await listModels(config, null, async (url, options) => {
+    assert.equal(url, "https://api.cohere.com/v1/models?endpoint=chat" + (page ? "&page_token=c%2B%3D" : ""));
+    assert.equal(options.headers.Authorization, "Bearer " + key);
+    assert.equal(options.redirect, "error");
+    return !page++ ? json({ models: [{ name: "command", endpoints: ["chat"] },
+      { name: "embed", endpoints: ["embed"] }, { name: "old", is_deprecated: true }], next_page_token: "c+=" })
+      : json({ models: [{ name: "command-next" }, { name: key }] });
+  });
+  assert.deepEqual(models.map(row => row.id), ["command", "command-next"]);
+  await assert.rejects(listModels(config, null, async () => json({ models: [], next_page_token: "same" })), /cursore/);
+});

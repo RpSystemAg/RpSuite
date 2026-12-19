@@ -36,12 +36,12 @@ def verify(condition, message):
     print(f"PASS {message}", flush=True)
 
 
-def request(url, data=None, headers=None, form=False):
+def request(url, data=None, headers=None, form=False, method=None):
     headers = dict(headers or {})
     if data is not None:
         headers["Content-Type"] = "application/x-www-form-urlencoded" if form else "application/json"
         data = (urllib.parse.urlencode(data) if form else json.dumps(data)).encode()
-    wire = urllib.request.Request(url, data=data, headers=headers)
+    wire = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
         response = OPENER.open(wire, timeout=6)
     except urllib.error.HTTPError as error:
@@ -97,9 +97,33 @@ def run_test(php, browser, directory, wordpress_offline, gateway=GATEWAY, extens
             verify(request(origin + "/.well-known/oauth-authorization-server")[2]["issuer"] == origin,
                    "well-known authorization metadata identifies the standalone issuer")
 
-            def authorize(scope):
-                status, _, client = request(endpoint + "?oauth=register", {"redirect_uris": [redirect], "scope": scope})
+            manifest = json.loads(((extension or ROOT / "apps/chrome") / "manifest.json").read_bytes())
+            fingerprint = hashlib.sha256(base64.b64decode(manifest["key"], validate=True)).hexdigest()[:32]
+            panel_id = "".join(chr(ord("a") + int(n, 16)) for n in fingerprint)
+            panel_origin = "chrome-extension://" + panel_id
+            panel_redirect = f"https://{panel_id}.chromiumapp.org/rpconnector"
+            panel_headers = {"Origin": panel_origin}
+            status, headers, _ = request(endpoint, headers=panel_headers, method="OPTIONS")
+            verify(status == 204 and headers.get("Access-Control-Allow-Origin") == panel_origin
+                   and "Authorization" in headers["Access-Control-Allow-Headers"],
+                   "the extension manifest key pins the exact OAuth/MCP origin")
+            verify(request(endpoint, headers=panel_headers)[0] == 401, "the panel origin alone is not a bearer")
+            for bad in (panel_origin + "/", panel_origin + ".invalid", "chrome-extension://" + "a" * 32):
+                status, headers, _ = request(endpoint, headers={"Origin": bad}, method="OPTIONS")
+                verify(status == 403 and not headers.get("Access-Control-Allow-Origin"),
+                       "an unregistered extension origin fails preflight")
+            for redirects in ([panel_redirect + "/"], [panel_redirect + "?other=1"], [panel_redirect + " "],
+                              [panel_redirect.replace(panel_id, "a" * 32)], [panel_redirect, redirect]):
+                verify(request(endpoint + "?oauth=register", {"redirect_uris": redirects})[0] == 400,
+                       "panel callback must be exact and isolated")
+
+            def authorize(scope, redirect=redirect, client_headers=None):
+                status, registration_headers, client = request(endpoint + "?oauth=register",
+                    {"redirect_uris": [redirect], "scope": scope}, client_headers)
                 verify(status == 201, "standalone dynamic client registration")
+                if client_headers:
+                    verify(registration_headers.get("Access-Control-Allow-Origin") == panel_origin
+                           and client["redirect_uris"] == [panel_redirect], "panel registration binds the callback")
                 approval = provision("approval")["approval_code"]
                 verifier = secrets.token_urlsafe(48)
                 challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
@@ -109,20 +133,26 @@ def run_test(php, browser, directory, wordpress_offline, gateway=GATEWAY, extens
                 status, _, html = request(endpoint + "?oauth=authorize&" + urllib.parse.urlencode(auth_request))
                 verify(status == 200 and "One-time approval code" in html, "standalone OAuth approval form")
                 auth_request["approval"] = approval
+                if client_headers:
+                    verify(request(endpoint + "?oauth=authorize", auth_request, client_headers, form=True)[0] == 403,
+                           "the panel cannot approve a grant from its own origin")
                 status, headers, approval_response = request(endpoint + "?oauth=authorize", auth_request, form=True)
                 if status != 303:
                     error_code = approval_response.get("error", "") if isinstance(approval_response, dict) else ""
                     raise AssertionError(f"standalone approval returned HTTP {status} {error_code}")
                 verify(status == 303, "standalone approval issues an authorization code")
                 redirect_values = urllib.parse.parse_qs(urllib.parse.urlsplit(headers["Location"]).query)
-                verify(redirect_values.get("state") == ["independent-fixture"]
+                verify(headers["Location"].partition("?")[0] == redirect and redirect_values.get("state") == ["independent-fixture"]
                        and redirect_values.get("iss") == [origin], "OAuth redirect binds state and issuer")
                 verify(request(endpoint + "?oauth=authorize", auth_request, form=True)[0] == 403,
                        "one-time approval cannot be reused")
-                status, _, token = request(endpoint + "?oauth=token",
+                status, token_headers, token = request(endpoint + "?oauth=token",
                     {"grant_type": "authorization_code", "client_id": client["client_id"], "redirect_uri": redirect,
-                     "resource": endpoint, "code": redirect_values["code"][0], "code_verifier": verifier}, form=True)
+                     "resource": endpoint, "code": redirect_values["code"][0], "code_verifier": verifier}, client_headers, form=True)
                 verify(status == 200 and token.get("access_token"), "PKCE exchanges the code on the standalone gateway")
+                if client_headers:
+                    verify(token_headers.get("Access-Control-Allow-Origin") == panel_origin and token["scope"] == scope
+                           and "refresh_token" not in token, "panel token preserves requested scope without offline access")
                 return token["access_token"]
 
             def rpc(token, method, params):
@@ -135,6 +165,12 @@ def run_test(php, browser, directory, wordpress_offline, gateway=GATEWAY, extens
 
             owner = authorize("prstudio.read prstudio.write")
             foreign = authorize("prstudio.read")
+            panel = authorize("prstudio.read prstudio.write", panel_redirect, panel_headers)
+            status, headers, result = request(endpoint, {"jsonrpc":"2.0", "id":1, "method":"tools/call",
+                "params":{"name":"prstudio_health", "arguments":{}}}, panel_headers | {"Authorization":f"Bearer {panel}"})
+            verify(status == 200 and headers.get("Access-Control-Allow-Origin") == panel_origin
+                   and result["result"]["structuredContent"]["gateway"] == "rpconnector_resident",
+                   "the authorized panel can reach the resident gateway")
             health = call(owner, "prstudio_health", {})[1]["structuredContent"]
             verify(health["gateway"] == "rpconnector_resident"
                    and health["wordpress_integration_configured"] is wordpress_offline,
@@ -172,6 +208,10 @@ def run_test(php, browser, directory, wordpress_offline, gateway=GATEWAY, extens
                 status, _, device = request(endpoint + "?browser=pair", {"code": pair["code"], "name": "Fixture",
                     "capabilities": {"browserFamily": "chrome", "browserTaskExecutor": True}})
                 verify(status == 200 and device.get("device_key"), "standalone REST device pairing")
+                verify(call(panel, "prstudio_command", {"operation":"browser.devices", "read_only":True})[1]
+                       ["structuredContent"]["devices"] == [], "panel consent never inherits another client's devices")
+                verify(request(endpoint, headers=panel_headers | {"Authorization":"Bearer " + device["device_key"]})[0] == 401,
+                       "a device key cannot act as the panel OAuth token")
                 before = {"operation": "browser_tabs", "read_only": True, "args": {"device_id": device["device_id"]}}
                 job = call(owner, "prstudio_command", before)[1]["structuredContent"]
                 device_auth = {"X-PRStudio-Device-Key": device["device_key"]}

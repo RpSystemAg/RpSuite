@@ -505,6 +505,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       case "local_status":
         sendResponse(await localStatusPayload());
         break;
+      case "panel_chat_connector_catalog": {
+        if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL("sidepanel.html")) {
+          sendResponse({ ok: false, error: "panel_chat_sender_denied" });
+          break;
+        }
+        try {
+          const config = await getControlPlaneConfig();
+          if (!config?.deviceKey || pairedHostType(config) !== "rpconnector" || config.authExpired) {
+            sendResponse({ ok: false, error: "resident_connector_unpaired" });
+            break;
+          }
+          const catalog = await apiWithConfig(config, "/device/catalog", { method: "GET", timeoutMs: 3500 });
+          if (pairedIssuer(config) !== pairedIssuer(await getControlPlaneConfig())) throw new Error("pairing_changed");
+          sendResponse({ ok: true, catalog });
+        } catch {
+          sendResponse({ ok: false, error: "resident_connector_catalog_unavailable" });
+        }
+        break;
+      }
       case "panel_chat_page_health": {
         if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL("sidepanel.html")) {
           sendResponse({ ok: false, error: "panel_chat_sender_denied" });
