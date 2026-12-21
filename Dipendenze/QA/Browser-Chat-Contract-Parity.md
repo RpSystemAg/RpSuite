@@ -39,3 +39,9 @@ Sorgente 6a122d1a70646763fa07526fd5785ea0b94bad57. Verifica locale di layout e p
 
 - RpSuite-Chrome-2.0.31.zip  d5d7910851ca01f6c5826cbb9c204f575cf297ed3c241caa71c5fd003583a667
 - RpSuite-Chrome-WebStore-2.0.31.zip  08b0f35203454c4ea07365cf8617462363029b72c5f32692b1e85bed3573421a
+
+## CI
+
+- [Suite sorgente 50785674138](https://github.com/RpSystemAg/RpSuite/actions/runs/50785674138): source/contract checks e gateway PHP indipendente PASS; log panel-contract-parity PASS e panel-parity PASS. Il job layout del checkpoint non ancora sincronizzato ha fallito con BrowserExtension differs from exact source.
+- [Distribuzione 50786087040](https://github.com/RpSystemAg/RpSuite/actions/runs/50786087040) sul commit canonico 8c9c69f72e6d8647ef1b2fb20f45631fcb0f7e95: job distribution-layout SUCCESS. SHA-256 locale 3305/3305. Job operativo accodato.
+- [Suite canonica 50786116596](https://github.com/RpSystemAg/RpSuite/actions/runs/50786116596): accodata alla rilevazione. Nessuna certificazione operativa attribuita.
