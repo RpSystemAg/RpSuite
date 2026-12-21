@@ -575,3 +575,5 @@
 - Suite canonica 50786116596 COMPLETED SUCCESS sul commit 8c9c69f: sorgente/contratti, gateway indipendente con WordPress assente/offline, layout canonico, PostgreSQL e audit runtime superati. Il gate globale e inferenza reale restano non certificati.
 
 - Riproduzione pairing/OAuth segnalata sul ramo b51de31. Il worker invia previous_device_id WordPress senza X-PRStudio-Device-Key, che il server esige per verificare la stessa identita e ruolo. Il pannello precompila l origine WordPress e costruisce le rotte OAuth del gateway residente anche per l ingress REST legacy. Il messaggio generico nasconde la fase che fallisce. In corso: correzione con verifica URL e regressioni per entrambi i gateway.
+
+- Correzione sorgente: prova della vecchia chiave WordPress inviata esclusivamente alla rotta pairing gia associata; il gateway residente non riceve la chiave WordPress. Autorizzazione MCP usa endpoint canonico, metadati OAuth pubblicati e issuer esatto, con fase di errore in italiano. Test mirati 15/15 PASS. Prossima operazione: regressioni e pacchetti canonici.

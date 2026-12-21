@@ -1,5 +1,5 @@
 import { CHAT_PROVIDERS, listModels, providerConfig, requestProvider, sendChat } from "./panel-chat-api.js";
-import { authorizeGateway, PanelMCP } from "./panel-mcp.js";
+import { authorizeGateway, PanelGatewayError, PanelMCP } from "./panel-mcp.js";
 import { panelMcpTools } from "./panel-mcp-policy.js";
 import { runMcpTurn } from "./panel-mcp-chat.js";
 
@@ -235,7 +235,7 @@ const oauthClients = {
   },
 };
 chrome.runtime.sendMessage({type:"status"}).then(remote=>{
-  if (!endpointInput.value && remote?.siteUrl) endpointInput.value = remote.siteUrl;
+  if (!endpointInput.value && remote?.mcpEndpoint) endpointInput.value = remote.mcpEndpoint;
 }).catch(()=>{});
 
 get("chatConnectGateway").addEventListener("click", async () => {
@@ -272,7 +272,8 @@ get("chatConnectGateway").addEventListener("click", async () => {
     gatewayStatus.textContent = tools.length + " strumenti nel catalogo MCP. " + panelMcpTools(tools).length + " disponibili dalla chat. Le scritture richiedono conferma.";
   } catch (error) {
     tokenInput.value = "";
-    gatewayStatus.textContent = "Autorizzazione o catalogo non disponibili. Verifica il gateway, il token e il consenso OAuth.";
+    gatewayStatus.textContent = error instanceof PanelGatewayError ? error.message :
+      "Autorizzazione RpConnector non riuscita. Verifica la connessione al gateway e riprova.";
   } finally {
     gatewayBusy = false;
     updateControls();
@@ -287,7 +288,10 @@ get("chatPairGateway").addEventListener("click", async () => {
   try {
     const pair = await gateway.pair(AbortSignal.timeout(15000));
     const result = await chrome.runtime.sendMessage({type:"pair",siteUrl:pair.endpoint,code:pair.code,name:"RpSuite Browser"});
-    if (!result?.ok) throw new Error("pairing_failed");
+    if (!result?.ok) {
+      gatewayStatus.textContent = result?.error?.message || "Il browser non ha confermato l’associazione.";
+      return;
+    }
     gatewayStatus.textContent = "Browser associato alla sessione OAuth.";
   } catch {
     gatewayStatus.textContent = "Associazione non riuscita. Verifica Controllo e lo stato del job corrente.";

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PanelMCP, authorizeGateway } from "../lib/panel-mcp.js";
+import { PanelMCP, authorizeGateway, gatewayEndpoint } from "../lib/panel-mcp.js";
 import { runMcpTurn } from "../lib/panel-mcp-chat.js";
 import { argumentError, panelMcpTools, readOnlyTool } from "../lib/panel-mcp-policy.js";
 import { CHAT_PROVIDERS, listModels } from "../lib/panel-chat-api.js";
@@ -14,6 +14,11 @@ test("Kilo Gateway discovery and NVIDIA NIM use the documented hosts", async () 
   });
   assert.equal(models[0].id,"openai/test-model");
   assert.equal(CHAT_PROVIDERS.nvidia.endpoint,"https://integrate.api.nvidia.com/v1/chat/completions");
+});
+
+const residentOAuth = endpoint => ({
+  issuer:new URL(endpoint).origin, authorization_endpoint:endpoint+"?oauth=authorize",
+  registration_endpoint:endpoint+"?oauth=register", token_endpoint:endpoint+"?oauth=token",
 });
 
 test("OAuth uses fixed callback, verifies state, and keeps token off provider wire", async () => {
@@ -32,6 +37,7 @@ test("OAuth uses fixed callback, verifies state, and keeps token off provider wi
   };
   const transport=async(url,request)=>{
     assert.equal(request.redirect,"error");
+    if (request.method==="GET") return Response.json(residentOAuth(endpoint));
     const route = new URL(url).searchParams.get("oauth");
     if (route==="register") {
       assert.deepEqual(JSON.parse(request.body).redirect_uris,[redirect]);
@@ -177,9 +183,10 @@ test("OAuth reuses the callback-bound client and replaces an explicitly rejected
       return response.href;
     },
   };
-  const transport=async url=>new URL(url).searchParams.get("oauth")==="register"
-    ? Response.json({client_id:"prstudio_client_fixture_"+(++registrations)})
-    : Response.json({access_token:"fixture-access",scope:"prstudio.read prstudio.write"});
+  const transport=async (url,request)=>request.method==="GET" ? Response.json(residentOAuth(endpoint)) :
+    new URL(url).searchParams.get("oauth")==="register"
+      ? Response.json({client_id:"prstudio_client_fixture_"+(++registrations)})
+      : Response.json({access_token:"fixture-access",scope:"prstudio.read prstudio.write"});
   await authorizeGateway(endpoint,identity,transport,clients);
   await authorizeGateway(endpoint,identity,transport,clients);
   assert.equal(registrations,1);
@@ -187,4 +194,50 @@ test("OAuth reuses the callback-bound client and replaces an explicitly rejected
   await authorizeGateway(endpoint,identity,transport,clients);
   assert.equal(registrations,2);
   assert.deepEqual(ids.map(id=>id.at(-1)),["1","1","1","2"]);
+});
+
+test("legacy WordPress OAuth uses advertised authorization and exact issuer, including site path",async()=>{
+  const endpoint="https://shop.example/shop/wp-json/prstudio-unified/v1/mcp";
+  const issuer="https://shop.example/shop";
+  const redirect="https://panel.chromiumapp.org/rpconnector";
+  const metadata={issuer,
+    authorization_endpoint:issuer+"/wp-admin/admin-post.php?action=prstudio_mcp_v5_authorize",
+    registration_endpoint:endpoint+"?oauth=register",token_endpoint:endpoint+"?oauth=token"};
+  const requests=[];
+  const identity={getRedirectURL:()=>redirect,launchWebAuthFlow({url}) {
+    const auth=new URL(url);
+    assert.equal(auth.pathname,"/shop/wp-admin/admin-post.php");
+    assert.equal(auth.searchParams.get("action"),"prstudio_mcp_v5_authorize");
+    assert.equal(auth.searchParams.get("resource"),endpoint);
+    return redirect+"?state="+auth.searchParams.get("state")+"&code=fixture&iss="+encodeURIComponent(issuer);
+  }};
+  const fetcher=async (url,options)=>{
+    requests.push(url);
+    if(options.method==="GET") return Response.json(metadata);
+    if(url===metadata.registration_endpoint) return Response.json({client_id:"prstudio_client_legacy"});
+    assert.equal(url,metadata.token_endpoint);
+    assert.equal(options.body.get("resource"),endpoint);
+    return Response.json({access_token:"legacy-fixture",scope:"prstudio.read prstudio.write"});
+  };
+  assert.deepEqual(await authorizeGateway(endpoint,identity,fetcher),{endpoint,token:"legacy-fixture"});
+  assert.deepEqual(requests,["https://shop.example/.well-known/oauth-authorization-server",metadata.registration_endpoint,metadata.token_endpoint]);
+  const mismatched={...identity,launchWebAuthFlow:(args)=>identity.launchWebAuthFlow(args).replace(encodeURIComponent(issuer),encodeURIComponent(new URL(issuer).origin))};
+  await assert.rejects(authorizeGateway(endpoint,mismatched,fetcher),/Callback OAuth non verificata/);
+});
+
+test("OAuth stops before sending credentials to an unbound token endpoint and reports the failing phase",async()=>{
+  const endpoint="https://gateway.example/index.php";
+  const identity={getRedirectURL:()=>"https://panel.chromiumapp.org/rpconnector"};
+  let requests=0;
+  await assert.rejects(authorizeGateway(endpoint,identity,async(_url,options)=>{
+    assert.equal(options.method,"GET");
+    requests++;
+    return Response.json({...residentOAuth(endpoint),token_endpoint:"https://other.example/token"});
+  }),/Scoperta OAuth.*Metadati OAuth/);
+  assert.equal(requests,1);
+  await assert.rejects(authorizeGateway(endpoint,identity,async()=>new Response("<html>",{status:404})),
+    /Scoperta OAuth.*JSON non valida.*404/);
+  assert.throws(()=>gatewayEndpoint("https://gateway.example/"),/solo il sito/);
+  assert.equal(gatewayEndpoint("https://shop.example/?rest_route=%2Fprstudio-unified%2Fv1%2Fmcp"),
+    "https://shop.example/?rest_route=%2Fprstudio-unified%2Fv1%2Fmcp");
 });

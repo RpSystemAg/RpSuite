@@ -197,6 +197,12 @@ export function parseUserUrl(value) {
 export function resolveWordPressPairingEndpoint(parsedInput) {
   if (!(parsedInput instanceof URL)) throw new TypeError("parsedInput must be a URL");
   const pairingUrl = new URL(parsedInput.href);
+  if ([...pairingUrl.searchParams].length===1 &&
+      pairingUrl.searchParams.get("rest_route")==="/prstudio-unified/v1/mcp") {
+    pairingUrl.searchParams.set("rest_route","/prstudio-unified/v1/pair");
+    pairingUrl.hash = "";
+    return pairingUrl.href;
+  }
   pairingUrl.search = "";
   pairingUrl.hash = "";
   const inputPath = String(pairingUrl.pathname || "").replace(/\/+$/, "");

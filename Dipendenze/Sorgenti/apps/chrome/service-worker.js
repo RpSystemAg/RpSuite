@@ -3,7 +3,7 @@ import { createParser as createXmlParser } from "./lib/sax.js";
 import { buildModelBrowserFeedback } from "./lib/model-browser-feedback.js";
 import { postActionObservationRequest, createAgentTurnReceipt,
   initializeMutationVerification, recordMutationVerification } from "./lib/agent-turn-contract.js";
-import { composeStandaloneGatewayUrl, composeWordPressRestUrl, isStandaloneGatewayUrl } from "./lib/wp-rest-url.js";
+import { composeStandaloneGatewayUrl, wordpressPairingProof, composeWordPressRestUrl, isStandaloneGatewayUrl } from "./lib/wp-rest-url.js";
 import { executeBrowserProfileStep } from "./lib/browser-profile-api.js";
 import { cdpBoundDomPrimitive } from "./lib/cdp-dom-primitives.js";
 import {
@@ -1874,7 +1874,9 @@ async function bindPairedGateway(siteUrl, code, name) {
   const hostType = standalone ? "rpconnector" : "wordpress";
   const canonicalUrl = standalone ? canonicalInput.href
     : /\/wp-json\/prstudio-unified\/v1\/mcp$/i.test(canonicalPath)
-      ? `${canonicalInput.origin}${canonicalPath}` : `${normalized}/wp-json/prstudio-unified/v1/mcp`;
+      ? `${canonicalInput.origin}${canonicalPath}`
+      : [...canonicalInput.searchParams].length===1 && canonicalInput.searchParams.get("rest_route")==="/prstudio-unified/v1/mcp"
+        ? canonicalInput.href : `${normalized}/wp-json/prstudio-unified/v1/mcp`;
   const pairingEndpoint = standalone ? composeStandaloneGatewayUrl(canonicalUrl, "pair").href
     : resolveWordPressPairingEndpoint(canonicalInput);
   const pairingCode = String(code || "").trim();
@@ -1892,19 +1894,20 @@ async function bindPairedGateway(siteUrl, code, name) {
       throw codedError("pairing_pending_receipt", "Il dispositivo associato ha ancora una ricevuta terminale da consegnare.");
     }
   }
-  const previous = pairedHostType(previousConfig) === hostType && previousConfig?.siteUrl === normalized
-    && (!standalone || previousConfig.apiBase === canonicalUrl) ? previousConfig : null;
+  const proof = standalone ? null : wordpressPairingProof(previousConfig,pairingEndpoint);
+  const sameGateway = standalone && pairedHostType(previousConfig)==="rpconnector" && previousConfig?.apiBase===canonicalUrl;
+  const previous = proof || sameGateway ? previousConfig : null;
   const pairingController = new AbortController();
   const pairingTimeout = setTimeout(() => pairingController.abort("pairing_timeout"), 15000);
   let response;
   try {
     response = await fetch(pairingEndpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...proof?.headers },
       body: JSON.stringify({
         code: pairingCode,
         name: String(name || "Chrome personale").slice(0, 160),
-        previous_device_id: previous?.deviceId || "",
+        ...(proof ? {previous_device_id:proof.deviceId} : {}),
         capabilities: capabilities(),
       }),
       cache: "no-store",
@@ -1919,7 +1922,14 @@ async function bindPairedGateway(siteUrl, code, name) {
   if (response.redirected || new URL(response.url || pairingEndpoint).origin !== new URL(normalized).origin) {
     throw codedError("pairing_redirect_forbidden", "Il pairing non consente redirect o cambi di origine.");
   }
-  if (!response.ok) throw new Error(data?.message || data?.error_description || "Pairing non riuscito");
+  if (!response.ok) {
+    const code = data?.code ?? data?.error;
+    if (code==="prstudio_uc_pair_previous_owner_forbidden") {
+      throw codedError(code,"La chiave salvata non è riconosciuta dal dispositivo WordPress precedente. L’associazione locale è stata conservata. Usa il profilo browser originario o verifica il dispositivo in PR STUDIO prima di una nuova associazione.");
+    }
+    const knownCode = typeof code==="string" && /^[a-z][a-z0-9_]{0,80}$/.test(code) ? code : "pairing_rejected";
+    throw codedError(knownCode,"Associazione rifiutata dal gateway (HTTP "+response.status+", "+knownCode+").");
+  }
   if (!data || typeof data !== "object" || typeof data.api_base !== "string" || typeof data.device_key !== "string" || typeof data.device_id !== "string") {
     throw codedError("pairing_response_invalid", "La risposta di pairing non contiene api_base, device_key e device_id validi.");
   }
@@ -1956,7 +1966,7 @@ async function bindPairedGateway(siteUrl, code, name) {
   await chrome.storage.local.set({ [STORAGE_KEYS.CONFIG]: config });
   const push = await ensureWordPressPushSubscription({ config, force: true, skipHeartbeat: true }).catch((error) => ({ ok: false, error: serializeError(error) }));
   await setBadge("ON", "#176b32");
-  return { ok: true, hostType, deviceId: config.deviceId, apiBase: config.apiBase, canonicalUrl: config.canonicalUrl, renewed: Boolean(previous?.deviceId), push };
+  return { ok: true, hostType, deviceId: config.deviceId, apiBase: config.apiBase, canonicalUrl: config.canonicalUrl, renewed: Boolean(proof), push };
 }
 
 
@@ -13887,6 +13897,8 @@ async function statusPayload() {
     localStudioVersion: BROWSER_STUDIO_VERSION,
     localStandaloneMode: true,
     siteUrl: hostType === "rpconnector" ? config?.canonicalUrl || null : config?.siteUrl || null,
+    mcpEndpoint: config?.canonicalUrl || (config?.apiBase && hostType==="wordpress" ?
+      composeWordPressRestUrl(config.apiBase,"/mcp").href : null),
     active: safeActive,
     pollLoopRunning,
     connectionState: liveness.connectionState,
