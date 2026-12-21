@@ -593,3 +593,5 @@
 - 21 dicembre 2026. Parità operativa: avvio staging temporaneo GitHub Actions con WordPress/WooCommerce reali. Suite 50839333399 e layout del commit 1f4b88f superati. Il gate operativo 50839298329 è fallito su screenshot dopo replay/rifiuto e stabilità del viewport per Web Vitals; accettazione ChatGPT mancante. Riutilizzo della fixture isolata QA Factory e confronto di effetti in browser e database con pacchetti canonici.
 
 - 21 dicembre 2026. Aggiunto collaudo WordPress di staging con registrazione e consenso OAuth, PKCE, richiesta anonima respinta, aggiornamento MCP del prodotto sintetico e verifica separata MariaDB/Store API. L’esecuzione usa il workflow ufficiale. Nessuna attestazione di parità dei modelli attribuita.
+
+- 21 dicembre 2026. Staging 604b8d7 pubblicato. Run GitHub 50851454630 accodato. Verificate localmente le fonti WordPress 7.1.5, WooCommerce 11.3.1 e il pacchetto ufficiale; MariaDB isolato avviato per riprodurre lo stesso scenario in attesa del runner. Credenziali provider di collaudo non configurate tra i secret del repository.
