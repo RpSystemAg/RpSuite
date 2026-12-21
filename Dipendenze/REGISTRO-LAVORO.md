@@ -573,3 +573,5 @@
 - Commit canonico 8c9c69f72e6d8647ef1b2fb20f45631fcb0f7e95 verificato remoto, 3305/3305 checksum. Distribution checks 50786087040 job distribution-layout SUCCESS. Suite sorgente 50785674138 log panel-contract-parity PASS e panel-parity PASS, gateway PHP indipendente PASS; errore layout checkpoint superato dalla distribuzione canonica. Suite canonica 50786116596 QUEUED; QA globale in coda, nessuna attestazione di inferenza reale.
 
 - Suite canonica 50786116596 COMPLETED SUCCESS sul commit 8c9c69f: sorgente/contratti, gateway indipendente con WordPress assente/offline, layout canonico, PostgreSQL e audit runtime superati. Il gate globale e inferenza reale restano non certificati.
+
+- Riproduzione pairing/OAuth segnalata sul ramo b51de31. Il worker invia previous_device_id WordPress senza X-PRStudio-Device-Key, che il server esige per verificare la stessa identita e ruolo. Il pannello precompila l origine WordPress e costruisce le rotte OAuth del gateway residente anche per l ingress REST legacy. Il messaggio generico nasconde la fase che fallisce. In corso: correzione con verifica URL e regressioni per entrambi i gateway.
