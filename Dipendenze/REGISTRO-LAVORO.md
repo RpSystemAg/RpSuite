@@ -595,3 +595,5 @@
 - 21 dicembre 2026. Aggiunto collaudo WordPress di staging con registrazione e consenso OAuth, PKCE, richiesta anonima respinta, aggiornamento MCP del prodotto sintetico e verifica separata MariaDB/Store API. L’esecuzione usa il workflow ufficiale. Nessuna attestazione di parità dei modelli attribuita.
 
 - 21 dicembre 2026. Staging 604b8d7 pubblicato. Run GitHub 50851454630 accodato. Verificate localmente le fonti WordPress 7.1.5, WooCommerce 11.3.1 e il pacchetto ufficiale; MariaDB isolato avviato per riprodurre lo stesso scenario in attesa del runner. Credenziali provider di collaudo non configurate tra i secret del repository.
+
+- 21 dicembre 2026. Registrati protocollo di confronto operativo e criteri per il Browser Bridge. Workflow staging 50851454630 ancora senza runner; verifiche locali con archivio, PHP, MariaDB e Chromium ufficiali in corso.

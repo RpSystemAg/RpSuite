@@ -1,0 +1,9 @@
+# Collaudo operativo WordPress e Browser Bridge
+
+Il workflow [WordPress and Browser Bridge staging](https://github.com/RpSystemAg/RpSuite/blob/RpConnectorSystem/.github/workflows/wordpress-browser-staging.yml) avvia un ambiente temporaneo sul runner Ubuntu. Usa MariaDB, gli archivi verificati di WordPress 7.1.5 e WooCommerce 11.3.1 e i pacchetti canonici del ramo ufficiale. Le prove usano un prodotto fittizio e servizi limitati al runner. Lo staging termina con il job.
+
+Per WordPress, lo scenario osserva l'autorizzazione OAuth con PKCE e respinge un accesso anonimo. Il comando MCP modifica il titolo del prodotto. Letture indipendenti di MariaDB e della Store API devono osservare il valore aggiornato e il prezzo iniziale. Il ripiego sullo stesso identificatore di idempotenza deve lasciare una sola modifica del titolo.
+
+Il controllo browser carica lo ZIP canonico in Chromium e usa il gateway reale. Il confronto operativo con il riferimento GPT Sol 6.2 in modalità High richiederà anche il passaggio attraverso il pannello Chat dell'estensione con il modello candidato reale. Lo stesso compito va assegnato ai due client su fixture equivalenti. L'oracolo deve misurare il risultato reale, gli identificativi delle schede e dei job, il numero di effetti persistiti e l'esito di rifiuto, interruzione e ripresa. Registrare provider, ID esatto del modello, ragionamento richiesto e accettato, commit, pacchetti, modalità tool e risultati delle singole prove.
+
+I controlli di staging qualificano i componenti esercitati. La certificazione del comportamento del modello richiede la prova end-to-end con quel modello e un riferimento ChatGPT/RpConnector reale. Il [gate operativo precedente](https://github.com/RpSystemAg/RpSuite/actions/runs/50839298329) ha segnalato variazioni osservate dopo il replay/rifiuto di browser_screenshot e un viewport instabile per browser_core_web_vitals. L'accettazione attraverso ChatGPT risultava mancante.
