@@ -607,3 +607,5 @@
 - 21 dicembre 2026. Staging iniziale GitHub Actions 50850975316 completato con successo. WordPress/WooCommerce/DB verificati dal database e dalla Store API, Browser Bridge canonico con 14 prove di runtime in Chromium. Registrati anche gli errori intermedi e il run 50854290962 con worker separati.
 
 - 21 dicembre 2026. Due worker PHP verificati fino a inizializzazione OAuth e invio del comando WooCommerce al gateway reale. Il primo oracolo leggeva la riga prima della conclusione del job. Aggiunto polling limitato sul job originale e verifica che la ripetizione idempotente esponga lo stesso job terminale e lasci invariato l’effetto.
+
+- 21 dicembre 2026. Due run ospitati hanno raggiunto il login ma non il form di consenso. Il fixture invia il modulo nativo WordPress con la sessione browser, osserva il redirect del server e richiede il nonce del consenso prima dell’autorizzazione. Il test parallelo del Browser Bridge è passato nel run 50853828520.

@@ -146,10 +146,18 @@ def test_wordpress_mcp(product_id, read_database):
             login = page.goto(consent_url + "&" + urlencode(params))
             require(login is not None and login.ok and urlsplit(page.url).path == "/wp-login.php",
                     f"Consent did not reach WordPress login (HTTP {login.status if login else 'unavailable'})")
-            page.locator("#user_login").fill("qaadmin")
-            page.locator("#user_pass").fill("qa-fixture-only-password")
-            page.locator("#wp-submit").click()
-            page.locator('button[name="decision"][value="approve"]').wait_for()
+            login_fields = page.locator("#loginform").evaluate("form => Object.fromEntries(new FormData(form))")
+            signed_in = http.post(BASE + "/wp-login.php", form={
+                **login_fields, "log": "qaadmin", "pwd": "qa-fixture-only-password",
+                "wp-submit": "Log In",
+            }, max_redirects=0)
+            require(signed_in.status in (302, 303), f"WordPress staging login HTTP {signed_in.status}")
+            destination = urlsplit(signed_in.headers["location"])
+            require(destination.scheme == "http" and destination.netloc == "127.0.0.1:39474"
+                    and destination.path == "/wp-admin/admin-post.php", "WordPress login redirected outside consent")
+            consent = page.goto(destination.geturl())
+            require(consent is not None and consent.ok and page.locator('button[name="decision"][value="approve"]').count() == 1,
+                    f"Consent form unavailable after login (HTTP {consent.status if consent else 'unavailable'})")
             params["_wpnonce"] = page.locator('input[name="_wpnonce"]').input_value()
             approved = http.post(consent_url, form={**params, "decision": "approve"}, max_redirects=0)
             require(approved.status == 302, f"WordPress OAuth consent HTTP {approved.status}")
