@@ -1,4 +1,4 @@
-import { CHAT_PROVIDERS, listModels, providerConfig, requestProvider, sendChat } from "./panel-chat-api.js";
+import { CHAT_PROVIDERS, ProviderHttpError, listModels, providerConfig, requestProvider, sendChat } from "./panel-chat-api.js";
 import { authorizeGateway, PanelGatewayError, PanelMCP } from "./panel-mcp.js";
 import { panelMcpTools } from "./panel-mcp-policy.js";
 import { runMcpTurn } from "./panel-mcp-chat.js";
@@ -14,6 +14,7 @@ const timeline = get("chatTimeline");
 const composer = get("chatComposer");
 const status = get("chatStatus");
 const effort = get("chatEffort");
+const toolMode = get("chatToolMode");
 const effortApplied = get("chatEffortApplied");
 let effortChanged = false;
 chrome.storage.local.get("chatEffort").then(({chatEffort})=>{
@@ -50,6 +51,7 @@ function updateControls() {
   get("chatSend").disabled = !config || !prompt.value.trim() || Boolean(active || pending || gatewayBusy);
   get("chatSend").hidden = Boolean(active);
   effort.disabled = Boolean(active);
+  toolMode.disabled = Boolean(active || pending);
   get("chatClear").disabled = Boolean(active || pending) || transcript.childElementCount===0;
   get("chatEmpty").hidden = transcript.childElementCount > 0;
   get("chatGatewayBadge").textContent = gateway ? "RpConnector attivo" : "Gateway scollegato";
@@ -115,6 +117,7 @@ function settingsConfig(requireModel = true) {
 function activateConfig(next) {
   reset();
   config = next;
+  delete mcpSession.textTools;
   key.value = "";
   get("chatConnection").textContent = CHAT_PROVIDERS[next.provider].label + " · " + next.model;
   get("chatSettingsStatus").textContent = "Configurazione attiva per questo pannello.";
@@ -164,7 +167,7 @@ provider.addEventListener("change", () => {
   get("chatLoadModels").textContent = selected.local ? "Carica modelli locali" : "Carica modelli con la chiave";
   get("chatSettingsStatus").textContent = CHAT_PROVIDERS[provider.value].manualModels
     ? "Questo endpoint richiede l’ID del modello. Copialo dal catalogo del provider."
-    : selected.local ? "Avvia il server del modello sul PC e carica il catalogo. Il modello deve supportare le chiamate a strumenti per usare RpConnector." : "";
+    : selected.local ? "Avvia il server del modello sul PC e carica il catalogo." : "";
   model.value = "";
   key.value = "";
   resetModels();
@@ -368,7 +371,7 @@ get("chatSkip").addEventListener("click", () => settleApproval(false));
 
 async function ask(messages) {
   const turn = new AbortController();
-  const using = {...config,effort:effort.value};
+  const using = {...config,effort:effort.value,toolMode:toolMode.value};
   const connected = gateway;
   effortApplied.hidden = true;
   history = messages;
@@ -391,6 +394,7 @@ async function ask(messages) {
         requestModel:(payload,signal)=>requestProvider(using,payload,signal,fetch,showEffort),
         onEvent:event=>{
           if(event.kind==="assistant") line("assistant",using.model,event.text);
+          else if(event.kind==="tool_mode") line("tool","RpConnector","Compatibilità JSON attiva per questo modello.");
           else if(event.kind==="call") status.textContent = "Esecuzione " + event.name + "…";
           else if(event.kind==="job") {
             line("tool","RpConnector",event.name + " · attendo il job " + event.jobId);
@@ -417,6 +421,7 @@ async function ask(messages) {
   } catch (error) {
     if (active === turn) status.textContent = turn.signal.aborted ?
       "Richiesta interrotta o scaduta. Verifica gli identificativi dei job originali prima di ripetere." :
+      error instanceof ProviderHttpError ? error.message :
       (connected ? "Esecuzione interrotta. Verifica gli strumenti, le autorizzazioni e l’eventuale job originale." :
       (localModel ? "Risposta non disponibile. Verifica che il server locale sia attivo e che il modello sia caricato." :
         "Risposta non disponibile. Controlla chiave e modello."));

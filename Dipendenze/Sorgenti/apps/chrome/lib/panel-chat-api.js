@@ -149,8 +149,15 @@ function providerHeaders(config) {
   return headers;
 }
 
+export class ProviderHttpError extends Error {
+  constructor(status) {
+    super("Il provider ha restituito HTTP " + status + ".");
+    this.status = status;
+  }
+}
+
 async function parseProviderResponse(response, maxBytes = 1_000_000) {
-  if (!response.ok) throw new Error("Il provider ha restituito HTTP " + response.status + ".");
+  if (!response.ok) throw new ProviderHttpError(response.status);
   if (!response.body) throw new Error("Risposta del provider vuota.");
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -266,11 +273,13 @@ function reasoningOptions(config, payload) {
       [{role:"system",content:instruction},...messages]};
   const fallback = [guided,EFFORT_NAMES[effort]+" · indicazione al modello"];
   const levels = effort==="xhigh" ? ["xhigh","high"] : [effort];
-  if (provider==="nvidia" && /nemotron-3\.5-super-vl/i.test(model) && effort==="xhigh") levels.shift();
   const options=levels.map(level=>{
     const budget = THINKING_BUDGET[level];
     let fields = {reasoning_effort:level};
     if (provider==="openrouter") fields={reasoning:{effort:level}};
+    if (provider==="deepseek") {
+      fields={thinking:{type:"enabled"},reasoning_effort:{low:"low",medium:"high",high:"high",xhigh:"max"}[level]};
+    }
     if (native) {
       const adaptive = /^(?:claude-(?:opus|sonnet)-4-6|claude-(?:opus|sonnet)-4-[789]|claude-(?:opus|sonnet|haiku|fable|mythos)-5(?:-|$))/.test(model);
       fields=adaptive

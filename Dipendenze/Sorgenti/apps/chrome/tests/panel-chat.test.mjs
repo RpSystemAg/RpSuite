@@ -263,7 +263,7 @@ test("local providers use a loopback-only model API with optional credentials", 
 
 test("reasoning payloads, fallback and display retain provider identity", async()=>{
   for (const [provider,model] of [["openai","fixture"],["anthropic","claude-sonnet-4-6"],
-    ["anthropic","claude-sonnet-4-5"],["openrouter","fixture"],["nvidia","nvidia/nemotron-3.5-super-vl-120b-a12b"],
+    ["anthropic","claude-sonnet-4-5"],["openrouter","fixture"],["deepseek","fixture"],["nvidia","nvidia/nemotron-3.5-super-vl-120b-a12b"],
     ["compatible","fixture"],["ollama","fixture"]]) {
     const endpoint=provider==="compatible" ? "https://provider.example/v1/chat/completions" : undefined;
     const cfg={...providerConfig({provider,model,key,endpoint}),effort:"xhigh"};
@@ -287,7 +287,7 @@ test("reasoning payloads, fallback and display retain provider identity", async(
         assert.ok(sent[0].max_tokens>sent[0].thinking.budget_tokens);
       }
     } else if (provider==="openrouter") assert.equal(sent[0].reasoning.effort,"xhigh");
-    else if (provider==="nvidia") assert.equal(sent[0].reasoning_effort,"high");
+    else if (provider==="deepseek") assert.equal(sent[0].reasoning_effort,"max");
     else assert.equal(sent[0].reasoning_effort,"xhigh");
     if (["compatible","ollama"].includes(provider)) {
       assert.equal(sent.length,3);
