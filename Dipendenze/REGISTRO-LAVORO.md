@@ -571,3 +571,5 @@
 - Distribuzione aggiornamento parita contratti sincronizzata da 6a122d1a70646763fa07526fd5785ea0b94bad57. Layout e provenienza locale PASS. I pacchetti gateway, WordPress e ChatGPT mantengono hash precedenti (payload identici). 264/264 Node PASS, 165/165 provider x effort e 825/825 testi skill esatti. CI sorgente 50785674138: source checks e gateway indipendente PASS; canonical distribution FAIL per checkpoint non ancora sincronizzato; prossimo passo suite sul commit canonico.
 
 - Commit canonico 8c9c69f72e6d8647ef1b2fb20f45631fcb0f7e95 verificato remoto, 3305/3305 checksum. Distribution checks 50786087040 job distribution-layout SUCCESS. Suite sorgente 50785674138 log panel-contract-parity PASS e panel-parity PASS, gateway PHP indipendente PASS; errore layout checkpoint superato dalla distribuzione canonica. Suite canonica 50786116596 QUEUED; QA globale in coda, nessuna attestazione di inferenza reale.
+
+- Suite canonica 50786116596 COMPLETED SUCCESS sul commit 8c9c69f: sorgente/contratti, gateway indipendente con WordPress assente/offline, layout canonico, PostgreSQL e audit runtime superati. Il gate globale e inferenza reale restano non certificati.
