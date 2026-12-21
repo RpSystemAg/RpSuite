@@ -238,7 +238,7 @@ function reasoningOptions(config, payload) {
     let fields = {reasoning_effort:level};
     if (provider==="openrouter") fields={reasoning:{effort:level}};
     if (native) {
-      const adaptive = /^(?:claude-(?:opus|sonnet)-4-6|claude-(?:opus|sonnet)-4-[789]|claude-.*-5(?:-|$))/.test(model);
+      const adaptive = /^(?:claude-(?:opus|sonnet)-4-6|claude-(?:opus|sonnet)-4-[789]|claude-(?:opus|sonnet|haiku|fable|mythos)-5(?:-|$))/.test(model);
       fields=adaptive
         ? {thinking:{type:"adaptive"},output_config:{effort:level}}
         : {thinking:{type:"enabled",budget_tokens:budget},max_tokens:Math.max(payload.max_tokens,budget+2048)};

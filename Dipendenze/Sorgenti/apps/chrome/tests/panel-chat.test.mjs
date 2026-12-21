@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CHAT_PROVIDERS, PAGE_HEALTH_TOOL, listModels, providerConfig, sendChat } from "../lib/panel-chat-api.js";
+import { CHAT_PROVIDERS, PAGE_HEALTH_TOOL, listModels, providerConfig, requestProvider, sendChat } from "../lib/panel-chat-api.js";
 
 const key = "test-key-not-real";
 const history = [{ role: "user", content: "Controlla la pagina" }];
@@ -211,4 +211,40 @@ test("local providers use a loopback-only model API with optional credentials", 
     assert.equal(request.headers.Authorization,"Bearer "+key);
     return json({choices:[{message:{content:"OK "+key}}]});
   },false);
+});
+
+test("reasoning payloads, fallback and display retain provider identity", async()=>{
+  for (const [provider,model] of [["openai","fixture"],["anthropic","claude-sonnet-4-6"],
+    ["anthropic","claude-sonnet-4-5"],["openrouter","fixture"],["nvidia","nvidia/nemotron-3.5-super-vl-120b-a12b"],
+    ["compatible","fixture"],["ollama","fixture"]]) {
+    const endpoint=provider==="compatible" ? "https://provider.example/v1/chat/completions" : undefined;
+    const cfg={...providerConfig({provider,model,key,endpoint}),effort:"xhigh"};
+    const payload={model,max_tokens:4096,messages:[{role:"user",content:"fixture"}]};
+    const sent=[],applied=[];
+    await requestProvider(cfg,payload,undefined,async (url,options)=>{
+      assert.equal(url,cfg.endpoint);
+      const body=JSON.parse(options.body);
+      sent.push(body);
+      assert.equal(body.model,model);
+      if (["compatible","ollama"].includes(provider) && body.reasoning_effort) return Response.json({}, {status:422});
+      return Response.json({choices:[{message:{content:"fixture"}}]});
+    },label=>applied.push(label));
+    assert.equal(applied.length,1);
+    assert.ok(JSON.stringify(sent[0]).includes("Extra alto"));
+    if (provider==="anthropic") {
+      if (model.endsWith("4-6")) {
+        assert.equal(sent[0].thinking.type,"adaptive");
+        assert.equal(sent[0].output_config.effort,"xhigh");
+      } else {
+        assert.ok(sent[0].max_tokens>sent[0].thinking.budget_tokens);
+      }
+    } else if (provider==="openrouter") assert.equal(sent[0].reasoning.effort,"xhigh");
+    else if (provider==="nvidia") assert.equal(sent[0].reasoning_effort,"high");
+    else assert.equal(sent[0].reasoning_effort,"xhigh");
+    if (["compatible","ollama"].includes(provider)) {
+      assert.equal(sent.length,3);
+      assert.equal(sent.at(-1).reasoning_effort,undefined);
+      assert.match(applied[0],/indicazione al modello/);
+    } else assert.match(applied[0],/parametro API/);
+  }
 });

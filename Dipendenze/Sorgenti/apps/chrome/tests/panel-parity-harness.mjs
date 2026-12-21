@@ -92,6 +92,10 @@ function mockGateway(scenario,trace) {
         result=terminal({result:{id,changed:1}});
       }
     } else result=error("command_entity_route_conflict","Contratto della route non rispettato",{executed:false});
+    if (!result.error && (tool.startsWith("prstudio_capability_") || args.operation?.startsWith("commerce."))) {
+      const data=result.result ?? result;
+      result=terminal({result:{status:"completed",terminal:true,result:data},data});
+    }
     if (result.error) call.error=result.error.code;
     return respond({structuredContent:result,isError:Boolean(result.error)});
   };
@@ -197,7 +201,7 @@ async function liveRead() {
   assert.ok(calls.length>0 && calls.every(call=>!call.error));
   const result=history.filter(row=>row.role==="tool").at(-1);
   const value=JSON.parse(result.text).structuredContent;
-  assert.equal(value.result?.id ?? value.data?.id ?? value.id,id);
+  assert.equal(value.data?.id ?? value.result?.result?.id ?? value.result?.id ?? value.id,id);
   return {scenario:"product_read",mode:"live",calls};
 }
 

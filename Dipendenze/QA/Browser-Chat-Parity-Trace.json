@@ -1,0 +1,5627 @@
+[
+  {
+    "scenario": "open",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "auto",
+    "applied": "auto",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "open",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "low",
+    "applied": "low",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "open",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "medium",
+    "applied": "medium",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "open",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "high",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "open",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "xhigh",
+    "applied": "xhigh",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "open",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "auto",
+    "applied": "auto",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "open",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "low",
+    "applied": "low",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "open",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "medium",
+    "applied": "medium",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "open",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "high",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "open",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "xhigh",
+    "applied": "xhigh",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "open",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "auto",
+    "applied": "auto",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "open",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "low",
+    "applied": "low",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "open",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "medium",
+    "applied": "medium",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "open",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "high",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "open",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "xhigh",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "redirect",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "auto",
+    "applied": "auto",
+    "result": "expected_url_mismatch",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "redirect",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "low",
+    "applied": "low",
+    "result": "expected_url_mismatch",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "redirect",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "medium",
+    "applied": "medium",
+    "result": "expected_url_mismatch",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "redirect",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "high",
+    "applied": "high",
+    "result": "expected_url_mismatch",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "redirect",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "xhigh",
+    "applied": "xhigh",
+    "result": "expected_url_mismatch",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "redirect",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "auto",
+    "applied": "auto",
+    "result": "expected_url_mismatch",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "redirect",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "low",
+    "applied": "low",
+    "result": "expected_url_mismatch",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "redirect",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "medium",
+    "applied": "medium",
+    "result": "expected_url_mismatch",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "redirect",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "high",
+    "applied": "high",
+    "result": "expected_url_mismatch",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "redirect",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "xhigh",
+    "applied": "xhigh",
+    "result": "expected_url_mismatch",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "redirect",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "auto",
+    "applied": "auto",
+    "result": "expected_url_mismatch",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "redirect",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "low",
+    "applied": "low",
+    "result": "expected_url_mismatch",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "redirect",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "medium",
+    "applied": "medium",
+    "result": "expected_url_mismatch",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "redirect",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "high",
+    "applied": "high",
+    "result": "expected_url_mismatch",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "redirect",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "xhigh",
+    "applied": "high",
+    "result": "expected_url_mismatch",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "resume",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "auto",
+    "applied": "auto",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        },
+        "error": "fixture_transport_interrupted"
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "resume",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "low",
+    "applied": "low",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        },
+        "error": "fixture_transport_interrupted"
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "resume",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "medium",
+    "applied": "medium",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        },
+        "error": "fixture_transport_interrupted"
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "resume",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "high",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        },
+        "error": "fixture_transport_interrupted"
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "resume",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "xhigh",
+    "applied": "xhigh",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        },
+        "error": "fixture_transport_interrupted"
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "resume",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "auto",
+    "applied": "auto",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        },
+        "error": "fixture_transport_interrupted"
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "resume",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "low",
+    "applied": "low",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        },
+        "error": "fixture_transport_interrupted"
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "resume",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "medium",
+    "applied": "medium",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        },
+        "error": "fixture_transport_interrupted"
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "resume",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "high",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        },
+        "error": "fixture_transport_interrupted"
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "resume",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "xhigh",
+    "applied": "xhigh",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        },
+        "error": "fixture_transport_interrupted"
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "resume",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "auto",
+    "applied": "auto",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        },
+        "error": "fixture_transport_interrupted"
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "resume",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "low",
+    "applied": "low",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        },
+        "error": "fixture_transport_interrupted"
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "resume",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "medium",
+    "applied": "medium",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        },
+        "error": "fixture_transport_interrupted"
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "resume",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "high",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        },
+        "error": "fixture_transport_interrupted"
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "resume",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "xhigh",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser.devices",
+          "args": {},
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          },
+          "read_only": true
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_open",
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0",
+            "url": "https://trends.google.com/"
+          },
+          "read_only": false,
+          "idempotency_key": "parity-browser-open",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        },
+        "error": "fixture_transport_interrupted"
+      },
+      {
+        "tool": "prstudio_job",
+        "args": {
+          "job_id": "browser_5e954b60-b67f-4cd7-aba0-f57b8f26c221"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "browser",
+          "entity": "browser",
+          "operation": "browser_tabs",
+          "read_only": true,
+          "args": {
+            "device_id": "4bf6ffa4-762a-4141-851a-7b6e392f2ca0"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_read",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "auto",
+    "applied": "auto",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.read",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.read"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "args": {
+            "id": 91084
+          },
+          "read_only": true
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_read",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "low",
+    "applied": "low",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.read",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.read"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "args": {
+            "id": 91084
+          },
+          "read_only": true
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_read",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "medium",
+    "applied": "medium",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.read",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.read"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "args": {
+            "id": 91084
+          },
+          "read_only": true
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_read",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "high",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.read",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.read"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "args": {
+            "id": 91084
+          },
+          "read_only": true
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_read",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "xhigh",
+    "applied": "xhigh",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.read",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.read"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "args": {
+            "id": 91084
+          },
+          "read_only": true
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_read",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "auto",
+    "applied": "auto",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.read",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.read"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "args": {
+            "id": 91084
+          },
+          "read_only": true
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_read",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "low",
+    "applied": "low",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.read",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.read"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "args": {
+            "id": 91084
+          },
+          "read_only": true
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_read",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "medium",
+    "applied": "medium",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.read",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.read"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "args": {
+            "id": 91084
+          },
+          "read_only": true
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_read",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "high",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.read",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.read"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "args": {
+            "id": 91084
+          },
+          "read_only": true
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_read",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "xhigh",
+    "applied": "xhigh",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.read",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.read"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "args": {
+            "id": 91084
+          },
+          "read_only": true
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_read",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "auto",
+    "applied": "auto",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.read",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.read"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "args": {
+            "id": 91084
+          },
+          "read_only": true
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_read",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "low",
+    "applied": "low",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.read",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.read"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "args": {
+            "id": 91084
+          },
+          "read_only": true
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_read",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "medium",
+    "applied": "medium",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.read",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.read"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "args": {
+            "id": 91084
+          },
+          "read_only": true
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_read",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "high",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.read",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.read"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "args": {
+            "id": 91084
+          },
+          "read_only": true
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_read",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "xhigh",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.read",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.read"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "args": {
+            "id": 91084
+          },
+          "read_only": true
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_title",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "auto",
+    "applied": "auto",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "operation_kind": "capability",
+          "read_only": true,
+          "args": {
+            "id": 91084
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_title",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "low",
+    "applied": "low",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "operation_kind": "capability",
+          "read_only": true,
+          "args": {
+            "id": 91084
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_title",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "medium",
+    "applied": "medium",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "operation_kind": "capability",
+          "read_only": true,
+          "args": {
+            "id": 91084
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_title",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "high",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "operation_kind": "capability",
+          "read_only": true,
+          "args": {
+            "id": 91084
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_title",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "xhigh",
+    "applied": "xhigh",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "operation_kind": "capability",
+          "read_only": true,
+          "args": {
+            "id": 91084
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_title",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "auto",
+    "applied": "auto",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "operation_kind": "capability",
+          "read_only": true,
+          "args": {
+            "id": 91084
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_title",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "low",
+    "applied": "low",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "operation_kind": "capability",
+          "read_only": true,
+          "args": {
+            "id": 91084
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_title",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "medium",
+    "applied": "medium",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "operation_kind": "capability",
+          "read_only": true,
+          "args": {
+            "id": 91084
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_title",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "high",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "operation_kind": "capability",
+          "read_only": true,
+          "args": {
+            "id": 91084
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_title",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "xhigh",
+    "applied": "xhigh",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "operation_kind": "capability",
+          "read_only": true,
+          "args": {
+            "id": 91084
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_title",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "auto",
+    "applied": "auto",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "operation_kind": "capability",
+          "read_only": true,
+          "args": {
+            "id": 91084
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_title",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "low",
+    "applied": "low",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "operation_kind": "capability",
+          "read_only": true,
+          "args": {
+            "id": 91084
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_title",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "medium",
+    "applied": "medium",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "operation_kind": "capability",
+          "read_only": true,
+          "args": {
+            "id": 91084
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_title",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "high",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "operation_kind": "capability",
+          "read_only": true,
+          "args": {
+            "id": 91084
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "product_title",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "xhigh",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.read",
+          "operation_kind": "capability",
+          "read_only": true,
+          "args": {
+            "id": 91084
+          }
+        }
+      }
+    ]
+  },
+  {
+    "scenario": "foreign",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "auto",
+    "applied": "auto",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_foreign_work_conflict"
+      }
+    ]
+  },
+  {
+    "scenario": "foreign",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "low",
+    "applied": "low",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_foreign_work_conflict"
+      }
+    ]
+  },
+  {
+    "scenario": "foreign",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "medium",
+    "applied": "medium",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_foreign_work_conflict"
+      }
+    ]
+  },
+  {
+    "scenario": "foreign",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "high",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_foreign_work_conflict"
+      }
+    ]
+  },
+  {
+    "scenario": "foreign",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "xhigh",
+    "applied": "xhigh",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_foreign_work_conflict"
+      }
+    ]
+  },
+  {
+    "scenario": "foreign",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "auto",
+    "applied": "auto",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_foreign_work_conflict"
+      }
+    ]
+  },
+  {
+    "scenario": "foreign",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "low",
+    "applied": "low",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_foreign_work_conflict"
+      }
+    ]
+  },
+  {
+    "scenario": "foreign",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "medium",
+    "applied": "medium",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_foreign_work_conflict"
+      }
+    ]
+  },
+  {
+    "scenario": "foreign",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "high",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_foreign_work_conflict"
+      }
+    ]
+  },
+  {
+    "scenario": "foreign",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "xhigh",
+    "applied": "xhigh",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_foreign_work_conflict"
+      }
+    ]
+  },
+  {
+    "scenario": "foreign",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "auto",
+    "applied": "auto",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_foreign_work_conflict"
+      }
+    ]
+  },
+  {
+    "scenario": "foreign",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "low",
+    "applied": "low",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_foreign_work_conflict"
+      }
+    ]
+  },
+  {
+    "scenario": "foreign",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "medium",
+    "applied": "medium",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_foreign_work_conflict"
+      }
+    ]
+  },
+  {
+    "scenario": "foreign",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "high",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_foreign_work_conflict"
+      }
+    ]
+  },
+  {
+    "scenario": "foreign",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "xhigh",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_foreign_work_conflict"
+      }
+    ]
+  },
+  {
+    "scenario": "verification",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "auto",
+    "applied": "auto",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_active_work_requires_verification"
+      }
+    ]
+  },
+  {
+    "scenario": "verification",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "low",
+    "applied": "low",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_active_work_requires_verification"
+      }
+    ]
+  },
+  {
+    "scenario": "verification",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "medium",
+    "applied": "medium",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_active_work_requires_verification"
+      }
+    ]
+  },
+  {
+    "scenario": "verification",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "high",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_active_work_requires_verification"
+      }
+    ]
+  },
+  {
+    "scenario": "verification",
+    "provider": "openai",
+    "model": "fixture-openai",
+    "effort": "xhigh",
+    "applied": "xhigh",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_active_work_requires_verification"
+      }
+    ]
+  },
+  {
+    "scenario": "verification",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "auto",
+    "applied": "auto",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_active_work_requires_verification"
+      }
+    ]
+  },
+  {
+    "scenario": "verification",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "low",
+    "applied": "low",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_active_work_requires_verification"
+      }
+    ]
+  },
+  {
+    "scenario": "verification",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "medium",
+    "applied": "medium",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_active_work_requires_verification"
+      }
+    ]
+  },
+  {
+    "scenario": "verification",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "high",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_active_work_requires_verification"
+      }
+    ]
+  },
+  {
+    "scenario": "verification",
+    "provider": "anthropic",
+    "model": "claude-sonnet-4-6",
+    "effort": "xhigh",
+    "applied": "xhigh",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_active_work_requires_verification"
+      }
+    ]
+  },
+  {
+    "scenario": "verification",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "auto",
+    "applied": "auto",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_active_work_requires_verification"
+      }
+    ]
+  },
+  {
+    "scenario": "verification",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "low",
+    "applied": "low",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_active_work_requires_verification"
+      }
+    ]
+  },
+  {
+    "scenario": "verification",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "medium",
+    "applied": "medium",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_active_work_requires_verification"
+      }
+    ]
+  },
+  {
+    "scenario": "verification",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "high",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_active_work_requires_verification"
+      }
+    ]
+  },
+  {
+    "scenario": "verification",
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "effort": "xhigh",
+    "applied": "high",
+    "result": "fixture_pass",
+    "calls": [
+      {
+        "tool": "prstudio_capability_search",
+        "args": {
+          "query": "commerce.product.update",
+          "domain": "commerce"
+        }
+      },
+      {
+        "tool": "prstudio_capability_describe",
+        "args": {
+          "capability": "commerce.product.update"
+        }
+      },
+      {
+        "tool": "prstudio_command",
+        "args": {
+          "domain": "commerce",
+          "entity": "product",
+          "operation": "commerce.product.update",
+          "args": {
+            "id": 91084,
+            "changes": {
+              "name": "Titolo di collaudo RpSuite"
+            }
+          },
+          "read_only": false,
+          "operation_kind": "capability",
+          "idempotency_key": "parity-product-title",
+          "objective": "Fixture parity"
+        },
+        "error": "prstudio_active_work_requires_verification"
+      }
+    ]
+  }
+]
