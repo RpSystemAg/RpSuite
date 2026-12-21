@@ -48,12 +48,14 @@ jobs:
           /usr/bin/php8.3 -r 'foreach(["mysqli","curl","dom","mbstring","zip","gd","intl","pdo_mysql"] as $e)if(!extension_loaded($e))exit(1);'
           python -B tools/qa_factory.py prepare --out "$RUNNER_TEMP/staging-inputs"
       - name: Install Chromium from the pinned test dependencies
+        id: chromium
         run: |
           python -m pip --isolated install --only-binary=:all: --require-hashes -r tools/qa-browser-requirements.txt
           python -m playwright install --with-deps chromium
       - name: Install exact canonical plugin and verify isolated WooCommerce staging
         run: python -B tools/qa_staging.py --php /usr/bin/php8.3 --inputs "$RUNNER_TEMP/staging-inputs"
       - name: Exercise canonical Chrome ZIP with the real browser gateway
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: |
           browser=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           test -x "$browser"

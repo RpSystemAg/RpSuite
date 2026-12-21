@@ -599,3 +599,5 @@
 - 21 dicembre 2026. Registrati protocollo di confronto operativo e criteri per il Browser Bridge. Workflow staging 50851454630 ancora senza runner; verifiche locali con archivio, PHP, MariaDB e Chromium ufficiali in corso.
 
 - 21 dicembre 2026. ZIP estensione, Chromium reale e gateway reale: 14 prove superate, pairing e PNG osservati. Lo staging WordPress verifica le letture iniziali; il router PHP di collaudo intercettava login e consenso. Correzione del router e nuovo collaudo.
+
+- 21 dicembre 2026. Reso indipendente il risultato del collaudo browser nel workflow di staging: dopo l’installazione di Chromium si esegue anche se WordPress fallisce. Verificate 3309 voci SHA-256 prima del checkpoint. Runner di staging ancora accodato.
