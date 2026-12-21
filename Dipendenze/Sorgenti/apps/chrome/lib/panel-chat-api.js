@@ -149,7 +149,7 @@ function providerHeaders(config) {
   return headers;
 }
 
-async function parseProviderResponse(response) {
+async function parseProviderResponse(response, maxBytes = 1_000_000) {
   if (!response.ok) throw new Error("Il provider ha restituito HTTP " + response.status + ".");
   if (!response.body) throw new Error("Risposta del provider vuota.");
   const reader = response.body.getReader();
@@ -161,7 +161,7 @@ async function parseProviderResponse(response) {
       const row = await reader.read();
       if (row.done) break;
       bytes += row.value.length;
-      if (bytes > 1_000_000) {
+      if (bytes > maxBytes) {
         await reader.cancel();
         throw new Error("Risposta del provider troppo grande.");
       }
@@ -179,7 +179,7 @@ export async function listModels(config, signal, transport = fetch) {
   const gemini = config.provider === "gemini";
   const cohere = config.provider === "cohere";
   // Cohere documents the model catalog on its native API, outside the compatibility route.
-  const target = new URL(cohere ? "https://api.cohere.com/v1/models?endpoint=chat" : config.endpoint);
+  let target = new URL(cohere ? "https://api.cohere.com/v1/models?endpoint=chat" : config.endpoint);
   if (!cohere) target.pathname = target.pathname.replace(/\/(?:chat\/completions|messages)$/, "/models");
   const headers = providerHeaders(config);
   if (gemini) {
@@ -187,34 +187,63 @@ export async function listModels(config, signal, transport = fetch) {
     delete headers.Authorization;
     headers["x-goog-api-key"] = config.key;
   }
+  if (config.provider==="openrouter") target.searchParams.set("limit","100");
+  const catalogEndpoint = new URL(target);
   const models = new Map();
-  const cursors = new Set();
-  for (let page = 0; page < 20; page++) {
+  const visited = new Set();
+  for (let page = 0; page < 100; page++) {
+    if (visited.has(target.href)) throw new Error("Il catalogo modelli ha restituito un cursore ripetuto.");
+    visited.add(target.href);
     const response = await transport(target.href, {
       method: "GET", headers, credentials: "omit", redirect: "error", cache: "no-store",
       referrerPolicy: "no-referrer", signal,
     });
-    const data = await parseProviderResponse(response);
+    const data = await parseProviderResponse(response,8_000_000);
     const rows = gemini || cohere ? data.models : data.data;
     if (!Array.isArray(rows)) throw new Error("Il catalogo modelli del provider non è leggibile.");
     for (const row of rows) {
       if (gemini && !row?.supportedGenerationMethods?.includes("generateContent")) continue;
       if (cohere && (row?.is_deprecated || (row?.endpoints != null &&
           (!Array.isArray(row.endpoints) || !row.endpoints.includes("chat"))))) continue;
-      const id = gemini ? row.name?.replace(/^models\//, "") : cohere ? row?.name : row?.id;
+      const id = gemini ? (typeof row?.name==="string" ? row.name.replace(/^models\//,"") : "") : cohere ? row?.name : row?.id;
       if (!validModelId(id) || config.key && id.includes(config.key)) continue;
-      const rawLabel = row.display_name || row.displayName || row.name || id;
+      const rawLabel = row?.display_name || row?.displayName || row?.name || id;
       const candidate = typeof rawLabel === "string" ? rawLabel.slice(0,150) : id;
       const label = config.key ? candidate.replaceAll(config.key,"[chiave rimossa]") : candidate;
       models.set(id, { id, label });
     }
     const cursor = gemini ? data.nextPageToken : cohere ? data.next_page_token : config.native && data.has_more ? data.last_id : null;
-    if (!cursor) return [...models.values()].sort((a, b) => a.id.localeCompare(b.id));
-    if (typeof cursor !== "string" || cursor.length > 1024 || config.key && cursor.includes(config.key) || cursors.has(cursor)) {
-      throw new Error("Il catalogo modelli ha restituito un cursore non valido.");
+    if (cursor != null && cursor!=="") {
+      if (typeof cursor !== "string" || cursor.length > 1024 || config.key && cursor.includes(config.key)) {
+        throw new Error("Il catalogo modelli ha restituito un cursore non valido.");
+      }
+      target.searchParams.set(gemini ? "pageToken" : cohere ? "page_token" : "after_id",cursor);
+      continue;
     }
-    cursors.add(cursor);
-    target.searchParams.set(gemini ? "pageToken" : cohere ? "page_token" : "after_id", cursor);
+    const header = response.headers.get("link") ?? "";
+    const nextHeader = /<([^>]+)>\s*;\s*rel\s*=\s*(?:"next"|next)(?=\s*(?:[,;]|$))/i.exec(header)?.[1];
+    const next = data.links?.next ?? nextHeader;
+    if (!next && config.provider==="openrouter" && Number.isSafeInteger(data.total_count)) {
+      const offset=Number(target.searchParams.get("offset") ?? 0)+rows.length;
+      if (offset < data.total_count) {
+        if (!rows.length) throw new Error("Il provider ha restituito una pagina vuota prima della fine del catalogo.");
+        target.searchParams.set("offset",String(offset));
+        continue;
+      }
+    }
+    if (!next) {
+      if (data.has_more===true) throw new Error("Il provider segnala altre pagine ma non indica come raggiungerle.");
+      return [...models.values()].sort((a,b)=>a.id.localeCompare(b.id));
+    }
+    if (typeof next!=="string" || next.length>2048 || config.key && next.includes(config.key)) {
+      throw new Error("Il catalogo modelli ha restituito un collegamento di paginazione non valido.");
+    }
+    const pageUrl = new URL(next,target);
+    if (pageUrl.origin!==catalogEndpoint.origin || pageUrl.pathname!==catalogEndpoint.pathname ||
+        pageUrl.username || pageUrl.password || pageUrl.hash) {
+      throw new Error("Il collegamento di paginazione deve restare sull’endpoint del catalogo.");
+    }
+    target = pageUrl;
   }
   throw new Error("Catalogo modelli troppo esteso per il caricamento automatico.");
 }

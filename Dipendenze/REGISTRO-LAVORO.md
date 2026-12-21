@@ -579,3 +579,5 @@
 - Correzione sorgente: prova della vecchia chiave WordPress inviata esclusivamente alla rotta pairing gia associata; il gateway residente non riceve la chiave WordPress. Autorizzazione MCP usa endpoint canonico, metadati OAuth pubblicati e issuer esatto, con fase di errore in italiano. Test mirati 15/15 PASS. Prossima operazione: regressioni e pacchetti canonici.
 
 - Prova Chromium MV3 con HTTPS locale: riprodotti 403 e conservazione della vecchia associazione; rinnovato con prova valida. OAuth WordPress tramite chrome.identity, PKCE e tools/list riusciti. Il trasporto REST mantiene la destinazione fissata della prova anche quando la discovery offre altre rotte. Nuova segnalazione: cataloghi provider, rilevati 33 ID nella risposta pubblica NVIDIA NIM; verifica di visualizzazione e paginazione in corso.
+
+- 21 dicembre 2026. Cataloghi modelli: NIM pubblico restituisce 33 ID senza paginazione. OpenRouter pubblico espone 484 voci con paginazione. Integrazione della paginazione, ricerca nel catalogo visibile e test regressivi sul ramo ufficiale.

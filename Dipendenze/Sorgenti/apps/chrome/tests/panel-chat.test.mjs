@@ -110,6 +110,54 @@ test("supported compatible providers discover models at the sibling route and hi
   assert.deepEqual(list, [{ id: "example/fixture", label: "[chiave rimossa]" }]);
 });
 
+test("collects all NVIDIA catalog entries even when the response exceeds the chat size limit", async () => {
+  const rows = Array.from({ length: 33 }, (_, i) => ({
+    id: "nvidia/fixture-" + String(i).padStart(2, "0"),
+    description: "x".repeat(32_000),
+  }));
+  const result = await listModels(configFor("nvidia"), null, async () => json({ data: rows }));
+  assert.deepEqual(result.map(row => row.id), rows.map(row => row.id));
+});
+
+test("OpenRouter follows relative links and uses the returned total for offset pagination", async () => {
+  const urls = [];
+  const result = await listModels(configFor("openrouter"), null, async url => {
+    urls.push(url);
+    if (urls.length === 1) return json({
+      data: [{ id: "v/one" }], total_count: 3, links: { next: "/api/v1/models?offset=1&limit=100" },
+    });
+    if (urls.length === 2) return json({ data: [{ id: "v/two" }], total_count: 3 });
+    return json({ data: [{ id: "v/three" }], total_count: 3 });
+  });
+  assert.deepEqual(urls.map(url => [new URL(url).searchParams.get("limit"), new URL(url).searchParams.get("offset")]),
+    [["100", null], ["100", "1"], ["100", "2"]]);
+  assert.deepEqual(result.map(row => row.id), ["v/one", "v/three", "v/two"]);
+  await assert.rejects(listModels(configFor("openrouter"), null,
+    async () => json({ data: [], total_count: 3 })), /pagina vuota/);
+});
+
+test("compatible catalogs follow Link pagination without sending the key to other routes", async () => {
+  const config = providerConfig({ provider: "compatible", key,
+    endpoint: "https://example.net/v42/chat/completions" }, false);
+  let pages = 0;
+  const models = await listModels(config, null, async (url, options) => {
+    assert.equal(url, "https://example.net/v42/models" + (pages ? "?after=one" : ""));
+    assert.equal(options.headers.Authorization, "Bearer " + key);
+    return !pages++ ? new Response(JSON.stringify({ data: [{ id: "one" }] }),
+      { headers: { Link: '<?after=one>; rel="next"' } }) : json({ data: [{ id: "two" }] });
+  });
+  assert.deepEqual(models.map(row => row.id), ["one", "two"]);
+  for (const next of ["https://other.invalid/v42/models", "/other", "?token=" + key]) {
+    let calls = 0;
+    await assert.rejects(listModels(config, null, async () => {
+      calls++;
+      return json({ data: [{ id: "one" }], links: { next } });
+    }), /collegamento/);
+    assert.equal(calls, 1);
+  }
+  await assert.rejects(listModels(config, null, async () => json({ data: [], has_more: true })), /altre pagine/);
+});
+
 test("providers with account-scoped catalogs accept model IDs without sending a discovery request", async () => {
   for (const id of ["fireworks", "zai"]) {
     const config = configFor(id);

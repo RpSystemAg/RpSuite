@@ -127,10 +127,30 @@ function activateConfig(next) {
   }
 }
 
+let catalogModels = [];
+const modelCatalog = get("chatModelCatalog");
+const modelFilter = get("chatModelFilter");
+const modelList = get("chatModelList");
+
+function renderModels() {
+  const filter = modelFilter.value.trim().toLowerCase();
+  const matches = catalogModels.filter(row=>(row.id+" "+row.label).toLowerCase().includes(filter));
+  const options = document.createDocumentFragment();
+  for (const {id,label} of matches) options.append(new Option(label===id ? id : label+" · "+id,id));
+  modelList.replaceChildren(options);
+  modelList.value=model.value.trim();
+  get("chatModelCount").textContent=matches.length+" di "+catalogModels.length+" modelli restituiti dal provider";
+}
+
 function resetModels() {
   loadingModels?.abort();
-  get("chatModelList").replaceChildren();
+  catalogModels = [];
+  modelFilter.value="";
+  modelList.replaceChildren();
+  modelCatalog.hidden=true;
 }
+modelFilter.addEventListener("input",renderModels);
+modelList.addEventListener("change",()=>{ if (modelList.value) model.value=modelList.value; });
 
 provider.addEventListener("change", () => {
   const selected = CHAT_PROVIDERS[provider.value];
@@ -159,24 +179,33 @@ async function discoverModels() {
   const controller = new AbortController();
   loadingModels = controller;
   button.disabled = true;
-  const deadline = setTimeout(() => controller.abort(), 20_000);
+  const deadline = setTimeout(() => {
+    settingsStatus.textContent="Tempo esaurito durante il caricamento del catalogo. Puoi riprovare o inserire l’ID manualmente.";
+    controller.abort();
+  }, 45_000);
   try {
     const draft = settingsConfig(false);
     settingsStatus.textContent = "Caricamento dei modelli disponibili…";
     const models = await listModels(draft, controller.signal);
     if (controller.signal.aborted) return;
-    get("chatModelList").replaceChildren(...models.map(({id, label}) => new Option(label, id)));
+    catalogModels=models;
+    modelFilter.value="";
+    modelCatalog.hidden=models.length===0;
+    renderModels();
     if (models.length === 1 && !model.value.trim()) {
       model.value = models[0].id;
       activateConfig(settingsConfig());
       return;
     }
-    settingsStatus.textContent = models.length ? models.length + " modelli disponibili. Scegline uno oppure inserisci un ID." :
+    settingsStatus.textContent = models.length ? "Catalogo caricato. Seleziona un modello oppure inserisci il suo ID." :
       "Catalogo vuoto. Inserisci l’ID di un modello abilitato alla chat.";
-    model.focus();
-  } catch {
-    if (!controller.signal.aborted) settingsStatus.textContent =
-      "Caricamento non riuscito. Controlla chiave ed endpoint oppure inserisci l’ID manualmente.";
+    (modelCatalog.hidden ? model : modelFilter).focus();
+  } catch (error) {
+    if (!controller.signal.aborted) {
+      const message = error?.message ?? "";
+      const safe = /^(?:Il provider ha restituito HTTP \d+\.|Il catalogo modelli |Il provider segnala altre pagine|Il collegamento di paginazione|Catalogo modelli troppo esteso|Risposta del provider troppo grande)/.test(message);
+      settingsStatus.textContent = (safe ? message+" " : "Caricamento non riuscito. ")+"Puoi inserire l’ID manualmente.";
+    }
   } finally {
     clearTimeout(deadline);
     if (loadingModels === controller) loadingModels = null;
