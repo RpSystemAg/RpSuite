@@ -1,5 +1,7 @@
 ## 2.0.31
 
+- Keep the entire MCP instruction snapshot, tool annotations, and original skill texts available across provider protocols and reasoning fallbacks.
+
 - Offer an explicit session-only approval opt-out, disabled by default, while preserving the gateway safety checks.
 
 - Use the paginated gateway tool catalog and the RpConnector skills. Preserve job handles, surface gateway errors and check navigation and product titles through a separate read.

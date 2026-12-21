@@ -168,7 +168,10 @@ export class PanelMCP {
     }, signal);
     const info = initialized.result;
     if (!object(info) || info.protocolVersion !== PROTOCOL) throw new Error("Protocollo MCP incompatibile.");
-    this.instructions = typeof info.instructions === "string" ? this.sanitize(info.instructions) : "";
+    if (typeof info.instructions !== "string" || !info.instructions.trim()) {
+      throw new Error("Istruzioni operative RpConnector mancanti nella risposta initialize.");
+    }
+    const instructions = this.sanitize(info.instructions);
     const next = new Map();
     const seen = new Set();
     let cursor;
@@ -180,6 +183,10 @@ export class PanelMCP {
         if (!object(tool) || typeof tool.name !== "string" || !object(tool.inputSchema) || next.has(tool.name)) {
           throw new Error("Definizione MCP non valida o duplicata.");
         }
+        // Avoid exposing a gateway credential in a tool description or schema.
+        if (JSON.stringify(this.sanitize(tool)) !== JSON.stringify(tool)) {
+          throw new Error("Il catalogo MCP contiene una credenziale.");
+        }
         next.set(tool.name, tool);
       }
       cursor = page.nextCursor;
@@ -188,7 +195,10 @@ export class PanelMCP {
       }
       if (cursor) seen.add(cursor);
     } while (cursor);
+    if (!next.size) throw new Error("Catalogo MCP vuoto.");
+    // Commit the instruction/catalog snapshot together only on successful discovery.
     this.#tools = next;
+    this.instructions = instructions;
     return this.tools();
   }
 
@@ -197,7 +207,7 @@ export class PanelMCP {
     // the provider's naming constraints is exposed through a reversible alias.
     const all = [...this.#tools.values()];
     return all.map((tool,index)=>({
-      name: validName.test(tool.name) && !tool.name.startsWith("rpsuite_mcp_alias_")
+      name: validName.test(tool.name) && tool.name!=="rpconnector_skill" && !tool.name.startsWith("rpsuite_mcp_alias_")
         ? tool.name : "rpsuite_mcp_alias_"+index,
       description: String(tool.description || tool.title || tool.name),
       parameters: tool.inputSchema,
@@ -215,8 +225,8 @@ export class PanelMCP {
 
   sanitize(value) {
     // The RPC token is held solely in this class and is never part of tool results.
-    const serialized = JSON.stringify(value);
-    return JSON.parse(serialized.replaceAll(this.#token, "[REDACTED]"));
+    return JSON.parse(JSON.stringify(value, (_key,item) =>
+      typeof item==="string" ? item.replaceAll(this.#token,"[REDACTED]") : item));
   }
 
   get endpoint() { return this.#endpoint; }

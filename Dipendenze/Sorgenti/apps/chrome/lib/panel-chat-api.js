@@ -227,9 +227,14 @@ function reasoningOptions(config, payload) {
   if (!Object.hasOwn(THINKING_BUDGET,effort)) return [[payload,"Auto"]];
   const instruction = "Livello di ragionamento richiesto: " + EFFORT_NAMES[effort] +
     ". Il livello non cambia i controlli, i passaggi di verifica o le autorizzazioni.";
+  // Some compatible endpoints only accept one leading system message.
+  // Append effort guidance without removing or fragmenting the MCP contract.
+  const messages = payload.messages;
   const guided = native
     ? {...payload,system:[payload.system,instruction].filter(Boolean).join("\n")}
-    : {...payload,messages:[{role:"system",content:instruction},...payload.messages]};
+    : {...payload,messages:messages[0]?.role==="system" ?
+      [{...messages[0],content:messages[0].content+"\n\n"+instruction},...messages.slice(1)] :
+      [{role:"system",content:instruction},...messages]};
   const fallback = [guided,EFFORT_NAMES[effort]+" · indicazione al modello"];
   const levels = effort==="xhigh" ? ["xhigh","high"] : [effort];
   if (provider==="nvidia" && /nemotron-3\.5-super-vl/i.test(model) && effort==="xhigh") levels.shift();

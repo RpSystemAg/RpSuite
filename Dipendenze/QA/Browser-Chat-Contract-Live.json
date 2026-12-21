@@ -1,0 +1,56 @@
+[
+  {
+    "tool": "prstudio_cancel",
+    "returned": true,
+    "schemaMatch": true,
+    "annotationsMatch": true
+  },
+  {
+    "tool": "prstudio_capability_describe",
+    "returned": true,
+    "schemaMatch": true,
+    "annotationsMatch": true
+  },
+  {
+    "tool": "prstudio_capability_search",
+    "returned": true,
+    "schemaMatch": true,
+    "annotationsMatch": true
+  },
+  {
+    "tool": "prstudio_command",
+    "returned": true,
+    "schemaMatch": true,
+    "annotationsMatch": true
+  },
+  {
+    "tool": "prstudio_health",
+    "returned": true,
+    "schemaMatch": true,
+    "annotationsMatch": true
+  },
+  {
+    "tool": "prstudio_job",
+    "returned": true,
+    "schemaMatch": true,
+    "annotationsMatch": true
+  },
+  {
+    "tool": "prstudio_recover",
+    "returned": true,
+    "schemaMatch": true,
+    "annotationsMatch": true
+  },
+  {
+    "tool": "prstudio_tool_manual",
+    "returned": true,
+    "schemaMatch": true,
+    "annotationsMatch": true
+  },
+  {
+    "tool": "prstudio_workflow",
+    "returned": true,
+    "schemaMatch": true,
+    "annotationsMatch": true
+  }
+]
