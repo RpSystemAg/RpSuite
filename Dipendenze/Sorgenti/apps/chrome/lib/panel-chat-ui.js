@@ -163,11 +163,8 @@ provider.addEventListener("change", () => {
   get("chatEndpointCaption").textContent = selected.parameter || "Endpoint";
   endpoint.value = "";
   endpoint.placeholder = selected.placeholder || "";
-  get("chatLoadModels").hidden = Boolean(selected.manualModels);
   get("chatLoadModels").textContent = selected.local ? "Carica modelli locali" : "Carica modelli con la chiave";
-  get("chatSettingsStatus").textContent = CHAT_PROVIDERS[provider.value].manualModels
-    ? "Questo endpoint richiede l’ID del modello. Copialo dal catalogo del provider."
-    : selected.local ? "Avvia il server del modello sul PC e carica il catalogo." : "";
+  get("chatSettingsStatus").textContent = selected.local ? "Avvia il server del modello sul PC e carica il catalogo." : "";
   model.value = "";
   key.value = "";
   resetModels();
@@ -195,12 +192,14 @@ async function discoverModels() {
     modelFilter.value="";
     modelCatalog.hidden=models.length===0;
     renderModels();
-    if (models.length === 1 && !model.value.trim()) {
+    if (models.length === 1 && draft.provider!=="azure" && !model.value.trim()) {
       model.value = models[0].id;
       activateConfig(settingsConfig());
       return;
     }
-    settingsStatus.textContent = models.length ? "Catalogo caricato. Seleziona un modello oppure inserisci il suo ID." :
+    settingsStatus.textContent = models.length ? (draft.provider==="azure" ?
+      "Catalogo Azure caricato. Se il deployment ha un nome diverso, inseriscilo nel campo ID modello." :
+      "Catalogo caricato. Seleziona un modello oppure inserisci il suo ID.") :
       "Catalogo vuoto. Inserisci l’ID di un modello abilitato alla chat.";
     (modelCatalog.hidden ? model : modelFilter).focus();
   } catch (error) {

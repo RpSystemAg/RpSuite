@@ -73,7 +73,7 @@
   <form id="chatSettings" autocomplete="off">
     <label>Provider<select id="chatProvider"></select></label>
     <label id="chatEndpointLabel" hidden><span id="chatEndpointCaption">Endpoint completo</span><input id="chatEndpoint" type="text" placeholder="https://api.example.com/v1/chat/completions"></label>
-    <label>ID modello<input id="chatModel" maxlength="160" spellcheck="false"></label>
+    <label>ID modello<input id="chatModel" maxlength="256" spellcheck="false"></label>
     <div id="chatModelCatalog" hidden>
       <label>Cerca nel catalogo<input id="chatModelFilter" type="search" autocomplete="off"></label>
       <select id="chatModelList" size="7" aria-label="Modelli restituiti dal provider"></select>

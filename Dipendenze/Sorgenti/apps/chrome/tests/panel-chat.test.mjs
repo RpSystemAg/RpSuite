@@ -158,16 +158,37 @@ test("compatible catalogs follow Link pagination without sending the key to othe
   await assert.rejects(listModels(config, null, async () => json({ data: [], has_more: true })), /altre pagine/);
 });
 
-test("providers with account-scoped catalogs accept model IDs without sending a discovery request", async () => {
-  for (const id of ["fireworks", "zai"]) {
-    const config = configFor(id);
-    assert.deepEqual(await listModels(config, null, async () => assert.fail("unsupported catalog")), []);
+test("provider catalog errors preserve manual model configuration", async () => {
+  for (const id of ["fireworks", "zai", "minimax", "azure"]) {
+    const config = providerConfig({provider:id,model:"fixture/~model+variant",key,endpoint:id==="azure" ? "my-foundry" : undefined});
+    await assert.rejects(listModels(config, null, async (url,options) => {
+      assert.equal(url,config.endpoint.replace(/chat\/completions$/,"models"));
+      assert.equal(options.headers[id==="azure" ? "api-key" : "Authorization"],id==="azure" ? key : "Bearer "+key);
+      return new Response(null,{status:404});
+    }), /HTTP 404/);
     await sendChat(config, history, null, null, async (url, options) => {
-      assert.equal(url, CHAT_PROVIDERS[id].endpoint);
-      assert.equal(JSON.parse(options.body).model, "fixture-model");
+      assert.equal(url, config.endpoint);
+      assert.equal(JSON.parse(options.body).model, "fixture/~model+variant");
       return json({ choices: [{ message: { content: "ok" } }] });
     });
   }
+});
+
+test("Cloudflare searches the account catalog across pages", async () => {
+  const account="11".repeat(16);
+  const config=providerConfig({provider:"cloudflare",endpoint:account,model:"@cf/test",key});
+  const rows=Array.from({length:101},(_,index)=>({name:"@cf/model-"+index}));
+  let calls=0;
+  const models=await listModels(config,null,async (url,options)=>{
+    const target=new URL(url);
+    assert.equal(target.pathname,"/client/v4/accounts/"+account+"/ai/models/search");
+    assert.equal(target.searchParams.get("task"),"Text Generation");
+    assert.equal(target.searchParams.get("page"),String(++calls));
+    assert.equal(options.headers.Authorization,"Bearer "+key);
+    return json({result:calls===1 ? rows.slice(0,100) : rows.slice(100)});
+  });
+  assert.equal(calls,2);
+  assert.deepEqual(new Set(models.map(row=>row.id)),new Set(rows.map(row=>row.name)));
 });
 
 test("hosted provider catalogs use their fixed chat API prefix and never follow redirects", async () => {

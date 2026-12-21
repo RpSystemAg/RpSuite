@@ -1800,13 +1800,13 @@
     },
     {
       "path": "lib/panel-chat-api.js",
-      "bytes": 17724,
-      "sha256": "f11330e19d1d8b73094d1b72377c9c4a3f25a604b9adf5081007e1161343dd43"
+      "bytes": 18010,
+      "sha256": "26fd26eb393fc3fa7f19935c4108edbee7bfa95024943066b6dc3693ee741ef7"
     },
     {
       "path": "lib/panel-chat-ui.js",
-      "bytes": 18768,
-      "sha256": "373e7a865131c04b3314273f7b6169de7b1afb340003bdb3e0586878727d3681"
+      "bytes": 18734,
+      "sha256": "54537af0468846a59d8fc8f87b51fd2d87534914649479d5b64f22b2f7c37ca3"
     },
     {
       "path": "lib/panel-mcp-chat.js",
@@ -1996,7 +1996,7 @@
     {
       "path": "sidepanel.html",
       "bytes": 12831,
-      "sha256": "cc66854bb7d62a56c6500be4db8bcc9d2c556e8bd1188e6f5b12b753e4094288"
+      "sha256": "0381a76242343344590eb1ba814bdd53f4c866e43811010fd1cbd9ef6d9f08f4"
     },
     {
       "path": "sidepanel.js",
@@ -2013,7 +2013,7 @@
   "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "f08f810da13d16cdae958541e1b503cd157e90669ff9359682fae0feb17b0274",
+  "tree_digest": "48708d1f80306d8697e33f8f2032e4a4c392db610879df05822d8a50d341469c",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.31",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

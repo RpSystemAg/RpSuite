@@ -205,3 +205,98 @@ test("oversized repeated gateway manuals preserve complete operating guidance an
   assert.deepEqual(projected.structuredContent.data,description);
   assert.equal(projected.truncated,undefined);
 });
+
+
+function textResponse(config,text) {
+  return config.native ? {content:[{type:"text",text}]} : {choices:[{message:{content:text}}]};
+}
+
+for (const provider of Object.keys(CHAT_PROVIDERS)) {
+  test("MCP JSON contract for "+provider+" at all five reasoning levels",async()=>{
+    for (const effort of levels) {
+      const cfg={...providerConfig({provider,model:"fixture-chat",key:modelKey,endpoint:accountParams[provider]}),effort};
+      const {mcp,calls}=fixtureGateway();
+      await mcp.discover();
+      const session={};
+      const modes=[];
+      let rounds=0,rejections=0;
+      const signal=AbortSignal.timeout(10_000);
+      const desired={rpconnector:"call",name:"prstudio_health",arguments:{}};
+      await runMcpTurn({config:cfg,mcp,history:[{role:"user",content:"Verifica stato"}],session,signal,
+        onEvent:event=>{if(event.kind==="tool_mode") modes.push(event.mode);},
+        requestModel:(payload,signal)=>requestProvider(cfg,payload,signal,async (_,request)=>{
+          const body=JSON.parse(request.body);
+          if (body.tools) {
+            rejections++;
+            return Response.json({}, {status:422});
+          }
+          const system=systemFrom(cfg,body);
+          const definitions=mcp.tools().map(({name,description,parameters})=>({name,description,parameters}));
+          const catalog=JSON.parse(system.split("\n").find(line=>line.startsWith(JSON.stringify(definitions).slice(0,-1)+",")));
+          assert.deepEqual(catalog.slice(0,-1),definitions);
+          assert.ok(system.includes(instructions));
+          for (const name of OPERATIONAL_SKILLS) assert.ok(system.includes(skillFiles[name]));
+          assert.ok(!JSON.stringify(body).includes(gatewayToken));
+          if (rounds++===0) return Response.json(textResponse(cfg,JSON.stringify(desired)));
+          assert.equal(JSON.parse(body.messages.at(-1).content).result.structuredContent.ok,true);
+          return Response.json(textResponse(cfg,"Stato verificato."));
+        }),
+      });
+      assert.ok(rejections>0);
+      assert.equal(rounds,2);
+      assert.equal(session.textTools,true);
+      assert.deepEqual(modes,["text"]);
+      assert.deepEqual(calls,[{name:"prstudio_health",arguments:{}}]);
+    }
+  });
+}
+
+test("JSON proposals share schema checks and write confirmation",async()=>{
+  const {mcp,calls}=fixtureGateway();
+  await mcp.discover();
+  const cfg={model:"fixture",toolMode:"text"};
+  const command="prstudio_command";
+  for (const args of [{read_only:"yes"},{operation:"editorial.update",domain:"content",entity:"post",args:{}}]) {
+    const history=[{role:"user",content:"Aggiorna fixture"}];
+    let rounds=0,approvals=0;
+    await runMcpTurn({config:cfg,mcp,history,signal:AbortSignal.timeout(5000),approve:async()=>{approvals++;return false;},
+      requestModel:async()=>textResponse(cfg,rounds++ ? "Comando completato." :
+        JSON.stringify({rpconnector:"call",name:command,arguments:args})),
+    });
+    const error=JSON.parse(history.find(row=>row.role==="tool").text).error;
+    assert.equal(error.code,args.operation ? "not_executed" : "invalid_arguments");
+    assert.equal(approvals,args.operation ? 1 : 0);
+    assert.deepEqual(calls,[]);
+    assert.match(history.at(-1).content,args.operation ? /conferma/ : /argomenti/);
+  }
+  await assert.rejects(runMcpTurn({config:cfg,mcp,history:[{role:"user",content:"Stato"}],
+    requestModel:async()=>textResponse(cfg,JSON.stringify({rpconnector:"call",name:"wrong",arguments:{}})),
+  }),/Proposta MCP JSON non valida/);
+  assert.deepEqual(calls,[]);
+});
+
+test("DeepSeek replays reasoning metadata while continuing MCP tool calls",async()=>{
+  const {mcp,calls}=fixtureGateway();
+  await mcp.discover();
+  const cfg={model:"fixture",provider:"deepseek",effort:"high"};
+  const history=[{role:"user",content:"Stato 1"}];
+  let rounds=0;
+  const requestModel=async payload=>{
+    if (rounds++===0) {
+      const reply=nativeOrCompatible(cfg,[{name:"prstudio_health",args:{}}]);
+      reply.choices[0].message.reasoning_content="fixture-private-tool-round";
+      return reply;
+    }
+    assert.equal(payload.messages.find(row=>row.tool_calls)?.reasoning_content,"fixture-private-tool-round");
+    if (rounds===3) assert.ok(payload.messages.some(row=>row.reasoning_content==="fixture-private-final-round"));
+    const reply=textResponse(cfg,"Stato del gateway.");
+    reply.choices[0].message.reasoning_content="fixture-private-final-round";
+    return reply;
+  };
+  await runMcpTurn({config:cfg,mcp,history,requestModel});
+  history.push({role:"user",content:"Stato 2"});
+  await runMcpTurn({config:cfg,mcp,history,requestModel});
+  assert.equal(calls.length,1);
+  assert.equal(rounds,3);
+  assert.ok(history.filter(row=>row.role==="assistant").every(row=>!row.content.includes("fixture-private")));
+});

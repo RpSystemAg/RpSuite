@@ -583,3 +583,5 @@
 - 21 dicembre 2026. Cataloghi modelli: NIM pubblico restituisce 33 ID senza paginazione. OpenRouter pubblico espone 484 voci con paginazione. Integrazione della paginazione, ricerca nel catalogo visibile e test regressivi sul ramo ufficiale.
 
 - 21 dicembre 2026. Aggiunto percorso MCP JSON sulla stessa orchestrazione e con identici controlli. Continua la validazione di cataloghi e orchestrazione, comprese le risposte DeepSeek con parametri di ragionamento e chiamate multiple.
+
+- 21 dicembre 2026. Chromium MV3 verifica ricerca su 33 risultati, ripiego MCP JSON con livello Extra alto, singola chiamata gateway, rinnovo con prova e OAuth PKCE. L’adattatore legge 33 ID NIM in una pagina e 484 ID OpenRouter in cinque pagine pubbliche. Aggiunti cataloghi dei preset che prima offrivano solo l’ID manuale con test di autorizzazione, paginazione e disponibilità del fallback manuale.

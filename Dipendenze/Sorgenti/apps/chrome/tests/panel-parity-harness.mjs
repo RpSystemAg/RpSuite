@@ -126,6 +126,7 @@ async function runCase(scenario,variant,effort) {
   const requestModel=(payload,signal)=>requestProvider(config,payload,signal,async (_url,request)=>{
     const body=JSON.parse(request.body);
     const serialized=JSON.stringify(body);
+    if (config.provider==="nvidia" && body.reasoning_effort==="xhigh") return Response.json({}, {status:422});
     payloads.push(body);
     assert.ok(serialized.includes("ISTRUZIONI_GATEWAY_FIXTURE"));
     assert.ok(!serialized.includes("fixture-gateway-secret") && !serialized.includes("fixture-model-secret"));
