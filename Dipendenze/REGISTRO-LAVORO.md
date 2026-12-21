@@ -587,3 +587,5 @@
 - 21 dicembre 2026. Chromium MV3 verifica ricerca su 33 risultati, ripiego MCP JSON con livello Extra alto, singola chiamata gateway, rinnovo con prova e OAuth PKCE. L’adattatore legge 33 ID NIM in una pagina e 484 ID OpenRouter in cinque pagine pubbliche. Aggiunti cataloghi dei preset che prima offrivano solo l’ID manuale con test di autorizzazione, paginazione e disponibilità del fallback manuale.
 
 - 21 dicembre 2026. Generata la distribuzione canonica Browser Bridge dal sorgente 62c275a. Chromium MV3 sulla cartella di distribuzione e sulle sorgenti verifica catalogo autenticato simulato, selezione, ripiego JSON e una chiamata MCP, rinnovo e OAuth. Suite Node: 307 test superati. Risultati in Dipendenze/QA/Browser-Bridge-Connection-Models.md.
+
+- 21 dicembre 2026. Verifica supplementare dei cataloghi pubblici tramite l’adattatore consegnato: tutte le voci ricevute sono state conservate per Kilo, Venice, Novita, Hugging Face e Vercel. Sei endpoint richiedono credenziali in questo ambiente. SHA-256 e layout canonico verificati.
