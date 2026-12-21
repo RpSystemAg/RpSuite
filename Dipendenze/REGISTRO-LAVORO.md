@@ -591,3 +591,5 @@
 - 21 dicembre 2026. Verifica supplementare dei cataloghi pubblici tramite l’adattatore consegnato: tutte le voci ricevute sono state conservate per Kilo, Venice, Novita, Hugging Face e Vercel. Sei endpoint richiedono credenziali in questo ambiente. SHA-256 e layout canonico verificati.
 
 - 21 dicembre 2026. Parità operativa: avvio staging temporaneo GitHub Actions con WordPress/WooCommerce reali. Suite 50839333399 e layout del commit 1f4b88f superati. Il gate operativo 50839298329 è fallito su screenshot dopo replay/rifiuto e stabilità del viewport per Web Vitals; accettazione ChatGPT mancante. Riutilizzo della fixture isolata QA Factory e confronto di effetti in browser e database con pacchetti canonici.
+
+- 21 dicembre 2026. Aggiunto collaudo WordPress di staging con registrazione e consenso OAuth, PKCE, richiesta anonima respinta, aggiornamento MCP del prodotto sintetico e verifica separata MariaDB/Store API. L’esecuzione usa il workflow ufficiale. Nessuna attestazione di parità dei modelli attribuita.
