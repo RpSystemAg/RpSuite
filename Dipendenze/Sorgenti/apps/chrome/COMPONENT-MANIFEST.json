@@ -1,7 +1,7 @@
 {
   "algorithm": "SHA-256",
   "component": "browser_agent",
-  "file_count": 399,
+  "file_count": 400,
   "files": [
     {
       "path": "BUILD-INFO.json",
@@ -10,8 +10,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 28212,
-      "sha256": "210c367e946a995cf66be92c541b96d6428ce0e542834b07313e2148457fb070"
+      "bytes": 28392,
+      "sha256": "9771e71f3b98b57c70a6da79fb10e5430cb97e8888c268e70e83082fe3ce5a6d"
     },
     {
       "path": "LICENSE",
@@ -1805,23 +1805,23 @@
     },
     {
       "path": "lib/panel-chat-ui.js",
-      "bytes": 16265,
-      "sha256": "250d8e7b49db4e1eb7a09fe57c761fdf23b6e91acd1e6c7f96cf5d0badefc9c0"
+      "bytes": 16710,
+      "sha256": "9fa3e348eb3e2c2a218a7f9ce3b18ed99097f9760e91594c1aab682820d69e91"
     },
     {
       "path": "lib/panel-mcp-chat.js",
-      "bytes": 10697,
-      "sha256": "2dd7210bfe25d555bba1c455f31a22db3120d466c89f43e16e974a2c90851486"
+      "bytes": 22381,
+      "sha256": "557f07d43633d79e686d029ebd63c1afbdcf9731b523f89c6794317d681b650a"
     },
     {
       "path": "lib/panel-mcp-policy.js",
-      "bytes": 9459,
-      "sha256": "5ef202f417102d8339dbd606893393d737e51e17038370446743629bf19f474c"
+      "bytes": 10845,
+      "sha256": "024f25964fe71736c7ffb29f3f0064d4de4643b24a9c23ce752383dc4a9c721c"
     },
     {
       "path": "lib/panel-mcp.js",
-      "bytes": 10320,
-      "sha256": "1654d5ce2cd39944c370275052830897b753a841aed9829e3076fbeb9d39286e"
+      "bytes": 10391,
+      "sha256": "ec52783a213f8e13cadcab21a8d7a0509c450f567e92df70f80c3af09b280717"
     },
     {
       "path": "lib/panel-refresh.js",
@@ -1872,6 +1872,11 @@
       "path": "lib/responsive-contract.js",
       "bytes": 5609,
       "sha256": "32bf000043dcacd21befd34c0c3e2376e68955d6012ed8fda4980d89ca3629a1"
+    },
+    {
+      "path": "lib/rpconnector-skills.js",
+      "bytes": 54115,
+      "sha256": "bed2b22eff4cb867526678733fc1d0e992983a6d208ceb5f306ef3c67fdf015c"
     },
     {
       "path": "lib/runtime-capabilities.js",
@@ -2008,7 +2013,7 @@
   "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "cdcc468f46d2e2ef262c1a88ec700573ae4adabdbcdcdfaec6c75a5283ff51da",
+  "tree_digest": "c369866fa035ddee33c88aa3b41a06d90240fb2b46151970e8aa630ce69f1d89",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.31",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

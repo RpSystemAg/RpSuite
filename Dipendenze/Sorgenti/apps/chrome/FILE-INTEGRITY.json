@@ -7,12 +7,12 @@
       "sha256": "40e44c58688e68e6a42b6cec6bbfe0ce75d63a49eba59e42c6755cf5acdfdbec"
     },
     "CHANGELOG.md": {
-      "size": 28212,
-      "sha256": "210c367e946a995cf66be92c541b96d6428ce0e542834b07313e2148457fb070"
+      "size": 28392,
+      "sha256": "9771e71f3b98b57c70a6da79fb10e5430cb97e8888c268e70e83082fe3ce5a6d"
     },
     "COMPONENT-MANIFEST.json": {
-      "size": 74816,
-      "sha256": "35a783e25ea8a225ec7e835b56f0c21e96c81a566c594a1af2379f2b165007da"
+      "size": 74978,
+      "sha256": "edd2f4c2dfa9be97b59457ecac2a91bff6147f0b3b280d61a131b8a48835ebb4"
     },
     "LICENSE": {
       "size": 1077,
@@ -1447,20 +1447,20 @@
       "sha256": "9b04508dff625c098a497b0e410b8024996c50aad88754fcedc41441a8b2d2c8"
     },
     "lib/panel-chat-ui.js": {
-      "size": 16265,
-      "sha256": "250d8e7b49db4e1eb7a09fe57c761fdf23b6e91acd1e6c7f96cf5d0badefc9c0"
+      "size": 16710,
+      "sha256": "9fa3e348eb3e2c2a218a7f9ce3b18ed99097f9760e91594c1aab682820d69e91"
     },
     "lib/panel-mcp-chat.js": {
-      "size": 10697,
-      "sha256": "2dd7210bfe25d555bba1c455f31a22db3120d466c89f43e16e974a2c90851486"
+      "size": 22381,
+      "sha256": "557f07d43633d79e686d029ebd63c1afbdcf9731b523f89c6794317d681b650a"
     },
     "lib/panel-mcp-policy.js": {
-      "size": 9459,
-      "sha256": "5ef202f417102d8339dbd606893393d737e51e17038370446743629bf19f474c"
+      "size": 10845,
+      "sha256": "024f25964fe71736c7ffb29f3f0064d4de4643b24a9c23ce752383dc4a9c721c"
     },
     "lib/panel-mcp.js": {
-      "size": 10320,
-      "sha256": "1654d5ce2cd39944c370275052830897b753a841aed9829e3076fbeb9d39286e"
+      "size": 10391,
+      "sha256": "ec52783a213f8e13cadcab21a8d7a0509c450f567e92df70f80c3af09b280717"
     },
     "lib/panel-refresh.js": {
       "size": 2073,
@@ -1501,6 +1501,10 @@
     "lib/responsive-contract.js": {
       "size": 5609,
       "sha256": "32bf000043dcacd21befd34c0c3e2376e68955d6012ed8fda4980d89ca3629a1"
+    },
+    "lib/rpconnector-skills.js": {
+      "size": 54115,
+      "sha256": "bed2b22eff4cb867526678733fc1d0e992983a6d208ceb5f306ef3c67fdf015c"
     },
     "lib/runtime-capabilities.js": {
       "size": 2738,

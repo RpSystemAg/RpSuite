@@ -75,19 +75,56 @@ function allowedValue(field,value) {
   return typeof value==="string" && value.length<=30000 && !/[<>\[\]\u0000]/.test(value);
 }
 
-export function panelMcpTools(tools) {
-  const commandFields = Array.from(safeOps, ([name, [, fields]]) => name + " (" + fields.join(", ") + ")").join(". ");
-  return tools.filter(tool=>["prstudio_command","prstudio_health","prstudio_job","prstudio_recover"].includes(tool.originalName)).map(tool=>{
-    if(tool.originalName==="prstudio_recover") return {...tool,description:"Legge lo stato del lavoro WordPress restituito in questa sessione.",
-      parameters:{type:"object",properties:{operation:{type:"string",enum:["work_status"]},
-        work_id:{type:"string"}},required:["operation","work_id"],additionalProperties:false}};
-    if(tool.originalName!=="prstudio_command") return tool;
-    return {...tool,description:"Invia un singolo comando esatto dal catalogo autorizzato del pannello. Ogni richiesta richiede l’approvazione dell’utente.",
-      parameters:{type:"object",properties:{
-        operation:{type:"string",enum:[...safeOps.keys()]},
-        args:{type:"object",description:"Campi per operazione. Usa device_id e tab_id restituiti dal gateway. Gli ID WordPress sono interi positivi. Per la sitemap riprendi con offset e fingerprint della pagina precedente. Per leggere il DOM indica un selettore specifico. " + commandFields},
-      },required:["operation"],additionalProperties:false}};
-  });
+export function panelMcpTools(tools, config = {}) {
+  const constrained = ["openai","azure"].includes(config.provider);
+  if (!constrained) return tools;
+  if (tools.length > 128) throw new Error("Il catalogo MCP supera il limite di 128 strumenti del provider.");
+  return tools.map(tool=>({...tool,description:tool.description?.slice(0,1024)}));
+}
+
+// Check the keywords emitted by the gateway. The gateway still validates the
+// complete schema and authorizes the operation.
+export function argumentError(schema, value, path = "$") {
+  if (!schema || schema === true) return "";
+  if (schema === false) return path + ": valore non consentito";
+  const type = value===null ? "null" : Array.isArray(value) ? "array" : typeof value;
+  const types = [schema.type].flat();
+  if (schema.type && !types.includes(type) && !(types.includes("integer") && Number.isInteger(value))) {
+    return path + ": tipo atteso " + types.join(" / ");
+  }
+  if (schema.enum && !schema.enum.includes(value)) return path + ": valore fuori dall’enumerazione";
+  if (schema.anyOf && schema.anyOf.every(branch=>argumentError(branch,value,path))) {
+    return path + ": nessuno schema alternativo corrispondente";
+  }
+  if (type==="object") {
+    for (const key of schema.required ?? []) {
+      if (!Object.hasOwn(value,key)) return path + "." + key + ": campo obbligatorio";
+    }
+    for (const [key,item] of Object.entries(value)) {
+      const field = Object.hasOwn(schema.properties ?? {},key) ? schema.properties[key] : schema.additionalProperties;
+      const error = argumentError(field,item,path+"."+key);
+      if (error) return error;
+    }
+  }
+  if (type==="array") {
+    if (value.length < schema.minItems || value.length > schema.maxItems) return path+": dimensione non valida";
+    for (const [index,item] of value.entries()) {
+      const error = argumentError(schema.items,item,path+"["+index+"]");
+      if (error) return error;
+    }
+  }
+  if (type==="number" && (value < schema.minimum || value > schema.maximum)) return path+": valore fuori intervallo";
+  if (type==="string" && (value.length < schema.minLength || value.length > schema.maxLength ||
+      schema.pattern && !new RegExp(schema.pattern).test(value))) return path+": formato non valido";
+  return "";
+}
+
+export function readOnlyTool(tool, args) {
+  const annotations = tool?.annotations ?? {};
+  if (annotations.readOnlyHint === true && annotations.destructiveHint !== true) return true;
+  if (tool?.originalName==="prstudio_recover") return args.operation==="work_status" && args.read_only===true;
+  // Both ingress paths enforce the hard no-write lock on this router.
+  return tool?.originalName==="prstudio_command" && args.read_only===true;
 }
 
 export function approvedArguments(toolName, input, previousJobs) {

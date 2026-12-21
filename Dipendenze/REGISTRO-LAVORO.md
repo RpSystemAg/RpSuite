@@ -549,3 +549,5 @@
 - Parita chat RpConnector, avvio sul commit 96c868f01. Verificati accesso al ramo ufficiale e sorgente del pannello: catalogo ancora filtrato, nessun selettore effort e contratto operativo abbreviato. Archivio citato nella specifica assente dagli allegati. Credenziali gateway e provider per il collaudo reale assenti dalle variabili di ambiente. CI preesistente: Distribution checks, QA Factory e Operational usability certification falliti. Prossima operazione: riproduzione contrattuale sul sorgente ufficiale.
 
 - Parita chat: selettore effort con esito della richiesta al provider, persistenza della scelta, riuso registrazione OAuth. Regressioni Node mirate 20/20 superate. Sorgente estensione e manifest aggiornati. Prossima operazione: contratto di discovery, continuita ed errori MCP con fixture.
+
+- Parita chat: integrati i descrittori paginati e le skill ufficiali, validazione locale degli argomenti, controllo delle conferme e gestione esplicita degli esiti incerti e dei conflitti. Letture indipendenti per apertura/navigazione e titolo WooCommerce. In corso: fixture per payload e matrice completa. Nessun test live.

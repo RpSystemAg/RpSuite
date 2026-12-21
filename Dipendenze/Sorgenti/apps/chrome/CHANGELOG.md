@@ -1,5 +1,7 @@
 ## 2.0.31
 
+- Use the paginated gateway tool catalog and the RpConnector skills. Preserve job handles, surface gateway errors and check navigation and product titles through a separate read.
+
 - Show the requested reasoning level and the accepted API parameter or prompt guidance.
 - Reuse the public OAuth client registration for the gateway and callback. Keep access tokens in memory.
 

@@ -88,14 +88,14 @@ export async function authorizeGateway(endpointInput, identity, transport = fetc
   }
   if (!clientId) clientId = await register();
   try {
-    return await authorizeClient(endpoint,identity,redirect,clientId,transport);
+    return await authorizeClient(endpoint,identity,redirect,clientId,transport,Boolean(clients));
   } catch (error) {
     if (clientId !== cached || error.oauthCode !== "invalid_client") throw error;
-    return authorizeClient(endpoint,identity,redirect,await register(),transport);
+    return authorizeClient(endpoint,identity,redirect,await register(),transport,true);
   }
 }
 
-async function authorizeClient(endpoint, identity, redirect, clientId, transport) {
+async function authorizeClient(endpoint, identity, redirect, clientId, transport, exposeClient) {
   const random = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
   const verifier = random();
   const state = random();
@@ -130,7 +130,7 @@ async function authorizeClient(endpoint, identity, redirect, clientId, transport
       !token.scope.split(/\s+/).includes("prstudio.write") || !token.scope.split(/\s+/).includes("prstudio.read")) {
     throw new Error("Il gateway non ha rilasciato le autorizzazioni richieste.");
   }
-  return {endpoint, token:token.access_token};
+  return {endpoint,token:token.access_token,...(exposeClient ? {clientId} : {})};
 }
 
 const validName = /^[A-Za-z0-9_-]{1,64}$/;

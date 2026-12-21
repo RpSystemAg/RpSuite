@@ -40,6 +40,8 @@ let loadingModels;
 let gateway = null;
 let gatewayBusy = false;
 let previousJobs = new Set();
+let mcpSession = {};
+let gatewayBinding;
 let wordpressObjective = "RpSuite Browser " + crypto.randomUUID();
 let turnCount = 0;
 let returnToChat = false;
@@ -254,13 +256,18 @@ get("chatConnectGateway").addEventListener("click", async () => {
     const client = new PanelMCP(authorization.endpoint, authorization.token);
     const tools = await client.discover(AbortSignal.timeout(30000));
     if (!tools.length) throw new Error("Il gateway non ha esposto strumenti MCP.");
+    const binding = authorization.clientId ? JSON.stringify([authorization.endpoint,authorization.clientId]) : null;
     if (gateway) reset();
     gateway = client;
-    previousJobs = new Set();
-    wordpressObjective = "RpSuite Browser " + crypto.randomUUID();
+    if (!binding || binding!==gatewayBinding) {
+      previousJobs = new Set();
+      mcpSession = {};
+      wordpressObjective = "RpSuite Browser " + crypto.randomUUID();
+    }
+    gatewayBinding = binding;
     tokenInput.value = "";
     get("chatOAuthSettings").open = false;
-    gatewayStatus.textContent = tools.length + " strumenti nel catalogo MCP. " + panelMcpTools(tools).length + " disponibili dalla chat con conferma.";
+    gatewayStatus.textContent = tools.length + " strumenti nel catalogo MCP. " + panelMcpTools(tools).length + " disponibili dalla chat. Le scritture richiedono conferma.";
   } catch (error) {
     tokenInput.value = "";
     gatewayStatus.textContent = "Autorizzazione o catalogo non disponibili. Verifica il gateway, il token e il consenso OAuth.";
@@ -290,7 +297,6 @@ get("chatPairGateway").addEventListener("click", async () => {
 get("chatDisconnectGateway").addEventListener("click", () => {
   if (active || gatewayBusy) return;
   gateway = null;
-  previousJobs = new Set();
   tokenInput.value = "";
   reset();
   gatewayStatus.textContent = "RpConnector non autorizzato.";
@@ -344,7 +350,7 @@ async function ask(messages) {
         get("chatCatalogStatus").textContent = tools.length + " strumenti MCP dal gateway.";
       }
       await runMcpTurn({
-        config:using,mcp:connected,history,signal:turn.signal,approve:approveCommand,previousJobs,wordpressObjective,
+        config:using,mcp:connected,history,signal:turn.signal,approve:approveCommand,previousJobs,wordpressObjective,session:mcpSession,
         requestModel:(payload,signal)=>requestProvider(using,payload,signal,fetch,showEffort),
         onEvent:event=>{
           if(event.kind==="assistant") line("assistant",using.model,event.text);
@@ -357,7 +363,9 @@ async function ask(messages) {
           }
           else line("tool","RpConnector",event.name + (event.isError ? " · errore ricevuto" :
             event.terminal===false ? " · job in corso" : " · risposta ricevuta") +
-            (event.jobId ? " · job " + event.jobId : "") + (event.workId ? " · lavoro " + event.workId : ""));
+            (event.jobId ? " · job " + event.jobId : "") + (event.workId ? " · lavoro " + event.workId : "") +
+            (event.detail ? " · "+event.detail.code+" · "+event.detail.message : "") +
+            (event.verification ? " · "+event.verification.status : ""));
         },
       });
     } else {

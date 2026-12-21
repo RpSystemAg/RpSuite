@@ -57,7 +57,7 @@ test("MCP is discovered from the gateway and only an approved typed editorial op
     const wire = JSON.parse(request.body);
     let result;
     if(wire.method==="initialize") result={protocolVersion:"2025-06-18",instructions:"Use original job ids"};
-    if(wire.method==="tools/list") result={tools:[{name,inputSchema:{type:"object"}},
+    if(wire.method==="tools/list") result={tools:[{name,inputSchema:{type:"object",properties:{objective:{type:"string"},idempotency_key:{type:"string"}}}},
       {name:"prstudio_workflow",inputSchema:{type:"object"}}]};
     if(wire.method==="tools/call") {
       calls++;
@@ -77,12 +77,12 @@ test("MCP is discovered from the gateway and only an approved typed editorial op
     config:{native:false,model:"test",key:"model-fixture-key"},mcp:client,history,previousJobs:jobIds,
     approve:async()=>provider===2,
     requestModel:async payload=>{
-      assert.deepEqual(payload.tools.map(row=>row.function.name),[name]);
+      assert.deepEqual(payload.tools.map(row=>row.function.name),[name,"prstudio_workflow","rpconnector_skill"]);
       assert.ok(!JSON.stringify(payload).includes(token));
       provider++;
       if(provider===3) return {choices:[{message:{content:"Richiesta eseguita."}}]};
       return {choices:[{message:{tool_calls:[{id:"id_"+provider,function:{name,arguments:JSON.stringify({
-        operation:"legacy.content-seo.content-manage.create",args:{title:"Bozza",content:"Testo"}
+        operation:"legacy.content-seo.content-manage.create",args:{title:"Bozza",content:"Testo",status:"draft"}
       })}}]}}]};
     },
   });
@@ -123,7 +123,7 @@ test("rejects generic batches, arbitrary script, unauthorized job IDs, and unsaf
 test("an approved command follows its original job without repeating the command", async()=>{
   const names=["prstudio_command","prstudio_job","prstudio_recover"];
   const mcp={
-    tools:()=>names.map(name=>({name,originalName:name,parameters:{type:"object"}})),
+    tools:()=>names.map(name=>({name,originalName:name,parameters:{type:"object"},annotations:{readOnlyHint:name==="prstudio_job"}})),
     async call(name,args) {
       calls.push({name,args});
       return calls.length===1 ? {structuredContent:{
@@ -155,7 +155,7 @@ test("an approved command follows its original job without repeating the command
     },
   });
   assert.equal(approvals.length,1);
-  assert.equal(approvals[0].followJob,true);
+  assert.equal(approvals[0].name,"prstudio_command");
   assert.deepEqual(calls.map(call=>call.name),["prstudio_command","prstudio_job"]);
   assert.deepEqual(calls[1].args,{job_id:"browser_original"});
   assert.equal(events.find(event=>event.kind==="job").jobId,"browser_original");
