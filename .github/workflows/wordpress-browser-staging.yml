@@ -1,0 +1,60 @@
+name: WordPress and Browser Bridge staging
+on:
+  workflow_dispatch:
+  push:
+    branches: [RpConnectorSystem]
+    paths:
+      - ".github/workflows/wordpress-browser-staging.yml"
+      - "Dipendenze/Sorgenti/tools/qa_staging.py"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: Dipendenze/Sorgenti
+
+jobs:
+  staging:
+    if: github.repository == 'RpSystemAg/RpSuite' && github.ref == 'refs/heads/RpConnectorSystem'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    services:
+      mariadb:
+        image: mariadb:11.8.8@sha256:24e76fcec8c003a0362d0dd53f4806e7e79458d7fdeaf47437760e19496f5a9c
+        env:
+          MARIADB_ROOT_PASSWORD: qa-disposable-root
+          MARIADB_DATABASE: rpsuite_fixture
+          MARIADB_USER: rpsuite_fixture
+          MARIADB_PASSWORD: qa-disposable-fixture
+        ports:
+          - 39473:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Verify PHP and MariaDB inputs
+        run: |
+          if ! /usr/bin/php8.3 -r 'foreach(["mysqli","curl","dom","mbstring","zip","gd","intl","pdo_mysql"] as $e)if(!extension_loaded($e))exit(1);'; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends php8.3-cli php8.3-mysql php8.3-curl php8.3-xml php8.3-mbstring php8.3-zip php8.3-gd php8.3-intl
+          fi
+          /usr/bin/php8.3 -r 'foreach(["mysqli","curl","dom","mbstring","zip","gd","intl","pdo_mysql"] as $e)if(!extension_loaded($e))exit(1);'
+          python -B tools/qa_factory.py prepare --out "$RUNNER_TEMP/staging-inputs"
+      - name: Install exact canonical plugin and verify isolated WooCommerce staging
+        run: python -B tools/qa_staging.py --php /usr/bin/php8.3 --inputs "$RUNNER_TEMP/staging-inputs"
+      - name: Install Chromium from the pinned test dependencies
+        run: |
+          python -m pip --isolated install --only-binary=:all: --require-hashes -r tools/qa-browser-requirements.txt
+          python -m playwright install --with-deps chromium
+      - name: Exercise canonical Chrome ZIP with the real browser gateway
+        run: |
+          browser=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          test -x "$browser"
+          xvfb-run -a python -B tests/integration/test-resident-browser-gateway.py --php /usr/bin/php8.3 --browser "$browser"
