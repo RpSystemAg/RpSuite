@@ -551,3 +551,5 @@
 - Parita chat: selettore effort con esito della richiesta al provider, persistenza della scelta, riuso registrazione OAuth. Regressioni Node mirate 20/20 superate. Sorgente estensione e manifest aggiornati. Prossima operazione: contratto di discovery, continuita ed errori MCP con fixture.
 
 - Parita chat: integrati i descrittori paginati e le skill ufficiali, validazione locale degli argomenti, controllo delle conferme e gestione esplicita degli esiti incerti e dei conflitti. Letture indipendenti per apertura/navigazione e titolo WooCommerce. In corso: fixture per payload e matrice completa. Nessun test live.
+
+- Parita chat: fixture contrattuale con 105 casi (7 scenari x 3 formati provider x 5 livelli), incluso redirect e interruzione poll. Superata matrice simulata; nessun esito di inferenza reale. Chrome installato non ha caricato extension unpacked con Playwright; Chromium isolato 149 ha verificato accessibilita, larghezza 320 px e persistenza del selettore. CI dei checkpoint sorgente segnala BrowserExtension diverso dal sorgente; prossimo passo sincronizzazione canonica e verifica.
