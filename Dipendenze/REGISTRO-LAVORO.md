@@ -601,3 +601,5 @@
 - 21 dicembre 2026. ZIP estensione, Chromium reale e gateway reale: 14 prove superate, pairing e PNG osservati. Lo staging WordPress verifica le letture iniziali; il router PHP di collaudo intercettava login e consenso. Correzione del router e nuovo collaudo.
 
 - 21 dicembre 2026. Reso indipendente il risultato del collaudo browser nel workflow di staging: dopo l’installazione di Chromium si esegue anche se WordPress fallisce. Verificate 3309 voci SHA-256 prima del checkpoint. Runner di staging ancora accodato.
+
+- 21 dicembre 2026. La riprova locale ha completato login, consenso e scambio PKCE reali. L’inizializzazione autenticata è tornata HTTP 503 con il server PHP di collaudo a singolo processo. Il fixture ora separa l’URL MCP pubblico e il percorso REST interno e avvia due processi distinti per la chiamata di ritorno del gateway.

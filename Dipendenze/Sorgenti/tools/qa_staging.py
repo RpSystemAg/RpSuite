@@ -3,11 +3,14 @@
 import argparse
 import base64
 import hashlib
-from contextlib import contextmanager
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from contextlib import contextmanager, ExitStack
 import json
 from pathlib import Path
 import secrets
 import subprocess
+from threading import Thread
 from tempfile import TemporaryDirectory
 import time
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -23,21 +26,15 @@ UPDATED_TITLE = "RpSuite staging product updated"
 
 
 @contextmanager
-def serve(php, wp, work):
-    router = work / "router.php"
-    router.write_text("""<?php
-$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-if (in_array($path, ['/wp-login.php', '/wp-admin/admin-post.php'], true)) return false;
-require __DIR__.'/wordpress/index.php';
-""", encoding="utf-8")
-    with (work / "php-http.log").open("wb") as log:
+def php_worker(php, wp, router, port, log_path):
+    with log_path.open("wb") as log:
         process = subprocess.Popen(
-            [php, "-S", "127.0.0.1:39474", "-t", str(wp), str(router)],
+            [php, "-S", f"127.0.0.1:{port}", "-t", str(wp), str(router)],
             cwd=wp, stdout=log, stderr=subprocess.STDOUT,
         )
         try:
             until = time.monotonic() + 15
-            while not listening(39474):
+            while not listening(port):
                 require(process.poll() is None and time.monotonic() < until, "WordPress HTTP did not start")
                 time.sleep(.15)
             yield
@@ -48,6 +45,67 @@ require __DIR__.'/wordpress/index.php';
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait(timeout=5)
+
+
+@contextmanager
+def serve(php, wp, work):
+    # The canonical ingress calls back into WordPress. Separate workers give
+    # loopback requests the concurrency that a real web server provides.
+    router = work / "router.php"
+    router.write_text("""<?php
+$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+if (in_array($path, ['/wp-login.php', '/wp-admin/admin-post.php'], true)) return false;
+require __DIR__.'/wordpress/index.php';
+""", encoding="utf-8")
+    main_port, callback_port = 39476, 39477
+    require(not any(listening(port) for port in (main_port, callback_port)), "A PHP worker port is in use")
+    hop_headers = {"connection", "transfer-encoding", "keep-alive", "proxy-connection"}
+
+    class Proxy(BaseHTTPRequestHandler):
+        def forward(self):
+            target = urlsplit(self.path)
+            if target.netloc or not target.path.startswith("/") or self.headers.get("Host") != "127.0.0.1:39474":
+                self.send_error(400)
+                return
+            query = parse_qs(target.query)
+            port = callback_port if query.get("rest_route") == ["/prstudio-unified/v1/mcp"] else main_port
+            headers = {k: v for k, v in self.headers.items() if k.lower() not in hop_headers}
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 <= length <= 1_048_576:
+                self.send_error(413)
+                return
+            connection = HTTPConnection("127.0.0.1", port, timeout=40)
+            try:
+                connection.request(self.command, self.path, self.rfile.read(length) if length else None, headers)
+                upstream = connection.getresponse()
+                body = upstream.read()
+                self.send_response(upstream.status)
+                for key, value in upstream.getheaders():
+                    if key.lower() not in hop_headers | {"content-length", "server", "date"}:
+                        self.send_header(key, value)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            finally:
+                connection.close()
+
+        do_GET = do_POST = forward
+
+        def log_message(self, *_):
+            pass
+
+    with ExitStack() as stack:
+        stack.enter_context(php_worker(php, wp, router, main_port, work / "php-main.log"))
+        stack.enter_context(php_worker(php, wp, router, callback_port, work / "php-loopback.log"))
+        server = ThreadingHTTPServer(("127.0.0.1", 39474), Proxy)
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
 
 
 def test_wordpress_mcp(product_id, read_database):
@@ -70,7 +128,8 @@ def test_wordpress_mcp(product_id, read_database):
             require(metadata.ok, f"WordPress MCP metadata HTTP {metadata.status}")
             endpoint = metadata.json()["resource"]
             url = urlsplit(endpoint)
-            require(url.scheme == "http" and url.netloc == "127.0.0.1:39474", "MCP resource escaped staging")
+            require(url.scheme == "http" and url.netloc == "127.0.0.1:39474"
+                    and url.path == "/wp-json/prstudio-unified/v1/mcp", "Unexpected canonical MCP resource")
             registration = http.post(root + "oauth/register", data={
                 "client_name": "RpSuite staging",
                 "redirect_uris": [redirect],
@@ -113,7 +172,14 @@ def test_wordpress_mcp(product_id, read_database):
                                      headers=headers, max_redirects=0)
                 if token is None:
                     return response.status
-                require(response.ok, f"WordPress MCP {method} HTTP {response.status}")
+                if not response.ok:
+                    try:
+                        reply = response.json()
+                    except ValueError:
+                        reply = {}
+                    error = reply.get("reason") or reply.get("error")
+                    code = error if isinstance(error, str) and error.replace("_", "").isalnum() else "unavailable"
+                    raise ValueError(f"WordPress MCP {method} HTTP {response.status} ({code})")
                 wire = response.json()
                 require(wire.get("id") == rpc_id and isinstance(wire.get("result"), dict), f"Invalid MCP {method} envelope")
                 result = wire["result"]
@@ -182,6 +248,10 @@ if (isset($argv[1])) {
     exit;
 }
 update_option('woocommerce_coming_soon', 'no');
+update_option('permalink_structure', '/%postname%/');
+if (!PRSTUDIO_UC_Standalone_Gateway::ensure_installation()) {
+    throw new RuntimeException('Canonical gateway could not provision its staging routes');
+}
 $product = new WC_Product_Simple();
 $product->set_name('RpSuite staging product');
 $product->set_regular_price('19.45');
