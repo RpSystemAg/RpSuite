@@ -181,3 +181,36 @@ test("browser navigation, evidence and pagination use the existing typed RpConne
   assert.equal(command(operation,{id:5,alt:"",expected_modified_gmt:timestamp}).args.expected_modified_gmt,timestamp);
   assert.equal(command(operation,{id:5,expected_modified_gmt:timestamp}),null);
 });
+
+test("OAuth reuses the callback-bound client and replaces an explicitly rejected client once", async()=>{
+  const endpoint="https://gateway.example/index.php";
+  const redirect="https://panel.chromiumapp.org/rpconnector";
+  const clients=new Map();
+  let registrations=0;
+  let invalid=false;
+  const ids=[];
+  const identity={
+    getRedirectURL:()=>redirect,
+    launchWebAuthFlow({url}) {
+      const request=new URL(url);
+      const id=request.searchParams.get("client_id");
+      ids.push(id);
+      const response=new URL(redirect);
+      response.searchParams.set("state",request.searchParams.get("state"));
+      response.searchParams.set("iss",new URL(endpoint).origin);
+      response.searchParams.set(invalid && id.endsWith("_1") ? "error":"code",
+        invalid && id.endsWith("_1") ? "invalid_client":"fixture-code");
+      return response.href;
+    },
+  };
+  const transport=async url=>new URL(url).searchParams.get("oauth")==="register"
+    ? Response.json({client_id:"prstudio_client_fixture_"+(++registrations)})
+    : Response.json({access_token:"fixture-access",scope:"prstudio.read prstudio.write"});
+  await authorizeGateway(endpoint,identity,transport,clients);
+  await authorizeGateway(endpoint,identity,transport,clients);
+  assert.equal(registrations,1);
+  invalid=true;
+  await authorizeGateway(endpoint,identity,transport,clients);
+  assert.equal(registrations,2);
+  assert.deepEqual(ids.map(id=>id.at(-1)),["1","1","1","2"]);
+});

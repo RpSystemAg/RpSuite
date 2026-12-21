@@ -22,7 +22,7 @@ function wireHistory(config, history) {
   for (const row of history) {
     if (row.role === "user" || row.role === "assistant") {
       if (!row.calls?.length) wire.push({role:row.role,content:row.content});
-      else if (config.native) wire.push({role:"assistant",content:[
+      else if (config.native) wire.push({role:"assistant",content:row.nativeBlocks ?? [
         ...(row.content?[{type:"text",text:row.content}]:[]),
         ...row.calls.map(c=>({type:"tool_use",id:c.id,name:c.name,input:c.args})),
       ]});
@@ -101,7 +101,11 @@ export function parseMcpModelReply(config, data, tools) {
     return {id:call.id,name,args};
   });
   if (!calls.length && typeof content!=="string") throw new Error("Risposta modello non valida.");
-  return {role:"assistant",content:safeText(content,config.key), calls};
+  const nativeBlocks = config.native && calls.length ? blocks : null;
+  if (nativeBlocks && config.key && JSON.stringify(nativeBlocks).includes(config.key)) {
+    throw new Error("Il provider ha restituito una credenziale nel messaggio.");
+  }
+  return {role:"assistant",content:safeText(content,config.key),calls,nativeBlocks};
 }
 
 function pause(ms, signal) {

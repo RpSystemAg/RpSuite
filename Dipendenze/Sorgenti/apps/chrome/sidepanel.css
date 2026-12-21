@@ -31,6 +31,8 @@ main:has(#tab-chat.active) #message:empty{display:none}
 #chatPrompt{display:block;width:100%;min-height:42px;max-height:22dvh;padding:7px 8px;border:0;background:#fff;resize:vertical;font:inherit;color:#1f2328}
 #chatPrompt:focus{outline:none}
 .chatComposerActions{justify-content:flex-end;padding:4px}
-#chatConfigure{margin-right:auto;min-width:0;max-width:70%;text-align:left}
+#chatConfigure{flex:1;min-width:0;text-align:left}
+#chatEffort{width:auto;max-width:42%;margin:0;padding:7px 4px;font:inherit;font-size:12px}
+#chatEffortApplied{margin:0 0 5px}
 #chatConnection{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:365px){.chatHeader{flex-wrap:wrap}.chatHeaderActions{flex-wrap:wrap}#chatGatewayBadge{display:none}.chatConnectionBody{width:calc(100vw - 58px)}}

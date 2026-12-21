@@ -37,11 +37,20 @@
   </div>
   <div class="chatFooter">
     <p id="chatStatus" role="status" class="hint"></p>
+    <p id="chatEffortApplied" role="status" class="hint" hidden></p>
     <form id="chatComposer" aria-label="Componi un messaggio">
       <label class="visuallyHidden" for="chatPrompt">Messaggio</label>
       <textarea id="chatPrompt" rows="2" maxlength="8000" placeholder="Scrivi un messaggio…" required></textarea>
       <div class="chatComposerActions">
         <button id="chatConfigure" type="button" class="secondary" aria-label="Configura provider e modello"><span id="chatConnection">Scegli modello</span></button>
+        <label class="visuallyHidden" for="chatEffort">Ragionamento</label>
+        <select id="chatEffort" aria-describedby="chatEffortApplied">
+          <option value="auto">Auto</option>
+          <option value="low">Leggero</option>
+          <option value="medium">Medio</option>
+          <option value="high">Alto</option>
+          <option value="xhigh">Extra alto</option>
+        </select>
         <button id="chatSend" type="submit" disabled>Invia</button>
         <button id="chatStop" type="button" class="secondary" hidden>Interrompi</button>
       </div>

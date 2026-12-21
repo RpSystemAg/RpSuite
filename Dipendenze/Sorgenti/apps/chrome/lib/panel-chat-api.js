@@ -219,22 +219,56 @@ export async function listModels(config, signal, transport = fetch) {
   throw new Error("Catalogo modelli troppo esteso per il caricamento automatico.");
 }
 
-export async function requestProvider(config, payload, signal, transport = fetch) {
-  const headers = providerHeaders(config);
-  const response = await transport(config.endpoint, {
-    method: "POST", headers, body: JSON.stringify(payload),
-    credentials: "omit", redirect: "error", cache: "no-store", referrerPolicy: "no-referrer", signal,
+const EFFORT_NAMES = {auto:"Auto",low:"Leggero",medium:"Medio",high:"Alto",xhigh:"Extra alto"};
+const THINKING_BUDGET = {low:1024,medium:2048,high:4096,xhigh:8192};
+
+function reasoningOptions(config, payload) {
+  const {effort,provider,model,native} = config;
+  if (!Object.hasOwn(THINKING_BUDGET,effort)) return [[payload,"Auto"]];
+  const instruction = "Livello di ragionamento richiesto: " + EFFORT_NAMES[effort] +
+    ". Il livello non cambia i controlli, i passaggi di verifica o le autorizzazioni.";
+  const guided = native
+    ? {...payload,system:[payload.system,instruction].filter(Boolean).join("\n")}
+    : {...payload,messages:[{role:"system",content:instruction},...payload.messages]};
+  const fallback = [guided,EFFORT_NAMES[effort]+" · indicazione al modello"];
+  const levels = effort==="xhigh" ? ["xhigh","high"] : [effort];
+  if (provider==="nvidia" && /nemotron-3\.5-super-vl/i.test(model) && effort==="xhigh") levels.shift();
+  const options=levels.map(level=>{
+    const budget = THINKING_BUDGET[level];
+    let fields = {reasoning_effort:level};
+    if (provider==="openrouter") fields={reasoning:{effort:level}};
+    if (native) {
+      const adaptive = /^(?:claude-(?:opus|sonnet)-4-6|claude-(?:opus|sonnet)-4-[789]|claude-.*-5(?:-|$))/.test(model);
+      fields=adaptive
+        ? {thinking:{type:"adaptive"},output_config:{effort:level}}
+        : {thinking:{type:"enabled",budget_tokens:budget},max_tokens:Math.max(payload.max_tokens,budget+2048)};
+    }
+    return [{...guided,...fields},EFFORT_NAMES[level]+" · parametro API"];
   });
-  return parseProviderResponse(response);
+  return [...options,fallback];
 }
 
-export async function sendChat(config, history, approved = null, signal, transport = fetch, allowTool = true) {
+export async function requestProvider(config, payload, signal, transport = fetch, onEffort = () => {}) {
+  const options = reasoningOptions(config,payload);
   const headers = providerHeaders(config);
-  const response = await transport(config.endpoint, {
-    method: "POST", headers, body: JSON.stringify(requestPayload(config, history, approved, allowTool)),
-    credentials: "omit", redirect: "error", cache: "no-store", referrerPolicy: "no-referrer", signal,
-  });
-  const reply = parseReply(config, await parseProviderResponse(response), !approved && allowTool);
+  for (const [body,label] of options) {
+    const response = await transport(config.endpoint, {
+      method:"POST",headers,body:JSON.stringify(body),credentials:"omit",redirect:"error",cache:"no-store",
+      referrerPolicy:"no-referrer",signal,
+    });
+    if ((response.status===400 || response.status===422) && body!==options.at(-1)[0]) {
+      await response.body?.cancel();
+      continue;
+    }
+    const result = await parseProviderResponse(response);
+    onEffort(label);
+    return result;
+  }
+}
+
+export async function sendChat(config, history, approved = null, signal, transport = fetch, allowTool = true, onEffort) {
+  const data = await requestProvider(config,requestPayload(config,history,approved,allowTool),signal,transport,onEffort);
+  const reply = parseReply(config,data,!approved && allowTool);
   // A provider may echo the key. Keep it out of the conversation and the DOM.
   return { ...reply, text:config.key ? reply.text.replaceAll(config.key,"[chiave rimossa]") : reply.text };
 }
