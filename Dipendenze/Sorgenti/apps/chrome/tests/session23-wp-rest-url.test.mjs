@@ -1,3 +1,4 @@
+import { installWordPressRestTransport } from "../lib/wordpress-rest-transport.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { wordpressPairingProof, composeStandaloneGatewayUrl, composeWordPressRestUrl, isStandaloneGatewayUrl } from "../lib/wp-rest-url.js";
@@ -45,4 +46,17 @@ test("WordPress re-pair supplies proof only on the previously bound REST endpoin
  assert.equal(wordpressPairingProof({...config,deviceKey:""},exact),null);
  const queryConfig={...config,apiBase:"https://shop.example/?rest_route=%2Fprstudio-unified%2Fv1"};
  assert.equal(wordpressPairingProof(queryConfig,"https://shop.example/?rest_route=%2Fprstudio-unified%2Fv1%2Fpair").deviceId,config.deviceId);
+});
+
+test("REST transport never redirects the previous WordPress device proof through discovery",async()=>{
+ const target="https://shop.example/store/wp-json/prstudio-unified/v1/pair";
+ const calls=[];
+ const scope={fetch:async(url,request)=>{
+   calls.push([url,request.method,request.headers["X-PRStudio-Device-Key"]]);
+   return Response.json({code:"prstudio_uc_pair_previous_owner_forbidden"},{status:403});
+ }};
+ installWordPressRestTransport(scope);
+ const reply=await scope.fetch(target,{method:"POST",headers:{"X-PRStudio-Device-Key":"fixture-old-key"}});
+ assert.equal(reply.status,403);
+ assert.deepEqual(calls,[[target,"POST","fixture-old-key"]]);
 });

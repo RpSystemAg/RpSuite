@@ -1955,8 +1955,8 @@
     },
     {
       "path": "lib/wordpress-rest-transport.js",
-      "bytes": 14979,
-      "sha256": "716204852cae6f56c36283dce3943cc720f8c8390f5f3f8825955ef90d2e24dc"
+      "bytes": 15499,
+      "sha256": "00d2866df6a46480f0d13931f289b56c45bd96c6abb0d7005d4b1871ee42b94e"
     },
     {
       "path": "lib/wp-rest-url.js",
@@ -2013,7 +2013,7 @@
   "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "7b164b0aa28a5f6beaaae76737182be182d6bdb93c71117f120fc53a56d8cff3",
+  "tree_digest": "8478244603cbbd92d6f8e121f24077c040cb3f105b6addaee9c315adcdfbec08",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.31",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

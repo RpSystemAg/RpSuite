@@ -12,7 +12,7 @@
     },
     "COMPONENT-MANIFEST.json": {
       "size": 74977,
-      "sha256": "f94a0e24a96df4e3c13a0751c6aebc0b0e198a1f8a9b1f1ab6aae498193b8667"
+      "sha256": "f66a040c631f352bbd0fd9d2ac5c9748d893bca5f9784c7c542f254193d7e7a5"
     },
     "LICENSE": {
       "size": 1077,
@@ -1567,8 +1567,8 @@
       "sha256": "937ac474d970bdcb7cab92874b8a9f3f10e6f4f2f8afab6a57f4f9cdd5c76f0d"
     },
     "lib/wordpress-rest-transport.js": {
-      "size": 14979,
-      "sha256": "716204852cae6f56c36283dce3943cc720f8c8390f5f3f8825955ef90d2e24dc"
+      "size": 15499,
+      "sha256": "00d2866df6a46480f0d13931f289b56c45bd96c6abb0d7005d4b1871ee42b94e"
     },
     "lib/wp-rest-url.js": {
       "size": 2473,
