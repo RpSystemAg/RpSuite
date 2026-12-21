@@ -26,11 +26,17 @@ Node 24.18.0, scenari sintetici. Le tre colonne sono protocolli/provider simulat
 
 90 casi fixture PASS e 15 redirect non conformi rilevati come atteso. Ogni variante NVIDIA include inizialmente una proposta JSON malformata e ne verifica la correzione senza invio al gateway. Il caso resume interrompe una lettura del job e controlla che l'apertura appaia una sola volta. Il conflitto foreign nel sorgente non rivela il work_id: il pannello riporta tale assenza e indica Tools > PR STUDIO. Il conflitto active include work_id. Conferma scrittura una volta; lettura non richiede conferma.
 
-- Regressioni Node: 226/226 sul sorgente, prima di aggiungere il wrapper CI della matrice.
-- UI MV3 effettiva: Chromium Headless 149, 320 x 690 px, tre controlli senza overflow, persistenza Extra alto dopo reload, nessuna pageerror. Screenshot [Browser-Chat-Parity-320px.png](Browser-Chat-Parity-320px.png). Chrome installato 159.0.8154.108 non ha caricato l'estensione unpacked; non attestato su Chrome branded.
+- Regressioni Node: 226/226 sul sorgente finale, compreso il wrapper CI della matrice.
+- UI MV3 effettiva sulla cartella canonica: Chromium Headless 149, 320 x 690 px, tre controlli senza overflow, persistenza Extra alto dopo reload, opzione senza conferma inizialmente disattivata e nuovamente disattivata dopo reload, nessuna pageerror. Screenshot [Browser-Chat-Parity-320px.png](Browser-Chat-Parity-320px.png). Chrome installato 159.0.8154.108 non ha caricato l'estensione unpacked; non attestato su Chrome branded.
 - Client reale ChatGPT/RpConnector: search e describe commerce.product.read terminali; lettura prodotto 91084 completed, terminal true, ID 91084 riscontrato in data. Nessun titolo modificato. browser.devices in errore command_route_unresolved; tabs in errore result_readback_limit_exceeded. Il difetto browser osservato riguarda la risposta gateway/connettore, non prova una deviazione di un modello.
 - Nessun modello reale OpenAI, Anthropic, Nemotron, OpenRouter o locale raggiunto dal pannello. Credenziali MCP e provider assenti dall'ambiente di esecuzione. Il confronto live tramite il connettore ChatGPT usa un'autorizzazione differente. Non e dimostrata la parita operativa universale: un modello senza tool calling, o che non produce argomenti corretti, non può ottenere garanzia di risultato. I controlli impediscono di simulare un successo o reiterare una mutazione incerta.
 - Nessuna modifica in produzione. L'operazione titolo richiede un ambiente WooCommerce isolato e autorizzato per il collaudo di persistenza reale.
+
+## Distribuzione canonica
+
+Sorgente esatto 7f13aa9b971b25e87234ed13b8a667dc83b6e797, versione 2.0.31. I pacchetti WordPress, gateway e ChatGPT sono stati confrontati entry per entry e conservati byte per byte dopo la verifica di equivalenza del payload. BUILD-INFO.json non modificato. SHA-256 dei pacchetti Chrome:
+- RpSuite-Chrome-2.0.31.zip  688befff6017ac75d67d23e30f075ba148e4bf8bb8a7696020d1c35bdc364ef2
+- RpSuite-Chrome-WebStore-2.0.31.zip  36d3e32ad8ddbc6c45a4c880baa2c7302150a3d6bb40c4b3d18ace78f7e6fccb
 
 ## Riproduzione
 

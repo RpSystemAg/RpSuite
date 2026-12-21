@@ -1,5 +1,12 @@
 ## 2.0.31
 
+- Offer an explicit session-only approval opt-out, disabled by default, while preserving the gateway safety checks.
+
+- Use the paginated gateway tool catalog and the RpConnector skills. Preserve job handles, surface gateway errors and check navigation and product titles through a separate read.
+
+- Show the requested reasoning level and the accepted API parameter or prompt guidance.
+- Reuse the public OAuth client registration for the gateway and callback. Keep access tokens in memory.
+
 - Page through visit and bookmark lists with offset and next_offset. Require a new visit ID, the requested bookmark parent, and a matching non-interrupted download for positive readback.
 - Report the current bridge connection on every capability read, including automatic reconnects and former native transport disconnects before the socket close event.
 

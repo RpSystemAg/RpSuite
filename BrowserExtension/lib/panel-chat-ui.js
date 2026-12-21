@@ -13,6 +13,23 @@ const transcript = get("chatTranscript");
 const timeline = get("chatTimeline");
 const composer = get("chatComposer");
 const status = get("chatStatus");
+const effort = get("chatEffort");
+const effortApplied = get("chatEffortApplied");
+let effortChanged = false;
+chrome.storage.local.get("chatEffort").then(({chatEffort})=>{
+  if (!effortChanged && [...effort.options].some(option=>option.value===chatEffort)) effort.value=chatEffort;
+}).catch(()=>{});
+effort.addEventListener("change",()=>{
+  effortChanged=true;
+  effortApplied.hidden=true;
+  chrome.storage.local.set({chatEffort:effort.value}).catch(()=>{
+    status.textContent="Impossibile salvare il livello di ragionamento.";
+  });
+});
+function showEffort(label) {
+  effortApplied.textContent="Ragionamento: "+label;
+  effortApplied.hidden=false;
+}
 const approval = get("chatApproval");
 const preview = get("chatPreview");
 let history = [];
@@ -23,6 +40,8 @@ let loadingModels;
 let gateway = null;
 let gatewayBusy = false;
 let previousJobs = new Set();
+let mcpSession = {};
+let gatewayBinding;
 let wordpressObjective = "RpSuite Browser " + crypto.randomUUID();
 let turnCount = 0;
 let returnToChat = false;
@@ -30,6 +49,7 @@ let returnToChat = false;
 function updateControls() {
   get("chatSend").disabled = !config || !prompt.value.trim() || Boolean(active || pending || gatewayBusy);
   get("chatSend").hidden = Boolean(active);
+  effort.disabled = Boolean(active);
   get("chatClear").disabled = Boolean(active || pending) || transcript.childElementCount===0;
   get("chatEmpty").hidden = transcript.childElementCount > 0;
   get("chatGatewayBadge").textContent = gateway ? "RpConnector attivo" : "Gateway scollegato";
@@ -38,6 +58,7 @@ function updateControls() {
   get("chatStop").hidden = !active;
   approval.hidden = !pending;
   get("chatTools").disabled = Boolean(active || pending);
+  get("chatSkipConfirmation").disabled = Boolean(active || pending);
   get("chatUseCatalog").disabled = Boolean(active);
   get("chatConnectGateway").disabled = Boolean(active || gatewayBusy);
   get("chatDisconnectGateway").hidden = !gateway;
@@ -203,6 +224,16 @@ get("chatStop").addEventListener("click", stop);
 const gatewayStatus = get("chatGatewayStatus");
 const endpointInput = get("chatGatewayEndpoint");
 const tokenInput = get("chatGatewayToken");
+const oauthClients = {
+  async get(binding) {
+    const {chatOAuthClients = {}} = await chrome.storage.local.get("chatOAuthClients");
+    return chatOAuthClients[binding];
+  },
+  async set(binding, clientId) {
+    const {chatOAuthClients = {}} = await chrome.storage.local.get("chatOAuthClients");
+    await chrome.storage.local.set({chatOAuthClients:{...chatOAuthClients,[binding]:clientId}});
+  },
+};
 chrome.runtime.sendMessage({type:"status"}).then(remote=>{
   if (!endpointInput.value && remote?.siteUrl) endpointInput.value = remote.siteUrl;
 }).catch(()=>{});
@@ -222,17 +253,23 @@ get("chatConnectGateway").addEventListener("click", async () => {
     const manual = tokenInput.value.trim();
     const authorization = manual ?
       {endpoint:endpointInput.value.trim(), token:manual} :
-      await authorizeGateway(endpointInput.value.trim(), chrome.identity);
+      await authorizeGateway(endpointInput.value.trim(), chrome.identity, fetch, oauthClients);
     const client = new PanelMCP(authorization.endpoint, authorization.token);
     const tools = await client.discover(AbortSignal.timeout(30000));
     if (!tools.length) throw new Error("Il gateway non ha esposto strumenti MCP.");
+    const binding = authorization.clientId ? JSON.stringify([authorization.endpoint,authorization.clientId]) : null;
     if (gateway) reset();
     gateway = client;
-    previousJobs = new Set();
-    wordpressObjective = "RpSuite Browser " + crypto.randomUUID();
+    if (!binding || binding!==gatewayBinding) {
+      get("chatSkipConfirmation").checked = false;
+      previousJobs = new Set();
+      mcpSession = {};
+      wordpressObjective = "RpSuite Browser " + crypto.randomUUID();
+    }
+    gatewayBinding = binding;
     tokenInput.value = "";
     get("chatOAuthSettings").open = false;
-    gatewayStatus.textContent = tools.length + " strumenti nel catalogo MCP. " + panelMcpTools(tools).length + " disponibili dalla chat con conferma.";
+    gatewayStatus.textContent = tools.length + " strumenti nel catalogo MCP. " + panelMcpTools(tools).length + " disponibili dalla chat. Le scritture richiedono conferma.";
   } catch (error) {
     tokenInput.value = "";
     gatewayStatus.textContent = "Autorizzazione o catalogo non disponibili. Verifica il gateway, il token e il consenso OAuth.";
@@ -262,7 +299,7 @@ get("chatPairGateway").addEventListener("click", async () => {
 get("chatDisconnectGateway").addEventListener("click", () => {
   if (active || gatewayBusy) return;
   gateway = null;
-  previousJobs = new Set();
+  get("chatSkipConfirmation").checked = false;
   tokenInput.value = "";
   reset();
   gatewayStatus.textContent = "RpConnector non autorizzato.";
@@ -278,6 +315,7 @@ function settleApproval(approved) {
 
 function approveCommand(call, signal) {
   if (signal.aborted) return Promise.resolve(false);
+  if (get("chatSkipConfirmation").checked) return Promise.resolve(true);
   return new Promise(resolve => {
     const cancel = () => settleApproval(false);
     pending = {resolve: value => {
@@ -297,8 +335,9 @@ get("chatSkip").addEventListener("click", () => settleApproval(false));
 
 async function ask(messages) {
   const turn = new AbortController();
-  const using = config;
+  const using = {...config,effort:effort.value};
   const connected = gateway;
+  effortApplied.hidden = true;
   history = messages;
   active = turn;
   const localModel = Boolean(CHAT_PROVIDERS[using.provider].local);
@@ -315,8 +354,8 @@ async function ask(messages) {
         get("chatCatalogStatus").textContent = tools.length + " strumenti MCP dal gateway.";
       }
       await runMcpTurn({
-        config:using,mcp:connected,history,signal:turn.signal,approve:approveCommand,previousJobs,wordpressObjective,
-        requestModel:(payload,signal)=>requestProvider(using,payload,signal),
+        config:using,mcp:connected,history,signal:turn.signal,approve:approveCommand,previousJobs,wordpressObjective,session:mcpSession,
+        requestModel:(payload,signal)=>requestProvider(using,payload,signal,fetch,showEffort),
         onEvent:event=>{
           if(event.kind==="assistant") line("assistant",using.model,event.text);
           else if(event.kind==="call") status.textContent = "Esecuzione " + event.name + "…";
@@ -328,20 +367,22 @@ async function ask(messages) {
           }
           else line("tool","RpConnector",event.name + (event.isError ? " · errore ricevuto" :
             event.terminal===false ? " · job in corso" : " · risposta ricevuta") +
-            (event.jobId ? " · job " + event.jobId : "") + (event.workId ? " · lavoro " + event.workId : ""));
+            (event.jobId ? " · job " + event.jobId : "") + (event.workId ? " · lavoro " + event.workId : "") +
+            (event.detail ? " · "+event.detail.code+" · "+event.detail.message : "") +
+            (event.verification ? " · "+event.verification.status : ""));
         },
       });
     } else {
       const plain = messages.filter(row=>row.role==="user" || row.role==="assistant" && !row.calls?.length)
         .map(row=>({role:row.role,content:row.content}));
-      const reply = await sendChat(using,plain.slice(-15),null,turn.signal,fetch,false);
+      const reply = await sendChat(using,plain.slice(-15),null,turn.signal,fetch,false,showEffort);
       if (turn.signal.aborted) return;
       history = [...messages,{role:"assistant",content:reply.text}];
       line("assistant",using.model,reply.text);
     }
     status.textContent = "";
   } catch (error) {
-    if (using === config) status.textContent = turn.signal.aborted ?
+    if (active === turn) status.textContent = turn.signal.aborted ?
       "Richiesta interrotta o scaduta. Verifica gli identificativi dei job originali prima di ripetere." :
       (connected ? "Esecuzione interrotta. Verifica gli strumenti, le autorizzazioni e l’eventuale job originale." :
       (localModel ? "Risposta non disponibile. Verifica che il server locale sia attivo e che il modello sia caricato." :

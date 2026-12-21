@@ -7,12 +7,12 @@
       "sha256": "40e44c58688e68e6a42b6cec6bbfe0ce75d63a49eba59e42c6755cf5acdfdbec"
     },
     "CHANGELOG.md": {
-      "size": 28297,
-      "sha256": "6124e7acc8a6224229290d70b80d5429f4aab869acd05c89f96ab875389844bc"
+      "size": 28509,
+      "sha256": "da36f9f17a97ccc0ff5b6700ecfc5f423905e4585685950cbee9d3a8525eb722"
     },
     "COMPONENT-MANIFEST.json": {
-      "size": 74815,
-      "sha256": "7d95a572c91c477d64dff89006a796a554748d1441fef86569dc20a2daaa157b"
+      "size": 74977,
+      "sha256": "c29f61ac9990762dd02bd200a6c8a0b9c96bfd7822e1d4c2770c09c886ff384f"
     },
     "LICENSE": {
       "size": 1077,
@@ -1443,24 +1443,24 @@
       "sha256": "67f5cff841ab5c37f53b7ecac1ee903968c6ef617dd86af11220802a74cfff49"
     },
     "lib/panel-chat-api.js": {
-      "size": 13852,
-      "sha256": "dabeb6d8c322b6b830db423edd59abc7cdc1d821941d962596c075b817f5a4d8"
+      "size": 15584,
+      "sha256": "876fb99827973b1f9026f4e13b999407072f756dfedfc4637cc36ea08782d0f0"
     },
     "lib/panel-chat-ui.js": {
-      "size": 15069,
-      "sha256": "356527c23148319913217c23e6e6ff9fa458fa1d5b870ed48dd079fec96ba7b9"
+      "size": 16950,
+      "sha256": "084c0c2190e330f8f0b2a216ef12579b523d9d9ef56c0a2f40ab80ba3f4bbb86"
     },
     "lib/panel-mcp-chat.js": {
-      "size": 10421,
-      "sha256": "955e1da84974ef06022618415db2eff2a79dbcb3c4506962195b664b47eb1b9b"
+      "size": 23410,
+      "sha256": "a98fde56736bc397eac047efa35105ff16e9e144addc8b0cfedbe4b1934713a6"
     },
     "lib/panel-mcp-policy.js": {
-      "size": 9459,
-      "sha256": "5ef202f417102d8339dbd606893393d737e51e17038370446743629bf19f474c"
+      "size": 2708,
+      "sha256": "5fde1f0e57b5cea4f051d3a1e49d0325dce2306e2ee1384c9a77220ea9945e88"
     },
     "lib/panel-mcp.js": {
-      "size": 8827,
-      "sha256": "2811dadbb3ddc5f8c0df07b6ccf70abb79c23b865afc3b4df7d1a27d0176d1ef"
+      "size": 10391,
+      "sha256": "ec52783a213f8e13cadcab21a8d7a0509c450f567e92df70f80c3af09b280717"
     },
     "lib/panel-refresh.js": {
       "size": 2073,
@@ -1501,6 +1501,10 @@
     "lib/responsive-contract.js": {
       "size": 5609,
       "sha256": "32bf000043dcacd21befd34c0c3e2376e68955d6012ed8fda4980d89ca3629a1"
+    },
+    "lib/rpconnector-skills.js": {
+      "size": 54115,
+      "sha256": "bed2b22eff4cb867526678733fc1d0e992983a6d208ceb5f306ef3c67fdf015c"
     },
     "lib/runtime-capabilities.js": {
       "size": 2738,
@@ -1591,12 +1595,12 @@
       "sha256": "3d513d536729d586d6360ed3a8b91abc53b32c6bfd81723b45de01d1aaf91664"
     },
     "sidepanel.css": {
-      "size": 6423,
-      "sha256": "f445140b3f4edecaf9017772806a63ca6d1f1bf9091ec4abef2aba58b7ae0f92"
+      "size": 6526,
+      "sha256": "d7a061f46b502ab2ccb69fa615a9b35a057f304f3db6bb5affc6ddba2efb8e38"
     },
     "sidepanel.html": {
-      "size": 11754,
-      "sha256": "9799a6c4da40af91e107d4258c14336016488e280b3a6905552db9cfff1832a9"
+      "size": 12378,
+      "sha256": "1a9756559ddd0bc8109e041c44e669417f6a4399c69c1d4e9288f6b47e2a8034"
     },
     "sidepanel.js": {
       "size": 20688,

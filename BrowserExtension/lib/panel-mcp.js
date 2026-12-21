@@ -45,7 +45,7 @@ async function boundedJSON(response) {
   return JSON.parse(text);
 }
 
-async function request(url, body, { token, transport = fetch, signal, form = false, protocol } = {}) {
+async function request(url, body, { token, transport = fetch, signal, form = false, protocol, oauth = false } = {}) {
   const response = await transport(url, {
     method: "POST",
     headers: {
@@ -58,29 +58,51 @@ async function request(url, body, { token, transport = fetch, signal, form = fal
   });
   const result = await boundedJSON(response);
   // Preserve authenticated RPC errors for the caller. Never expose raw auth errors or tokens.
+  if (oauth && !response.ok) {
+    const error = new Error("Richiesta OAuth rifiutata (HTTP " + response.status + ").");
+    if (result?.error === "invalid_client" || result?.code === "invalid_client") error.oauthCode = "invalid_client";
+    throw error;
+  }
   if (!response.ok && !object(result?.error) && !object(result?.result)) {
     throw new Error("Gateway HTTP " + response.status + ".");
   }
   return result;
 }
 
-export async function authorizeGateway(endpointInput, identity, transport = fetch) {
+const validClient = id => typeof id === "string" && /^prstudio_client_[\w-]{1,128}$/.test(id);
+
+export async function authorizeGateway(endpointInput, identity, transport = fetch, clients) {
   const endpoint = gatewayEndpoint(endpointInput);
   const redirect = identity.getRedirectURL("rpconnector");
+  const cacheKey = JSON.stringify([endpoint,redirect]);
+  const cached = clients ? await clients.get(cacheKey) : null;
+  let clientId = validClient(cached) ? cached : null;
+  async function register() {
+    const client = await request(oauthEndpoint(endpoint, "register"), {
+      client_name:"RpSuite Browser Chat",redirect_uris:[redirect],grant_types:["authorization_code"],
+      token_endpoint_auth_method:"none",response_types:["code"],scope:SCOPE,
+    },{transport,signal:AbortSignal.timeout(20000),oauth:true});
+    if (!validClient(client.client_id)) throw new Error("Registrazione OAuth del gateway non valida.");
+    if (clients) await clients.set(cacheKey,client.client_id);
+    return client.client_id;
+  }
+  if (!clientId) clientId = await register();
+  try {
+    return await authorizeClient(endpoint,identity,redirect,clientId,transport,Boolean(clients));
+  } catch (error) {
+    if (clientId !== cached || error.oauthCode !== "invalid_client") throw error;
+    return authorizeClient(endpoint,identity,redirect,await register(),transport,true);
+  }
+}
+
+async function authorizeClient(endpoint, identity, redirect, clientId, transport, exposeClient) {
   const random = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
   const verifier = random();
   const state = random();
   const challenge = base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
-  const client = await request(oauthEndpoint(endpoint, "register"), {
-    client_name: "RpSuite Browser Chat", redirect_uris:[redirect], grant_types:["authorization_code"],
-    token_endpoint_auth_method:"none", response_types:["code"], scope:SCOPE,
-  }, {transport, signal:AbortSignal.timeout(20000)});
-  if (!/^prstudio_client_[\w-]{1,128}$/.test(client.client_id || "")) {
-    throw new Error("Registrazione OAuth del gateway non valida.");
-  }
   const authorize = new URL(oauthEndpoint(endpoint, "authorize"));
   for (const [k,v] of Object.entries({
-    client_id:client.client_id, redirect_uri:redirect, response_type:"code", scope:SCOPE,
+    client_id:clientId, redirect_uri:redirect, response_type:"code", scope:SCOPE,
     code_challenge:challenge, code_challenge_method:"S256", resource:endpoint, state,
   })) authorize.searchParams.set(k,v);
   const callback = await identity.launchWebAuthFlow({url:authorize.href, interactive:true});
@@ -89,18 +111,26 @@ export async function authorizeGateway(endpointInput, identity, transport = fetc
   const expected = new URL(redirect);
   if (result.origin !== expected.origin || result.pathname !== expected.pathname ||
       result.hash || result.searchParams.getAll("state").length !== 1 || result.searchParams.get("state") !== state ||
-      result.searchParams.getAll("code").length !== 1 || result.searchParams.get("iss") !== new URL(endpoint).origin) {
+      result.searchParams.get("iss") !== new URL(endpoint).origin) {
+    throw new Error("Callback OAuth non verificata.");
+  }
+  if (result.searchParams.getAll("error").length === 1 && !result.searchParams.has("code")) {
+    const error = new Error("Autorizzazione OAuth rifiutata.");
+    if (result.searchParams.get("error") === "invalid_client") error.oauthCode = "invalid_client";
+    throw error;
+  }
+  if (result.searchParams.getAll("code").length !== 1 || result.searchParams.has("error")) {
     throw new Error("Callback OAuth non verificata.");
   }
   const token = await request(oauthEndpoint(endpoint, "token"), {
-    grant_type:"authorization_code", client_id:client.client_id, code:result.searchParams.get("code"),
+    grant_type:"authorization_code", client_id:clientId, code:result.searchParams.get("code"),
     redirect_uri:redirect, code_verifier:verifier, resource:endpoint,
-  }, {form:true,transport,signal:AbortSignal.timeout(20000)});
+  }, {form:true,oauth:true,transport,signal:AbortSignal.timeout(20000)});
   if (typeof token.access_token !== "string" || !token.access_token || typeof token.scope !== "string" ||
       !token.scope.split(/\s+/).includes("prstudio.write") || !token.scope.split(/\s+/).includes("prstudio.read")) {
     throw new Error("Il gateway non ha rilasciato le autorizzazioni richieste.");
   }
-  return {endpoint, token:token.access_token};
+  return {endpoint,token:token.access_token,...(exposeClient ? {clientId} : {})};
 }
 
 const validName = /^[A-Za-z0-9_-]{1,64}$/;
@@ -138,7 +168,7 @@ export class PanelMCP {
     }, signal);
     const info = initialized.result;
     if (!object(info) || info.protocolVersion !== PROTOCOL) throw new Error("Protocollo MCP incompatibile.");
-    this.instructions = typeof info.instructions === "string" ? info.instructions : "";
+    this.instructions = typeof info.instructions === "string" ? this.sanitize(info.instructions) : "";
     const next = new Map();
     const seen = new Set();
     let cursor;
@@ -172,6 +202,7 @@ export class PanelMCP {
       description: String(tool.description || tool.title || tool.name),
       parameters: tool.inputSchema,
       originalName: tool.name,
+      annotations: tool.annotations ?? {},
     }));
   }
 
