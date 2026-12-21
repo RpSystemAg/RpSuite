@@ -64,12 +64,13 @@ require __DIR__.'/wordpress/index.php';
     class Proxy(BaseHTTPRequestHandler):
         def forward(self):
             target = urlsplit(self.path)
-            if target.netloc or not target.path.startswith("/") or self.headers.get("Host") != "127.0.0.1:39474":
+            if target.netloc or not target.path.startswith("/") or self.headers.get("Host") not in {"127.0.0.1", "127.0.0.1:39474"}:
                 self.send_error(400)
                 return
             query = parse_qs(target.query)
             port = callback_port if query.get("rest_route") == ["/prstudio-unified/v1/mcp"] else main_port
-            headers = {k: v for k, v in self.headers.items() if k.lower() not in hop_headers}
+            headers = {k: v for k, v in self.headers.items() if k.lower() not in hop_headers | {"host"}}
+            headers["Host"] = "127.0.0.1:39474"
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 <= length <= 1_048_576:
                 self.send_error(413)
@@ -86,6 +87,8 @@ require __DIR__.'/wordpress/index.php';
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+            except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+                pass
             finally:
                 connection.close()
 
@@ -204,13 +207,28 @@ def test_wordpress_mcp(product_id, read_database):
                        "args": {"id": product_id, "changes": {"name": UPDATED_TITLE}}}
             require(read_database(product_id)["title"] == TITLE, "The starting title already differs")
             original = call("prstudio_command", command)
+            job_id = original.get("job_id")
+            require(isinstance(job_id, str) and bool(job_id), "MCP update did not expose a job identity")
+            result = original
+            deadline = time.monotonic() + 55
+            while result.get("terminal") is not True:
+                require(time.monotonic() < deadline, "MCP job did not reach a terminal state")
+                delay = result.get("poll_after_ms", 1000)
+                require(isinstance(delay, (int, float)) and 0 <= delay <= 60_000, "Invalid MCP job polling interval")
+                time.sleep(max(.2, delay / 1000))
+                result = call("prstudio_job", {"job_id": job_id})
+                require(result.get("job_id") == job_id, "MCP job changed during polling")
+            require(result.get("status") == "completed" and result.get("ok") is not False,
+                    "MCP job did not complete successfully")
             committed = read_database(product_id)
             require(committed["title"] == UPDATED_TITLE and committed["title_changes"] == 1,
                     "MCP update did not persist exactly one title change")
             replay = call("prstudio_command", command)
+            require(replay.get("job_id") == job_id and replay.get("terminal") is True,
+                    "Idempotent replay did not preserve the original terminal job")
             require(read_database(product_id) == committed, "Replay changed the persisted fixture")
             return {"oauth": "real-wordpress-pkce", "unauthenticated_status": 401, "mutation": "database-read-back",
-                    "idempotency_key": command["idempotency_key"], "original_status": original.get("status"),
+                    "job_id": job_id, "idempotency_key": command["idempotency_key"], "original_status": result.get("status"),
                     "replay_status": replay.get("status")}
         finally:
             browser.close()
