@@ -10,8 +10,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 28804,
-      "sha256": "499bbb2e58b193b986e638ec1d164c6488f79790bbe9771ab769f1c5e36e271c"
+      "bytes": 28948,
+      "sha256": "a9b58b47db85db23029bf9611ac1efbfe826deef3f3cbac9a78be4716dad3e66"
     },
     {
       "path": "LICENSE",
@@ -1800,28 +1800,28 @@
     },
     {
       "path": "lib/panel-chat-api.js",
-      "bytes": 15894,
-      "sha256": "e881d70b205483a83574197025e6409d8b5d02f1f84dfe776b40a200b14293ff"
+      "bytes": 18010,
+      "sha256": "26fd26eb393fc3fa7f19935c4108edbee7bfa95024943066b6dc3693ee741ef7"
     },
     {
       "path": "lib/panel-chat-ui.js",
-      "bytes": 16950,
-      "sha256": "084c0c2190e330f8f0b2a216ef12579b523d9d9ef56c0a2f40ab80ba3f4bbb86"
+      "bytes": 18734,
+      "sha256": "54537af0468846a59d8fc8f87b51fd2d87534914649479d5b64f22b2f7c37ca3"
     },
     {
       "path": "lib/panel-mcp-chat.js",
-      "bytes": 25178,
-      "sha256": "a1c75be1d53964c8e6356b039d2082447f01d7e9184e5f5d894c5bc5d463828f"
+      "bytes": 29103,
+      "sha256": "54e1be808c3135aa4b7eb6ac9507844a35f8f4df856d42aba83318a25bbbb56f"
     },
     {
       "path": "lib/panel-mcp-policy.js",
-      "bytes": 2708,
-      "sha256": "5fde1f0e57b5cea4f051d3a1e49d0325dce2306e2ee1384c9a77220ea9945e88"
+      "bytes": 2779,
+      "sha256": "1abe889dad702a9e64f352cf741f172ed1f3e520556295e77c17b8ecb6181d49"
     },
     {
       "path": "lib/panel-mcp.js",
-      "bytes": 11006,
-      "sha256": "25f071e820b43c8871e739f53e1de35bbd69d98a877c22551071ba1c9271d103"
+      "bytes": 14948,
+      "sha256": "4337b64f7c15fc9d7dd861585200e3bf3bc4b21c2c1841bfaab67f4491b80b96"
     },
     {
       "path": "lib/panel-refresh.js",
@@ -1935,8 +1935,8 @@
     },
     {
       "path": "lib/url-input.js",
-      "bytes": 8508,
-      "sha256": "78b81af37e792ada9c279bcb39fbdfa0fe28b5346f4eb42929cd56a696ff9981"
+      "bytes": 8770,
+      "sha256": "1b60d8f9fd03949a287e0043a34c590be2045b6b09247629416ab93917e19a22"
     },
     {
       "path": "lib/visual-session-lease.js",
@@ -1955,13 +1955,13 @@
     },
     {
       "path": "lib/wordpress-rest-transport.js",
-      "bytes": 14979,
-      "sha256": "716204852cae6f56c36283dce3943cc720f8c8390f5f3f8825955ef90d2e24dc"
+      "bytes": 15499,
+      "sha256": "00d2866df6a46480f0d13931f289b56c45bd96c6abb0d7005d4b1871ee42b94e"
     },
     {
       "path": "lib/wp-rest-url.js",
-      "bytes": 1839,
-      "sha256": "056556494c9d39fb9d9cd845a5065bd9569232d4d90ebf6daf481d13c83c7f5c"
+      "bytes": 2473,
+      "sha256": "8d629eb50a3f2809dbff19af77d28d2378edcb5bec4de12004b2437e702c9d95"
     },
     {
       "path": "manifest.json",
@@ -1985,8 +1985,8 @@
     },
     {
       "path": "service-worker.js",
-      "bytes": 813340,
-      "sha256": "3d513d536729d586d6360ed3a8b91abc53b32c6bfd81723b45de01d1aaf91664"
+      "bytes": 814297,
+      "sha256": "55454945348bb75216a27ccda580cca559da28f295140e181211c75e76dd0c89"
     },
     {
       "path": "sidepanel.css",
@@ -1995,8 +1995,8 @@
     },
     {
       "path": "sidepanel.html",
-      "bytes": 12378,
-      "sha256": "1a9756559ddd0bc8109e041c44e669417f6a4399c69c1d4e9288f6b47e2a8034"
+      "bytes": 12831,
+      "sha256": "0381a76242343344590eb1ba814bdd53f4c866e43811010fd1cbd9ef6d9f08f4"
     },
     {
       "path": "sidepanel.js",
@@ -2013,7 +2013,7 @@
   "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "b6f4fd408883fc3d4822d3b23331588c180ea747aac481772992c2827537921d",
+  "tree_digest": "48708d1f80306d8697e33f8f2032e4a4c392db610879df05822d8a50d341469c",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.31",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

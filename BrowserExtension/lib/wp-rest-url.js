@@ -37,3 +37,17 @@ export function composeStandaloneGatewayUrl(apiBase, endpoint) {
   params.forEach((value, key) => url.searchParams.append(key, value));
   return url;
 }
+
+// WordPress rotates a device only after proving ownership with the old key.
+// Limit that proof to the exact REST pairing route of the stored connection.
+export function wordpressPairingProof(config, pairingEndpoint) {
+  if (!config || (config.hostType ?? "wordpress")!=="wordpress" || !config.deviceId || !config.deviceKey) return null;
+  try {
+    const expected=composeWordPressRestUrl(config.apiBase,"/pair");
+    const actual=new URL(pairingEndpoint);
+    if (expected.href!==actual.href) return null;
+    return {deviceId:config.deviceId,headers:{"X-PRStudio-Device-Key":config.deviceKey}};
+  } catch {
+    return null;
+  }
+}

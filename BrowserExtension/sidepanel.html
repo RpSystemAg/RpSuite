@@ -17,6 +17,13 @@
         <div class="buttons"><button id="chatConnectGateway" type="button">Autorizza RpConnector</button><button id="chatPairGateway" type="button" class="secondary" hidden>Associa browser a questa sessione</button><button id="chatDisconnectGateway" type="button" class="secondary" hidden>Disconnetti RpConnector</button></div>
         <label class="chatContinuationToggle"><input id="chatTools" type="checkbox" checked> Proposte di comandi RpConnector</label>
         <label class="chatContinuationToggle"><input id="chatSkipConfirmation" type="checkbox"> Esegui senza conferma (questa sessione)</label>
+        <label>Modalità strumenti MCP
+          <select id="chatToolMode">
+            <option value="auto">Automatica</option>
+            <option value="native">Chiamate native</option>
+            <option value="text">Compatibilità JSON</option>
+          </select>
+        </label>
         <label class="chatContinuationToggle"><input id="chatUseCatalog" type="checkbox" checked> Aggiorna il catalogo prima di ogni messaggio</label>
         <p id="chatCatalogStatus" class="hint" role="status"></p>
       </div>
@@ -66,7 +73,12 @@
   <form id="chatSettings" autocomplete="off">
     <label>Provider<select id="chatProvider"></select></label>
     <label id="chatEndpointLabel" hidden><span id="chatEndpointCaption">Endpoint completo</span><input id="chatEndpoint" type="text" placeholder="https://api.example.com/v1/chat/completions"></label>
-    <label>Modello<input id="chatModel" list="chatModelList" maxlength="160" spellcheck="false"><datalist id="chatModelList"></datalist></label>
+    <label>ID modello<input id="chatModel" maxlength="256" spellcheck="false"></label>
+    <div id="chatModelCatalog" hidden>
+      <label>Cerca nel catalogo<input id="chatModelFilter" type="search" autocomplete="off"></label>
+      <select id="chatModelList" size="7" aria-label="Modelli restituiti dal provider"></select>
+      <p class="hint" id="chatModelCount" aria-live="polite"></p>
+    </div>
     <button id="chatLoadModels" type="button" class="secondary">Carica modelli con la chiave</button>
     <label><span id="chatKeyCaption">Chiave API</span><input id="chatKey" type="password" maxlength="2048" required autocomplete="off" spellcheck="false"></label>
     <div class="buttons"><button type="submit">Usa in questa sessione</button><button id="chatForget" type="button" class="secondary">Rimuovi chiave</button></div>

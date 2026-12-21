@@ -1,7 +1,9 @@
+export class ProviderToolLimitError extends Error {}
+
 export function panelMcpTools(tools, config = {}) {
   const constrained = ["openai","azure"].includes(config.provider);
   if (!constrained) return tools;
-  if (tools.length > 128) throw new Error("Il catalogo MCP supera il limite di 128 strumenti del provider.");
+  if (tools.length > 128) throw new ProviderToolLimitError("Il catalogo MCP supera il limite di 128 strumenti del provider.");
   return tools.map(tool=>({...tool,description:tool.description?.slice(0,1024)}));
 }
 

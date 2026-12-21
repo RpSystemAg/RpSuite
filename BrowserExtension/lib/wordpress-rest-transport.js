@@ -305,6 +305,14 @@ export function installWordPressRestTransport(scope = globalThis) {
     const method = requestMethod(input, init);
 
     if (isPrettyPairRequest(parsed, method)) {
+      const headers = new Headers(init?.headers ?? (typeof Request!=="undefined" && input instanceof Request ? input.headers : undefined));
+      if (headers.has("X-PRStudio-Device-Key")) {
+        // The worker has already matched this proof to the stored REST endpoint.
+        // Discovery may choose a different installation path on the same origin.
+        const response = await nativeFetch(input,init);
+        assertAuthoritativePairResponse(response,parsed.origin,parsed.href);
+        return response;
+      }
       const siteUrl = deriveSiteBaseFromPrettyPair(parsed);
       const discovered = await discoverPairingEndpoint(nativeFetch, siteUrl, { signal: init?.signal });
       const response = await nativeFetch(discovered.pairUrl, init);

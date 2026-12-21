@@ -10,11 +10,11 @@ export const CHAT_PROVIDERS = Object.freeze({
   deepseek: compatible("DeepSeek", "https://api.deepseek.com/v1"),
   openrouter: compatible("OpenRouter", "https://openrouter.ai/api/v1"),
   together: compatible("Together AI", "https://api.together.ai/v1"),
-  fireworks: { ...compatible("Fireworks AI", "https://api.fireworks.ai/inference/v1"), manualModels: true },
+  fireworks: compatible("Fireworks AI", "https://api.fireworks.ai/inference/v1"),
   cerebras: compatible("Cerebras Inference", "https://api.cerebras.ai/v1"),
   huggingface: compatible("Hugging Face Inference Providers", "https://router.huggingface.co/v1"),
   kimi: compatible("Kimi · Moonshot AI", "https://api.moonshot.ai/v1"),
-  zai: { ...compatible("Z.ai · GLM", "https://api.z.ai/api/paas/v4"), manualModels: true },
+  zai: compatible("Z.ai · GLM", "https://api.z.ai/api/paas/v4"),
   siliconflow: compatible("SiliconFlow", "https://api.siliconflow.com/v1"),
   vercel: compatible("Vercel AI Gateway", "https://ai-gateway.vercel.sh/v1"),
   nvidia: compatible("NVIDIA NIM", "https://integrate.api.nvidia.com/v1"),
@@ -25,11 +25,11 @@ export const CHAT_PROVIDERS = Object.freeze({
   cohere: compatible("Cohere", "https://api.cohere.ai/compatibility/v1"),
   venice: compatible("Venice AI", "https://api.venice.ai/api/v1"),
   novita: compatible("Novita AI", "https://api.novita.ai/openai/v1"),
-  minimax: { ...compatible("MiniMax", "https://api.minimax.io/v1"), manualModels: true },
+  minimax: compatible("MiniMax", "https://api.minimax.io/v1"),
   bedrock: { label: "Amazon Bedrock · Mantle", parameter: "Regione AWS", placeholder: "us-east-1" },
-  azure: { label: "Azure OpenAI", parameter: "Nome risorsa Azure OpenAI", placeholder: "nome-risorsa", manualModels: true },
-  cloudflare: { label: "Cloudflare Workers AI", parameter: "Account ID Cloudflare", placeholder: "32 caratteri esadecimali", manualModels: true },
-  alibaba: { label: "Alibaba Model Studio · Qwen", parameter: "Workspace e regione", placeholder: "workspace:ap-southeast-1", manualModels: true },
+  azure: { label: "Azure OpenAI", parameter: "Nome risorsa Azure OpenAI", placeholder: "nome-risorsa" },
+  cloudflare: { label: "Cloudflare Workers AI", parameter: "Account ID Cloudflare", placeholder: "32 caratteri esadecimali" },
+  alibaba: { label: "Alibaba Model Studio · Qwen", parameter: "Workspace e regione", placeholder: "workspace:ap-southeast-1" },
   ollama: {label:"Ollama · modello locale",local:true,port:11434,parameter:"Porta locale (facoltativa)",placeholder:"11434"},
   lmstudio: {label:"LM Studio · modello locale",local:true,port:1234,parameter:"Porta locale (facoltativa)",placeholder:"1234"},
   local_compatible: {label:"Server locale compatibile OpenAI",local:true,port:8080,parameter:"Porta locale (facoltativa)",placeholder:"8080"},
@@ -132,7 +132,7 @@ export function parseReply(config, payload, allowTool) {
 }
 
 function validModelId(id) {
-  return typeof id === "string" && /^[\w.\-:/@]{1,160}$/.test(id);
+  return typeof id === "string" && /^[\w.\-:/@~+%=]{1,256}$/.test(id);
 }
 
 function providerHeaders(config) {
@@ -149,8 +149,15 @@ function providerHeaders(config) {
   return headers;
 }
 
-async function parseProviderResponse(response) {
-  if (!response.ok) throw new Error("Il provider ha restituito HTTP " + response.status + ".");
+export class ProviderHttpError extends Error {
+  constructor(status) {
+    super("Il provider ha restituito HTTP " + status + ".");
+    this.status = status;
+  }
+}
+
+async function parseProviderResponse(response, maxBytes = 1_000_000) {
+  if (!response.ok) throw new ProviderHttpError(response.status);
   if (!response.body) throw new Error("Risposta del provider vuota.");
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -161,7 +168,7 @@ async function parseProviderResponse(response) {
       const row = await reader.read();
       if (row.done) break;
       bytes += row.value.length;
-      if (bytes > 1_000_000) {
+      if (bytes > maxBytes) {
         await reader.cancel();
         throw new Error("Risposta del provider troppo grande.");
       }
@@ -178,43 +185,80 @@ export async function listModels(config, signal, transport = fetch) {
   if (CHAT_PROVIDERS[config.provider]?.manualModels) return [];
   const gemini = config.provider === "gemini";
   const cohere = config.provider === "cohere";
+  const cloudflare = config.provider === "cloudflare";
   // Cohere documents the model catalog on its native API, outside the compatibility route.
-  const target = new URL(cohere ? "https://api.cohere.com/v1/models?endpoint=chat" : config.endpoint);
-  if (!cohere) target.pathname = target.pathname.replace(/\/(?:chat\/completions|messages)$/, "/models");
+  let target = new URL(cohere ? "https://api.cohere.com/v1/models?endpoint=chat" : config.endpoint);
+  if (cloudflare) {
+    target.pathname=target.pathname.replace(/\/v1\/chat\/completions$/,"/models/search");
+    target.search=new URLSearchParams({task:"Text Generation",per_page:"100",page:"1"});
+  } else if (!cohere) target.pathname = target.pathname.replace(/\/(?:chat\/completions|messages)$/, "/models");
   const headers = providerHeaders(config);
   if (gemini) {
     target.pathname = "/v1beta/models";
     delete headers.Authorization;
     headers["x-goog-api-key"] = config.key;
   }
+  if (config.provider==="openrouter") target.searchParams.set("limit","100");
+  const catalogEndpoint = new URL(target);
   const models = new Map();
-  const cursors = new Set();
-  for (let page = 0; page < 20; page++) {
+  const visited = new Set();
+  for (let page = 0; page < 100; page++) {
+    if (visited.has(target.href)) throw new Error("Il catalogo modelli ha restituito un cursore ripetuto.");
+    visited.add(target.href);
     const response = await transport(target.href, {
       method: "GET", headers, credentials: "omit", redirect: "error", cache: "no-store",
       referrerPolicy: "no-referrer", signal,
     });
-    const data = await parseProviderResponse(response);
-    const rows = gemini || cohere ? data.models : data.data;
+    const data = await parseProviderResponse(response,8_000_000);
+    const rows = cloudflare ? data.result : gemini || cohere ? data.models : data.data;
     if (!Array.isArray(rows)) throw new Error("Il catalogo modelli del provider non è leggibile.");
     for (const row of rows) {
       if (gemini && !row?.supportedGenerationMethods?.includes("generateContent")) continue;
       if (cohere && (row?.is_deprecated || (row?.endpoints != null &&
           (!Array.isArray(row.endpoints) || !row.endpoints.includes("chat"))))) continue;
-      const id = gemini ? row.name?.replace(/^models\//, "") : cohere ? row?.name : row?.id;
+      const id = gemini ? (typeof row?.name==="string" ? row.name.replace(/^models\//,"") : "") : (cohere || cloudflare) ? row?.name : row?.id;
       if (!validModelId(id) || config.key && id.includes(config.key)) continue;
-      const rawLabel = row.display_name || row.displayName || row.name || id;
+      const rawLabel = row?.display_name || row?.displayName || row?.name || id;
       const candidate = typeof rawLabel === "string" ? rawLabel.slice(0,150) : id;
       const label = config.key ? candidate.replaceAll(config.key,"[chiave rimossa]") : candidate;
       models.set(id, { id, label });
     }
-    const cursor = gemini ? data.nextPageToken : cohere ? data.next_page_token : config.native && data.has_more ? data.last_id : null;
-    if (!cursor) return [...models.values()].sort((a, b) => a.id.localeCompare(b.id));
-    if (typeof cursor !== "string" || cursor.length > 1024 || config.key && cursor.includes(config.key) || cursors.has(cursor)) {
-      throw new Error("Il catalogo modelli ha restituito un cursore non valido.");
+    if (cloudflare && rows.length===100) {
+      target.searchParams.set("page",String(page+2));
+      continue;
     }
-    cursors.add(cursor);
-    target.searchParams.set(gemini ? "pageToken" : cohere ? "page_token" : "after_id", cursor);
+    const cursor = gemini ? data.nextPageToken : cohere ? data.next_page_token : config.native && data.has_more ? data.last_id : null;
+    if (cursor != null && cursor!=="") {
+      if (typeof cursor !== "string" || cursor.length > 1024 || config.key && cursor.includes(config.key)) {
+        throw new Error("Il catalogo modelli ha restituito un cursore non valido.");
+      }
+      target.searchParams.set(gemini ? "pageToken" : cohere ? "page_token" : "after_id",cursor);
+      continue;
+    }
+    const header = response.headers.get("link") ?? "";
+    const nextHeader = /<([^>]+)>\s*;\s*rel\s*=\s*(?:"next"|next)(?=\s*(?:[,;]|$))/i.exec(header)?.[1];
+    const next = data.links?.next ?? nextHeader;
+    if (!next && config.provider==="openrouter" && Number.isSafeInteger(data.total_count)) {
+      const offset=Number(target.searchParams.get("offset") ?? 0)+rows.length;
+      if (offset < data.total_count) {
+        if (!rows.length) throw new Error("Il provider ha restituito una pagina vuota prima della fine del catalogo.");
+        target.searchParams.set("offset",String(offset));
+        continue;
+      }
+    }
+    if (!next) {
+      if (data.has_more===true) throw new Error("Il provider segnala altre pagine ma non indica come raggiungerle.");
+      return [...models.values()].sort((a,b)=>a.id.localeCompare(b.id));
+    }
+    if (typeof next!=="string" || next.length>2048 || config.key && next.includes(config.key)) {
+      throw new Error("Il catalogo modelli ha restituito un collegamento di paginazione non valido.");
+    }
+    const pageUrl = new URL(next,target);
+    if (pageUrl.origin!==catalogEndpoint.origin || pageUrl.pathname!==catalogEndpoint.pathname ||
+        pageUrl.username || pageUrl.password || pageUrl.hash) {
+      throw new Error("Il collegamento di paginazione deve restare sull’endpoint del catalogo.");
+    }
+    target = pageUrl;
   }
   throw new Error("Catalogo modelli troppo esteso per il caricamento automatico.");
 }
@@ -237,11 +281,13 @@ function reasoningOptions(config, payload) {
       [{role:"system",content:instruction},...messages]};
   const fallback = [guided,EFFORT_NAMES[effort]+" · indicazione al modello"];
   const levels = effort==="xhigh" ? ["xhigh","high"] : [effort];
-  if (provider==="nvidia" && /nemotron-3\.5-super-vl/i.test(model) && effort==="xhigh") levels.shift();
   const options=levels.map(level=>{
     const budget = THINKING_BUDGET[level];
     let fields = {reasoning_effort:level};
     if (provider==="openrouter") fields={reasoning:{effort:level}};
+    if (provider==="deepseek") {
+      fields={thinking:{type:"enabled"},reasoning_effort:{low:"low",medium:"high",high:"high",xhigh:"max"}[level]};
+    }
     if (native) {
       const adaptive = /^(?:claude-(?:opus|sonnet)-4-6|claude-(?:opus|sonnet)-4-[789]|claude-(?:opus|sonnet|haiku|fable|mythos)-5(?:-|$))/.test(model);
       fields=adaptive

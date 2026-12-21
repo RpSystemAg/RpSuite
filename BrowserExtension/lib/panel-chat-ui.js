@@ -1,5 +1,5 @@
-import { CHAT_PROVIDERS, listModels, providerConfig, requestProvider, sendChat } from "./panel-chat-api.js";
-import { authorizeGateway, PanelMCP } from "./panel-mcp.js";
+import { CHAT_PROVIDERS, ProviderHttpError, listModels, providerConfig, requestProvider, sendChat } from "./panel-chat-api.js";
+import { authorizeGateway, PanelGatewayError, PanelMCP } from "./panel-mcp.js";
 import { panelMcpTools } from "./panel-mcp-policy.js";
 import { runMcpTurn } from "./panel-mcp-chat.js";
 
@@ -14,6 +14,7 @@ const timeline = get("chatTimeline");
 const composer = get("chatComposer");
 const status = get("chatStatus");
 const effort = get("chatEffort");
+const toolMode = get("chatToolMode");
 const effortApplied = get("chatEffortApplied");
 let effortChanged = false;
 chrome.storage.local.get("chatEffort").then(({chatEffort})=>{
@@ -50,6 +51,7 @@ function updateControls() {
   get("chatSend").disabled = !config || !prompt.value.trim() || Boolean(active || pending || gatewayBusy);
   get("chatSend").hidden = Boolean(active);
   effort.disabled = Boolean(active);
+  toolMode.disabled = Boolean(active || pending);
   get("chatClear").disabled = Boolean(active || pending) || transcript.childElementCount===0;
   get("chatEmpty").hidden = transcript.childElementCount > 0;
   get("chatGatewayBadge").textContent = gateway ? "RpConnector attivo" : "Gateway scollegato";
@@ -115,6 +117,7 @@ function settingsConfig(requireModel = true) {
 function activateConfig(next) {
   reset();
   config = next;
+  delete mcpSession.textTools;
   key.value = "";
   get("chatConnection").textContent = CHAT_PROVIDERS[next.provider].label + " · " + next.model;
   get("chatSettingsStatus").textContent = "Configurazione attiva per questo pannello.";
@@ -127,10 +130,30 @@ function activateConfig(next) {
   }
 }
 
+let catalogModels = [];
+const modelCatalog = get("chatModelCatalog");
+const modelFilter = get("chatModelFilter");
+const modelList = get("chatModelList");
+
+function renderModels() {
+  const filter = modelFilter.value.trim().toLowerCase();
+  const matches = catalogModels.filter(row=>(row.id+" "+row.label).toLowerCase().includes(filter));
+  const options = document.createDocumentFragment();
+  for (const {id,label} of matches) options.append(new Option(label===id ? id : label+" · "+id,id));
+  modelList.replaceChildren(options);
+  modelList.value=model.value.trim();
+  get("chatModelCount").textContent=matches.length+" di "+catalogModels.length+" modelli restituiti dal provider";
+}
+
 function resetModels() {
   loadingModels?.abort();
-  get("chatModelList").replaceChildren();
+  catalogModels = [];
+  modelFilter.value="";
+  modelList.replaceChildren();
+  modelCatalog.hidden=true;
 }
+modelFilter.addEventListener("input",renderModels);
+modelList.addEventListener("change",()=>{ if (modelList.value) model.value=modelList.value; });
 
 provider.addEventListener("change", () => {
   const selected = CHAT_PROVIDERS[provider.value];
@@ -140,11 +163,8 @@ provider.addEventListener("change", () => {
   get("chatEndpointCaption").textContent = selected.parameter || "Endpoint";
   endpoint.value = "";
   endpoint.placeholder = selected.placeholder || "";
-  get("chatLoadModels").hidden = Boolean(selected.manualModels);
   get("chatLoadModels").textContent = selected.local ? "Carica modelli locali" : "Carica modelli con la chiave";
-  get("chatSettingsStatus").textContent = CHAT_PROVIDERS[provider.value].manualModels
-    ? "Questo endpoint richiede l’ID del modello. Copialo dal catalogo del provider."
-    : selected.local ? "Avvia il server del modello sul PC e carica il catalogo. Il modello deve supportare le chiamate a strumenti per usare RpConnector." : "";
+  get("chatSettingsStatus").textContent = selected.local ? "Avvia il server del modello sul PC e carica il catalogo." : "";
   model.value = "";
   key.value = "";
   resetModels();
@@ -159,24 +179,35 @@ async function discoverModels() {
   const controller = new AbortController();
   loadingModels = controller;
   button.disabled = true;
-  const deadline = setTimeout(() => controller.abort(), 20_000);
+  const deadline = setTimeout(() => {
+    settingsStatus.textContent="Tempo esaurito durante il caricamento del catalogo. Puoi riprovare o inserire l’ID manualmente.";
+    controller.abort();
+  }, 45_000);
   try {
     const draft = settingsConfig(false);
     settingsStatus.textContent = "Caricamento dei modelli disponibili…";
     const models = await listModels(draft, controller.signal);
     if (controller.signal.aborted) return;
-    get("chatModelList").replaceChildren(...models.map(({id, label}) => new Option(label, id)));
-    if (models.length === 1 && !model.value.trim()) {
+    catalogModels=models;
+    modelFilter.value="";
+    modelCatalog.hidden=models.length===0;
+    renderModels();
+    if (models.length === 1 && draft.provider!=="azure" && !model.value.trim()) {
       model.value = models[0].id;
       activateConfig(settingsConfig());
       return;
     }
-    settingsStatus.textContent = models.length ? models.length + " modelli disponibili. Scegline uno oppure inserisci un ID." :
+    settingsStatus.textContent = models.length ? (draft.provider==="azure" ?
+      "Catalogo Azure caricato. Se il deployment ha un nome diverso, inseriscilo nel campo ID modello." :
+      "Catalogo caricato. Seleziona un modello oppure inserisci il suo ID.") :
       "Catalogo vuoto. Inserisci l’ID di un modello abilitato alla chat.";
-    model.focus();
-  } catch {
-    if (!controller.signal.aborted) settingsStatus.textContent =
-      "Caricamento non riuscito. Controlla chiave ed endpoint oppure inserisci l’ID manualmente.";
+    (modelCatalog.hidden ? model : modelFilter).focus();
+  } catch (error) {
+    if (!controller.signal.aborted) {
+      const message = error?.message ?? "";
+      const safe = /^(?:Il provider ha restituito HTTP \d+\.|Il catalogo modelli |Il provider segnala altre pagine|Il collegamento di paginazione|Catalogo modelli troppo esteso|Risposta del provider troppo grande)/.test(message);
+      settingsStatus.textContent = (safe ? message+" " : "Caricamento non riuscito. ")+"Puoi inserire l’ID manualmente.";
+    }
   } finally {
     clearTimeout(deadline);
     if (loadingModels === controller) loadingModels = null;
@@ -235,7 +266,7 @@ const oauthClients = {
   },
 };
 chrome.runtime.sendMessage({type:"status"}).then(remote=>{
-  if (!endpointInput.value && remote?.siteUrl) endpointInput.value = remote.siteUrl;
+  if (!endpointInput.value && remote?.mcpEndpoint) endpointInput.value = remote.mcpEndpoint;
 }).catch(()=>{});
 
 get("chatConnectGateway").addEventListener("click", async () => {
@@ -272,7 +303,8 @@ get("chatConnectGateway").addEventListener("click", async () => {
     gatewayStatus.textContent = tools.length + " strumenti nel catalogo MCP. " + panelMcpTools(tools).length + " disponibili dalla chat. Le scritture richiedono conferma.";
   } catch (error) {
     tokenInput.value = "";
-    gatewayStatus.textContent = "Autorizzazione o catalogo non disponibili. Verifica il gateway, il token e il consenso OAuth.";
+    gatewayStatus.textContent = error instanceof PanelGatewayError ? error.message :
+      "Autorizzazione RpConnector non riuscita. Verifica la connessione al gateway e riprova.";
   } finally {
     gatewayBusy = false;
     updateControls();
@@ -287,7 +319,10 @@ get("chatPairGateway").addEventListener("click", async () => {
   try {
     const pair = await gateway.pair(AbortSignal.timeout(15000));
     const result = await chrome.runtime.sendMessage({type:"pair",siteUrl:pair.endpoint,code:pair.code,name:"RpSuite Browser"});
-    if (!result?.ok) throw new Error("pairing_failed");
+    if (!result?.ok) {
+      gatewayStatus.textContent = result?.error?.message || "Il browser non ha confermato l’associazione.";
+      return;
+    }
     gatewayStatus.textContent = "Browser associato alla sessione OAuth.";
   } catch {
     gatewayStatus.textContent = "Associazione non riuscita. Verifica Controllo e lo stato del job corrente.";
@@ -335,7 +370,7 @@ get("chatSkip").addEventListener("click", () => settleApproval(false));
 
 async function ask(messages) {
   const turn = new AbortController();
-  const using = {...config,effort:effort.value};
+  const using = {...config,effort:effort.value,toolMode:toolMode.value};
   const connected = gateway;
   effortApplied.hidden = true;
   history = messages;
@@ -358,6 +393,7 @@ async function ask(messages) {
         requestModel:(payload,signal)=>requestProvider(using,payload,signal,fetch,showEffort),
         onEvent:event=>{
           if(event.kind==="assistant") line("assistant",using.model,event.text);
+          else if(event.kind==="tool_mode") line("tool","RpConnector","Compatibilità JSON attiva per questo modello.");
           else if(event.kind==="call") status.textContent = "Esecuzione " + event.name + "…";
           else if(event.kind==="job") {
             line("tool","RpConnector",event.name + " · attendo il job " + event.jobId);
@@ -384,6 +420,7 @@ async function ask(messages) {
   } catch (error) {
     if (active === turn) status.textContent = turn.signal.aborted ?
       "Richiesta interrotta o scaduta. Verifica gli identificativi dei job originali prima di ripetere." :
+      error instanceof ProviderHttpError ? error.message :
       (connected ? "Esecuzione interrotta. Verifica gli strumenti, le autorizzazioni e l’eventuale job originale." :
       (localModel ? "Risposta non disponibile. Verifica che il server locale sia attivo e che il modello sia caricato." :
         "Risposta non disponibile. Controlla chiave e modello."));

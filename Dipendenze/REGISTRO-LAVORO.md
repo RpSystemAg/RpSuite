@@ -585,3 +585,5 @@
 - 21 dicembre 2026. Aggiunto percorso MCP JSON sulla stessa orchestrazione e con identici controlli. Continua la validazione di cataloghi e orchestrazione, comprese le risposte DeepSeek con parametri di ragionamento e chiamate multiple.
 
 - 21 dicembre 2026. Chromium MV3 verifica ricerca su 33 risultati, ripiego MCP JSON con livello Extra alto, singola chiamata gateway, rinnovo con prova e OAuth PKCE. L’adattatore legge 33 ID NIM in una pagina e 484 ID OpenRouter in cinque pagine pubbliche. Aggiunti cataloghi dei preset che prima offrivano solo l’ID manuale con test di autorizzazione, paginazione e disponibilità del fallback manuale.
+
+- 21 dicembre 2026. Generata la distribuzione canonica Browser Bridge dal sorgente 62c275a. Chromium MV3 sulla cartella di distribuzione e sulle sorgenti verifica catalogo autenticato simulato, selezione, ripiego JSON e una chiamata MCP, rinnovo e OAuth. Suite Node: 307 test superati. Risultati in Dipendenze/QA/Browser-Bridge-Connection-Models.md.
