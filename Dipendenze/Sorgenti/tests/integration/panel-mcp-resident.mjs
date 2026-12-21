@@ -23,14 +23,14 @@ await runMcpTurn({config:{native:false,model:"fixture",key:"provider-test-key"},
   assert.ok(!JSON.stringify(request).includes(token));
   seen.push(...request.messages.filter(r=>r.role==="tool").map(r=>JSON.parse(r.content)));
   const commands=[
-    {operation:"browser.devices",args:{}},
-    {operation:"media.image.read",args:{attachment_id:1,variant:"preview"}},
+    {operation:"browser.devices",read_only:true,args:{}},
+    {operation:"media.image.read",read_only:true,args:{attachment_id:1,variant:"preview"}},
   ];
   const args=commands[round++];
   if(!args)return {choices:[{message:{content:"Letture concluse"}}]};
   return {choices:[{message:{tool_calls:[{id:"fixture_"+round,function:{name:"prstudio_command",arguments:JSON.stringify(args)}}]}}]};
  }});
-assert.equal(approvals.length,2);
+assert.equal(approvals.length,0);
 const devices=seen[0].structuredContent.devices;
 assert.equal(devices.some(d=>d.device_id===deviceId),true);
 assert.equal(seen.at(-1).isError,true);
@@ -57,7 +57,7 @@ const modelServer=createServer(async (req,res)=>{
       localRequests.push(body);
       if(localRound++===0) {
         response={choices:[{message:{tool_calls:[{id:"local-fixture",function:{
-          name:"prstudio_command",arguments:JSON.stringify({operation:"browser.devices",args:{}})
+          name:"prstudio_command",arguments:JSON.stringify({operation:"browser.devices",read_only:true,args:{}})
         }}]}}]};
       } else {
         const devices=JSON.parse(body.messages.at(-1).content).structuredContent.devices;

@@ -58,6 +58,7 @@ function updateControls() {
   get("chatStop").hidden = !active;
   approval.hidden = !pending;
   get("chatTools").disabled = Boolean(active || pending);
+  get("chatSkipConfirmation").disabled = Boolean(active || pending);
   get("chatUseCatalog").disabled = Boolean(active);
   get("chatConnectGateway").disabled = Boolean(active || gatewayBusy);
   get("chatDisconnectGateway").hidden = !gateway;
@@ -260,6 +261,7 @@ get("chatConnectGateway").addEventListener("click", async () => {
     if (gateway) reset();
     gateway = client;
     if (!binding || binding!==gatewayBinding) {
+      get("chatSkipConfirmation").checked = false;
       previousJobs = new Set();
       mcpSession = {};
       wordpressObjective = "RpSuite Browser " + crypto.randomUUID();
@@ -297,6 +299,7 @@ get("chatPairGateway").addEventListener("click", async () => {
 get("chatDisconnectGateway").addEventListener("click", () => {
   if (active || gatewayBusy) return;
   gateway = null;
+  get("chatSkipConfirmation").checked = false;
   tokenInput.value = "";
   reset();
   gatewayStatus.textContent = "RpConnector non autorizzato.";
@@ -312,6 +315,7 @@ function settleApproval(approved) {
 
 function approveCommand(call, signal) {
   if (signal.aborted) return Promise.resolve(false);
+  if (get("chatSkipConfirmation").checked) return Promise.resolve(true);
   return new Promise(resolve => {
     const cancel = () => settleApproval(false);
     pending = {resolve: value => {

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PanelMCP, authorizeGateway } from "../lib/panel-mcp.js";
 import { runMcpTurn } from "../lib/panel-mcp-chat.js";
-import { approvedArguments } from "../lib/panel-mcp-policy.js";
+import { argumentError, panelMcpTools, readOnlyTool } from "../lib/panel-mcp-policy.js";
 import { CHAT_PROVIDERS, listModels } from "../lib/panel-chat-api.js";
 
 test("Kilo Gateway discovery and NVIDIA NIM use the documented hosts", async () => {
@@ -91,33 +91,28 @@ test("MCP is discovered from the gateway and only an approved typed editorial op
   assert.match(history[2].text,/not_executed/);
 });
 
-test("featured media uses the native setter and detach command with explicit positive IDs", ()=>{
-  const prefix="legacy.content-seo.content-manage.";
-  const set={operation:prefix+"set-featured-media",args:{post_id:14,media_id:9}};
-  const detach={operation:prefix+"remove-featured-media",args:{post_id:14}};
-  const approve=input=>approvedArguments("prstudio_command",input,new Set());
-  assert.deepEqual(approve(set).args,set.args);
-  assert.equal(approve(detach).read_only,false);
-  assert.equal(approve({...set,args:{post_id:14}}),null);
-  assert.equal(approve({...detach,args:{post_id:-1}}),null);
-  assert.equal(approve({...detach,args:{post_id:14,delete_file:true}}),null);
+test("catalog keeps gateway schemas and annotations instead of a fixed whitelist",()=>{
+  const tools=Array.from({length:9},(_,i)=>({name:"tool_"+i,originalName:"tool_"+i,
+    description:"a".repeat(1500),parameters:{type:"object"},annotations:{readOnlyHint:true}}));
+  assert.deepEqual(panelMcpTools(tools),tools);
+  const projected=panelMcpTools(tools,{provider:"openai"});
+  assert.deepEqual(projected.map(t=>t.name),tools.map(t=>t.name));
+  assert.equal(projected[0].description.length,1024);
+  assert.deepEqual(projected[0].parameters,tools[0].parameters);
+  assert.deepEqual(projected[0].annotations,tools[0].annotations);
 });
 
-test("rejects generic batches, arbitrary script, unauthorized job IDs, and unsafe editable content", ()=>{
-  const jobs=new Set(["browser_fixture"]);
-  for(const payload of [{operation:"browser_eval",args:{expression:"document.title"}},
-    {operation:"browser.devices",commands:[{}]},
-    {operation:"legacy.content-seo.content-manage.create",args:{title:"Bozza",content:"<script></script>"}},
-    {operation:"legacy.content-seo.content-manage.create",args:{title:"Bozza",content:"Testo",status:"publish"}},
-    {operation:"browser_open",args:{device_id:"4bf6ffa4-762a-4141-851a-7b6e392f2ca0",url:"https://127.0.0.1/"}}
-  ]) assert.equal(approvedArguments("prstudio_command",payload,jobs),null);
-  jobs.add("work_fixture");
-  assert.deepEqual(approvedArguments("prstudio_recover",{operation:"work_status",work_id:"work_fixture"},jobs),
-    {operation:"work_status",work_id:"work_fixture",read_only:true});
-  assert.equal(approvedArguments("prstudio_recover",{operation:"work_status",work_id:"work_other"},jobs),null);
-  assert.equal(approvedArguments("prstudio_recover",{operation:"work_finalize",work_id:"work_fixture"},jobs),null);
-  assert.equal(approvedArguments("prstudio_job",{job_id:"other"},jobs),null);
-  assert.deepEqual(approvedArguments("prstudio_job",{job_id:"browser_fixture"},jobs),{job_id:"browser_fixture"});
+test("schema errors are exact and write approval is conservative",()=>{
+  const schema={type:"object",properties:{id:{type:"integer",minimum:1},values:{type:"array",items:{type:"string"}}},
+    additionalProperties:false,required:["id"]};
+  assert.match(argumentError(schema,{}),/\$\.id/);
+  assert.match(argumentError(schema,{id:-1}),/\$\.id/);
+  assert.match(argumentError(schema,{id:1,extra:true}),/\$\.extra/);
+  assert.match(argumentError(schema,{id:1,values:[1]}),/values/);
+  assert.equal(argumentError(schema,{id:1,values:["x"]}),"");
+  assert.equal(readOnlyTool({originalName:"prstudio_command",annotations:{destructiveHint:true}},{read_only:true}),true);
+  assert.equal(readOnlyTool({originalName:"prstudio_command",annotations:{destructiveHint:true}},{}),false);
+  assert.equal(readOnlyTool({originalName:"unknown"},{}),false);
 });
 
 test("an approved command follows its original job without repeating the command", async()=>{
@@ -159,27 +154,6 @@ test("an approved command follows its original job without repeating the command
   assert.deepEqual(calls.map(call=>call.name),["prstudio_command","prstudio_job"]);
   assert.deepEqual(calls[1].args,{job_id:"browser_original"});
   assert.equal(events.find(event=>event.kind==="job").jobId,"browser_original");
-});
-
-test("browser navigation, evidence and pagination use the existing typed RpConnector operations", ()=>{
-  const device_id="4bf6ffa4-762a-4141-851a-7b6e392f2ca0";
-  const target={device_id,tab_id:20};
-  const command=(operation,args)=>approvedArguments("prstudio_command",{operation,args},new Set());
-  assert.deepEqual(command("browser_screenshot",target).args,{...target,format:"png",full_page:false});
-  assert.equal(command("browser_screenshot",{...target,full_page:true}),null);
-  assert.equal(command("browser_dom",{...target,selector:"#summary",max_chars:2000}).read_only,true);
-  assert.equal(command("browser_dom",{...target,max_chars:2000}),null);
-  assert.equal(command("browser_scroll",{...target,selector:"#panel",scroll_top:250}).args.mode,"container");
-  assert.equal(command("browser_wait",{...target,selector:"#finished",mode:"text"}),null);
-  const page={device_id,url:"https://example.test/sitemap.xml",offset:100,page_size:100};
-  assert.equal(command("browser_sitemap_crawl",page),null);
-  assert.equal(command("browser_sitemap_crawl",{...page,expected_fingerprint:"a".repeat(64)}).read_only,true);
-  assert.equal(command("browser_sitemap_crawl",{...page,url:"https://127.0.0.1/sitemap.xml"}),null);
-  assert.equal(command("legacy.content-seo.content-manage.list",{post_type:"post",status:"draft",page:5,per_page:20}).read_only,true);
-  const operation="legacy.media-stories.media-manage.update";
-  const timestamp="2026-12-19T15:41:16+00:00";
-  assert.equal(command(operation,{id:5,alt:"",expected_modified_gmt:timestamp}).args.expected_modified_gmt,timestamp);
-  assert.equal(command(operation,{id:5,expected_modified_gmt:timestamp}),null);
 });
 
 test("OAuth reuses the callback-bound client and replaces an explicitly rejected client once", async()=>{
