@@ -1,5 +1,7 @@
 ## 2.0.31
 
+- Preserve complete gateway tool manuals and capability descriptions even when their repeated response envelope exceeds the normal result limit.
+
 - Keep the entire MCP instruction snapshot, tool annotations, and original skill texts available across provider protocols and reasoning fallbacks.
 
 - Offer an explicit session-only approval opt-out, disabled by default, while preserving the gateway safety checks.

@@ -20,8 +20,10 @@ Le cinque skill ufficiali sono confrontate integralmente con i file SKILL.md del
 | 5 skill originali confrontate con il modulo estensione | 5/5 testi esatti |
 | 33 configurazioni provider × 5 livelli | 165/165 casi simulati conformi |
 | Caricamento cinque skill in ogni caso | 825/825 testi esatti |
-| Regressioni Node complete | 263/263 PASS |
+| Regressioni Node complete | 264/264 PASS |
 | Catalogo paginato, alias, refresh parziale e istruzioni assenti | PASS contrattuale |
+
+Il manuale reale prstudio_command ha restituito un envelope di 66.928 caratteri con dati canonici di 15.429 caratteri e 1.909 caratteri di guida. La nuova proiezione conserva i dati integrali e rimuove le ripetizioni dell’envelope; il test sintetico usa una guida superiore alla soglia nominale di 60.000 caratteri e verifica che sia consegnata per intero. Lo stesso percorso conserva il contratto restituito da capability_describe.
 
 Il test esegue runMcpTurn, requestProvider, PanelMCP.discover e PanelMCP.call. Verifica gli argomenti, gli schemi annidati, le descrizioni, le annotazioni, il prompt e la continuità del contratto in ogni richiesta, incluse le risposte HTTP 422 simulate per il ripiego effort. Ogni sessione controlla che nessuna skill locale sia inviata come chiamata gateway e che la lettura MCP usi gli argomenti invariati. Sono sintetiche le risposte dei provider, non è misurata la loro capacità di inferenza.
 

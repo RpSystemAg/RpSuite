@@ -179,3 +179,29 @@ for (const provider of Object.keys(CHAT_PROVIDERS)) {
     }
   });
 }
+
+test("oversized repeated gateway manuals preserve complete operating guidance and input/output schemas",async()=>{
+  const tool=tools.find(row=>row.name==="prstudio_tool_manual");
+  const description={found:true,tool:"prstudio_command",guidance:"Guida operativa completa. ".repeat(3100),
+    input_schema:gatewayCatalog.prstudio_command.inputSchema,output_schema:gatewayCatalog.prstudio_command.outputSchema};
+  const result={structuredContent:{ok:true,status:"completed",terminal:true,
+    result:{result:description},data:description},
+    content:[{type:"text",text:JSON.stringify(description)}]};
+  assert.ok(JSON.stringify(result).length>60000);
+  const mcp={
+    instructions,
+    tools:()=>[{name:tool.name,originalName:tool.name,description:tool.description,parameters:tool.inputSchema,annotations:tool.annotations}],
+    call:async(name,args)=>{
+      assert.equal(name,"prstudio_tool_manual");
+      assert.deepEqual(args,{tool:"prstudio_command"});
+      return result;
+    },
+  };
+  const history=[{role:"user",content:"Leggi il manuale completo"}];
+  let round=0;
+  await runMcpTurn({config:{native:false,model:"fixture",key:""},mcp,history,
+    requestModel:async()=>nativeOrCompatible({native:false},[{name:"prstudio_tool_manual",args:{tool:"prstudio_command"}}],round++!==0)});
+  const projected=JSON.parse(history.find(row=>row.role==="tool").text);
+  assert.deepEqual(projected.structuredContent.data,description);
+  assert.equal(projected.truncated,undefined);
+});

@@ -5,7 +5,7 @@ import { OPERATIONAL_SKILLS, SKILLS } from "./rpconnector-skills.js";
 const safeText = (value,key) => key ? String(value ?? "").replaceAll(key,"[REDACTED]") : String(value ?? "");
 const MAX_ROUNDS = 32;
 
-function toolContent(result, key) {
+function toolContent(result, key, preserveContract = false) {
   const clean = JSON.parse(safeText(JSON.stringify(result),key));
   const imageBlocks = Array.isArray(clean?.content)
     ? clean.content.filter(row=>row.type==="image" && /^image\/(png|jpeg|webp|gif)$/.test(row.mimeType || "") &&
@@ -15,7 +15,7 @@ function toolContent(result, key) {
     ...clean, ...(Array.isArray(clean?.content) ? { content:clean.content.map(row=>
       row.type === "image" ? { type:"image",mimeType:row.mimeType,available:true } : row) } : {}),
   });
-  return {text:text.length>60000 ? JSON.stringify({
+  return {text:!preserveContract && text.length>60000 ? JSON.stringify({
     truncated:true,receipt:receiptSummary(clean),preview:text.slice(0,48000),
   }) : text,images:imageBlocks};
 }
@@ -264,7 +264,9 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
   const described=session.described ??= new Map();
   const searched=session.searched ??= new Set();
   const tools=providerTools(config,mcp);
-  const toolResult=(id,result)=>history.push({role:"tool",id,...toolContent(result,config.key)});
+  const toolResult=(id,result,preserveContract=false)=>history.push({
+    role:"tool",id,...toolContent(result,config.key,preserveContract),
+  });
   const reject=(call,code,message)=>toolResult(call.id,{isError:true,error:{code,message}});
   let unresolved="";
   let hasGatewayCall=false;
@@ -316,7 +318,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         continue;
       }
       if (call.name===skillTool.name) {
-        toolResult(call.id,{content:[{type:"text",text:SKILLS[call.args.name]}]});
+        toolResult(call.id,{content:[{type:"text",text:SKILLS[call.args.name]}]},true);
         continue;
       }
       const args={...call.args};
@@ -417,7 +419,14 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
           session.blocked ||= unresolved;
           if (pending(row) && id) session.pending={tool:tool.name,args,first:result};
         }
-        toolResult(call.id,verification ? {...result,panel_readback:verification} : result);
+        const preservesContract=["prstudio_tool_manual","prstudio_capability_describe"].includes(tool.originalName) && !failed(result);
+        // The real gateway can repeat an entire contract in content, data and
+        // result.result. Keep its exact data once, including all guidance and
+        // input/output schemas, instead of truncating the repeated envelope.
+        const contractResult=preservesContract && result.structuredContent
+          ? {structuredContent:{...receiptSummary(result),ok:row.ok,data:resultData(row)}}
+          : result;
+        toolResult(call.id,verification ? {...contractResult,panel_readback:verification} : contractResult,preservesContract);
         onEvent({kind:"result",name:operation,isError:failed(result),terminal:row.terminal,
           jobId:id,workId:summary.work_id,detail:summary.error,verification});
         if (session.blocked) {
