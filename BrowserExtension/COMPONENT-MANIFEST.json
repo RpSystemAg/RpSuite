@@ -10,8 +10,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 28509,
-      "sha256": "da36f9f17a97ccc0ff5b6700ecfc5f423905e4585685950cbee9d3a8525eb722"
+      "bytes": 28804,
+      "sha256": "499bbb2e58b193b986e638ec1d164c6488f79790bbe9771ab769f1c5e36e271c"
     },
     {
       "path": "LICENSE",
@@ -1800,8 +1800,8 @@
     },
     {
       "path": "lib/panel-chat-api.js",
-      "bytes": 15584,
-      "sha256": "876fb99827973b1f9026f4e13b999407072f756dfedfc4637cc36ea08782d0f0"
+      "bytes": 15894,
+      "sha256": "e881d70b205483a83574197025e6409d8b5d02f1f84dfe776b40a200b14293ff"
     },
     {
       "path": "lib/panel-chat-ui.js",
@@ -1810,8 +1810,8 @@
     },
     {
       "path": "lib/panel-mcp-chat.js",
-      "bytes": 23410,
-      "sha256": "a98fde56736bc397eac047efa35105ff16e9e144addc8b0cfedbe4b1934713a6"
+      "bytes": 25178,
+      "sha256": "a1c75be1d53964c8e6356b039d2082447f01d7e9184e5f5d894c5bc5d463828f"
     },
     {
       "path": "lib/panel-mcp-policy.js",
@@ -1820,8 +1820,8 @@
     },
     {
       "path": "lib/panel-mcp.js",
-      "bytes": 10391,
-      "sha256": "ec52783a213f8e13cadcab21a8d7a0509c450f567e92df70f80c3af09b280717"
+      "bytes": 11006,
+      "sha256": "25f071e820b43c8871e739f53e1de35bbd69d98a877c22551071ba1c9271d103"
     },
     {
       "path": "lib/panel-refresh.js",
@@ -1875,8 +1875,8 @@
     },
     {
       "path": "lib/rpconnector-skills.js",
-      "bytes": 54115,
-      "sha256": "bed2b22eff4cb867526678733fc1d0e992983a6d208ceb5f306ef3c67fdf015c"
+      "bytes": 54125,
+      "sha256": "9ffc7c0b07419f187e8c92e0b7bd11b75a35528faf556ed50aacc0f9557a00e4"
     },
     {
       "path": "lib/runtime-capabilities.js",
@@ -2013,7 +2013,7 @@
   "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "4005691ba6c32f731662f8927a63ccc902d78f8005e3fd8b34bfd85dd0453257",
+  "tree_digest": "b6f4fd408883fc3d4822d3b23331588c180ea747aac481772992c2827537921d",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.31",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

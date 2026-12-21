@@ -32,3 +32,10 @@ node --test Dipendenze/Sorgenti/apps/chrome/tests/panel-contract-parity.test.mjs
 ```
 
 La garanzia riguarda ciò che RpSuite consegna effettivamente al protocollo del provider (OpenAI compatibile, Anthropic nativo e endpoint locale/personalizzato). Un modello/provider può rifiutare i tool o il contesto, o ignorare le istruzioni. Per un provider che non dispone di tool calling o che non rispetta il protocollo, non è possibile certificare l'uso operativo identico. Il pannello mantiene intatte le capacità dichiarate e non sostituisce modello o gateway.
+
+## Distribuzione canonica
+
+Sorgente 6a122d1a70646763fa07526fd5785ea0b94bad57. Verifica locale di layout e provenienza PASS; ZIP WordPress, gateway e ChatGPT confrontati entry per entry e conservati byte per byte.
+
+- RpSuite-Chrome-2.0.31.zip  d5d7910851ca01f6c5826cbb9c204f575cf297ed3c241caa71c5fd003583a667
+- RpSuite-Chrome-WebStore-2.0.31.zip  08b0f35203454c4ea07365cf8617462363029b72c5f32692b1e85bed3573421a
