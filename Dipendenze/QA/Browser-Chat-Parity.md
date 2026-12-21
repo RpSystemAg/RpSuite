@@ -38,6 +38,13 @@ Sorgente esatto 7f13aa9b971b25e87234ed13b8a667dc83b6e797, versione 2.0.31. I pac
 - RpSuite-Chrome-2.0.31.zip  688befff6017ac75d67d23e30f075ba148e4bf8bb8a7696020d1c35bdc364ef2
 - RpSuite-Chrome-WebStore-2.0.31.zip  36d3e32ad8ddbc6c45a4c880baa2c7302150a3d6bb40c4b3d18ace78f7e6fccb
 
+### CI sul commit di distribuzione 07aa756534576aa75111deb2d75f2786b8a1e690
+
+- [Suite checks 50781956397](https://github.com/RpSystemAg/RpSuite/actions/runs/50781956397): SUCCESS. Log conferma panel-parity PASS e gateway PHP indipendente, con due prove in modalità WordPress assente/offline, incluse richieste HTTP loopback con modello simulato e identità browser di proprietà.
+- [Distribution checks 50781885313](https://github.com/RpSystemAg/RpSuite/actions/runs/50781885313): job distribution-layout SUCCESS (provenienza, contenuti esatti e SHA-256); job operational-qa ancora in progress alla rilevazione.
+- [Verifica ritiri runtime 50781885371](https://github.com/RpSystemAg/RpSuite/actions/runs/50781885371): SUCCESS. [Verifica Local 50781885355](https://github.com/RpSystemAg/RpSuite/actions/runs/50781885355): SUCCESS. [Verifica denominazione Browser Studio 50781885368](https://github.com/RpSystemAg/RpSuite/actions/runs/50781885368): SUCCESS. [Real QA phase pilot 50781885352](https://github.com/RpSystemAg/RpSuite/actions/runs/50781885352): SUCCESS.
+- [QA Factory 50781885296](https://github.com/RpSystemAg/RpSuite/actions/runs/50781885296) pending e [Operational usability certification 50781885384](https://github.com/RpSystemAg/RpSuite/actions/runs/50781885384) in progress alla rilevazione. Nessuna certificazione di accettazione operativa e nessuna inferenza reale garantita.
+
 ## Riproduzione
 
 Dalla radice del ramo:
