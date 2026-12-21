@@ -597,3 +597,5 @@
 - 21 dicembre 2026. Staging 604b8d7 pubblicato. Run GitHub 50851454630 accodato. Verificate localmente le fonti WordPress 7.1.5, WooCommerce 11.3.1 e il pacchetto ufficiale; MariaDB isolato avviato per riprodurre lo stesso scenario in attesa del runner. Credenziali provider di collaudo non configurate tra i secret del repository.
 
 - 21 dicembre 2026. Registrati protocollo di confronto operativo e criteri per il Browser Bridge. Workflow staging 50851454630 ancora senza runner; verifiche locali con archivio, PHP, MariaDB e Chromium ufficiali in corso.
+
+- 21 dicembre 2026. ZIP estensione, Chromium reale e gateway reale: 14 prove superate, pairing e PNG osservati. Lo staging WordPress verifica le letture iniziali; il router PHP di collaudo intercettava login e consenso. Correzione del router e nuovo collaudo.

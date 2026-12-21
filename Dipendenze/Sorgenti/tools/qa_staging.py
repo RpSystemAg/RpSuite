@@ -25,7 +25,11 @@ UPDATED_TITLE = "RpSuite staging product updated"
 @contextmanager
 def serve(php, wp, work):
     router = work / "router.php"
-    router.write_text("<?php require __DIR__.'/wordpress/index.php';", encoding="utf-8")
+    router.write_text("""<?php
+$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+if (in_array($path, ['/wp-login.php', '/wp-admin/admin-post.php'], true)) return false;
+require __DIR__.'/wordpress/index.php';
+""", encoding="utf-8")
     with (work / "php-http.log").open("wb") as log:
         process = subprocess.Popen(
             [php, "-S", "127.0.0.1:39474", "-t", str(wp), str(router)],
@@ -77,7 +81,9 @@ def test_wordpress_mcp(product_id, read_database):
                       "scope": scope, "response_type": "code", "state": state, "resource": endpoint,
                       "code_challenge": challenge, "code_challenge_method": "S256"}
             page = context.new_page()
-            page.goto(consent_url + "&" + urlencode(params))
+            login = page.goto(consent_url + "&" + urlencode(params))
+            require(login is not None and login.ok and urlsplit(page.url).path == "/wp-login.php",
+                    f"Consent did not reach WordPress login (HTTP {login.status if login else 'unavailable'})")
             page.locator("#user_login").fill("qaadmin")
             page.locator("#user_pass").fill("qa-fixture-only-password")
             page.locator("#wp-submit").click()
