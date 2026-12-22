@@ -643,3 +643,5 @@
 - 22 dicembre 2026. Aggiunte regressioni per proposta JSON con prosa, correzione senza esecuzione del blocco quotato e replay del ragionamento NIM. Il primo collaudo multi-operazione non ha prodotto una traccia completa; il controllo UI attenderà l’effettivo invio e la fine del turno.
 
 - 22 dicembre 2026. La correzione di formato delimita una proposta operativa autorizzata. Esempi e citazioni non diventano chiamate automatiche.
+
+- 22 dicembre 2026. Distribuzione canonica del Browser Bridge con correzione di formato JSON e ragionamento NIM, sorgente 23b2ed6. Suite completa 315/315; layout esatto verificato. In corso il test multi-operazione in Low sull’archivio con Nemotron e MiniMax M3.1 Flash.
