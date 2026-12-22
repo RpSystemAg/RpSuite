@@ -669,3 +669,7 @@
 - 22 dicembre 2026. ZIP Chrome canonico SHA-256 97e1b9675bd2bb30363069dd6559f1e8ac4961be64db77e5130a5a785420192c ricostruito dal sorgente 1ef3ff2, pacchetti WordPress/gateway/ChatGPT identici ai precedenti. Audit di generazione: zero blocchi.
 
 - 22 dicembre 2026. Staging WordPress: il login di collaudo passa ora dal form reale di Chromium anziché dal POST API separato, preservando la sessione e verificando destinazione e form di consenso. Il run Linux precedente si era fermato con HTTP 302; il nuovo esito è da verificare.
+
+- 22 dicembre 2026. Inkling reale Low su ZIP 97e1b967: browser.devices completato, turno scaduto dopo il limite cumulativo di 180 secondi prima di apertura. Timeout del pannello modificato per attività di modello/esecuzione, in pausa durante la conferma manuale. Test del nuovo comportamento da eseguire.
+
+- 22 dicembre 2026. Timeout per attività: sintassi e 317/317 test Node superati localmente; prossimo test con attese di conferma superiori alla finestra attiva e pacchetto canonico.

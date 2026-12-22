@@ -377,7 +377,14 @@ async function ask(messages) {
   active = turn;
   const localModel = Boolean(CHAT_PROVIDERS[using.provider].local);
   const timeout = localModel ? 300_000 : connected ? 180_000 : 50_000;
-  const deadline = setTimeout(() => turn.abort(), timeout);
+  // Bound each active operation, not the combined sequence of model requests,
+  // verified jobs and explicit user confirmations.
+  let deadline;
+  const armDeadline = () => {
+    clearTimeout(deadline);
+    deadline = setTimeout(() => turn.abort(), timeout);
+  };
+  armDeadline();
   updateControls();
   status.textContent = "In attesa del modello…";
   try {
@@ -389,12 +396,24 @@ async function ask(messages) {
         get("chatCatalogStatus").textContent = tools.length + " strumenti MCP dal gateway.";
       }
       await runMcpTurn({
-        config:using,mcp:connected,history,signal:turn.signal,approve:approveCommand,previousJobs,wordpressObjective,session:mcpSession,
-        requestModel:(payload,signal)=>requestProvider(using,payload,signal,fetch,showEffort),
+        config:using,mcp:connected,history,signal:turn.signal,previousJobs,wordpressObjective,session:mcpSession,
+        approve:async (call,signal)=>{
+          clearTimeout(deadline);
+          try { return await approveCommand(call,signal); }
+          finally { if (!signal.aborted) armDeadline(); }
+        },
+        requestModel:(payload,signal)=>{
+          armDeadline();
+          status.textContent = "In attesa del modello…";
+          return requestProvider(using,payload,signal,fetch,showEffort);
+        },
         onEvent:event=>{
           if(event.kind==="assistant") line("assistant",using.model,event.text);
           else if(event.kind==="tool_mode") line("tool","RpConnector","Compatibilità JSON attiva per questo modello.");
-          else if(event.kind==="call") status.textContent = "Esecuzione " + event.name + "…";
+          else if(event.kind==="call") {
+            armDeadline();
+            status.textContent = "Esecuzione " + event.name + "…";
+          }
           else if(event.kind==="job") {
             line("tool","RpConnector",event.name + " · attendo il job " + event.jobId);
             if (event.deviceId && event.jobId.startsWith("browser_")) {
