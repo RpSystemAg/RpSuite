@@ -144,7 +144,7 @@ export function buildMcpRequest(config, mcp, history, textTools = false, repairF
     safeText(mcp.instructions,config.key),
     ...OPERATIONAL_SKILLS.map(name=>SKILLS[name]),
     textProtocol,
-    repairFormat ? "La proposta precedente conteneva testo insieme al JSON. Ripeti solo il singolo oggetto JSON completo, senza introduzione, spiegazione o blocco di codice." : "",
+    repairFormat ? "La risposta precedente conteneva testo insieme al JSON. Ripeti solo il singolo oggetto JSON completo se intendevi richiedere proprio quell’operazione autorizzata. Se era un esempio o una citazione, rispondi normalmente senza proporre una chiamata." : "",
     browserModeGuidance(mcp.browserMode),
     "Per i workflow usa prstudio_workflow con action=search o describe per ottenere l'ID e le fasi. Se serve, usa action=validate per verificare gli input. Per avviare il workflow usa prstudio_command con operation_kind=workflow e operation uguale all'ID verificato. L'ispezione del contratto non avvia il lavoro.",
     "Per trovare un prodotto WooCommerce di cui conosci il titolo o lo SKU, descrivi legacy.catalog-commerce.products-manage.list. Se esposto dal gateway, invoca prstudio_command con domain=catalog_commerce, entity=product, operation_kind=capability, operation=legacy.catalog-commerce.products-manage.list, read_only=true e args={search:titolo esistente,per_page:20} oppure args={sku:SKU,per_page:20}. Seleziona un ID dal risultato solo quando il prodotto è univoco. Se la ricerca esatta è vuota, prova una volta il nome distintivo. Chiedi un dato ulteriore quando restano più candidati o nessuna corrispondenza. Non chiedere subito l'ID quando puoi cercare. Per cambiare il titolo descrivi commerce.product.update e usa args.changes.name. Leggi nuovamente commerce.product.read per verificare il nome salvato.",
@@ -171,7 +171,7 @@ function parseTextToolReply(config, data, tools) {
   try { envelope=JSON.parse(text); } catch {
     // Treat mixed prose and a candidate call as a format error. Never execute
     // JSON embedded in an explanation, quoted example, or untrusted text.
-    if (/"rpconnector"\s*:\s*"call"/.test(text)) {
+    if (/```(?:json)?\s*\{[^]*?"rpconnector"\s*:\s*"call"[^]*?```/i.test(text)) {
       throw new PanelToolFormatError("Il modello deve restituire la proposta MCP come oggetto JSON a sé stante.");
     }
     return reply;

@@ -1810,8 +1810,8 @@
     },
     {
       "path": "lib/panel-mcp-chat.js",
-      "bytes": 35339,
-      "sha256": "4e96cccfa6631434d39aca367ec0b3035dd59d4ebab409207fdbb5e518023761"
+      "bytes": 35466,
+      "sha256": "14b0d3e223f1e8befe1db6f14203cd1aad4d5c2d5086db9c5b6999451f753793"
     },
     {
       "path": "lib/panel-mcp-policy.js",
@@ -2013,7 +2013,7 @@
   "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "ebfc6dce090358b307a6b9c3afc4957dd0e21fed7c89581b3eb255f6140a1f3a",
+  "tree_digest": "72914e545afd9aa72dbf4a11bf27dea1bc10efc14024e0560261e6c3d18c6b75",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.31",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

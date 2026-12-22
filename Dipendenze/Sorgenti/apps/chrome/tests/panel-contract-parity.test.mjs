@@ -467,7 +467,7 @@ test("JSON compatibility repairs mixed text without executing its quoted proposa
           assert.match(systemFrom(cfg,body),/Ripeti solo il singolo oggetto JSON completo/);
           return textResponse(cfg,desired);
         default:
-          assert.doesNotMatch(systemFrom(cfg,body),/La proposta precedente/);
+          assert.doesNotMatch(systemFrom(cfg,body),/La risposta precedente/);
           return textResponse(cfg,"Stato verificato.");
       }
     },

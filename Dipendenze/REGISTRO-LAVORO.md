@@ -641,3 +641,5 @@
 - 22 dicembre 2026. Qwen4 reale: una chiamata nativa browser.devices è arrivata, poi timeout; in modalità JSON il modello ha anteposto una frase all'oggetto MCP. Il pannello chiede una correzione di formato una volta senza eseguire il blocco dentro la prosa. Conservato reasoning_content per NVIDIA NIM nei turni nativi quando il provider lo restituisce.
 
 - 22 dicembre 2026. Aggiunte regressioni per proposta JSON con prosa, correzione senza esecuzione del blocco quotato e replay del ragionamento NIM. Il primo collaudo multi-operazione non ha prodotto una traccia completa; il controllo UI attenderà l’effettivo invio e la fine del turno.
+
+- 22 dicembre 2026. La correzione di formato delimita una proposta operativa autorizzata. Esempi e citazioni non diventano chiamate automatiche.
