@@ -156,10 +156,17 @@ def test_wordpress_mcp(product_id, read_database):
             destination = urlsplit(signed_in.headers["location"])
             require(destination.scheme == "http" and destination.netloc == "127.0.0.1:39474"
                     and destination.path == "/wp-admin/admin-post.php", "WordPress login redirected outside consent")
-            consent = page.goto(destination.geturl())
-            require(consent is not None and consent.ok and page.locator('button[name="decision"][value="approve"]').count() == 1,
-                    f"Consent form unavailable after login (HTTP {consent.status if consent else 'unavailable'})")
-            params["_wpnonce"] = page.locator('input[name="_wpnonce"]').input_value()
+            consent = http.get(destination.geturl(), max_redirects=0)
+            require(consent.ok, f"Consent form unavailable after login (HTTP {consent.status})")
+            consent_fields = page.evaluate("""html => {
+              const doc = new DOMParser().parseFromString(html, "text/html");
+              const form = doc.querySelector('button[name="decision"][value="approve"]')?.form;
+              return form ? Object.fromEntries(new FormData(form)) : null;
+            }""", consent.text())
+            require(bool(consent_fields and consent_fields.get("_wpnonce")), "OAuth consent form or nonce absent")
+            require(all(consent_fields.get(key) == value for key, value in params.items()),
+                    "WordPress consent fields differ from the original client binding")
+            params["_wpnonce"] = consent_fields["_wpnonce"]
             approved = http.post(consent_url, form={**params, "decision": "approve"}, max_redirects=0)
             require(approved.status == 302, f"WordPress OAuth consent HTTP {approved.status}")
             callback = urlsplit(approved.headers["location"])
