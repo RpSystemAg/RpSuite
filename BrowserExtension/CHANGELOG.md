@@ -1,5 +1,7 @@
 ## 2.0.31
 
+- Recover from invalid MCP proposals across provider adapters, keep job identity and verify observable effects after uncertain writes. Use the actual WordPress browser route, WooCommerce product lookup and full workflow contracts.
+
 - Renew WordPress browser pairing with the existing device proof. Discover the configured gateway OAuth routes and show the stage that failed.
 
 - Preserve complete gateway tool manuals and capability descriptions even when their repeated response envelope exceeds the normal result limit.

@@ -401,8 +401,10 @@ async function ask(messages) {
               chrome.runtime.sendMessage({type:"chat_browser_job_ready",deviceId:event.deviceId,jobId:event.jobId}).catch(()=>{});
             }
           }
-          else line("tool","RpConnector",event.name + (event.isError ? " · errore ricevuto" :
-            event.terminal===false ? " · job in corso" : " · risposta ricevuta") +
+          else line("tool","RpConnector",event.name + (event.isError ? " · errore del gateway" :
+            event.terminal===false ? " · job in corso" :
+              ["prstudio_capability_search","prstudio_capability_describe","prstudio_tool_manual","prstudio_workflow"].includes(event.name)
+                ? " · contratto consultato" : " · risposta ricevuta") +
             (event.jobId ? " · job " + event.jobId : "") + (event.workId ? " · lavoro " + event.workId : "") +
             (event.detail ? " · "+event.detail.code+" · "+event.detail.message : "") +
             (event.verification ? " · "+event.verification.status : ""));

@@ -209,6 +209,7 @@ export class PanelMCP {
   #protocol = PROTOCOL;
   #tools = new Map();
   instructions = "";
+  browserMode = "unknown";
 
   constructor(endpoint, token, transport = fetch) {
     this.#endpoint = gatewayEndpoint(endpoint);
@@ -266,6 +267,8 @@ export class PanelMCP {
     // Commit the instruction/catalog snapshot together only on successful discovery.
     this.#tools = next;
     this.instructions = instructions;
+    this.browserMode = isWordPressMcp(new URL(this.#endpoint)) ? "wordpress" :
+      instructions.includes("browser.devices") && instructions.includes("browser_tabs") ? "resident" : "unknown";
     return this.tools();
   }
 

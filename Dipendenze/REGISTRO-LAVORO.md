@@ -617,3 +617,5 @@
 - 22 dicembre 2026. Aggiunte regressioni del ciclo condiviso per ripiego dopo schema/route errati, ispezione schede e readback WordPress, risoluzione per nome con effetto osservabile anche se la ricevuta fallisce, ripresa terminale di lavoro generico senza bloccare letture/skill e risposta conversazionale.
 
 - 22 dicembre 2026. Aggiunta regressione workflow: contratto completo consegnato al modello, esecuzione via prstudio_command con conferma. La timeline distingue la consultazione del contratto dall’esecuzione, anche nei casi di ricerca ripetuta.
+
+- 22 dicembre 2026. Suite completa 313/313. Chromium MV3 sulle sorgenti e sulla cartella canonica: saluto normale, 33 modelli, comando residente bloccato su WordPress, passaggio al JSON con una sola chiamata tabs. Workflow, skill, job terminali e readback indipendente coperti; nessuna attestazione per tutti i modelli live.
