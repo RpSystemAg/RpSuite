@@ -93,7 +93,18 @@ const skillTool = {
   name:"rpconnector_skill",description:"Legge una skill operativa di RpConnector.",
   parameters:{type:"object",properties:{name:{type:"string",enum:Object.keys(SKILLS)}},required:["name"],additionalProperties:false},
 };
-const catalogTools = mcp => [...mcp.tools(),skillTool];
+const resourceListTool = {
+  name:"rpconnector_resources_list",description:"Elenca le risorse MCP esposte dallo stesso gateway.",
+  parameters:{type:"object",properties:{cursor:{type:"string"}},additionalProperties:false},
+};
+const resourceReadTool = {
+  name:"rpconnector_resource_read",description:"Legge la risorsa MCP RpSuite esatta restituita dal gateway, anche una prova browser. Passa lo stesso URI.",
+  parameters:{type:"object",properties:{uri:{type:"string",
+    pattern:"^rpsuite://(?:self/manifest|(?:resident|browser)-evidence/[a-f0-9]{32})$"}},
+    required:["uri"],additionalProperties:false},
+};
+const panelTools = mcp => [skillTool,...(mcp.supportsResources ? [resourceListTool,resourceReadTool] : [])];
+const catalogTools = mcp => [...mcp.tools(),...panelTools(mcp)];
 
 function toolGuidance(gatewayTools, projectedTools) {
   return JSON.stringify(gatewayTools.map(tool=>{
@@ -124,7 +135,7 @@ function browserModeGuidance(mode) {
 
 export function buildMcpRequest(config, mcp, history, textTools = false, repairFormat = false) {
   const gatewayTools = mcp.tools();
-  const catalog = [...gatewayTools,skillTool];
+  const catalog = [...gatewayTools,...panelTools(mcp)];
   const tools = textTools ? catalog : panelMcpTools(catalog,config);
   const textProtocol = textTools ? [
     'Per chiamare uno strumento rispondi esclusivamente con un singolo oggetto JSON: {"rpconnector":"call","name":"nome_dello_strumento","arguments":{}}.',
@@ -145,7 +156,7 @@ export function buildMcpRequest(config, mcp, history, textTools = false, repairF
     safeText(mcp.instructions,config.key),
     ...OPERATIONAL_SKILLS.map(name=>SKILLS[name]),
     textProtocol,
-    repairFormat ? "La risposta precedente conteneva testo insieme al JSON. Ripeti solo il singolo oggetto JSON completo se intendevi richiedere proprio quell’operazione autorizzata. Se era un esempio o una citazione, rispondi normalmente senza proporre una chiamata." : "",
+    repairFormat ? "La risposta precedente non era una proposta valida. Usa il nome esatto dello strumento dichiarato; per un’operazione del router il nome è prstudio_command e l’ID va in arguments.operation. Ripeti solo il singolo oggetto JSON completo se intendevi richiedere proprio quell’operazione autorizzata. Se era un esempio o una citazione, rispondi normalmente senza proporre una chiamata." : "",
     browserModeGuidance(mcp.browserMode),
     "Per i workflow usa prstudio_workflow con action=search o describe per ottenere l'ID e le fasi. Se serve, usa action=validate per verificare gli input. Per avviare il workflow usa prstudio_command con operation_kind=workflow e operation uguale all'ID verificato. L'ispezione del contratto non avvia il lavoro.",
     "Per trovare un prodotto WooCommerce di cui conosci il titolo o lo SKU, descrivi legacy.catalog-commerce.products-manage.list. Se esposto dal gateway, invoca prstudio_command con domain=catalog_commerce, entity=product, operation_kind=capability, operation=legacy.catalog-commerce.products-manage.list, read_only=true e args={search:titolo esistente,per_page:20} oppure args={sku:SKU,per_page:20}. Seleziona un ID dal risultato solo quando il prodotto è univoco. Se la ricerca esatta è vuota, prova una volta il nome distintivo. Chiedi un dato ulteriore quando restano più candidati o nessuna corrispondenza. Non chiedere subito l'ID quando puoi cercare. Per cambiare il titolo descrivi commerce.product.update e usa args.changes.name. Leggi nuovamente commerce.product.read per verificare il nome salvato.",
@@ -197,7 +208,7 @@ function parseTextToolReply(config, data, tools) {
   const validArgs=args && typeof args==="object" && !Array.isArray(args);
   if (!validName || !validArgs || Object.keys(envelope).length!==3 ||
       config.key && JSON.stringify(envelope).includes(config.key)) {
-    throw new PanelModelProtocolError("Proposta MCP JSON non valida. Sono richiesti uno strumento del catalogo e argomenti ammessi.");
+    throw new PanelToolFormatError("Proposta MCP JSON non valida. Sono richiesti uno strumento del catalogo e argomenti ammessi.");
   }
   return {...reply,content:"",calls:[{id:"panel_"+crypto.randomUUID(),name,args,error:""}]};
 }
@@ -498,6 +509,22 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
       }
       if (call.name===skillTool.name) {
         toolResult(call.id,{content:[{type:"text",text:SKILLS[call.args.name]}]},true);
+        continue;
+      }
+      if (call.name===resourceListTool.name || call.name===resourceReadTool.name) {
+        const method = call.name===resourceReadTool.name ? "resources/read" : "resources/list";
+        onEvent({kind:"call",name:call.name,args:call.args});
+        const resource = await mcp.resource(method,call.args,signal);
+        const images = (Array.isArray(resource.contents) ? resource.contents : [])
+          .filter(row=>row?.uri===call.args.uri && /^image\/(png|jpeg|webp|gif)$/.test(row.mimeType ?? "") &&
+            typeof row.blob==="string" && /^[A-Za-z0-9+/=]+$/.test(row.blob))
+          .map(({blob,mimeType})=>({type:"image",mimeType,data:blob}));
+        const data = images.length ? {
+          ...resource,contents:resource.contents.map(row=>row?.blob ? {uri:row.uri,mimeType:row.mimeType,available:true} : row),
+          content:images,
+        } : resource;
+        toolResult(call.id,data,true);
+        onEvent({kind:"result",name:call.name,isError:resource.isError===true});
         continue;
       }
       const args={...call.args};

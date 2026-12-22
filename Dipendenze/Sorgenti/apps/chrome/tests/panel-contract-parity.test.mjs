@@ -542,3 +542,42 @@ test("JSON compatibility handles a complete serialized tool template and rejects
     assert.equal(rounds,first.startsWith("<|message_model|>prstudio_command") ? 2 : 3);
   }
 });
+
+test("a model can list and read advertised resources on the original authenticated MCP connection",async()=>{
+  const uri="rpsuite://resident-evidence/"+"0".repeat(32);
+  const token="test-mcp-resource-token";
+  const config={model:"fixture",toolMode:"native"};
+  const called=[];
+  const endpoint="https://gateway.example/index.php";
+  const mcp=new PanelMCP(endpoint,token,async(url,request)=>{
+    assert.equal(url,endpoint);
+    assert.equal(request.headers.Authorization,"Bearer "+token);
+    const {id,method,params}=JSON.parse(request.body);
+    called.push({method,params});
+    const result=method==="initialize" ? {protocolVersion:"2025-06-18",instructions:"Use gateway resources",capabilities:{resources:{}}} :
+      method==="tools/list" ? {tools:[tools[0]]} :
+      method==="resources/list" ? {resources:[{uri,name:"Browser evidence"}]} :
+      {contents:[{uri,mimeType:"image/png",blob:"iVBORw0KGgo="},{uri,mimeType:"text/plain",text:token}]};
+    return Response.json({jsonrpc:"2.0",id,result});
+  });
+  await mcp.discover();
+  let round=0;
+  await runMcpTurn({config,mcp,history:[{role:"user",content:"Leggi la prova browser"}],requestModel:async request=>{
+    assert.ok(!JSON.stringify(request).includes(token));
+    assert.deepEqual(request.tools.slice(-2).map(row=>row.function.name),["rpconnector_resources_list","rpconnector_resource_read"]);
+    switch(round++){
+      case 0:
+        return nativeOrCompatible(config,[{name:"rpconnector_resources_list",args:{}}]);
+      case 1:
+        assert.equal(JSON.parse(request.messages.at(-1).content).resources[0].uri,uri);
+        return nativeOrCompatible(config,[{name:"rpconnector_resource_read",args:{uri:"https://other.example/evidence"}}]);
+      case 2:
+        assert.match(request.messages.at(-1).content,/invalid_arguments/);
+        return nativeOrCompatible(config,[{name:"rpconnector_resource_read",args:{uri}}]);
+      default:
+        assert.match(request.messages.at(-1).content[1].image_url.url,/^data:image\/png;base64,/);
+        return nativeOrCompatible(config,[],true);
+    }
+  }});
+  assert.deepEqual(called.slice(2),[{method:"resources/list",params:{}},{method:"resources/read",params:{uri}}]);
+});

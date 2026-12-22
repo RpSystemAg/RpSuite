@@ -687,3 +687,5 @@
 - 22 dicembre 2026. Aggiunta traccia QA dei callback WordPress (strumento, HTTP, latenza e impronta irreversibile del nonce, senza header di autenticazione) per distinguere timeout/replay da una firma non valida. Esito da verificare.
 
 - 22 dicembre 2026. Ripreso il collaudo sullo SHA 3c1c72b. Inkling 2 Small Low JSON sullo ZIP 8580bfee ha completato browser.devices usando l’interpretazione della proposta testuale; il turno si è fermato sulla seconda proposta JSON non valida. Suite GitHub 51027854384 e layout 157543991239 riusciti; staging 51027854715 fallito sul redirect dopo login e verifica operativa 51027854389 fallita. Riprova locale con callback in corso. Il pannello non espone ancora le risorse MCP del gateway.
+
+- 22 dicembre 2026. Staging locale riprodotto: callback autorizzato prstudio_command HTTP 200 dopo 15,3 s; seconda chiamata firmata con la stessa impronta del nonce, HTTP 401. Il limite HTTP del gateway era 12 s; il DB mostra una sola modifica. Risorse MCP aggiunte al pannello se annunciate dal gateway e riparazione una volta di proposta JSON invalida; suite di contratto 85/85 passata.
