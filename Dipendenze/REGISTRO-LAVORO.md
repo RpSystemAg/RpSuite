@@ -705,3 +705,5 @@
 - 22 dicembre 2026. Comparazione inventario congelato f45b0a16 e corrente: 25.829 voci entrambe, zero assenti, aggiunte o definizioni modificate. Staging GitHub 51110383166 e Suite 51110376456 superati sullo SHA f3ad18d, incluse 14 prove runtime Chrome. Sullo SHA 37e6263 in esecuzione test con perdita deliberata della risposta e Step 5 Preview Low.
 
 - 22 dicembre 2026. Step 5 Preview reale Low sullo ZIP 4150ad89 ha raggiunto il timeout prima di una proposta. Test Chrome/PHP controllato dello stesso ZIP passato con risposta vuota iniettata e recupero verificato. Il test nuovo WordPress ha superato job incerto, singola scrittura MariaDB e replay idempotente, ma il controllo finale Store API cercava ancora il titolo precedente. Corretto l’oracolo per controllare separatamente il titolo e il prezzo dopo ogni fase; nuovo run in corso.
+
+- 22 dicembre 2026. Catalogo NVIDIA NIM reale sullo ZIP 4150ad89: identità esatta dei 33 ID nell’API autenticata e nella lista Chrome, ricerca e selezione Inkling riuscite. Suite del pacchetto 51111803250 riuscita. Ricollaudo del doppio oracolo WordPress locale in esecuzione e GitHub 51113253375 in coda.
