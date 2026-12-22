@@ -249,20 +249,27 @@ const resultData = row => row.data ?? row.result?.data ?? row.result?.result ?? 
 const handle = row => [row?.job_id,row?.task_id,row?.work_id].find(id=>typeof id==="string" && handlePattern.test(id));
 const pending = row => row.terminal===false || row.terminal!==true &&
   ["accepted","queued","running","working","waiting","pending","dispatched","leased"].includes(row.status);
+// PHP serializes an empty error array as []. That is a successful receipt
+// with no error, even though [] is truthy in JavaScript.
+const receiptError = row => {
+  const error=row.error;
+  if (error && typeof error==="object" && Object.keys(error).length===0) return undefined;
+  return error || undefined;
+};
 const failed = result => {
   const row=receipt(result);
-  return Boolean(result?.isError || row.ok===false || row.error ||
-    ["failed","cancelled","expired","technical_error","rejected","blocked"].includes(row.status));
+  return Boolean(result?.isError || row.ok===false || receiptError(row) ||
+    ["failed","cancelled","expired","technical_error","rejected","blocked","execution_result_unverified","dead_letter"].includes(row.status));
 };
 const conflictCodes = new Set(["prstudio_active_work_requires_verification","prstudio_foreign_work_conflict"]);
 
 function receiptSummary(result) {
   const row=receipt(result);
-  const error=row.error;
+  const error=receiptError(row);
   const workId=row.work_id || row.result?.work_id || error?.details?.work_id || error?.data?.work_id;
   return {status:row.status,terminal:row.terminal,job_id:row.job_id,task_id:row.task_id,
     work_id:typeof workId==="string" && handlePattern.test(workId) ? workId : "",
-    error:error ? {code:String(error.code ?? "mcp_error").slice(0,128),
+    error:error ? {code:String(error.code ?? error.class ?? (typeof error==="string" ? error : "mcp_error")).slice(0,128),
       message:String(error.message ?? "Errore del gateway").slice(0,700)} : undefined,
     next_action:row.next_action,poll_after_ms:row.poll_after_ms};
 }
