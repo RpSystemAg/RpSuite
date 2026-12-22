@@ -484,3 +484,30 @@ test("an empty model reply reports the known stop reason without sending another
     /Il modello non ha restituito testo o chiamate MCP utilizzabili \(length\)/);
   assert.deepEqual(calls,[]);
 });
+
+test("objective-only commands are corrected before approval or gateway execution",async()=>{
+  for (const provider of ["nvidia","anthropic","openrouter","compatible"]) {
+    const config={provider,native:provider==="anthropic",model:"fixture",key:"",toolMode:"native"};
+    const {mcp,calls}=fixtureGateway({initialInstructions:"Use browser.devices and browser_tabs."});
+    await mcp.discover();
+    let rounds=0,approvals=0;
+    const history=[{role:"user",content:"Elenca i dispositivi"}];
+    await runMcpTurn({config,mcp,history,approve:async()=>{approvals++;return true;},
+      requestModel:async request=>{
+        rounds++;
+        if(rounds===1) return nativeOrCompatible(config,[{name:"prstudio_command",args:{objective:"Elenca i dispositivi"}}]);
+        if(rounds===2) {
+          assert.equal(calls.length,0);
+          assert.equal(approvals,0);
+          assert.match(JSON.stringify(request.messages.at(-1)),/command_route_required/);
+          return nativeOrCompatible(config,[{name:"prstudio_command",args:{operation:"browser.devices",read_only:true,args:{}}}]);
+        }
+        return nativeOrCompatible(config,[],true);
+      }
+    });
+    assert.equal(rounds,3);
+    assert.equal(approvals,0);
+    assert.equal(calls.length,1);
+    assert.equal(calls[0].arguments.operation,"browser.devices");
+  }
+});

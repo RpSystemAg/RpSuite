@@ -661,3 +661,7 @@
 - 22 dicembre 2026. Pacchetto canonico rigenerato con diagnostica del protocollo, 316/316 test Node e layout esatto. Avviato il test Low con Inkling 2 Small, ulteriore famiglia con endpoint free NVIDIA NIM.
 
 - 22 dicembre 2026. Inkling 2 Small reale, Low, catalogo NIM autenticato: discovery dispositivo riuscita ma proposta successiva non approvabile dal filtro QA; 316 test Node locali già passati sul pacchetto aggiornato. CI del commit 564686d in coda/in corso; prossimo controllo: validità del comando strutturato e guida di recupero.
+
+- 22 dicembre 2026. Aggiunto controllo comune per proposte MCP senza route strutturata prima dell’approvazione; chiarito il ruolo del modello attivo nelle skill. Aggiunta regressione multi-provider; test e rigenerazione in corso.
+
+- 22 dicembre 2026. Regressione route mancante passata con quattro trasporti simulati (NVIDIA, Anthropic, OpenRouter, compatibile), inclusa la correzione prima dell’approvazione; suite Node completa 317/317. Generazione canonica successiva e riprova del modello reale.
