@@ -133,7 +133,7 @@ function browserModeGuidance(mode) {
   return common + "Usa il contratto del gateway per scegliere tra il percorso WordPress e quello residente.";
 }
 
-export function buildMcpRequest(config, mcp, history, textTools = false, repairFormat = false) {
+export function buildMcpRequest(config, mcp, history, textTools = false, repairFormat = false, includeImages = true) {
   const gatewayTools = mcp.tools();
   const catalog = [...gatewayTools,...panelTools(mcp)];
   const tools = textTools ? catalog : panelMcpTools(catalog,config);
@@ -161,6 +161,7 @@ export function buildMcpRequest(config, mcp, history, textTools = false, repairF
     "Per i workflow usa prstudio_workflow con action=search o describe per ottenere l'ID e le fasi. Se serve, usa action=validate per verificare gli input. Per avviare il workflow usa prstudio_command con operation_kind=workflow e operation uguale all'ID verificato. L'ispezione del contratto non avvia il lavoro.",
     "Per trovare un prodotto WooCommerce di cui conosci il titolo o lo SKU, descrivi legacy.catalog-commerce.products-manage.list. Se esposto dal gateway, invoca prstudio_command con domain=catalog_commerce, entity=product, operation_kind=capability, operation=legacy.catalog-commerce.products-manage.list, read_only=true e args={search:titolo esistente,per_page:20} oppure args={sku:SKU,per_page:20}. Seleziona un ID dal risultato solo quando il prodotto è univoco. Se la ricerca esatta è vuota, prova una volta il nome distintivo. Chiedi un dato ulteriore quando restano più candidati o nessuna corrispondenza. Non chiedere subito l'ID quando puoi cercare. Per cambiare il titolo descrivi commerce.product.update e usa args.changes.name. Leggi nuovamente commerce.product.read per verificare il nome salvato.",
   ].filter(Boolean).join("\n\n");
+  if (!includeImages) history=history.map(row=>row.role==="tool" ? {...row,images:[]} : row);
   const messages = textTools ? textToolHistory(config,history) : wireHistory(config,history);
   if (textTools) return config.native
     ? {model:config.model,max_tokens:4096,system:rules,messages}
@@ -400,9 +401,11 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
   const described=session.described ??= new Map();
   const tools=catalogTools(mcp);
   let textTools=config.toolMode==="text" || config.toolMode!=="native" && session.textTools===true;
-  const toolResult=(id,result,preserveContract=false)=>history.push({
-    role:"tool",id,...toolContent(result,config.key,preserveContract),
-  });
+  const toolResult=(id,result,preserveContract=false)=>{
+    const content=toolContent(result,config.key,preserveContract);
+    history.push({role:"tool",id,...content});
+    return content.images;
+  };
   const reject=(call,code,message)=>toolResult(call.id,{isError:true,error:{code,message}});
   let unresolved="";
   let needsActionRecovery=false;
@@ -453,16 +456,31 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
   }
   for (let round=0; round<MAX_ROUNDS; round++) {
     signal?.throwIfAborted();
+    const request = async useTextTools=>{
+      const includeImages=session.noImageInputs!==true;
+      const body=buildMcpRequest(config,mcp,history,useTextTools,repairFormat,includeImages);
+      try { return await requestModel(body,signal); }
+      catch (error) {
+        if (!includeImages || !(error instanceof ProviderHttpError) || ![400,415,422].includes(error.status) ||
+            !history.some(row=>row.role==="tool" && row.images.length)) throw error;
+        // The MCP operation has already completed. Retry only inference using
+        // its exact result metadata, never repeat the operation to obtain it.
+        const reply=await requestModel(buildMcpRequest(config,mcp,history,useTextTools,repairFormat,false),signal);
+        session.noImageInputs=true;
+        onEvent({kind:"image_mode"});
+        return reply;
+      }
+    };
     let data;
     try {
-      data=await requestModel(buildMcpRequest(config,mcp,history,textTools,repairFormat),signal);
+      data=await request(textTools);
     } catch (error) {
       if (textTools || config.toolMode==="native" || round!==0 ||
           !(error instanceof ProviderToolLimitError ||
             error instanceof ProviderHttpError && [400,422].includes(error.status))) throw error;
       textTools=true;
       onEvent({kind:"tool_mode",mode:"text"});
-      data=await requestModel(buildMcpRequest(config,mcp,history,true),signal);
+      data=await request(true);
       session.textTools=true;
     }
     signal?.throwIfAborted();
@@ -531,8 +549,8 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
           ...resource,contents:resource.contents.map(row=>row?.blob ? {uri:row.uri,mimeType:row.mimeType,available:true} : row),
           content:images,
         } : resource;
-        toolResult(call.id,data,true);
-        onEvent({kind:"result",name:call.name,isError:resource.isError===true});
+        const evidence=toolResult(call.id,data,true);
+        onEvent({kind:"result",name:call.name,isError:resource.isError===true,images:evidence});
         continue;
       }
       const args={...call.args};
@@ -661,9 +679,9 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
           ? {structuredContent:{...receiptSummary(result),ok:row.ok,data:resultData(row)}}
           : result;
         if (discovery && !failed(result) && !pending(row)) discoveryResults.set(discoveryKey,{result:contractResult,preserveContract:preservesContract});
-        toolResult(call.id,verification ? {...contractResult,panel_readback:verification} : contractResult,preservesContract);
+        const images=toolResult(call.id,verification ? {...contractResult,panel_readback:verification} : contractResult,preservesContract);
         onEvent({kind:"result",name:operation,isError:failed(result),terminal:row.terminal,
-          jobId:id,workId:summary.work_id,detail:summary.error,verification});
+          jobId:id,workId:summary.work_id,detail:summary.error,verification,images});
         if (session.blocked) {
           for (const remaining of response.calls.slice(response.calls.indexOf(call)+1)) {
             reject(remaining,"panel_write_blocked",session.blocked);

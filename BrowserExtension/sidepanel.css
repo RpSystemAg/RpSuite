@@ -22,6 +22,7 @@ main:has(#tab-chat.active) #message:empty{display:none}
 .chatTranscript article[data-role=tool]{color:#415a4b;font-size:12px;border-color:#d3e2d9;background:#f0f6f2}
 .chatTranscript strong{color:#315443;font-size:12px}
 .chatTranscript p{margin:4px 0 0;white-space:pre-wrap}
+.chatTranscript img{display:block;max-width:100%;height:auto;margin-top:8px}
 .chatApproval{padding:10px;border:1px solid #bdcfc4;border-radius:12px;background:#f0f6f2}
 .chatApproval pre{max-height:120px}
 .chatFooter{padding:0 12px 12px;background:#fcfdfc}
