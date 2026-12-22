@@ -42,3 +42,20 @@ Il commit sorgente `ce7faee4b64d19a98eb2311520a17e06f44d7f32` corregge la semant
 Con il nuovo ZIP e Nemotron Low reali, il job `browser_854ab6d6-783c-4960-8775-23308232b8bb` ha aperto la scheda. Il job indipendente `browser_0da556e2-4857-44d6-8725-dcf780a5e90f` ha verificato l'URL mediante l'elenco delle schede. La prova estesa si è fermata sulla proposta browser_fill, che non rispettava il filtro preciso del collaudo; non è stata approvata. Un tentativo supplementare si è fermato prima dell'esecuzione con errore generico nel pannello. Sono ancora mancanti la compilazione, il clic e il PNG dal modello Low nella sequenza completa.
 
 MiniMax M3.1 Flash e Step 5 Preview su NVIDIA NIM in Low hanno terminato il turno per timeout, senza una proposta eseguibile; l’esito resta non dimostrato. Il fixture deterministico con Live PHP e Chromium ha riprodotto CDP_SESSION_BUSY causato dall’osservatore Playwright collegato. Con il debugger dell’osservatore rilasciato, il ledger ha poi registrato terminali completed per apertura, lista schede, compilazione, clic e DOM. Il controllo finale degli effetti e del PNG è ancora in corso.
+
+### Sequenza browser completa
+
+Con lo ZIP `813b8b019a1c4f172f1d65847707ac3449f39aaac707a37ccf907ac1cd45a2e8`, configurazione Low, endpoint locale di prova che risponde al protocollo del modello, browser Chromium e gateway PHP reali, il pannello ha effettuato queste operazioni:
+
+| Operazione | Job originale ed esito |
+| --- | --- |
+| Apertura | `browser_7d0120a3-0ab0-4b49-8c06-91664ec97866` completato |
+| Elenco schede | `browser_e820f7d2-d0c0-4c20-855e-0f46327301cf` completato |
+| Compilazione | `browser_796c1c5e-76c5-46a4-aaff-9d1754760467` completato |
+| Clic | `browser_ac70d295-ebfb-426c-857a-2d37f1d47663` completato |
+| DOM | `browser_7b7ed9a4-011b-4c14-b226-b74e3a98b2f7` completato |
+| Screenshot | `browser_74a58651-264e-430e-a4f7-6897e1c39fd4` completato |
+
+Oracoli indipendenti: valore del campo e output nella pagina corrispondenti al testo di prova, contatore clic esattamente 1 e blocco PNG con intestazione valida. L'osservatore Chromium è stato disconnesso durante l'esecuzione per lasciare il CDP all'estensione. Questa prova usa risposte controllate del modello. Un nuovo tentativo con Nemotron reale in Low non ha proposto un comando utilizzabile; il pannello mostrava un errore generico e sarà necessario riprodurlo con la nuova diagnostica.
+
+[Suite checks](https://github.com/RpSystemAg/RpSuite/actions/runs/51021388267) e [layout canonico](https://github.com/RpSystemAg/RpSuite/actions/runs/51021356613/job/157521892565) del pacchetto con la correzione delle ricevute vuote sono entrambi riusciti.

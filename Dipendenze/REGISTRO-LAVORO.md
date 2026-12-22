@@ -655,3 +655,5 @@
 - 22 dicembre 2026. Suite 51021388267 riuscita. MiniMax/StepFun Low scaduti prima di una proposta. Il test di controllo individua conflitto debugger dovuto all’osservatore; dopo disconnessione Playwright il ledger registra completamenti browser_open, browser_tabs, browser_fill, browser_click e browser_dom. In corso il controllo PNG e degli effetti.
 
 - 22 dicembre 2026. Scenario controllato completo PASS su ZIP reale: apertura, elenco schede, compilazione campo, clic una sola volta, DOM e PNG valido. Il nuovo tentativo con inferenza reale Nemotron Low si è interrotto prima della chiamata con diagnostica generica. Aggiunta esposizione degli errori di protocollo del modello con messaggi fissi e motivo di arresto consentito.
+
+- 22 dicembre 2026. Registrati tutti i sei job terminali, esito DOM, contatore click=1 e PNG verificato nel collaudo con risposta modello controllata. Suite del pacchetto e layout GitHub passati. 316/316 test Node dopo il miglioramento diagnostico.
