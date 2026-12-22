@@ -685,3 +685,5 @@
 - 22 dicembre 2026. Suite Node completa 318/318. ZIP Chrome SHA-256 8580bfeebc8e3677d009bf2e74a02d684c27dbb7d6538b21e2059d119ea753aa, sorgente 853a074, audit zero blocchi. Staging WordPress diagnostico: titolo salvato esattamente una volta nel DB, upstream HTTP 401 invalid_token durante polling. Gateway/WordPress/ChatGPT invariati; prossimo test: traccia callback e nuova inferenza reale JSON.
 
 - 22 dicembre 2026. Aggiunta traccia QA dei callback WordPress (strumento, HTTP, latenza e impronta irreversibile del nonce, senza header di autenticazione) per distinguere timeout/replay da una firma non valida. Esito da verificare.
+
+- 22 dicembre 2026. Ripreso il collaudo sullo SHA 3c1c72b. Inkling 2 Small Low JSON sullo ZIP 8580bfee ha completato browser.devices usando l’interpretazione della proposta testuale; il turno si è fermato sulla seconda proposta JSON non valida. Suite GitHub 51027854384 e layout 157543991239 riusciti; staging 51027854715 fallito sul redirect dopo login e verifica operativa 51027854389 fallita. Riprova locale con callback in corso. Il pannello non espone ancora le risorse MCP del gateway.
