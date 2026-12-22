@@ -717,3 +717,5 @@
 - 22 dicembre 2026. ZIP Chrome canonico SHA-256 1a80465ab6a0ee6414d6b17b6d33be3ea205f5849e8ff0ad1a0ad998c7108a0c, sorgente 4fe03eb. Audit zero blocchi. Avvio ricollaudo Poolside reale Low e prova browser del fallback immagini con PNG visibile nel pannello.
 
 - 22 dicembre 2026. ZIP 1a80465a: scenario Chrome/PHP controllato completo, PNG visibile, lettura risorsa e recupero dopo HTTP 400 immagini senza ripetere job. Laguna Low reale a tratti propone browser.open invece di browser_open; aggiunto riscontro da catalogo residente prima dell’approvazione. 88 test di contratto passati.
+
+- 22 dicembre 2026. ZIP Chrome canonico SHA-256 e340ccdaa8d905356fdd542c346d3106fbd5aee0b913a501dc68a9eb7f65ce79, sorgente 46d9281; suite Node 322/322. Gate operativo precedente: 0/25.829 voci con prova sufficiente, Chromium no-wordpress 15 parziali e 2 fallite. Artefatto screenshot: differenza osservata esclusivamente su viewport_size 1280×700 → 1280×757 fra letture post-esecuzione e post-replay. Ciò non dimostra l’origine del cambiamento. Inizia ricollaudo Poolside Low del nuovo ZIP.
