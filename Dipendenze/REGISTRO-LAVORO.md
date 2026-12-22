@@ -673,3 +673,5 @@
 - 22 dicembre 2026. Inkling reale Low su ZIP 97e1b967: browser.devices completato, turno scaduto dopo il limite cumulativo di 180 secondi prima di apertura. Timeout del pannello modificato per attività di modello/esecuzione, in pausa durante la conferma manuale. Test del nuovo comportamento da eseguire.
 
 - 22 dicembre 2026. Timeout per attività: sintassi e 317/317 test Node superati localmente; prossimo test con attese di conferma superiori alla finestra attiva e pacchetto canonico.
+
+- 22 dicembre 2026. Generazione canonica dall’origine 444ae48 con audit zero blocchi, SHA-256 Chrome 5c6075525270188833494805367c3ff5cb5d902959cd42c18dcf93f1b1096bff. WordPress, gateway e ChatGPT preservati byte per byte; in corso verifica della finestra di conferma sul nuovo ZIP.
