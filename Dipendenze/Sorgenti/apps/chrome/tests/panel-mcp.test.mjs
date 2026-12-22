@@ -128,9 +128,9 @@ test("an approved command follows its original job without repeating the command
     async call(name,args) {
       calls.push({name,args});
       return calls.length===1 ? {structuredContent:{
-        job_id:"browser_original",status:"queued",terminal:false,poll_after_ms:1
+        job_id:"browser_original",ok:true,error:[],status:"queued",terminal:false,poll_after_ms:1
       }} : {structuredContent:{
-        job_id:"browser_original",status:"completed",terminal:true,result:{tabs:[{id:7}]}
+        job_id:"browser_original",ok:true,error:[],status:"completed",terminal:true,result:{tabs:[{id:7}]}
       }};
     },
   };
@@ -160,6 +160,8 @@ test("an approved command follows its original job without repeating the command
   assert.deepEqual(calls.map(call=>call.name),["prstudio_command","prstudio_job"]);
   assert.deepEqual(calls[1].args,{job_id:"browser_original"});
   assert.equal(events.find(event=>event.kind==="job").jobId,"browser_original");
+  assert.equal(events.find(event=>event.kind==="result").isError,false);
+  assert.ok(events.some(event=>event.kind==="assistant" && event.text==="Una scheda"));
 });
 
 test("OAuth reuses the callback-bound client and replaces an explicitly rejected client once", async()=>{

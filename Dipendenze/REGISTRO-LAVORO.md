@@ -645,3 +645,5 @@
 - 22 dicembre 2026. La correzione di formato delimita una proposta operativa autorizzata. Esempi e citazioni non diventano chiamate automatiche.
 
 - 22 dicembre 2026. Distribuzione canonica del Browser Bridge con correzione di formato JSON e ragionamento NIM, sorgente 23b2ed6. Suite completa 315/315; layout esatto verificato. In corso il test multi-operazione in Low sull’archivio con Nemotron e MiniMax M3.1 Flash.
+
+- 22 dicembre 2026. Causa comune riprodotta con modello reale e gateway PHP: il job browser è completato nel ledger, ma il pannello considera error:[] un errore JavaScript e interrompe il polling, bloccando le richieste successive. Normalizzato l’errore vuoto e aggiunta regressione con ricevute canoniche in coda e completate.
