@@ -619,3 +619,5 @@
 - 22 dicembre 2026. Aggiunta regressione workflow: contratto completo consegnato al modello, esecuzione via prstudio_command con conferma. La timeline distingue la consultazione del contratto dall’esecuzione, anche nei casi di ricerca ripetuta.
 
 - 22 dicembre 2026. Suite completa 313/313. Chromium MV3 sulle sorgenti e sulla cartella canonica: saluto normale, 33 modelli, comando residente bloccato su WordPress, passaggio al JSON con una sola chiamata tabs. Workflow, skill, job terminali e readback indipendente coperti; nessuna attestazione per tutti i modelli live.
+
+- 22 dicembre 2026. SHA remoto e ZIP verificati. Il pacchetto canonico in Chromium 159.0.8154.6 e gateway PHP reale supera 14 prove di runtime. Registrato il blocco al consenso nello staging WordPress 51010351618, dove la sezione browser è passata.
