@@ -236,8 +236,13 @@ const receipt = result => result?.structuredContent ?? result ?? {};
 // its public outcome also exposes the underlying data explicitly.
 const resultData = row => row.data ?? row.result?.data ?? row.result?.result ?? row.result ?? row;
 const handle = row => [row?.job_id,row?.task_id,row?.work_id].find(id=>typeof id==="string" && handlePattern.test(id));
-const pending = row => row.terminal===false || ["queued","running","pending","dispatched","leased"].includes(row.status);
-const failed = result => Boolean(result?.isError || receipt(result).ok===false || receipt(result).error);
+const pending = row => row.terminal===false || row.terminal!==true &&
+  ["accepted","queued","running","working","waiting","pending","dispatched","leased"].includes(row.status);
+const failed = result => {
+  const row=receipt(result);
+  return Boolean(result?.isError || row.ok===false || row.error ||
+    ["failed","cancelled","expired","technical_error","rejected","blocked"].includes(row.status));
+};
 const conflictCodes = new Set(["prstudio_active_work_requires_verification","prstudio_foreign_work_conflict"]);
 
 function receiptSummary(result) {
@@ -260,15 +265,17 @@ export async function followOriginalJob(mcp, tools, first, signal) {
   while (!failed(latest) && pending(receipt(latest))) {
     const current=receipt(latest);
     const next=current.next_action ?? {tool:"prstudio_job",arguments:{job_id:id}};
-    const tool=tools.find(row=>row.originalName===next.tool);
+    const name=next.tool==="prstudio_job_get" ? "prstudio_job" : next.tool;
+    const tool=tools.find(row=>row.originalName===name);
     const args=next.arguments;
     const ids=[args?.job_id,args?.task_id,args?.work_id].filter(value=>value!==undefined);
+    const delay=current.poll_after_ms ?? 1000;
+    const notBefore=Number.isFinite(current.not_before) ? Math.max(0,current.not_before*1000-Date.now()) : 0;
     if (!tool || !args || ids.length!==1 || ids[0]!==id || !readOnlyTool(tool,args) ||
-        argumentError(tool.parameters,args) || !Number.isFinite(current.poll_after_ms) || current.poll_after_ms<0) break;
+        argumentError(tool.parameters,args) || !Number.isFinite(delay) || delay<0) break;
     try {
-      await pause(Math.max(current.poll_after_ms,500),pollSignal);
+      await pause(Math.max(delay,notBefore,500),pollSignal);
       const refreshed=await mcp.call(tool.name,args,pollSignal);
-      if (failed(refreshed)) return refreshed;
       if (handle(receipt(refreshed))!==id) break;
       latest=refreshed;
     } catch {
@@ -276,6 +283,18 @@ export async function followOriginalJob(mcp, tools, first, signal) {
     }
   }
   return latest;
+}
+
+const productListCapability = "legacy.catalog-commerce.products-manage.list";
+const productSearchAliases = new Set(["commerce.product.search","commerce.product.list","commerce.product.find"]);
+
+function searchRows(result) {
+  const registry=resultData(receipt(result));
+  return registry.items ?? registry.results ?? registry.matches;
+}
+
+function possiblyExecuted(row) {
+  return row.effect?.executed!==false && row.error?.details?.executed!==false && row.executed!==false;
 }
 
 function readbackPlan(operation,args,result,browserMode) {
@@ -335,6 +354,9 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
   });
   const reject=(call,code,message)=>toolResult(call.id,{isError:true,error:{code,message}});
   let unresolved="";
+  let needsActionRecovery=false;
+  let submittedWrite=false;
+  const discoveryResults=new Map();
   if (session.pending) {
     const {tool,args,first}=session.pending;
     const resumed=await followOriginalJob(mcp,tools,first,signal);
@@ -355,6 +377,21 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
           return;
         }
       }
+    }
+    if (!pending(row) && handle(row)===handle(receipt(first))) {
+      session.pending=null;
+      if (!failed(resumed) && (row.effect?.verified===true || row.verified===true)) {
+        session.blocked="";
+      } else if (failed(resumed) && !possiblyExecuted(row)) {
+        session.blocked="";
+      } else {
+        session.blocked="Il job "+handle(row)+" è terminale. Verifica l’effetto con una lettura prima di ripetere una scrittura.";
+      }
+      onEvent({kind:"result",name:args.operation,jobId:handle(row),terminal:true,isError:failed(resumed),detail:summary.error});
+      onEvent({kind:"assistant",text:session.blocked || (failed(resumed) ?
+        "Il job "+handle(row)+" si è chiuso con un errore prima dell’esecuzione." :
+        "Il gateway ha confermato il job "+handle(row)+".")});
+      return;
     }
     session.pending.first=failed(resumed) ? first : resumed;
     onEvent({kind:"result",name:args.operation,jobId:handle(receipt(first)),terminal:row.terminal,isError:failed(resumed),detail:summary.error});
@@ -377,6 +414,12 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
     }
     signal?.throwIfAborted();
     const response=textTools ? parseTextToolReply(config,data,tools) : parseMcpModelReply(config,data,tools);
+    if (!response.calls.length && needsActionRecovery && !submittedWrite && !session.blocked &&
+        !textTools && config.toolMode!=="native") {
+      textTools=true;
+      onEvent({kind:"tool_mode",mode:"text"});
+      continue;
+    }
     history.push(response);
     if (!response.calls.length) {
       if (unresolved) response.content=unresolved;
@@ -389,6 +432,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
       const invalid=call.error || argumentError(tool?.parameters,call.args);
       if (invalid) {
         reject(call,"invalid_arguments",invalid);
+        needsActionRecovery=true;
         unresolved="Comando non verificato. Il modello non ha fornito argomenti validi.";
         continue;
       }
@@ -400,12 +444,14 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
       const operation=args.operation ?? args.intent ?? tool.originalName;
       const command=tool.originalName==="prstudio_command";
       if (command && operation==="browser.devices" && mcp.browserMode==="wordpress") {
+        needsActionRecovery=true;
         reject(call,"browser_gateway_mode_mismatch",'Questo gateway WordPress usa operation="tabs", domain="browser", entity="browser" e read_only=true.');
         unresolved="Il comando di scoperta era per il gateway residente. Verifica le schede con il comando tabs di WordPress.";
         continue;
       }
       if (command && /^browser[._]/.test(operation) &&
           (args.domain && args.domain!=="browser" || args.entity && !["browser","browser_dom"].includes(args.entity))) {
+        needsActionRecovery=true;
         reject(call,"command_entity_route_conflict","Usa domain=browser ed entity=browser per la stessa operazione.");
         unresolved="Comando browser non verificato. Il dominio e l’entità non coincidono con l’operazione.";
         continue;
@@ -415,6 +461,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         const contractError=!contract ? "Cerca e descrivi la capability "+operation+" prima di eseguirla." :
           argumentError(contract.input_schema,args.args,"$.args");
         if (contractError) {
+          needsActionRecovery=true;
           reject(call,"capability_contract_required",contractError);
           unresolved="Capability non verificata. La chat non ha eseguito il comando.";
           continue;
@@ -442,12 +489,27 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         unresolved="Operazione non eseguita. La conferma utente è necessaria.";
         continue;
       }
+      const discovery=["prstudio_capability_search","prstudio_capability_describe","prstudio_tool_manual"].includes(tool.originalName);
+      const discoveryKey=discovery ? tool.originalName+":"+stableSignature(args) : "";
+      if (discovery && discoveryResults.has(discoveryKey)) {
+        toolResult(call.id,discoveryResults.get(discoveryKey),true);
+        continue;
+      }
       const mutation=write ? {} : null;
-      if (mutation) mutations.set(mutationKey,mutation);
+      if (mutation) {
+        submittedWrite=true;
+        mutations.set(mutationKey,mutation);
+      }
       try {
         signal?.throwIfAborted();
         onEvent({kind:"call",name:operation,args});
         let result=await mcp.call(tool.name,args,signal);
+        if (tool.originalName==="prstudio_capability_search" && productSearchAliases.has(args.query?.trim().toLowerCase()) &&
+            (!args.domain || args.domain==="commerce") && !failed(result) && !pending(receipt(result)) &&
+            Array.isArray(searchRows(result)) && !searchRows(result).length) {
+          const lookup={...args,query:productListCapability,domain:"catalog_commerce"};
+          if (!argumentError(tool.parameters,lookup)) result=await mcp.call(tool.name,lookup,signal);
+        }
         const first=receipt(result);
         const id=handle(first);
         if (id) {
@@ -459,6 +521,8 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         result=JSON.parse(safeText(JSON.stringify(result),config.key));
         const summary=receiptSummary(result);
         const row=receipt(result);
+        if (!write && failed(result) && possiblyExecuted(row)===false) needsActionRecovery=true;
+        if (command && !failed(result) && !pending(row)) needsActionRecovery=false;
         if (summary.work_id) previousJobs.add(summary.work_id);
         if (summary.error && conflictCodes.has(summary.error.code)) {
           session.blocked=summary.error.code+(summary.work_id ? " · "+summary.work_id : " · work_id non esposto dal gateway")+
@@ -471,7 +535,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         let verification;
         const requiresReadback=write && (["browser_open","browser_navigate"].includes(operation) ||
           operation==="commerce.product.update" && typeof args.args?.changes?.name==="string");
-        if (requiresReadback && !failed(result) && !pending(row)) {
+        if (requiresReadback && !session.blocked && !pending(row) && (!failed(result) || possiblyExecuted(row))) {
           const plan=readbackPlan(operation,args,result,mcp.browserMode);
           if (plan) {
             onEvent({kind:"call",name:plan.args.operation,args:plan.args});
@@ -484,9 +548,11 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
           verification?.status==="navigation_url_mismatch" ?
             "Verifica URL non conforme. Atteso "+verification.expected_url+" · osservato "+verification.observed_url+"." :
           verification?.verified===false ? "Effetto non verificato ("+verification.status+")." :
-          failed(result) ? [summary.error?.code,summary.error?.message].filter(Boolean).join(" · ") || "Il gateway ha restituito un errore." : "");
-        if (write && (pending(row) || verification?.verified===false && verification.status!=="navigation_url_mismatch" || failed(result) && row.effect?.executed!==false &&
-            row.error?.details?.executed!==false)) {
+          failed(result) ? [
+            verification?.verified ? "Effetto osservato con una lettura indipendente." : "",
+            summary.error?.code,summary.error?.message,
+          ].filter(Boolean).join(" · ") || "Il gateway ha restituito un errore." : "");
+        if (write && (pending(row) || verification?.verified===false && verification.status!=="navigation_url_mismatch" || failed(result) && verification?.verified!==true && possiblyExecuted(row))) {
           session.blocked ||= unresolved;
           if (pending(row) && id) session.pending={tool:tool.name,args,first:result};
         }
@@ -497,6 +563,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         const contractResult=preservesContract && result.structuredContent
           ? {structuredContent:{...receiptSummary(result),ok:row.ok,data:resultData(row)}}
           : result;
+        if (discovery && !failed(result) && !pending(row)) discoveryResults.set(discoveryKey,contractResult);
         toolResult(call.id,verification ? {...contractResult,panel_readback:verification} : contractResult,preservesContract);
         onEvent({kind:"result",name:operation,isError:failed(result),terminal:row.terminal,
           jobId:id,workId:summary.work_id,detail:summary.error,verification});

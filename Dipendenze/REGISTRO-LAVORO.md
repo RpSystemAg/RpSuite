@@ -611,3 +611,5 @@
 - 21 dicembre 2026. Due run ospitati hanno raggiunto il login ma non il form di consenso. Il fixture invia il modulo nativo WordPress con la sessione browser, osserva il redirect del server e richiede il nonce del consenso prima dell’autorizzazione. Il test parallelo del Browser Bridge è passato nel run 50853828520.
 
 - 22 dicembre 2026. Riproduzione utente: titolo WooCommerce senza ID innesca ricerche nel dominio sbagliato, poi browser.devices viene rifiutato dal gateway WordPress. Il catalogo canonico include la ricerca per titolo/SKU nel dominio catalog_commerce. Distinti i contratti browser per endpoint, semplificata la descrizione diretta della capability e aggiunta guida con il percorso esatto.
+
+- 22 dicembre 2026. Ampliato il fix al ciclo comune MCP: stati e handle di job, diverso percorso browser per WordPress e gateway residente, normalizzazione del vecchio lettore job, conservazione dei risultati di discovery, correzione di proposte invalide prima di qualsiasi scrittura e lettura indipendente di effetti dall’esito incerto. L’ambiente di prova ha riscontrato un titolo persistito a fronte di una ricevuta terminale negativa.

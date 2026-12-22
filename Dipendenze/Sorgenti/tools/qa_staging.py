@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import contextmanager, ExitStack
 import json
 from pathlib import Path
+import re
 import secrets
 import subprocess
 from threading import Thread
@@ -205,10 +206,25 @@ def test_wordpress_mcp(product_id, read_database):
             def call(name, args):
                 return rpc("tools/call", {"name": name, "arguments": args}).get("structuredContent", {})
 
+            def payload(result):
+                wrapped=result.get("result") or {}
+                return result.get("data") or wrapped.get("data") or wrapped.get("result") or wrapped or result
+
+            lookup_id = "legacy.catalog-commerce.products-manage.list"
+            lookup_contract = payload(call("prstudio_capability_describe", {"capability": lookup_id}))
+            require(lookup_contract.get("id") == lookup_id and lookup_contract.get("read_only") is True,
+                    "The gateway did not expose a typed, read-only product lookup")
             uuid = secrets.token_hex(12)
             base = {"domain": "commerce", "entity": "product", "operation_kind": "capability",
                     "objective": "RpSuite staging " + uuid}
-            call("prstudio_capability_search", {"query": "commerce.product.update", "domain": "commerce"})
+            lookup = payload(call("prstudio_command", {
+                **base, "domain": "catalog_commerce", "operation": lookup_id, "read_only": True,
+                "args": {"search": TITLE, "per_page": 20},
+            }))
+            matches = [item for item in (lookup.get("items") or lookup.get("products") or [])
+                       if item.get("name") == TITLE]
+            require(len(matches) == 1 and matches[0].get("id") == product_id,
+                    "MCP lookup by the title did not identify the staged product")
             call("prstudio_capability_describe", {"capability": "commerce.product.update"})
             command = {**base, "operation": "commerce.product.update", "read_only": False,
                        "idempotency_key": "staging-update-" + uuid,
@@ -226,16 +242,19 @@ def test_wordpress_mcp(product_id, read_database):
                 time.sleep(max(.2, delay / 1000))
                 result = call("prstudio_job", {"job_id": job_id})
                 require(result.get("job_id") == job_id, "MCP job changed during polling")
-            require(result.get("status") == "completed" and result.get("ok") is not False,
-                    "MCP job did not complete successfully")
             committed = read_database(product_id)
+            failure = result.get("error")
+            failure_code = failure.get("code") if isinstance(failure, dict) else failure
+            safe_code = failure_code if isinstance(failure_code, str) and re.fullmatch(r"[a-z0-9_]{1,120}", failure_code) else "unavailable"
+            require(result.get("status") == "completed" and result.get("ok") is not False,
+                    f"MCP job ended with status {result.get('status')} ({safe_code}); title_saved={committed['title'] == UPDATED_TITLE}")
             require(committed["title"] == UPDATED_TITLE and committed["title_changes"] == 1,
                     "MCP update did not persist exactly one title change")
             replay = call("prstudio_command", command)
             require(replay.get("job_id") == job_id and replay.get("terminal") is True,
                     "Idempotent replay did not preserve the original terminal job")
             require(read_database(product_id) == committed, "Replay changed the persisted fixture")
-            return {"oauth": "real-wordpress-pkce", "unauthenticated_status": 401, "mutation": "database-read-back",
+            return {"oauth": "real-wordpress-pkce", "unauthenticated_status": 401, "mutation": "database-read-back", "lookup": "exact-mcp-title-match",
                     "job_id": job_id, "idempotency_key": command["idempotency_key"], "original_status": result.get("status"),
                     "replay_status": replay.get("status")}
         finally:
