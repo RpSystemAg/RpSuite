@@ -24,6 +24,7 @@ BASE = "http://127.0.0.1:39474"
 TITLE = "RpSuite staging product"
 PRICE = "1945"
 UPDATED_TITLE = "RpSuite staging product updated"
+SLOW_RESPONSE_TITLE = "RpSuite staging product after lost response"
 
 
 @contextmanager
@@ -81,11 +82,15 @@ require __DIR__.'/wordpress/index.php';
             callback = port == callback_port
             started = time.monotonic()
             trace = {}
+            delay_response = False
             if callback:
                 nonce = self.headers.get("X-RpSuite-Gateway-Nonce", "")
                 try:
                     rpc = json.loads(request_body)
+                    args = rpc.get("params", {}).get("arguments") or {}
                     name = rpc.get("params", {}).get("name") or rpc.get("method")
+                    delay_response = name == "prstudio_command" and args.get("operation") == "commerce.product.update" and (
+                        args.get("args", {}).get("changes", {}).get("name") == SLOW_RESPONSE_TITLE)
                 except (ValueError, AttributeError):
                     name = "unknown"
                 trace = {
@@ -100,6 +105,9 @@ require __DIR__.'/wordpress/index.php';
                 if callback:
                     print("STAGING_CALLBACK " + json.dumps({**trace, "http": upstream.status,
                           "elapsed_s": round(time.monotonic() - started, 2)}), flush=True)
+                if delay_response and upstream.status == 200:
+                    # Lose only the response after the real WordPress callback ran.
+                    time.sleep(max(0, 33 - (time.monotonic() - started)))
                 self.send_response(upstream.status)
                 for key, value in upstream.getheaders():
                     if key.lower() not in hop_headers | {"content-length", "server", "date"}:
@@ -211,7 +219,7 @@ def test_wordpress_mcp(product_id, read_database):
                 if token:
                     headers["Authorization"] = "Bearer " + token
                 response = http.post(endpoint, data={"jsonrpc": "2.0", "id": rpc_id, "method": method, "params": args},
-                                     headers=headers, max_redirects=0)
+                                     headers=headers, max_redirects=0, timeout=50_000)
                 if token is None:
                     return response.status
                 if not response.ok:
@@ -269,23 +277,27 @@ def test_wordpress_mcp(product_id, read_database):
                        "idempotency_key": "staging-update-" + uuid,
                        "args": {"id": product_id, "changes": {"name": UPDATED_TITLE}}}
             require(read_database(product_id)["title"] == TITLE, "The starting title already differs")
-            original = call("prstudio_command", command)
-            job_id = original.get("job_id")
-            require(isinstance(job_id, str) and bool(job_id), "MCP update did not expose a job identity")
-            result = original
-            deadline = time.monotonic() + 55
-            while result.get("terminal") is not True:
-                require(time.monotonic() < deadline, "MCP job did not reach a terminal state")
-                delay = result.get("poll_after_ms", 1000)
-                require(isinstance(delay, (int, float)) and 0 <= delay <= 60_000, "Invalid MCP job polling interval")
-                time.sleep(max(.2, delay / 1000))
-                try:
-                    result = call("prstudio_job", {"job_id": job_id})
-                except ValueError as exc:
-                    observed = read_database(product_id)
-                    raise ValueError(f"{exc}; title_saved={observed['title'] == UPDATED_TITLE}; "
-                                     f"title_changes={observed['title_changes']}") from exc
-                require(result.get("job_id") == job_id, "MCP job changed during polling")
+            def wait_for_job(original, expected_title):
+                job_id = original.get("job_id")
+                require(isinstance(job_id, str) and bool(job_id), "MCP update did not expose a job identity")
+                result = original
+                deadline = time.monotonic() + 55
+                while result.get("terminal") is not True:
+                    require(time.monotonic() < deadline, "MCP job did not reach a terminal state")
+                    delay = result.get("poll_after_ms", 1000)
+                    require(isinstance(delay, (int, float)) and 0 <= delay <= 60_000, "Invalid MCP job polling interval")
+                    time.sleep(max(.2, delay / 1000))
+                    try:
+                        result = call("prstudio_job", {"job_id": job_id})
+                    except ValueError as exc:
+                        observed = read_database(product_id)
+                        raise ValueError(f"{exc}; title_saved={observed['title'] == expected_title}; "
+                                         f"title_changes={observed['title_changes']}") from exc
+                    require(result.get("job_id") == job_id, "MCP job changed during polling")
+                return result
+
+            result = wait_for_job(call("prstudio_command", command), UPDATED_TITLE)
+            job_id = result["job_id"]
             committed = read_database(product_id)
             failure = result.get("error")
             failure_code = failure.get("code") if isinstance(failure, dict) else failure
@@ -298,7 +310,21 @@ def test_wordpress_mcp(product_id, read_database):
             require(replay.get("job_id") == job_id and replay.get("terminal") is True,
                     "Idempotent replay did not preserve the original terminal job")
             require(read_database(product_id) == committed, "Replay changed the persisted fixture")
+
+            slow_command = {**command, "idempotency_key": "staging-slow-" + uuid,
+                            "args": {"id": product_id, "changes": {"name": SLOW_RESPONSE_TITLE}}}
+            lost = wait_for_job(call("prstudio_command", slow_command), SLOW_RESPONSE_TITLE)
+            observed = read_database(product_id)
+            require(lost.get("status") == "execution_result_unverified" and lost.get("do_not_repeat_mutation") is True
+                    and lost.get("site_calls") == 1, "A lost response must keep the original job uncertain after one dispatch")
+            require(observed["title"] == SLOW_RESPONSE_TITLE and observed["title_changes"] == 2,
+                    "The timed-out response must leave exactly one additional title change")
+            same = call("prstudio_command", slow_command)
+            require(same.get("job_id") == lost["job_id"] and same.get("status") == "execution_result_unverified"
+                    and same.get("site_calls") == 1 and read_database(product_id) == observed,
+                    "Idempotent recovery must preserve the timed-out job and its single effect")
             return {"oauth": "real-wordpress-pkce", "unauthenticated_status": 401, "mutation": "database-read-back", "lookup": "exact-mcp-title-match",
+                    "lost_response_job": lost["job_id"], "lost_response_status": lost["status"],
                     "job_id": job_id, "idempotency_key": command["idempotency_key"], "original_status": result.get("status"),
                     "replay_status": replay.get("status")}
         finally:

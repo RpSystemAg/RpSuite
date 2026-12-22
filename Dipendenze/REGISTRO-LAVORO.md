@@ -699,3 +699,5 @@
 - 22 dicembre 2026. Staging reale locale WordPress/WooCommerce PASS sullo ZIP 59f5313e. Callback firmato HTTP 200 in 15,31 s, job completato, MariaDB conferma una sola modifica, replay idempotente stesso job. Inventario Windows aggiornato: 25.829 voci, di cui 10.020 workflow e 256 skill; 21 test verificatore superati. Recupero di una risposta vuota dopo una lettura già ricevuta, validato in 86 test di contratto.
 
 - 22 dicembre 2026. Generazione canonica dall’origine fc04de0, ZIP Chrome SHA-256 4150ad89ea19603e0fdb97ff301b4859f62b7f486b74ec81fc956c8cb7197cb0. Suite Node 320/320. Staging GitHub 51110383166: fase WordPress/WooCommerce passata, fase browser in esecuzione all’ultimo controllo. Riprova reale del modello Low sulla nuova build.
+
+- 22 dicembre 2026. ZIP 4150ad89: Inkling reale Low JSON ha completato discovery; la proposta successiva è rimasta invalida dopo il tentativo di correzione. Layout locale conforme. Aggiunta regressione staging con salvataggio WordPress reale e risposta consapevolmente ritardata oltre il limite del worker, per verificare singolo dispatch e idempotenza del job incerto.
