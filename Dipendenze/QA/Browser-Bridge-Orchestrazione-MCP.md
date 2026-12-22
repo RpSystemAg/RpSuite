@@ -30,3 +30,5 @@ Il 22 dicembre 2026 lo ZIP con SHA-256 `b61262f4c556d020cecc4b9baccb22f90572c933
 - Esito limitato al modello e al provider effettivamente provati. Il test non usa OpenRouter né il sito WordPress operativo.
 
 Il [run WordPress 51012440071](https://github.com/RpSystemAg/RpSuite/actions/runs/51012440071) ha portato il flusso al login ma il recupero del consenso ha restituito HTTP 302. La [suite del pacchetto](https://github.com/RpSystemAg/RpSuite/actions/runs/51011379267) ha superato i controlli.
+
+Prova Low sullo stesso ZIP: Nemotron con «Leggero · parametro API» restituito dal pannello, una sola apertura e scheda osservata indipendentemente. Job `browser_643305b3-95fd-4278-baa2-74dc23f68932`. Primo tentativo Qwen4 tramite NVIDIA NIM: nessun comando approvabile, quindi esito operativo non dimostrato. Avviato il confronto dei formati e uno scenario browser con più operazioni.

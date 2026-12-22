@@ -635,3 +635,5 @@
 - 22 dicembre 2026. Generata la distribuzione canonica del plugin con readback, sorgente 9a23969. Layout esatto verificato; Chrome conserva SHA-256 b61262f4, già provato con NVIDIA NIM. Collaudo locale sul pacchetto aggiornato in corso.
 
 - 22 dicembre 2026. Sul nuovo ZIP WordPress, test reali WooCommerce: readback esatto dei campi PASS e titolo alterato da filtro correttamente non verificato. Il percorso esteso si ferma ancora alla lettura del job con wordpress_application_error. Avviato il test Low con NVIDIA Nemotron e Qwen4 sul pacchetto Browser Bridge già verificato.
+
+- 22 dicembre 2026. Nemotron reale in Low, parametro API usato: apertura eseguita con un solo job e verificata in Chromium. Qwen4 al primo tentativo non ha proposto un comando; confronto del formato e scenario multi-operazione avviati.
