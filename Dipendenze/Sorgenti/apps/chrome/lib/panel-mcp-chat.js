@@ -122,7 +122,7 @@ function browserModeGuidance(mode) {
   return common + "Usa il contratto del gateway per scegliere tra il percorso WordPress e quello residente.";
 }
 
-export function buildMcpRequest(config, mcp, history, textTools = false) {
+export function buildMcpRequest(config, mcp, history, textTools = false, repairFormat = false) {
   const gatewayTools = mcp.tools();
   const catalog = [...gatewayTools,skillTool];
   const tools = textTools ? catalog : panelMcpTools(catalog,config);
@@ -144,6 +144,7 @@ export function buildMcpRequest(config, mcp, history, textTools = false) {
     safeText(mcp.instructions,config.key),
     ...OPERATIONAL_SKILLS.map(name=>SKILLS[name]),
     textProtocol,
+    repairFormat ? "La proposta precedente conteneva testo insieme al JSON. Ripeti solo il singolo oggetto JSON completo, senza introduzione, spiegazione o blocco di codice." : "",
     browserModeGuidance(mcp.browserMode),
     "Per i workflow usa prstudio_workflow con action=search o describe per ottenere l'ID e le fasi. Se serve, usa action=validate per verificare gli input. Per avviare il workflow usa prstudio_command con operation_kind=workflow e operation uguale all'ID verificato. L'ispezione del contratto non avvia il lavoro.",
     "Per trovare un prodotto WooCommerce di cui conosci il titolo o lo SKU, descrivi legacy.catalog-commerce.products-manage.list. Se esposto dal gateway, invoca prstudio_command con domain=catalog_commerce, entity=product, operation_kind=capability, operation=legacy.catalog-commerce.products-manage.list, read_only=true e args={search:titolo esistente,per_page:20} oppure args={sku:SKU,per_page:20}. Seleziona un ID dal risultato solo quando il prodotto è univoco. Se la ricerca esatta è vuota, prova una volta il nome distintivo. Chiedi un dato ulteriore quando restano più candidati o nessuna corrispondenza. Non chiedere subito l'ID quando puoi cercare. Per cambiare il titolo descrivi commerce.product.update e usa args.changes.name. Leggi nuovamente commerce.product.read per verificare il nome salvato.",
@@ -158,6 +159,8 @@ export function buildMcpRequest(config, mcp, history, textTools = false) {
     tools:tools.map(t=>({type:"function",function:{name:t.name,description:t.description,parameters:t.parameters}}))};
 }
 
+class PanelToolFormatError extends Error {}
+
 function parseTextToolReply(config, data, tools) {
   const reply=parseMcpModelReply(config,data,[]);
   if (reply.calls.length) throw new Error("Il provider ha restituito chiamate native in modalità JSON.");
@@ -165,7 +168,14 @@ function parseTextToolReply(config, data, tools) {
     : data.choices?.[0]?.message?.content;
   const text=(raw ?? "").replace(/<(?:think|thinking)\b[^>]*>[\s\S]*?(?:<\/(?:think|thinking)>|$)/gi,"").trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i,"$1");
   let envelope;
-  try { envelope=JSON.parse(text); } catch { return reply; }
+  try { envelope=JSON.parse(text); } catch {
+    // Treat mixed prose and a candidate call as a format error. Never execute
+    // JSON embedded in an explanation, quoted example, or untrusted text.
+    if (/"rpconnector"\s*:\s*"call"/.test(text)) {
+      throw new PanelToolFormatError("Il modello deve restituire la proposta MCP come oggetto JSON a sé stante.");
+    }
+    return reply;
+  }
   if (envelope?.rpconnector!=="call") return reply;
   const {name,arguments:args}=envelope;
   const validName=typeof name==="string" && tools.some(tool=>tool.name===name);
@@ -200,7 +210,7 @@ export function parseMcpModelReply(config, data, tools) {
     return {id,name,args:error ? {} : args,error};
   });
   const reasoningDetails=config.provider==="openrouter" ? message?.reasoning_details : undefined;
-  const reasoningContent=["deepseek","kimi","zai"].includes(config.provider) && typeof message?.reasoning_content==="string"
+  const reasoningContent=["deepseek","kimi","zai","nvidia"].includes(config.provider) && typeof message?.reasoning_content==="string"
     ? message.reasoning_content : undefined;
   const clean = safeText(content,config.key).replace(/<(?:think|thinking)\b[^>]*>[\s\S]*?(?:<\/(?:think|thinking)>|$)/gi,"").trim();
   if (!calls.length && typeof content!=="string") throw new Error("Risposta modello non valida.");
@@ -356,6 +366,8 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
   const reject=(call,code,message)=>toolResult(call.id,{isError:true,error:{code,message}});
   let unresolved="";
   let needsActionRecovery=false;
+  let repairFormat=false;
+  let repairedFormat=false;
   let submittedWrite=false;
   const discoveryResults=new Map();
   if (session.pending) {
@@ -403,7 +415,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
     signal?.throwIfAborted();
     let data;
     try {
-      data=await requestModel(buildMcpRequest(config,mcp,history,textTools),signal);
+      data=await requestModel(buildMcpRequest(config,mcp,history,textTools,repairFormat),signal);
     } catch (error) {
       if (textTools || config.toolMode==="native" || round!==0 ||
           !(error instanceof ProviderToolLimitError ||
@@ -414,7 +426,16 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
       session.textTools=true;
     }
     signal?.throwIfAborted();
-    const response=textTools ? parseTextToolReply(config,data,tools) : parseMcpModelReply(config,data,tools);
+    let response;
+    try {
+      response=textTools ? parseTextToolReply(config,data,tools) : parseMcpModelReply(config,data,tools);
+      repairFormat=false;
+    } catch (error) {
+      if (!(error instanceof PanelToolFormatError) || repairedFormat) throw error;
+      repairFormat=true;
+      repairedFormat=true;
+      continue;
+    }
     if (!response.calls.length && needsActionRecovery && !submittedWrite && !session.blocked &&
         !textTools && config.toolMode!=="native") {
       textTools=true;
