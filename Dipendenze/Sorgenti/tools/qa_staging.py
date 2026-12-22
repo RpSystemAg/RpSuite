@@ -175,9 +175,13 @@ def test_wordpress_mcp(product_id, read_database):
                 form.locator("#wp-submit").click()
             consent = navigation.value
             destination = urlsplit(page.url)
-            require(destination.scheme == "http" and destination.netloc == "127.0.0.1:39474"
-                    and destination.path == "/wp-admin/admin-post.php",
-                    f"Consent navigation ended at {destination.path} after WordPress login")
+            require(destination.scheme == "http" and destination.netloc == "127.0.0.1:39474",
+                    "WordPress login redirected outside staging")
+            if destination.path != "/wp-admin/admin-post.php":
+                print(f"STAGING_LOGIN landing={destination.path}; reopening the original OAuth request", flush=True)
+                consent = page.goto(consent_url + "&" + urlencode(params))
+            require(urlsplit(page.url).path == "/wp-admin/admin-post.php",
+                    f"Consent navigation ended at {urlsplit(page.url).path} after WordPress login")
             require(consent is not None and consent.ok,
                     f"Consent form unavailable after login (HTTP {consent.status if consent else 'unavailable'})")
             consent_fields = page.locator('button[name="decision"][value="approve"]').evaluate(

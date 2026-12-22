@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 const RPSG_VERSION = '2.0.0';
 const RPSG_MAX_BODY = 1048576;
+const RPSG_WORKER_HTTP_TIMEOUT = 30;
 const RPSG_ACCESS_TTL = 14400;
 const RPSG_REFRESH_TTL = 31536000;
 const RPSG_REFRESH_REUSE_GRACE = 45;
@@ -869,119 +870,67 @@ function rpsg_curl_http_post(string $url, string $body, array $headers, int $tim
         'body' => is_string($resp) ? $resp : '',
         'error' => $err,
         'curl_errno' => $errno,
+        'request_size' => curl_getinfo($ch, CURLINFO_REQUEST_SIZE),
         'primary_ip' => $primaryIp,
         'transport' => $resolveIp === null ? 'public' : 'loopback',
         'resolved_ip' => $resolveIp,
     ];
 }
 
-function rpsg_http_post(string $url, string $body, array $headers, int $timeout = 10): array {
-    if ($url === '') { return ['ok' => false, 'status' => 0, 'body' => '', 'error' => 'missing_url', 'transport' => 'none']; }
-    if (function_exists('curl_init')) {
-        $public = rpsg_curl_http_post($url, $body, $headers, $timeout, null);
-        // Never bypass an actual HTTP response. The fallback exists only for a
-        // transport-level failure (status 0) when the gateway is calling its own host.
-        if ((int)($public['status'] ?? 0) > 0 || !rpsg_http_target_is_current_host($url)) { return $public; }
-        $attempts = [$public];
-        foreach (rpsg_http_loopback_candidates() as $candidate) {
-            $local = rpsg_curl_http_post($url, $body, $headers, $timeout, $candidate);
-            $attempts[] = $local;
-            if ((int)($local['status'] ?? 0) > 0) {
-                $local['fallback_used'] = true;
-                $local['transport_attempts'] = array_map(static fn(array $a): array => [
-                    'transport'=>(string)($a['transport'] ?? ''),
-                    'status'=>(int)($a['status'] ?? 0),
-                    'curl_errno'=>(int)($a['curl_errno'] ?? 0),
-                    'error'=>(string)($a['error'] ?? ''),
-                    'primary_ip'=>(string)($a['primary_ip'] ?? ''),
-                    'resolved_ip'=>$a['resolved_ip'] ?? null,
-                ], $attempts);
-                return $local;
-            }
-        }
-        $public['fallback_used'] = true;
-        $public['transport_attempts'] = array_map(static fn(array $a): array => [
-            'transport'=>(string)($a['transport'] ?? ''),
-            'status'=>(int)($a['status'] ?? 0),
-            'curl_errno'=>(int)($a['curl_errno'] ?? 0),
-            'error'=>(string)($a['error'] ?? ''),
-            'primary_ip'=>(string)($a['primary_ip'] ?? ''),
-            'resolved_ip'=>$a['resolved_ip'] ?? null,
-        ], $attempts);
-        $last = end($attempts);
-        if (is_array($last) && trim((string)($last['error'] ?? '')) !== '') {
-            $public['error'] = 'public=' . (string)($public['error'] ?? '') . '; loopback=' . (string)$last['error'];
-        }
-        return $public;
-    }
-    $public = rpsg_stream_http_post($url, $body, $headers, $timeout, null);
-    if ((int)($public['status'] ?? 0) > 0 || !rpsg_http_target_is_current_host($url)) { return $public; }
-    $attempts = [$public];
-    foreach (rpsg_http_loopback_candidates() as $candidate) {
-        $local = rpsg_stream_http_post($url, $body, $headers, $timeout, $candidate);
-        $attempts[] = $local;
-        if ((int)($local['status'] ?? 0) > 0) {
-            $local['fallback_used'] = true;
-            $local['transport_attempts'] = $attempts;
-            return $local;
-        }
-    }
-    $public['fallback_used'] = true;
-    $public['transport_attempts'] = $attempts;
-    return $public;
+function rpsg_curl_can_try_loopback(array $attempt): bool {
+    // A response timeout can happen after WordPress has already committed.
+    // Retry transport only when cURL positively reports zero request bytes.
+    return ($attempt['status'] ?? null) === 0 && ($attempt['request_size'] ?? null) === 0
+        && in_array($attempt['curl_errno'] ?? null, [
+            CURLE_COULDNT_RESOLVE_HOST, CURLE_COULDNT_CONNECT, CURLE_OPERATION_TIMEDOUT,
+        ], true);
 }
 
-function rpsg_stream_http_post(string $url, string $body, array $headers, int $timeout, ?string $resolveIp = null): array {
+function rpsg_http_post(string $url, string $body, array $headers, int $timeout = 10): array {
+    if ($url === '') { return ['ok' => false, 'status' => 0, 'body' => '', 'error' => 'missing_url', 'transport' => 'none']; }
+    // The streams wrapper cannot distinguish a pre-connect failure from a
+    // lost response after delivery, so it gets one attempt.
+    if (!function_exists('curl_init')) return rpsg_stream_http_post($url, $body, $headers, $timeout);
+    $public = rpsg_curl_http_post($url, $body, $headers, $timeout);
+    if (!rpsg_curl_can_try_loopback($public) || !rpsg_http_target_is_current_host($url)) return $public;
+    $attempts = [$public];
+    $result = $public;
+    foreach (rpsg_http_loopback_candidates() as $candidate) {
+        $result = rpsg_curl_http_post($url, $body, $headers, $timeout, $candidate);
+        $attempts[] = $result;
+        if (!rpsg_curl_can_try_loopback($result)) break;
+    }
+    $result['fallback_used'] = true;
+    $result['transport_attempts'] = array_map(static fn(array $attempt): array => [
+        'transport'=>(string)($attempt['transport'] ?? ''),
+        'status'=>(int)($attempt['status'] ?? 0),
+        'curl_errno'=>(int)($attempt['curl_errno'] ?? 0),
+        'error'=>(string)($attempt['error'] ?? ''),
+        'primary_ip'=>(string)($attempt['primary_ip'] ?? ''),
+        'resolved_ip'=>$attempt['resolved_ip'] ?? null,
+    ], $attempts);
+    return $result;
+}
+
+function rpsg_stream_http_post(string $url, string $body, array $headers, int $timeout): array {
     $parts = parse_url($url);
     if (!is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
-        return ['ok'=>false,'status'=>0,'body'=>'','error'=>'invalid_url','transport'=>$resolveIp === null ? 'public_stream' : 'loopback_stream'];
+        return ['ok'=>false,'status'=>0,'body'=>'','error'=>'invalid_url','transport'=>'public_stream'];
     }
-    $scheme = strtolower((string)$parts['scheme']);
-    if (!in_array($scheme, ['http','https'], true)) {
-        return ['ok'=>false,'status'=>0,'body'=>'','error'=>'unsupported_scheme','transport'=>$resolveIp === null ? 'public_stream' : 'loopback_stream'];
+    if (!in_array(strtolower((string)$parts['scheme']), ['http','https'], true)) {
+        return ['ok'=>false,'status'=>0,'body'=>'','error'=>'unsupported_scheme','transport'=>'public_stream'];
     }
-    $host = (string)$parts['host'];
-    $port = isset($parts['port']) ? (int)$parts['port'] : ($scheme === 'http' ? 80 : 443);
-    $requestUrl = $url;
-    $requestHeaders = $headers;
-    if ($resolveIp !== null) {
-        if (!filter_var($resolveIp, FILTER_VALIDATE_IP)) {
-            return ['ok'=>false,'status'=>0,'body'=>'','error'=>'invalid_loopback_target','transport'=>'loopback_stream','resolved_ip'=>$resolveIp];
-        }
-        $connectHost = str_contains($resolveIp, ':') ? '[' . trim($resolveIp, '[]') . ']' : $resolveIp;
-        $authority = $connectHost . (($scheme === 'http' && $port !== 80) || ($scheme === 'https' && $port !== 443) ? ':' . $port : '');
-        $path = (string)($parts['path'] ?? '/'); if ($path === '') { $path = '/'; }
-        $query = isset($parts['query']) && (string)$parts['query'] !== '' ? '?' . (string)$parts['query'] : '';
-        $requestUrl = $scheme . '://' . $authority . $path . $query;
-        $hostHeader = $host . (($scheme === 'http' && $port !== 80) || ($scheme === 'https' && $port !== 443) ? ':' . $port : '');
-        $requestHeaders = array_values(array_filter($requestHeaders, static fn($h) => stripos((string)$h, 'Host:') !== 0));
-        array_unshift($requestHeaders, 'Host: ' . $hostHeader);
-    }
-    $context = [
-        'http' => [
-            'method' => 'POST', 'header' => implode("\r\n", $requestHeaders), 'content' => $body,
-            'timeout' => $timeout, 'ignore_errors' => true, 'follow_location' => 0,
-        ],
-    ];
-    if ($scheme === 'https' && $resolveIp !== null) {
-        // Connect locally while validating the certificate and SNI against the
-        // canonical public host. TLS verification is never disabled.
-        $context['ssl'] = [
-            'peer_name' => $host,
-            'SNI_enabled' => true,
-            'verify_peer' => true,
-            'verify_peer_name' => true,
-            'allow_self_signed' => false,
-        ];
-    }
-    $ctx = stream_context_create($context);
+    $context = stream_context_create(['http' => [
+        'method' => 'POST', 'header' => implode("\r\n", $headers), 'content' => $body,
+        'timeout' => $timeout, 'ignore_errors' => true, 'follow_location' => 0,
+    ]]);
     error_clear_last();
-    $resp = @file_get_contents($requestUrl, false, $ctx);
+    $resp = @file_get_contents($url, false, $context);
     $warning = error_get_last();
     $status = 0;
     $retryAfter = '';
     foreach ((array)($http_response_header ?? []) as $line) {
-        if (preg_match('#^HTTP/\S+\s+(\d{3})#', (string)$line, $m)) { $status = (int)$m[1]; $retryAfter = ''; }
+        if (preg_match('#^HTTP/\S+\s+(\d{3})#', $line, $match)) { $status = (int)$match[1]; $retryAfter = ''; }
         elseif (stripos($line, 'Retry-After:') === 0) $retryAfter = trim(substr($line, 12, 128));
     }
     return [
@@ -989,9 +938,9 @@ function rpsg_stream_http_post(string $url, string $body, array $headers, int $t
         'status' => $status,
         'retry_after' => $retryAfter,
         'body' => is_string($resp) ? $resp : '',
-        'error' => is_string($resp) ? '' : (is_array($warning) ? (string)($warning['message'] ?? 'stream_request_failed') : 'stream_request_failed'),
-        'transport' => $resolveIp === null ? 'public_stream' : 'loopback_stream',
-        'resolved_ip' => $resolveIp,
+        'error' => is_string($resp) ? '' : (string)($warning['message'] ?? 'stream_request_failed'),
+        'transport' => 'public_stream',
+        'resolved_ip' => null,
     ];
 }
 
@@ -1036,7 +985,7 @@ function rpsg_internal_headers(array $state, string $body, string $protocol, str
     return array_merge($headers, rpsg_routing_headers($body, $protocol));
 }
 
-function rpsg_proxy(array $state, string $body, string $protocol, ?string $bearer = null, string $ownerBinding = ''): array {
+function rpsg_proxy(array $state, string $body, string $protocol, ?string $bearer = null, string $ownerBinding = '', int $timeout = 12): array {
     if (rpsg_resident_mode()) {
         $provider=rpsg_resident_wordpress_provider();
         if ($provider===null) {
@@ -1047,7 +996,7 @@ function rpsg_proxy(array $state, string $body, string $protocol, ?string $beare
     $headers = $bearer !== null
         ? array_merge(['Content-Type: application/json', 'Accept: application/json, text/event-stream', 'MCP-Protocol-Version: ' . $protocol, 'Authorization: Bearer ' . $bearer], rpsg_routing_headers($body, $protocol))
         : rpsg_internal_headers($state, $body, $protocol, $ownerBinding);
-    return rpsg_http_post((string)($state['legacy_mcp_url'] ?? ''), $body, $headers, 12);
+    return rpsg_http_post((string)($state['legacy_mcp_url'] ?? ''), $body, $headers, $timeout);
 }
 
 // The upstream authenticate/initialize response is the authority for a
@@ -2063,7 +2012,7 @@ function rpsg_run_worker(array $state,string $jobId): array {
         if ($effectId !== '') $mark('SENT');
         $assertLease();
         $ownerBinding=trim((string)($job['owner_binding']??''));
-        $started=microtime(true);$resp=rpsg_proxy($state,is_string($body)?$body:'{}','2025-11-25',null,$ownerBinding);$duration=(int)round((microtime(true)-$started)*1000);$decoded=json_decode((string)($resp['body']??''),true);
+        $started=microtime(true);$resp=rpsg_proxy($state,is_string($body)?$body:'{}','2025-11-25',null,$ownerBinding,RPSG_WORKER_HTTP_TIMEOUT);$duration=(int)round((microtime(true)-$started)*1000);$decoded=json_decode((string)($resp['body']??''),true);
         $assertLease();
         $success=$resp['ok']&&(int)$resp['status']>=200&&(int)$resp['status']<300&&is_array($decoded)&&!isset($decoded['error']);rpsg_circuit_record($success||((int)$resp['status']>=400&&(int)$resp['status']<500));
         rpsg_telemetry('wordpress.backend',['job_id'=>$jobId,'duration_ms'=>$duration,'status'=>(int)$resp['status'],'backend'=>'wordpress']);
