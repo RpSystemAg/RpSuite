@@ -683,3 +683,5 @@
 - 22 dicembre 2026. Test Chromium/PHP controllato dello ZIP 5c607552 superato: timer ridotto a 20 s e tre conferme mantenute per 25 s ciascuna; sei job terminali, effetto e PNG indipendenti, registrati in QA. Regressione template testuale passata 84/84, suite Node totale in corso.
 
 - 22 dicembre 2026. Suite Node completa 318/318. ZIP Chrome SHA-256 8580bfeebc8e3677d009bf2e74a02d684c27dbb7d6538b21e2059d119ea753aa, sorgente 853a074, audit zero blocchi. Staging WordPress diagnostico: titolo salvato esattamente una volta nel DB, upstream HTTP 401 invalid_token durante polling. Gateway/WordPress/ChatGPT invariati; prossimo test: traccia callback e nuova inferenza reale JSON.
+
+- 22 dicembre 2026. Aggiunta traccia QA dei callback WordPress (strumento, HTTP, latenza e impronta irreversibile del nonce, senza header di autenticazione) per distinguere timeout/replay da una firma non valida. Esito da verificare.

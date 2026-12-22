@@ -77,10 +77,29 @@ require __DIR__.'/wordpress/index.php';
                 self.send_error(413)
                 return
             connection = HTTPConnection("127.0.0.1", port, timeout=40)
+            request_body = self.rfile.read(length) if length else b""
+            callback = port == callback_port
+            started = time.monotonic()
+            trace = {}
+            if callback:
+                nonce = self.headers.get("X-RpSuite-Gateway-Nonce", "")
+                try:
+                    rpc = json.loads(request_body)
+                    name = rpc.get("params", {}).get("name") or rpc.get("method")
+                except (ValueError, AttributeError):
+                    name = "unknown"
+                trace = {
+                    "tool": name if isinstance(name, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,120}", name) else "unknown",
+                    "signed": bool(self.headers.get("X-RpSuite-Gateway-Signature")),
+                    "nonce_fingerprint": hashlib.sha256(nonce.encode()).hexdigest()[:12] if nonce else None,
+                }
             try:
-                connection.request(self.command, self.path, self.rfile.read(length) if length else None, headers)
+                connection.request(self.command, self.path, request_body if length else None, headers)
                 upstream = connection.getresponse()
                 body = upstream.read()
+                if callback:
+                    print("STAGING_CALLBACK " + json.dumps({**trace, "http": upstream.status,
+                          "elapsed_s": round(time.monotonic() - started, 2)}), flush=True)
                 self.send_response(upstream.status)
                 for key, value in upstream.getheaders():
                     if key.lower() not in hop_headers | {"content-length", "server", "date"}:
