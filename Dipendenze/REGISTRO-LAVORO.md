@@ -667,3 +667,5 @@
 - 22 dicembre 2026. Regressione route mancante passata con quattro trasporti simulati (NVIDIA, Anthropic, OpenRouter, compatibile), inclusa la correzione prima dell’approvazione; suite Node completa 317/317. Generazione canonica successiva e riprova del modello reale.
 
 - 22 dicembre 2026. ZIP Chrome canonico SHA-256 97e1b9675bd2bb30363069dd6559f1e8ac4961be64db77e5130a5a785420192c ricostruito dal sorgente 1ef3ff2, pacchetti WordPress/gateway/ChatGPT identici ai precedenti. Audit di generazione: zero blocchi.
+
+- 22 dicembre 2026. Staging WordPress: il login di collaudo passa ora dal form reale di Chromium anziché dal POST API separato, preservando la sessione e verificando destinazione e form di consenso. Il run Linux precedente si era fermato con HTTP 302; il nuovo esito è da verificare.

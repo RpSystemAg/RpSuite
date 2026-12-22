@@ -147,22 +147,22 @@ def test_wordpress_mcp(product_id, read_database):
             login = page.goto(consent_url + "&" + urlencode(params))
             require(login is not None and login.ok and urlsplit(page.url).path == "/wp-login.php",
                     f"Consent did not reach WordPress login (HTTP {login.status if login else 'unavailable'})")
-            login_fields = page.locator("#loginform").evaluate("form => Object.fromEntries(new FormData(form))")
-            signed_in = http.post(BASE + "/wp-login.php", form={
-                **login_fields, "log": "qaadmin", "pwd": "qa-fixture-only-password",
-                "wp-submit": "Log In",
-            }, max_redirects=0)
-            require(signed_in.status in (302, 303), f"WordPress staging login HTTP {signed_in.status}")
-            destination = urlsplit(signed_in.headers["location"])
+            # Submit the real login form in Chromium, preserving its session
+            # cookies and redirect semantics across the consent navigation.
+            form = page.locator("#loginform")
+            form.locator("#user_login").fill("qaadmin")
+            form.locator("#user_pass").fill("qa-fixture-only-password")
+            with page.expect_navigation(wait_until="domcontentloaded", timeout=30_000) as navigation:
+                form.locator("#wp-submit").click()
+            consent = navigation.value
+            destination = urlsplit(page.url)
             require(destination.scheme == "http" and destination.netloc == "127.0.0.1:39474"
-                    and destination.path == "/wp-admin/admin-post.php", "WordPress login redirected outside consent")
-            consent = http.get(destination.geturl(), max_redirects=0)
-            require(consent.ok, f"Consent form unavailable after login (HTTP {consent.status})")
-            consent_fields = page.evaluate("""html => {
-              const doc = new DOMParser().parseFromString(html, "text/html");
-              const form = doc.querySelector('button[name="decision"][value="approve"]')?.form;
-              return form ? Object.fromEntries(new FormData(form)) : null;
-            }""", consent.text())
+                    and destination.path == "/wp-admin/admin-post.php",
+                    f"Consent navigation ended at {destination.path} after WordPress login")
+            require(consent is not None and consent.ok,
+                    f"Consent form unavailable after login (HTTP {consent.status if consent else 'unavailable'})")
+            consent_fields = page.locator('button[name="decision"][value="approve"]').evaluate(
+                "button => Object.fromEntries(new FormData(button.form))")
             require(bool(consent_fields and consent_fields.get("_wpnonce")), "OAuth consent form or nonce absent")
             require(all(consent_fields.get(key) == value for key, value in params.items()),
                     "WordPress consent fields differ from the original client binding")
