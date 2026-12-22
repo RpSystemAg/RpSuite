@@ -200,6 +200,7 @@ async function authorizeClient(endpoint, oauth, identity, redirect, clientId, tr
 }
 
 const validName = /^[A-Za-z0-9_-]{1,64}$/;
+const panelToolNames = new Set(["rpconnector_skill","rpconnector_resources_list","rpconnector_resource_read"]);
 
 export class PanelMCP {
   #endpoint;
@@ -210,6 +211,7 @@ export class PanelMCP {
   #tools = new Map();
   instructions = "";
   browserMode = "unknown";
+  supportsResources = false;
 
   constructor(endpoint, token, transport = fetch) {
     this.#endpoint = gatewayEndpoint(endpoint);
@@ -267,6 +269,7 @@ export class PanelMCP {
     // Commit the instruction/catalog snapshot together only on successful discovery.
     this.#tools = next;
     this.instructions = instructions;
+    this.supportsResources = object(info.capabilities?.resources);
     this.browserMode = isWordPressMcp(new URL(this.#endpoint)) ? "wordpress" :
       instructions.includes("browser.devices") && instructions.includes("browser_tabs") ? "resident" : "unknown";
     return this.tools();
@@ -277,7 +280,7 @@ export class PanelMCP {
     // the provider's naming constraints is exposed through a reversible alias.
     const all = [...this.#tools.values()];
     return all.map((tool,index)=>({
-      name: validName.test(tool.name) && tool.name!=="rpconnector_skill" && !tool.name.startsWith("rpsuite_mcp_alias_")
+      name: validName.test(tool.name) && !panelToolNames.has(tool.name) && !tool.name.startsWith("rpsuite_mcp_alias_")
         ? tool.name : "rpsuite_mcp_alias_"+index,
       description: String(tool.description || tool.title || tool.name),
       parameters: tool.inputSchema,
@@ -290,6 +293,14 @@ export class PanelMCP {
     const tool = this.tools().find(row=>row.name === alias);
     if (!tool || !object(args)) throw new Error("Comando fuori dal catalogo MCP.");
     const wire = await this.rpc("tools/call", {name:tool.originalName,arguments:args}, signal);
+    return this.sanitize(wire.result ?? {isError:true,error:wire.error});
+  }
+
+  async resource(method, args, signal) {
+    if (!this.supportsResources || !["resources/list","resources/read"].includes(method)) {
+      throw new PanelGatewayError("Metodo risorse MCP non disponibile.");
+    }
+    const wire = await this.rpc(method,args,signal);
     return this.sanitize(wire.result ?? {isError:true,error:wire.error});
   }
 

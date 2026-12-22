@@ -12,7 +12,7 @@
     },
     "COMPONENT-MANIFEST.json": {
       "size": 74977,
-      "sha256": "76ea91e69b78e1a512389c968cdb98687527b033dcdb070c4245157f9bdf2fad"
+      "sha256": "64160d378e25c3ae1bd4add22949d2edfd4aa141c2fceb7defe44cc0b8796b34"
     },
     "LICENSE": {
       "size": 1077,
@@ -1451,16 +1451,16 @@
       "sha256": "a79fd2c3401751c59b732c8f95c3e7374a78e8a11ffb0f38bc9e28d9f2b9c31a"
     },
     "lib/panel-mcp-chat.js": {
-      "size": 38371,
-      "sha256": "77371310d6a8e22f9b96a759c23c286789e3d9ca6be5a52a45498069e58f0347"
+      "size": 40262,
+      "sha256": "21319a7972c4c130b150480546e160d1da8607b6ecee33f9e8bde9bb6e243663"
     },
     "lib/panel-mcp-policy.js": {
       "size": 2779,
       "sha256": "1abe889dad702a9e64f352cf741f172ed1f3e520556295e77c17b8ecb6181d49"
     },
     "lib/panel-mcp.js": {
-      "size": 15168,
-      "sha256": "9f2e97ab76c3f9bc5082d0c8e06a4b3150174ba01418b8c72bf51f0422ecca4f"
+      "size": 15720,
+      "sha256": "a5a896e4c338664f60bbd3bc3855bc47ba405946e94bc81846e90de927c79b31"
     },
     "lib/panel-refresh.js": {
       "size": 2073,

@@ -691,3 +691,5 @@
 - 22 dicembre 2026. Staging locale riprodotto: callback autorizzato prstudio_command HTTP 200 dopo 15,3 s; seconda chiamata firmata con la stessa impronta del nonce, HTTP 401. Il limite HTTP del gateway era 12 s; il DB mostra una sola modifica. Risorse MCP aggiunte al pannello se annunciate dal gateway e riparazione una volta di proposta JSON invalida; suite di contratto 85/85 passata.
 
 - 22 dicembre 2026. Corretto il retry HTTP del gateway: fallback cURL solo con zero byte inviati e fallimento prima della trasmissione; un tentativo con stream PHP. Budget worker 30 s, invece di 12 s. Il consenso Linux viene verificato sulla richiesta OAuth originale anche se WordPress apre prima la propria area admin. Suite Chrome 319/319. Prove staging e build canonica da verificare.
+
+- 22 dicembre 2026. Generazione canonica dal sorgente d7d976b completata. SHA-256 Chrome 52df41ecef77464ef23f8c488c109ace7fe988eef1e7003a77e47d524f654cb4; WordPress 59f5313e0b1afd9d6fbf6e11513c46f939cd50653649ad83bf23afaf234608f0; gateway 7d2cf5a4cc1c3389773d94b5445ad5ae9b58ec176026666fff10d8419697ffe1. Audit zero blocchi. In partenza collaudo dei pacchetti esatti.
