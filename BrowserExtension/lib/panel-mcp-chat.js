@@ -156,7 +156,7 @@ export function buildMcpRequest(config, mcp, history, textTools = false, repairF
     safeText(mcp.instructions,config.key),
     ...OPERATIONAL_SKILLS.map(name=>SKILLS[name]),
     textProtocol,
-    repairFormat ? "La risposta precedente non era una proposta valida. Usa il nome esatto dello strumento dichiarato; per un’operazione del router il nome è prstudio_command e l’ID va in arguments.operation. Ripeti solo il singolo oggetto JSON completo se intendevi richiedere proprio quell’operazione autorizzata. Se era un esempio o una citazione, rispondi normalmente senza proporre una chiamata." : "",
+    repairFormat ? "La risposta precedente era vuota o non conteneva una proposta valida. Continua dai risultati già ricevuti. Usa il nome esatto dello strumento dichiarato; per un’operazione del router il nome è prstudio_command e l’ID va in arguments.operation. Ripeti solo il singolo oggetto JSON completo se intendevi richiedere proprio quell’operazione autorizzata. Se era un esempio o una citazione, rispondi normalmente senza proporre una chiamata." : "",
     browserModeGuidance(mcp.browserMode),
     "Per i workflow usa prstudio_workflow con action=search o describe per ottenere l'ID e le fasi. Se serve, usa action=validate per verificare gli input. Per avviare il workflow usa prstudio_command con operation_kind=workflow e operation uguale all'ID verificato. L'ispezione del contratto non avvia il lavoro.",
     "Per trovare un prodotto WooCommerce di cui conosci il titolo o lo SKU, descrivi legacy.catalog-commerce.products-manage.list. Se esposto dal gateway, invoca prstudio_command con domain=catalog_commerce, entity=product, operation_kind=capability, operation=legacy.catalog-commerce.products-manage.list, read_only=true e args={search:titolo esistente,per_page:20} oppure args={sku:SKU,per_page:20}. Seleziona un ID dal risultato solo quando il prodotto è univoco. Se la ricerca esatta è vuota, prova una volta il nome distintivo. Chiedi un dato ulteriore quando restano più candidati o nessuna corrispondenza. Non chiedere subito l'ID quando puoi cercare. Per cambiare il titolo descrivi commerce.product.update e usa args.changes.name. Leggi nuovamente commerce.product.read per verificare il nome salvato.",
@@ -173,6 +173,7 @@ export function buildMcpRequest(config, mcp, history, textTools = false, repairF
 
 export class PanelModelProtocolError extends Error {}
 class PanelToolFormatError extends PanelModelProtocolError {}
+class PanelEmptyReplyError extends PanelModelProtocolError {}
 
 function parseTextToolReply(config, data, tools) {
   const reply=parseMcpModelReply(config,data,[]);
@@ -239,10 +240,11 @@ export function parseMcpModelReply(config, data, tools) {
   const reasoningContent=["deepseek","kimi","zai","nvidia"].includes(config.provider) && typeof message?.reasoning_content==="string"
     ? message.reasoning_content : undefined;
   const clean = safeText(content,config.key).replace(/<(?:think|thinking)\b[^>]*>[\s\S]*?(?:<\/(?:think|thinking)>|$)/gi,"").trim();
-  if (!calls.length && typeof content!=="string") {
+  if (!calls.length && !clean) {
     const reason=message?.finishReason ?? data?.choices?.[0]?.finish_reason ?? data?.stop_reason;
     const known=["length","max_tokens","content_filter","refusal","stop","tool_calls"].includes(reason);
-    throw new PanelModelProtocolError("Il modello non ha restituito testo o chiamate MCP utilizzabili" +
+    const ReplyError = reason==="stop" ? PanelEmptyReplyError : PanelModelProtocolError;
+    throw new ReplyError("Il modello non ha restituito testo o chiamate MCP utilizzabili" +
       (known ? " ("+reason+")" : "") + ".");
   }
   const nativeBlocks = config.native && calls.length ? blocks.map((block,index) => {
@@ -469,7 +471,13 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
       response=textTools ? parseTextToolReply(config,data,tools) : parseMcpModelReply(config,data,tools);
       repairFormat=false;
     } catch (error) {
-      if (!(error instanceof PanelToolFormatError) || repairedFormat) throw error;
+      const emptyAfterTool = error instanceof PanelEmptyReplyError && history.at(-1)?.role==="tool" &&
+        !submittedWrite && !session.blocked;
+      if (!(error instanceof PanelToolFormatError || emptyAfterTool) || repairedFormat) throw error;
+      if (emptyAfterTool && !textTools && config.toolMode!=="native") {
+        textTools=true;
+        onEvent({kind:"tool_mode",mode:"text"});
+      }
       repairFormat=true;
       repairedFormat=true;
       continue;
