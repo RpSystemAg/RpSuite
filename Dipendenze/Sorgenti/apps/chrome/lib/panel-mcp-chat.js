@@ -169,11 +169,24 @@ function parseTextToolReply(config, data, tools) {
   const raw = config.native ? (data.content ?? []).filter(row=>row?.type==="text").map(row=>row.text).join("\n")
     : data.choices?.[0]?.message?.content;
   const text=(raw ?? "").replace(/<(?:think|thinking)\b[^>]*>[\s\S]*?(?:<\/(?:think|thinking)>|$)/gi,"").trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i,"$1");
+  // Some compatible endpoints expose a serialized tool template as text.
+  // Accept only a complete standalone envelope whose two tool names agree.
+  const tagged=text.match(/^<\|message_model\|>([A-Za-z0-9_-]{1,64})<\|content_invoke_tool_json\|>([\s\S]+)<\|end_message\|>$/);
   let envelope;
-  try { envelope=JSON.parse(text); } catch {
+  try {
+    if (tagged) {
+      const proposed=JSON.parse(tagged[2]);
+      if (proposed?.name!==tagged[1] || !Object.hasOwn(proposed,"args") || Object.keys(proposed).length!==2) {
+        throw new PanelToolFormatError("Formato della proposta MCP testuale incoerente.");
+      }
+      envelope={rpconnector:"call",name:proposed.name,arguments:proposed.args};
+    } else envelope=JSON.parse(text);
+  } catch (error) {
+    if (error instanceof PanelToolFormatError) throw error;
     // Treat mixed prose and a candidate call as a format error. Never execute
     // JSON embedded in an explanation, quoted example, or untrusted text.
-    if (/```(?:json)?\s*\{[^]*?"rpconnector"\s*:\s*"call"[^]*?```/i.test(text)) {
+    if (/<\|content_invoke_tool_json\|>/.test(text) ||
+        /```(?:json)?\s*\{[^]*?"rpconnector"\s*:\s*"call"[^]*?```/i.test(text)) {
       throw new PanelToolFormatError("Il modello deve restituire la proposta MCP come oggetto JSON a sé stante.");
     }
     return reply;

@@ -677,3 +677,7 @@
 - 22 dicembre 2026. Generazione canonica dall’origine 444ae48 con audit zero blocchi, SHA-256 Chrome 5c6075525270188833494805367c3ff5cb5d902959cd42c18dcf93f1b1096bff. WordPress, gateway e ChatGPT preservati byte per byte; in corso verifica della finestra di conferma sul nuovo ZIP.
 
 - 22 dicembre 2026. Staging WordPress reale locale con login Chromium: consenso, token OAuth, ricerca prodotto e invio comando raggiunti; polling del job fallito (wordpress_application_error). Aggiunta diagnostica safe del codice HTTP/upstream e lettura indipendente DB al fallimento, senza retry della scrittura. Ricollaudo in corso.
+
+- 22 dicembre 2026. Inkling reale Low in modalità JSON sullo ZIP 5c607552 ha restituito una proposta browser.devices serializzata nel template testuale <|message_model|>…<|content_invoke_tool_json|>…<|end_message|>; nessuna esecuzione. Parser JSON esteso al formato osservato con vincolo di singolo envelope, coerenza del nome, schema e conferme invariati, regressione per proposta mista/incoerente in corso.
+
+- 22 dicembre 2026. Test Chromium/PHP controllato dello ZIP 5c607552 superato: timer ridotto a 20 s e tre conferme mantenute per 25 s ciascuna; sei job terminali, effetto e PNG indipendenti, registrati in QA. Regressione template testuale passata 84/84, suite Node totale in corso.

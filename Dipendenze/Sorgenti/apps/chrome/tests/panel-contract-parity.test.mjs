@@ -511,3 +511,34 @@ test("objective-only commands are corrected before approval or gateway execution
     assert.equal(calls[0].arguments.operation,"browser.devices");
   }
 });
+
+test("JSON compatibility handles a complete serialized tool template and rejects mixed or inconsistent proposals",async()=>{
+  const cfg={model:"fixture",toolMode:"text"};
+  const tag=(name,args,declared=name)=>
+    "<|message_model|>"+name+"<|content_invoke_tool_json|>"+JSON.stringify({name:declared,args})+"<|end_message|>";
+  for(const first of [
+    tag("prstudio_command",{operation:"browser.devices",read_only:true}),
+    "Esempio: "+tag("prstudio_command",{operation:"browser.devices",read_only:true}),
+    tag("prstudio_health",{},"prstudio_command"),
+  ]) {
+    const {mcp,calls}=fixtureGateway({initialInstructions:"Use browser.devices and browser_tabs."});
+    await mcp.discover();
+    let rounds=0,approvals=0;
+    await runMcpTurn({config:cfg,mcp,history:[{role:"user",content:"Elenca i dispositivi"}],
+      approve:async()=>{approvals++;return true;},requestModel:async body=>{
+        if(rounds++===0) return textResponse(cfg,first);
+        if(calls.length===0) {
+          assert.match(systemFrom(cfg,body),/Ripeti solo il singolo oggetto JSON completo/);
+          return textResponse(cfg,JSON.stringify({rpconnector:"call",name:"prstudio_command",
+            arguments:{operation:"browser.devices",read_only:true}}));
+        }
+        return textResponse(cfg,"Dispositivi verificati.");
+      }
+    });
+    assert.equal(calls.length,1);
+    assert.equal(calls[0].name,"prstudio_command");
+    assert.equal(calls[0].arguments.operation,"browser.devices");
+    assert.equal(approvals,0);
+    assert.equal(rounds,first.startsWith("<|message_model|>prstudio_command") ? 2 : 3);
+  }
+});
