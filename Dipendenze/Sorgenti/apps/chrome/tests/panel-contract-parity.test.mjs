@@ -475,3 +475,12 @@ test("JSON compatibility repairs mixed text without executing its quoted proposa
   assert.equal(round,3);
   assert.deepEqual(calls,[{name:"prstudio_health",arguments:{}}]);
 });
+
+test("an empty model reply reports the known stop reason without sending another tool",async()=>{
+  const {mcp,calls}=fixtureGateway();
+  await mcp.discover();
+  await assert.rejects(runMcpTurn({config:{model:"fixture"},mcp,history:[{role:"user",content:"fixture"}],
+    requestModel:async()=>({choices:[{finish_reason:"length",message:{content:null}}]})}),
+    /Il modello non ha restituito testo o chiamate MCP utilizzabili \(length\)/);
+  assert.deepEqual(calls,[]);
+});

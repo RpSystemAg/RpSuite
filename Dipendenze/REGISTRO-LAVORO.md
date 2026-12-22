@@ -653,3 +653,5 @@
 - 22 dicembre 2026. Nuovo ZIP verificato col modello Nemotron Low: browser_open terminale e browser_tabs terminale con URL verificato. Il collaudo esteso rifiuta una proposta browser_fill fuori dal perimetro esatto e un nuovo tentativo si ferma prima della chiamata. MiniMax ancora in prova. CI Suite/layout avviate sul commit 32881b4.
 
 - 22 dicembre 2026. Suite 51021388267 riuscita. MiniMax/StepFun Low scaduti prima di una proposta. Il test di controllo individua conflitto debugger dovuto all’osservatore; dopo disconnessione Playwright il ledger registra completamenti browser_open, browser_tabs, browser_fill, browser_click e browser_dom. In corso il controllo PNG e degli effetti.
+
+- 22 dicembre 2026. Scenario controllato completo PASS su ZIP reale: apertura, elenco schede, compilazione campo, clic una sola volta, DOM e PNG valido. Il nuovo tentativo con inferenza reale Nemotron Low si è interrotto prima della chiamata con diagnostica generica. Aggiunta esposizione degli errori di protocollo del modello con messaggi fissi e motivo di arresto consentito.

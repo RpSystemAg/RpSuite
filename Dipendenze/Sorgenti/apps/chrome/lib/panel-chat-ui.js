@@ -1,7 +1,7 @@
 import { CHAT_PROVIDERS, ProviderHttpError, listModels, providerConfig, requestProvider, sendChat } from "./panel-chat-api.js";
 import { authorizeGateway, PanelGatewayError, PanelMCP } from "./panel-mcp.js";
 import { panelMcpTools } from "./panel-mcp-policy.js";
-import { runMcpTurn } from "./panel-mcp-chat.js";
+import { PanelModelProtocolError, runMcpTurn } from "./panel-mcp-chat.js";
 
 const get = id => document.getElementById(id);
 const provider = get("chatProvider");
@@ -422,7 +422,7 @@ async function ask(messages) {
   } catch (error) {
     if (active === turn) status.textContent = turn.signal.aborted ?
       "Richiesta interrotta o scaduta. Verifica gli identificativi dei job originali prima di ripetere." :
-      error instanceof ProviderHttpError ? error.message :
+      error instanceof ProviderHttpError || error instanceof PanelModelProtocolError || error instanceof PanelGatewayError ? error.message :
       (connected ? "Esecuzione interrotta. Verifica gli strumenti, le autorizzazioni e l’eventuale job originale." :
       (localModel ? "Risposta non disponibile. Verifica che il server locale sia attivo e che il modello sia caricato." :
         "Risposta non disponibile. Controlla chiave e modello."));
