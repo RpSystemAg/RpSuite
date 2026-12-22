@@ -32,3 +32,11 @@ Il 22 dicembre 2026 lo ZIP con SHA-256 `b61262f4c556d020cecc4b9baccb22f90572c933
 Il [run WordPress 51012440071](https://github.com/RpSystemAg/RpSuite/actions/runs/51012440071) ha portato il flusso al login ma il recupero del consenso ha restituito HTTP 302. La [suite del pacchetto](https://github.com/RpSystemAg/RpSuite/actions/runs/51011379267) ha superato i controlli.
 
 Prova Low sullo stesso ZIP: Nemotron con «Leggero · parametro API» restituito dal pannello, una sola apertura e scheda osservata indipendentemente. Job `browser_643305b3-95fd-4278-baa2-74dc23f68932`. Primo tentativo Qwen4 tramite NVIDIA NIM: nessun comando approvabile, quindi esito operativo non dimostrato. Avviato il confronto dei formati e uno scenario browser con più operazioni.
+
+## Regressione multi-operazione dal modello reale
+
+Lo ZIP precedente apriva una scheda con Nemotron Low, ma la sua ricevuta di coda contiene `error: []`. JavaScript considerava quell'array un errore, interrompendo la lettura del job. Il ledger PHP ha conservato il lavoro effettivamente completato `browser_6480f52e-cd79-4014-9a05-231d87531cf7`.
+
+Il commit sorgente `ce7faee4b64d19a98eb2311520a17e06f44d7f32` corregge la semantica delle ricevute vuote. I 315 test Node sono passati, compresa la nuova regressione con ricevute PHP in coda e terminali. Lo ZIP canonico ha SHA-256 `813b8b019a1c4f172f1d65847707ac3449f39aaac707a37ccf907ac1cd45a2e8`.
+
+Con il nuovo ZIP e Nemotron Low reali, il job `browser_854ab6d6-783c-4960-8775-23308232b8bb` ha aperto la scheda. Il job indipendente `browser_0da556e2-4857-44d6-8725-dcf780a5e90f` ha verificato l'URL mediante l'elenco delle schede. La prova estesa si è fermata sulla proposta browser_fill, che non rispettava il filtro preciso del collaudo; non è stata approvata. Un tentativo supplementare si è fermato prima dell'esecuzione con errore generico nel pannello. Sono ancora mancanti la compilazione, il clic e il PNG dal modello Low nella sequenza completa.

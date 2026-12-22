@@ -649,3 +649,5 @@
 - 22 dicembre 2026. Causa comune riprodotta con modello reale e gateway PHP: il job browser è completato nel ledger, ma il pannello considera error:[] un errore JavaScript e interrompe il polling, bloccando le richieste successive. Normalizzato l’errore vuoto e aggiunta regressione con ricevute canoniche in coda e completate.
 
 - 22 dicembre 2026. SHA e layout canonico verificati dopo correzione error:[]; 315/315 test Node superati. Avviato il collaudo con ZIP esatto 813b8b019a1c4f172f1d65847707ac3449f39aaac707a37ccf907ac1cd45a2e8 e modelli reali Nemotron e MiniMax in Low.
+
+- 22 dicembre 2026. Nuovo ZIP verificato col modello Nemotron Low: browser_open terminale e browser_tabs terminale con URL verificato. Il collaudo esteso rifiuta una proposta browser_fill fuori dal perimetro esatto e un nuovo tentativo si ferma prima della chiamata. MiniMax ancora in prova. CI Suite/layout avviate sul commit 32881b4.
