@@ -75,7 +75,7 @@ function scrollConversation() {
   timeline.scrollTop = timeline.scrollHeight;
 }
 
-function line(role, label, text) {
+function line(role, label, text, images = []) {
   if (!text) return;
   const row = document.createElement("article");
   row.dataset.role = role;
@@ -84,6 +84,12 @@ function line(role, label, text) {
   const content = document.createElement("p");
   content.textContent = text;
   row.append(heading, content);
+  for (const {mimeType,data} of images) {
+    const evidence = document.createElement("img");
+    evidence.alt = "Prova visiva restituita da RpConnector";
+    evidence.src = "data:" + mimeType + ";base64," + data;
+    row.append(evidence);
+  }
   transcript.append(row);
   get("chatEmpty").hidden = true;
   scrollConversation();
@@ -118,6 +124,7 @@ function activateConfig(next) {
   reset();
   config = next;
   delete mcpSession.textTools;
+  delete mcpSession.noImageInputs;
   key.value = "";
   get("chatConnection").textContent = CHAT_PROVIDERS[next.provider].label + " · " + next.model;
   get("chatSettingsStatus").textContent = "Configurazione attiva per questo pannello.";
@@ -410,6 +417,7 @@ async function ask(messages) {
         onEvent:event=>{
           if(event.kind==="assistant") line("assistant",using.model,event.text);
           else if(event.kind==="tool_mode") line("tool","RpConnector","Compatibilità JSON attiva per questo modello.");
+          else if(event.kind==="image_mode") line("tool","RpConnector","Il provider ha rifiutato il messaggio con immagini. Le prove sono disponibili nel pannello e il modello riceve i risultati testuali.");
           else if(event.kind==="call") {
             armDeadline();
             status.textContent = "Esecuzione " + event.name + "…";
@@ -426,7 +434,7 @@ async function ask(messages) {
                 ? " · contratto consultato" : " · risposta ricevuta") +
             (event.jobId ? " · job " + event.jobId : "") + (event.workId ? " · lavoro " + event.workId : "") +
             (event.detail ? " · "+event.detail.code+" · "+event.detail.message : "") +
-            (event.verification ? " · "+event.verification.status : ""));
+            (event.verification ? " · "+event.verification.status : ""),event.images);
         },
       });
     } else {

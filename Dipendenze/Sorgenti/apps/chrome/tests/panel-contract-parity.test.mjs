@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
-import { CHAT_PROVIDERS, providerConfig, requestProvider } from "../lib/panel-chat-api.js";
+import { CHAT_PROVIDERS, providerConfig, ProviderHttpError, requestProvider } from "../lib/panel-chat-api.js";
 import { PanelMCP } from "../lib/panel-mcp.js";
 import { buildMcpRequest, runMcpTurn } from "../lib/panel-mcp-chat.js";
 import { OPERATIONAL_SKILLS, SKILLS } from "../lib/rpconnector-skills.js";
@@ -606,5 +606,40 @@ test("an empty stop after a successful discovery gets one model repair without r
     });
     assert.equal(round,4);
     assert.deepEqual(calls.map(call=>call.name),["prstudio_command","prstudio_health"]);
+  }
+});
+
+test("image rejection preserves verified browser evidence and continues without replay",async()=>{
+  for (const native of [true,false]) {
+    const config={model:"text-fixture",native,toolMode:"auto"};
+    const png="iVBORw0KGgo=";
+    const {mcp,calls}=fixtureGateway({invoke:()=>({
+      structuredContent:{ok:true,status:"completed",terminal:true,image_delivery:{available:true}},
+      content:[{type:"image",mimeType:"image/png",data:png}],
+    })});
+    await mcp.discover();
+    const seen=[];
+    const history=[{role:"user",content:"Acquisisci lo screenshot"}];
+    const session={};
+    let responses=0;
+    await runMcpTurn({config,mcp,history,session,onEvent:event=>seen.push(event),requestModel:async request=>{
+      switch(responses++){
+        case 0:
+          return nativeOrCompatible(config,[{name:"prstudio_command",args:{operation:"browser_screenshot",read_only:true,args:{tab_id:7}}}]);
+        case 1:
+          assert.match(JSON.stringify(request.messages),new RegExp(png));
+          throw new ProviderHttpError(400);
+        default:
+          assert.doesNotMatch(JSON.stringify(request.messages),new RegExp(png));
+          assert.match(JSON.stringify(request.messages),/image_delivery/);
+          return nativeOrCompatible(config,[],true);
+      }
+    }});
+    assert.equal(responses,3);
+    assert.equal(calls.length,1);
+    assert.equal(session.noImageInputs,true);
+    assert.deepEqual(seen.find(event=>event.name==="browser_screenshot" && event.kind==="result").images,
+      [{type:"image",mimeType:"image/png",data:png}]);
+    assert.equal(seen.filter(event=>event.kind==="image_mode").length,1);
   }
 });
