@@ -581,3 +581,30 @@ test("a model can list and read advertised resources on the original authenticat
   }});
   assert.deepEqual(called.slice(2),[{method:"resources/list",params:{}},{method:"resources/read",params:{uri}}]);
 });
+
+test("an empty stop after a successful discovery gets one model repair without replaying the tool",async()=>{
+  for (const toolMode of ["native","text","auto"]) {
+    const {mcp,calls}=fixtureGateway({initialInstructions:"Use browser.devices and browser_tabs."});
+    await mcp.discover();
+    const config={model:"fixture",toolMode};
+    const discovery={name:"prstudio_command",args:{operation:"browser.devices",read_only:true}};
+    const health={name:"prstudio_health",args:{}};
+    const proposal=(call,text)=>text ? textResponse(config,JSON.stringify({rpconnector:"call",name:call.name,arguments:call.args})) :
+      nativeOrCompatible(config,[call]);
+    let round=0;
+    await runMcpTurn({config,mcp,history:[{role:"user",content:"Verifica dispositivo e gateway"}],
+      requestModel:async request=>{
+        if(round++===0) return proposal(discovery,toolMode==="text");
+        if(round===2) return {choices:[{finish_reason:"stop",message:{content:null}}]};
+        if(round===3){
+          assert.match(systemFrom(config,request),/Continua dai risultati già ricevuti/);
+          assert.equal(calls.length,1);
+          return proposal(health,!request.tools);
+        }
+        return textResponse(config,"Verifica terminata.");
+      }
+    });
+    assert.equal(round,4);
+    assert.deepEqual(calls.map(call=>call.name),["prstudio_command","prstudio_health"]);
+  }
+});
