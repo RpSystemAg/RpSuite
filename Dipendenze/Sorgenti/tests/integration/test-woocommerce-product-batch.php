@@ -79,6 +79,30 @@ try {
         'a separately targeted inventory update repairs only the verified missing product');
     demand_product_batch($original === array_map($fingerprint,$ids) && $check_meta($sentinel) === '',
         'SKU, prices and stock are identical and the excluded product keeps its tax class');
+    $requestedTitle = $label . ' Renamed';
+    $requestedDescription = 'Verified short description';
+    $result = PRSTUDIO_UC_Commerce_Engine::product_update(array('id'=>$sentinel,
+        'changes'=>array('name'=>$requestedTitle,'short_description'=>$requestedDescription)));
+    global $wpdb;
+    $stored = $wpdb->get_row($wpdb->prepare(
+        "SELECT post_title,post_excerpt FROM {$wpdb->posts} WHERE ID=%d", $sentinel
+    ), ARRAY_A);
+    demand_product_batch($stored === array('post_title'=>$requestedTitle,'post_excerpt'=>$requestedDescription)
+        && $result['_control_outcome']['verified'] === true && $result['readback']['mismatches'] === [],
+        'native WooCommerce update verifies each requested post field in the database');
+    $changeTitle = static function (array $data, array $postarr) use ($sentinel): array {
+        if ((int)($postarr['ID'] ?? 0) === $sentinel) { $data['post_title'] = 'Different title in storage'; }
+        return $data;
+    };
+    add_filter('wp_insert_post_data', $changeTitle, 10, 3);
+    try {
+        $mismatch = PRSTUDIO_UC_Commerce_Engine::product_update(array('id'=>$sentinel,
+            'changes'=>array('name'=>$requestedTitle . ' changed again')));
+    } finally {
+        remove_filter('wp_insert_post_data', $changeTitle, 10);
+    }
+    demand_product_batch($mismatch['_control_outcome']['verified'] === false && $mismatch['readback']['mismatches'] === ['name'],
+        'a divergent persisted title cannot produce a positive verification');
 } finally {
     foreach ($ids as $id) { wp_delete_post($id,true); }
     WC_Tax::delete_tax_class_by('slug',$slug);

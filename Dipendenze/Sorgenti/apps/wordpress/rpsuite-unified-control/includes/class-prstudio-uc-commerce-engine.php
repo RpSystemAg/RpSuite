@@ -29,6 +29,14 @@ final class PRSTUDIO_UC_Commerce_Engine {
     );
     private const SEO_FIELDS = array( 'focus_keyword', 'title', 'description', 'canonical' );
 
+    private const POST_FIELDS = array(
+        'name' => 'post_title',
+        'slug' => 'post_name',
+        'description' => 'post_content',
+        'short_description' => 'post_excerpt',
+        'status' => 'post_status',
+    );
+
     private static function product(int $id){if(!function_exists('wc_get_product'))return new WP_Error('prstudio_woocommerce_unavailable','WooCommerce is unavailable.',array('status'=>503));$p=wc_get_product($id);return $p?:new WP_Error('prstudio_product_missing','Product not found.',array('status'=>404,'id'=>$id));}
 
     /**
@@ -157,6 +165,26 @@ final class PRSTUDIO_UC_Commerce_Engine {
     }
 
     private static function set_if($p,string $method,array $changes,string $key):bool{if(!array_key_exists($key,$changes))return false;if(!method_exists($p,$method))return false;$p->{$method}($changes[$key]);return true;}
+    private static function readback_post_fields( int $id, array $expected ): array {
+        global $wpdb;
+        $row = $wpdb->get_row( $wpdb->prepare(
+            "SELECT post_title, post_name, post_content, post_excerpt, post_status FROM {$wpdb->posts} WHERE ID = %d AND post_type = 'product'",
+            $id
+        ), ARRAY_A );
+        $mismatches = array();
+        foreach ( $expected as $field => $value ) {
+            if ( ! is_array( $row ) || ( $row[ self::POST_FIELDS[$field] ] ?? null ) !== $value ) {
+                $mismatches[] = $field;
+            }
+        }
+        return array(
+            'source' => 'wordpress_posts_database',
+            'product_id' => $id,
+            'fields' => array_keys( $expected ),
+            'mismatches' => $mismatches,
+        );
+    }
+
     public static function product_update(array $args){
         $id=(int)($args['id']??0);$changes=(array)($args['changes']??array());$p=self::product($id);if(is_wp_error($p))return $p;
         $allowed=array('name','slug','description','short_description','status','regular_price','sale_price','catalog_visibility','featured','virtual','downloadable','sku');
@@ -182,11 +210,33 @@ final class PRSTUDIO_UC_Commerce_Engine {
         $binding=self::state_binding($args,$id,self::state_sha256(self::snapshot($p,$id)));
 
         $changed=array();foreach($map as $key=>$method){if(self::set_if($p,$method,$changes,$key))$changed[]=$key;}
+        $expected_post = array();
+        // Compare values from the setters with a separate database query after
+        // saving. Claim full verification only when every requested field is covered.
+        if ( $changed && ! $seo_changes && ! array_diff( $changed, array_keys( self::POST_FIELDS ) ) ) {
+            foreach ( $changed as $field ) {
+                $getter = 'get_' . $field;
+                $expected_post[$field] = (string) $p->{$getter}( 'edit' );
+            }
+        }
         if($changed){try{$p->save();}catch(Throwable $e){return new WP_Error('prstudio_product_save_failed',$e->getMessage(),array('status'=>500));}}
         if($seo_changes&&function_exists('update_post_meta')){
             foreach($seo_changes as $key=>$value){update_post_meta($id,$seo_map[$key],is_scalar($value)?(string)$value:'');$changed[]='seo.'.$key;}
         }
-        return array('id'=>$id,'changed'=>count($changed),'changed_fields'=>$changed,'state_binding'=>$binding,'after'=>self::product_read(array('id'=>$id)),'_control_outcome'=>self::outcome($binding,!empty($changed)));
+        $result = array(
+            'id' => $id,
+            'changed' => count( $changed ),
+            'changed_fields' => $changed,
+            'state_binding' => $binding,
+            'after' => self::product_read( array( 'id' => $id ) ),
+            '_control_outcome' => self::outcome( $binding, ! empty( $changed ) ),
+        );
+        if ( $expected_post ) {
+            $result['readback'] = self::readback_post_fields( $id, $expected_post );
+            $result['_control_outcome']['verified'] = empty( $result['readback']['mismatches'] )
+                && false !== ( $binding['matched'] ?? null );
+        }
+        return $result;
     }
     public static function inventory_update(array $args){
         $id=(int)($args['id']??0);$p=self::product($id);if(is_wp_error($p))return $p;$changed=array();

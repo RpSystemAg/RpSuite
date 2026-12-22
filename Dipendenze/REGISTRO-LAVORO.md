@@ -629,3 +629,5 @@
 - 22 dicembre 2026. PASS osservato dalla chat dello ZIP canonico con modello reale NVIDIA NIM/Nemotron e livello High: selezione dispositivo, una sola apertura, job browser originale e DOM effettivo verificato. Run GitHub WordPress 51012440071 ancora bloccato sul consenso HTTP 302.
 
 - 22 dicembre 2026. WordPress di staging locale: registrazione, consenso, PKCE, lettura MCP e identificazione per titolo completati. MariaDB conferma il nuovo titolo, ma il job termina execution_result_unverified. Il motore commerce esegue il salvataggio e restituisce sempre un marcatore di verifica negativo anche per il solo titolo. In analisi il readback indipendente esatto senza alterare i gate degli altri campi.
+
+- 22 dicembre 2026. Aggiunto controllo MariaDB dei campi prodotto memorizzati nella tabella posts prima di attribuire verified. Le mutazioni miste o con stato pianificato divergente conservano verifica prudente. Aggiunti test per effetto esatto e post_title divergente indotto nel sito di collaudo.
