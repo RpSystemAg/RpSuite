@@ -32,12 +32,12 @@ const systemFrom=(config,body)=>config.native ? body.system : body.messages[0]?.
 const definitionsFrom=(config,body)=>config.native ? body.tools.map(t=>({name:t.name,description:t.description,schema:t.input_schema})) :
   body.tools.map(t=>({name:t.function.name,description:t.function.description,schema:t.function.parameters}));
 
-function fixtureGateway({catalog=tools,initialInstructions=instructions}={}) {
+function fixtureGateway({catalog=tools,initialInstructions=instructions,endpoint="https://gateway.example/mcp",invoke}={}) {
   const calls=[];
   const pages=[];
   let pageOverride;
   let instructionOverride=initialInstructions;
-  const mcp=new PanelMCP("https://gateway.example/mcp",gatewayToken,async(_url,request)=>{
+  const mcp=new PanelMCP(endpoint,gatewayToken,async(_url,request)=>{
     assert.equal(request.headers.Authorization,"Bearer "+gatewayToken);
     const wire=JSON.parse(request.body);
     let result;
@@ -49,7 +49,7 @@ function fixtureGateway({catalog=tools,initialInstructions=instructions}={}) {
     } else {
       assert.equal(wire.method,"tools/call");
       calls.push(wire.params);
-      result={structuredContent:{ok:true,status:"completed",terminal:true}};
+      result=invoke ? await invoke(wire.params) : {structuredContent:{ok:true,status:"completed",terminal:true}};
     }
     return Response.json({jsonrpc:"2.0",id:wire.id,result});
   });
@@ -299,4 +299,153 @@ test("DeepSeek replays reasoning metadata while continuing MCP tool calls",async
   assert.equal(calls.length,1);
   assert.equal(rounds,3);
   assert.ok(history.filter(row=>row.role==="assistant").every(row=>!row.content.includes("fixture-private")));
+});
+
+
+const command=(operation,args,readOnly=true,domain="browser",entity="browser",extra={})=>({
+  name:"prstudio_command",args:{domain,entity,operation,read_only:readOnly,args,...extra},
+});
+const describe=capability=>({name:"prstudio_capability_describe",args:{capability}});
+const success=data=>({structuredContent:{ok:true,status:"completed",terminal:true,data}});
+const wordpressEndpoint="https://gateway.example/wp-json/prstudio-unified/v1/mcp";
+
+test("WordPress rejects resident routing locally, then lists actual tabs with a JSON retry",async()=>{
+  const desired=command("tabs",{});
+  const {mcp,calls}=fixtureGateway({endpoint:wordpressEndpoint,invoke:()=>success({tabs:[]})});
+  await mcp.discover();
+  assert.equal(mcp.browserMode,"wordpress");
+  const cfg={model:"fixture-chat"};
+  const events=[];
+  let round=0;
+  await runMcpTurn({config:cfg,mcp,history:[{role:"user",content:"Mostra le schede disponibili"}],
+    onEvent:event=>events.push(event),
+    requestModel:async body=>{
+      assert.match(systemFrom(cfg,body),/Su questo gateway WordPress elenca le schede/);
+      if (round++===0) return nativeOrCompatible(cfg,[command("browser.devices",{})]);
+      if (round===2) {
+        assert.match(JSON.stringify(body),/browser_gateway_mode_mismatch/);
+        return textResponse(cfg,"Mi fermo.");
+      }
+      if (round===3) {
+        assert.equal(body.tools,undefined);
+        return textResponse(cfg,JSON.stringify({rpconnector:"call",name:desired.name,arguments:desired.args}));
+      }
+      return textResponse(cfg,"Schede verificate.");
+    },
+  });
+  assert.deepEqual(calls, [{name:desired.name,arguments:desired.args}]);
+  assert.ok(events.some(e=>e.kind==="tool_mode" && e.mode==="text"));
+  assert.equal(events.at(-1).text,"Schede verificate.");
+});
+
+test("WordPress finds a product by title, reads an uncertain effect and never retries the write",async()=>{
+  const lookup="legacy.catalog-commerce.products-manage.list";
+  const update="commerce.product.update";
+  const title="Prodotto sintetico Alfa";
+  const changed="Prodotto Alfa • confezione 75 cl";
+  const id=91;
+  const config={model:"fixture-chat"};
+  const productSearch=command(lookup,{search:title,per_page:20},true,"catalog_commerce","product",{operation_kind:"capability"});
+  const productUpdate=command(update,{id,changes:{name:changed}},false,"commerce","product",{operation_kind:"capability"});
+  const search={name:"prstudio_capability_search",args:{query:"commerce.product.search",domain:"commerce"}};
+  const {mcp,calls}=fixtureGateway({endpoint:wordpressEndpoint,invoke:({name,arguments:args})=>{
+    if (name===search.name) return success({items:args.query===lookup ? [{id:lookup}] : []});
+    if (name==="prstudio_capability_describe") return success({id:args.capability,input_schema:{type:"object"}});
+    if (args.operation===lookup) return success({items:[{id,name:title}]});
+    if (args.operation==="commerce.product.read") return success({id,name:changed});
+    return {isError:true,structuredContent:{ok:false,status:"failed",terminal:true,job_id:"fixture_job",
+      error:{code:"execution_result_unverified",message:"Gateway verification failed."}}};
+  }});
+  await mcp.discover();
+  const events=[];
+  const phases=[[search,search],[describe(lookup),describe(update)],[productSearch],[productUpdate],[]];
+  const approvals=[];
+  await runMcpTurn({config,mcp,history:[{role:"user",content:"Aggiorna il titolo di "+title}],
+    onEvent:event=>events.push(event),approve:async call=>{approvals.push(call);return true;},
+    requestModel:async body=>{
+      assert.match(systemFrom(config,body),/legacy\.catalog-commerce\.products-manage\.list/);
+      const phase=phases.shift();
+      return nativeOrCompatible(config,phase,phase.length===0);
+    },
+  });
+  assert.deepEqual(calls.map(row=>row.arguments.query ?? row.arguments.capability ?? row.arguments.operation),
+    ["commerce.product.search",lookup,lookup,update,lookup,update,"commerce.product.read"]);
+  assert.equal(approvals.length,1);
+  assert.ok(events.some(e=>e.verification?.verified && e.isError && e.jobId==="fixture_job"));
+  assert.match(events.at(-1).text,/Effetto osservato.*execution_result_unverified/);
+});
+
+test("WordPress browser readback uses tabs and accepts a returned tabId without a resident device",async()=>{
+  const url="https://example.test/fixture";
+  const {mcp,calls}=fixtureGateway({endpoint:wordpressEndpoint,invoke:({arguments:args})=>
+    success(args.operation==="browser_open" ? {tabId:77,url} : {tabs:[{tabId:77,url}]})});
+  await mcp.discover();
+  const cfg={model:"fixture-browser"};
+  const events=[];
+  let round=0;
+  await runMcpTurn({config:cfg,mcp,history:[{role:"user",content:"Apri la pagina di prova"}],
+    onEvent:event=>events.push(event),approve:async()=>true,
+    requestModel:async()=>nativeOrCompatible(cfg,[command("browser_open",{url},false)],round++!==0),
+  });
+  assert.deepEqual(calls.map(row=>row.arguments.operation),["browser_open","tabs"]);
+  assert.ok(events.some(e=>e.verification?.verified));
+});
+
+test("a terminal generic job no longer prevents subsequent read and skill turns",async()=>{
+  const {mcp,calls}=fixtureGateway({invoke:({name})=>name==="prstudio_job" ?
+    {structuredContent:{ok:true,status:"completed",job_id:"original",terminal:true}} : success({healthy:true})});
+  await mcp.discover();
+  const seen=[];
+  const session={blocked:"Originale in corso",pending:{tool:"prstudio_command",args:{operation:"editorial.update"},
+    first:{structuredContent:{ok:true,status:"waiting",job_id:"original",terminal:false,poll_after_ms:1,
+      next_action:{tool:"prstudio_job_get",arguments:{job_id:"original"}}}}}};
+  const cfg={model:"fixture"};
+  const params={config:cfg,mcp,history:[{role:"user",content:"Riprendi"}],session,onEvent:event=>seen.push(event),
+    requestModel:async()=>assert.fail("the existing job must be read first")};
+  await runMcpTurn(params);
+  assert.equal(session.pending,null);
+  assert.match(session.blocked,/original.*terminale/);
+  let round=0;
+  await runMcpTurn({...params,history:[{role:"user",content:"Verifica salute e leggi una skill"}],
+    requestModel:async()=>nativeOrCompatible(cfg,[{name:"prstudio_health",args:{}},callsForSkills[0]],round++!==0)});
+  assert.deepEqual(calls.map(row=>row.name),["prstudio_job","prstudio_health"]);
+  assert.ok(seen.some(row=>row.jobId==="original" && row.terminal));
+});
+
+test("natural conversation is not presented as an attempted MCP operation",async()=>{
+  const {mcp,calls}=fixtureGateway({endpoint:wordpressEndpoint});
+  await mcp.discover();
+  const cfg={model:"fixture"};
+  const events=[];
+  await runMcpTurn({config:cfg,mcp,history:[{role:"user",content:"Ciao"}],onEvent:event=>events.push(event),
+    requestModel:async()=>textResponse(cfg,"Ciao! Come posso aiutarti?")});
+  assert.deepEqual(calls,[]);
+  assert.deepEqual(events,[{kind:"assistant",text:"Ciao! Come posso aiutarti?"}]);
+});
+
+
+test("workflow description retains the full phase plan and execution uses the typed command",async()=>{
+  const workflow="fixture.workflow";
+  const phases=[{id:"fixture",guidance:"Verifica effetti e permessi. ".repeat(3100)}];
+  const {mcp,calls}=fixtureGateway({invoke:({name})=>name==="prstudio_workflow" ?
+    success({id:workflow,phases}) : success({verified:true})});
+  await mcp.discover();
+  const cfg={model:"fixture-chat"};
+  const approvals=[];
+  let round=0;
+  await runMcpTurn({config:cfg,mcp,history:[{role:"user",content:"Avvia il workflow di prova"}],
+    approve:async call=>{approvals.push(call);return true;},
+    requestModel:async body=>{
+      if (round++===0) return nativeOrCompatible(cfg,[{name:"prstudio_workflow",args:{action:"describe",workflow_id:workflow}}]);
+      if (round===2) {
+        const previous=JSON.parse(body.messages.find(row=>row.role==="tool").content);
+        assert.deepEqual(previous.structuredContent.data.phases,phases);
+        return nativeOrCompatible(cfg,[command(workflow,{},false,"operations","workflow",{operation_kind:"workflow"})]);
+      }
+      return textResponse(cfg,"Workflow verificato.");
+    },
+  });
+  assert.equal(approvals.length,1);
+  assert.deepEqual(calls.map(row=>row.name),["prstudio_workflow","prstudio_command"]);
+  assert.equal(calls[1].arguments.operation_kind,"workflow");
 });

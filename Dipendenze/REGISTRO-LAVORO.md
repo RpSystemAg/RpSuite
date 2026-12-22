@@ -613,3 +613,7 @@
 - 22 dicembre 2026. Riproduzione utente: titolo WooCommerce senza ID innesca ricerche nel dominio sbagliato, poi browser.devices viene rifiutato dal gateway WordPress. Il catalogo canonico include la ricerca per titolo/SKU nel dominio catalog_commerce. Distinti i contratti browser per endpoint, semplificata la descrizione diretta della capability e aggiunta guida con il percorso esatto.
 
 - 22 dicembre 2026. Ampliato il fix al ciclo comune MCP: stati e handle di job, diverso percorso browser per WordPress e gateway residente, normalizzazione del vecchio lettore job, conservazione dei risultati di discovery, correzione di proposte invalide prima di qualsiasi scrittura e lettura indipendente di effetti dall’esito incerto. L’ambiente di prova ha riscontrato un titolo persistito a fronte di una ricevuta terminale negativa.
+
+- 22 dicembre 2026. Aggiunte regressioni del ciclo condiviso per ripiego dopo schema/route errati, ispezione schede e readback WordPress, risoluzione per nome con effetto osservabile anche se la ricevuta fallisce, ripresa terminale di lavoro generico senza bloccare letture/skill e risposta conversazionale.
+
+- 22 dicembre 2026. Aggiunta regressione workflow: contratto completo consegnato al modello, esecuzione via prstudio_command con conferma. La timeline distingue la consultazione del contratto dall’esecuzione, anche nei casi di ricerca ripetuta.
