@@ -159,11 +159,12 @@ export function buildMcpRequest(config, mcp, history, textTools = false, repairF
     tools:tools.map(t=>({type:"function",function:{name:t.name,description:t.description,parameters:t.parameters}}))};
 }
 
-class PanelToolFormatError extends Error {}
+export class PanelModelProtocolError extends Error {}
+class PanelToolFormatError extends PanelModelProtocolError {}
 
 function parseTextToolReply(config, data, tools) {
   const reply=parseMcpModelReply(config,data,[]);
-  if (reply.calls.length) throw new Error("Il provider ha restituito chiamate native in modalità JSON.");
+  if (reply.calls.length) throw new PanelModelProtocolError("Il provider ha restituito chiamate native in modalità JSON.");
   const raw = config.native ? (data.content ?? []).filter(row=>row?.type==="text").map(row=>row.text).join("\n")
     : data.choices?.[0]?.message?.content;
   const text=(raw ?? "").replace(/<(?:think|thinking)\b[^>]*>[\s\S]*?(?:<\/(?:think|thinking)>|$)/gi,"").trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i,"$1");
@@ -182,7 +183,7 @@ function parseTextToolReply(config, data, tools) {
   const validArgs=args && typeof args==="object" && !Array.isArray(args);
   if (!validName || !validArgs || Object.keys(envelope).length!==3 ||
       config.key && JSON.stringify(envelope).includes(config.key)) {
-    throw new Error("Proposta MCP JSON non valida. Sono richiesti uno strumento del catalogo e argomenti ammessi.");
+    throw new PanelModelProtocolError("Proposta MCP JSON non valida. Sono richiesti uno strumento del catalogo e argomenti ammessi.");
   }
   return {...reply,content:"",calls:[{id:"panel_"+crypto.randomUUID(),name,args,error:""}]};
 }
@@ -193,7 +194,7 @@ export function parseMcpModelReply(config, data, tools) {
   const allowed = new Set(tools.map(row=>row.name));
   const content = config.native ? blocks.filter(row=>row?.type==="text").map(row=>row.text).join("\n") : message?.content;
   const raw = config.native ? blocks.filter(row=>row?.type==="tool_use") : (message?.tool_calls ?? []);
-  if (!Array.isArray(raw)) throw new Error("Risposta strumenti non valida.");
+  if (!Array.isArray(raw)) throw new PanelModelProtocolError("Risposta strumenti non valida.");
   const ids = new Set();
   const calls = raw.map(call=>{
     const proposedName = config.native ? call?.name : call?.function?.name;
@@ -213,14 +214,19 @@ export function parseMcpModelReply(config, data, tools) {
   const reasoningContent=["deepseek","kimi","zai","nvidia"].includes(config.provider) && typeof message?.reasoning_content==="string"
     ? message.reasoning_content : undefined;
   const clean = safeText(content,config.key).replace(/<(?:think|thinking)\b[^>]*>[\s\S]*?(?:<\/(?:think|thinking)>|$)/gi,"").trim();
-  if (!calls.length && typeof content!=="string") throw new Error("Risposta modello non valida.");
+  if (!calls.length && typeof content!=="string") {
+    const reason=message?.finishReason ?? data?.choices?.[0]?.finish_reason ?? data?.stop_reason;
+    const known=["length","max_tokens","content_filter","refusal","stop","tool_calls"].includes(reason);
+    throw new PanelModelProtocolError("Il modello non ha restituito testo o chiamate MCP utilizzabili" +
+      (known ? " ("+reason+")" : "") + ".");
+  }
   const nativeBlocks = config.native && calls.length ? blocks.map((block,index) => {
     if (block?.type!=="tool_use") return block;
     const call=calls[blocks.slice(0,index).filter(row=>row?.type==="tool_use").length];
     return {type:"tool_use",id:call.id,name:call.name,input:call.args};
   }) : null;
   if (config.key && JSON.stringify({calls,nativeBlocks,reasoningDetails,reasoningContent}).includes(config.key)) {
-    throw new Error("Il provider ha restituito una credenziale nel messaggio.");
+    throw new PanelModelProtocolError("Il provider ha restituito una credenziale nel messaggio.");
   }
   return {role:"assistant",content:clean,calls,nativeBlocks,
     reasoningDetails,reasoningContent};
@@ -616,5 +622,5 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
       }
     }
   }
-  throw new Error("Limite tecnico del turno raggiunto. Riprendi dagli identificativi originali.");
+  throw new PanelModelProtocolError("Limite tecnico del turno raggiunto. Riprendi dagli identificativi originali.");
 }

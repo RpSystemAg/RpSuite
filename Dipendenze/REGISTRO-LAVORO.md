@@ -657,3 +657,5 @@
 - 22 dicembre 2026. Scenario controllato completo PASS su ZIP reale: apertura, elenco schede, compilazione campo, clic una sola volta, DOM e PNG valido. Il nuovo tentativo con inferenza reale Nemotron Low si è interrotto prima della chiamata con diagnostica generica. Aggiunta esposizione degli errori di protocollo del modello con messaggi fissi e motivo di arresto consentito.
 
 - 22 dicembre 2026. Registrati tutti i sei job terminali, esito DOM, contatore click=1 e PNG verificato nel collaudo con risposta modello controllata. Suite del pacchetto e layout GitHub passati. 316/316 test Node dopo il miglioramento diagnostico.
+
+- 22 dicembre 2026. Pacchetto canonico rigenerato con diagnostica del protocollo, 316/316 test Node e layout esatto. Avviato il test Low con Inkling 2 Small, ulteriore famiglia con endpoint free NVIDIA NIM.
