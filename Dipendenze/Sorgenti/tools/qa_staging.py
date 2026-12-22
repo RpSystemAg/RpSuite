@@ -139,7 +139,7 @@ require __DIR__.'/wordpress/index.php';
             thread.join(timeout=5)
 
 
-def test_wordpress_mcp(product_id, read_database):
+def test_wordpress_mcp(product_id, read_database, verify_store):
     from playwright.sync_api import sync_playwright
 
     root = BASE + "/?rest_route=/prstudio-unified/v1/"
@@ -310,6 +310,7 @@ def test_wordpress_mcp(product_id, read_database):
             require(replay.get("job_id") == job_id and replay.get("terminal") is True,
                     "Idempotent replay did not preserve the original terminal job")
             require(read_database(product_id) == committed, "Replay changed the persisted fixture")
+            verify_store(UPDATED_TITLE)
 
             slow_command = {**command, "idempotency_key": "staging-slow-" + uuid,
                             "args": {"id": product_id, "changes": {"name": SLOW_RESPONSE_TITLE}}}
@@ -323,6 +324,7 @@ def test_wordpress_mcp(product_id, read_database):
             require(same.get("job_id") == lost["job_id"] and same.get("status") == "execution_result_unverified"
                     and same.get("site_calls") == 1 and read_database(product_id) == observed,
                     "Idempotent recovery must preserve the timed-out job and its single effect")
+            verify_store(SLOW_RESPONSE_TITLE)
             return {"oauth": "real-wordpress-pkce", "unauthenticated_status": 401, "mutation": "database-read-back", "lookup": "exact-mcp-title-match",
                     "lost_response_job": lost["job_id"], "lost_response_status": lost["status"],
                     "job_id": job_id, "idempotency_key": command["idempotency_key"], "original_status": result.get("status"),
@@ -391,15 +393,15 @@ add_action('post_updated', static function ($id, $after, $before) {
 
     with serve(php, wp, work):
         client = build_opener(ProxyHandler({}))
-        with client.open(f"{BASE}/?rest_route=/wc/store/v1/products/{product['id']}", timeout=20) as response:
-            public = json.load(response)
-        require(public["id"] == product["id"] and public["name"] == TITLE
-                and public["prices"]["price"] == PRICE, "Store API did not expose the persisted product")
-        mcp = test_wordpress_mcp(product["id"], read_database)
-        with client.open(f"{BASE}/?rest_route=/wc/store/v1/products/{product['id']}", timeout=20) as response:
-            updated = json.load(response)
-        require(updated["name"] == UPDATED_TITLE and updated["prices"]["price"] == PRICE,
-                "Public Store API failed to observe just the title update")
+        def verify_store(expected_title):
+            with client.open(f"{BASE}/?rest_route=/wc/store/v1/products/{product['id']}", timeout=20) as response:
+                public = json.load(response)
+            require(public["id"] == product["id"] and public["name"] == expected_title
+                    and public["prices"]["price"] == PRICE,
+                    f"Public Store API failed to observe title {expected_title!r} with the original price")
+
+        verify_store(TITLE)
+        mcp = test_wordpress_mcp(product["id"], read_database, verify_store)
 
     print(json.dumps({"scope": "wordpress-staging-http-and-database", "mcp": mcp,
                       "delivery": receipt["source"], "package": receipt["inputs"]["rpsuite"],
