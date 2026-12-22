@@ -1,6 +1,7 @@
 """Independent, fail-closed operational certification of exact public operations."""
 import argparse
 from collections import Counter
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -158,7 +159,7 @@ def inventory(root):
     with tempfile.TemporaryDirectory() as temp:
         path = Path(temp) / "catalog.sqlite"
         qa_inventory.create(root, path)
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db:
             definitions = {}
             for key, role, definition, contract, workflow in db.execute(
                     "SELECT i.key,i.role,i.definition,c.definition,w.definition "
