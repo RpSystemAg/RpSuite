@@ -681,3 +681,5 @@
 - 22 dicembre 2026. Inkling reale Low in modalità JSON sullo ZIP 5c607552 ha restituito una proposta browser.devices serializzata nel template testuale <|message_model|>…<|content_invoke_tool_json|>…<|end_message|>; nessuna esecuzione. Parser JSON esteso al formato osservato con vincolo di singolo envelope, coerenza del nome, schema e conferme invariati, regressione per proposta mista/incoerente in corso.
 
 - 22 dicembre 2026. Test Chromium/PHP controllato dello ZIP 5c607552 superato: timer ridotto a 20 s e tre conferme mantenute per 25 s ciascuna; sei job terminali, effetto e PNG indipendenti, registrati in QA. Regressione template testuale passata 84/84, suite Node totale in corso.
+
+- 22 dicembre 2026. Suite Node completa 318/318. ZIP Chrome SHA-256 8580bfeebc8e3677d009bf2e74a02d684c27dbb7d6538b21e2059d119ea753aa, sorgente 853a074, audit zero blocchi. Staging WordPress diagnostico: titolo salvato esattamente una volta nel DB, upstream HTTP 401 invalid_token durante polling. Gateway/WordPress/ChatGPT invariati; prossimo test: traccia callback e nuova inferenza reale JSON.
