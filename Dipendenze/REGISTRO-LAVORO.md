@@ -627,3 +627,5 @@
 - 22 dicembre 2026. Preparata la prova del pacchetto da profilo Chromium isolato, con provider reale autorizzato, OAuth e pairing del gateway reale, approvazione limitata alla pagina fittizia e verifica indipendente del job. In corso il run WordPress 51012440071; il cache locale degli input del collaudo va riallineato alla nuova provenienza della distribuzione.
 
 - 22 dicembre 2026. PASS osservato dalla chat dello ZIP canonico con modello reale NVIDIA NIM/Nemotron e livello High: selezione dispositivo, una sola apertura, job browser originale e DOM effettivo verificato. Run GitHub WordPress 51012440071 ancora bloccato sul consenso HTTP 302.
+
+- 22 dicembre 2026. WordPress di staging locale: registrazione, consenso, PKCE, lettura MCP e identificazione per titolo completati. MariaDB conferma il nuovo titolo, ma il job termina execution_result_unverified. Il motore commerce esegue il salvataggio e restituisce sempre un marcatore di verifica negativo anche per il solo titolo. In analisi il readback indipendente esatto senza alterare i gate degli altri campi.
