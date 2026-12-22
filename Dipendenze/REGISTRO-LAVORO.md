@@ -633,3 +633,5 @@
 - 22 dicembre 2026. Aggiunto controllo MariaDB dei campi prodotto memorizzati nella tabella posts prima di attribuire verified. Le mutazioni miste o con stato pianificato divergente conservano verifica prudente. Aggiunti test per effetto esatto e post_title divergente indotto nel sito di collaudo.
 
 - 22 dicembre 2026. Generata la distribuzione canonica del plugin con readback, sorgente 9a23969. Layout esatto verificato; Chrome conserva SHA-256 b61262f4, già provato con NVIDIA NIM. Collaudo locale sul pacchetto aggiornato in corso.
+
+- 22 dicembre 2026. Sul nuovo ZIP WordPress, test reali WooCommerce: readback esatto dei campi PASS e titolo alterato da filtro correttamente non verificato. Il percorso esteso si ferma ancora alla lettura del job con wordpress_application_error. Avviato il test Low con NVIDIA Nemotron e Qwen4 sul pacchetto Browser Bridge già verificato.
