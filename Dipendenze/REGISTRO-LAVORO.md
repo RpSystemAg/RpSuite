@@ -625,3 +625,5 @@
 - 22 dicembre 2026. Ricollaudo prima della reinstallazione: Suite del pacchetto 51011379267 passata. Lo staging userà la stessa sessione HTTP per login, lettura del consenso e POST, verificando nonce e binding senza seguire redirect impliciti. In preparazione la prova dalla chat del pacchetto a un job reale isolato.
 
 - 22 dicembre 2026. Preparata la prova del pacchetto da profilo Chromium isolato, con provider reale autorizzato, OAuth e pairing del gateway reale, approvazione limitata alla pagina fittizia e verifica indipendente del job. In corso il run WordPress 51012440071; il cache locale degli input del collaudo va riallineato alla nuova provenienza della distribuzione.
+
+- 22 dicembre 2026. PASS osservato dalla chat dello ZIP canonico con modello reale NVIDIA NIM/Nemotron e livello High: selezione dispositivo, una sola apertura, job browser originale e DOM effettivo verificato. Run GitHub WordPress 51012440071 ancora bloccato sul consenso HTTP 302.

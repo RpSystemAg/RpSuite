@@ -19,3 +19,14 @@ Il collaudo con i modelli reali e il gateway dell’utente resta da eseguire. Il
 Prova del pacchetto: il commit di distribuzione `7d8e365f6cf70c8a690202c1504c20f3caa7eedb` è stato verificato anche con lo ZIP installato in Chromium 159.0.8154.6 e il gateway residente PHP reale. Quattordici prove di runtime superate, incluse azioni browser, annullamento di un lavoro attivo, accoppiamento, apertura scheda ed evidenza PNG.
 
 GitHub Actions ha confermato il layout canonico e il manifesto SHA-256 nel [job distribution-layout](https://github.com/RpSystemAg/RpSuite/actions/runs/51011312512/job/157488053722).
+
+## Ricollaudo con un modello reale
+
+Il 22 dicembre 2026 lo ZIP con SHA-256 `b61262f4c556d020cecc4b9baccb22f90572c93303f61badd3f088c0be186984` è stato caricato in un profilo Chromium isolato. Con il provider NVIDIA NIM, modello `nvidia/nemotron-3.5-super-vl-120b-a12b` e ragionamento High selezionato, la chat del pannello ha scelto il dispositivo e aperto la pagina fittizia. OAuth PKCE, pairing e job sono passati dal gateway residente PHP reale. La conferma ha autorizzato la sola apertura alla pagina di collaudo.
+
+- Catalogo autenticato: 33 ID.
+- Job browser originale: `browser_bc8c8529-d5cb-4700-ba2c-e288eb96e160`.
+- Una sola chiamata di apertura. Verifica indipendente dell'URL, della scheda e del marcatore nel DOM reale.
+- Esito limitato al modello e al provider effettivamente provati. Il test non usa OpenRouter né il sito WordPress operativo.
+
+Il [run WordPress 51012440071](https://github.com/RpSystemAg/RpSuite/actions/runs/51012440071) ha portato il flusso al login ma il recupero del consenso ha restituito HTTP 302. La [suite del pacchetto](https://github.com/RpSystemAg/RpSuite/actions/runs/51011379267) ha superato i controlli.
