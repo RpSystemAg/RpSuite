@@ -643,3 +643,39 @@ test("image rejection preserves verified browser evidence and continues without 
     assert.equal(seen.filter(event=>event.kind==="image_mode").length,1);
   }
 });
+
+test("resident dot-style operation feedback uses observed catalog and waits for the exact model proposal",async()=>{
+  const {mcp,calls}=fixtureGateway({
+    initialInstructions:"Use browser.devices and browser_tabs.",
+    invoke:({arguments:args})=>({structuredContent:{
+      ok:true,terminal:true,status:"completed",...(args.operation==="browser.devices"
+        ? {browser_operations:["browser_dom","browser.studio.inspect_element"]} : {})
+    }}),
+  });
+  await mcp.discover();
+  const config={model:"fixture",toolMode:"native"};
+  const approvals=[];
+  const requested={selector:"#output"};
+  let rounds=0;
+  await runMcpTurn({config,mcp,history:[{role:"user",content:"Leggi il DOM del collaudo"}],
+    approve:async call=>{approvals.push(call);return true;},requestModel:async request=>{
+      switch(rounds++){
+        case 0:
+          return nativeOrCompatible(config,[command("browser.devices",{},true,"browser","browser")]);
+        case 1:
+          return nativeOrCompatible(config,[command("browser.dom",requested,false,"browser","browser")]);
+        case 2:
+          assert.equal(approvals.length,0);
+          assert.equal(calls.length,1);
+          assert.match(request.messages.at(-1).content,/browser_operation_id_mismatch.*browser_dom/);
+          return nativeOrCompatible(config,[command("browser_dom",requested,true,"browser","browser")]);
+        case 3:
+          return nativeOrCompatible(config,[command("browser.studio.inspect_element",{},true,"browser","browser")]);
+        default:
+          return nativeOrCompatible(config,[],true);
+      }
+    },
+  });
+  assert.equal(approvals.length,0);
+  assert.deepEqual(calls.map(call=>call.arguments.operation),["browser.devices","browser_dom","browser.studio.inspect_element"]);
+});

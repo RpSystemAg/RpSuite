@@ -715,3 +715,5 @@
 - 22 dicembre 2026. Poolside Laguna XS 2.1 reale in Low su NVIDIA NIM ha completato apertura, elenco schede, compilazione e clic. Prima lettura DOM proposta senza read_only, richiesta conferma e prova fermata dal filtro QA. Preparata riprova con gestione esplicita di quella lettura approvabile. Estensione aggiornata per mostrare immagini originali e continuare l’inferenza senza invio immagini quando un provider le rifiuta. Suite Chrome 321/321.
 
 - 22 dicembre 2026. ZIP Chrome canonico SHA-256 1a80465ab6a0ee6414d6b17b6d33be3ea205f5849e8ff0ad1a0ad998c7108a0c, sorgente 4fe03eb. Audit zero blocchi. Avvio ricollaudo Poolside reale Low e prova browser del fallback immagini con PNG visibile nel pannello.
+
+- 22 dicembre 2026. ZIP 1a80465a: scenario Chrome/PHP controllato completo, PNG visibile, lettura risorsa e recupero dopo HTTP 400 immagini senza ripetere job. Laguna Low reale a tratti propone browser.open invece di browser_open; aggiunto riscontro da catalogo residente prima dell’approvazione. 88 test di contratto passati.

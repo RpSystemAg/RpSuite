@@ -562,6 +562,17 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         unresolved="Il comando di scoperta era per il gateway residente. Verifica le schede con il comando tabs di WordPress.";
         continue;
       }
+      if (command && mcp.browserMode==="resident" && operation.startsWith("browser.") &&
+          session.residentOperations && !session.residentOperations.has(operation)) {
+        const candidate=operation.replaceAll(".","_");
+        if (session.residentOperations.has(candidate)) {
+          needsActionRecovery=true;
+          reject(call,"browser_operation_id_mismatch","Il catalogo restituito da browser.devices usa "+candidate+
+            ". Proponi l’ID esatto mantenendo gli stessi argomenti, se corrisponde ancora alla richiesta.");
+          unresolved="Comando browser non verificato. L’identificativo proposto non coincide con il catalogo.";
+          continue;
+        }
+      }
       if (command && /^browser[._]/.test(operation) &&
           (args.domain && args.domain!=="browser" || args.entity && !["browser","browser_dom"].includes(args.entity))) {
         needsActionRecovery=true;
@@ -637,7 +648,12 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         const summary=receiptSummary(result);
         const row=receipt(result);
         if (!write && failed(result) && possiblyExecuted(row)===false) needsActionRecovery=true;
-        if (command && !failed(result) && !pending(row)) needsActionRecovery=false;
+        if (command && !failed(result) && !pending(row)) {
+          needsActionRecovery=false;
+          if (mcp.browserMode==="resident" && operation==="browser.devices" && Array.isArray(row.browser_operations)) {
+            session.residentOperations=new Set(row.browser_operations.filter(id=>typeof id==="string"));
+          }
+        }
         if (summary.work_id) previousJobs.add(summary.work_id);
         if (summary.error && conflictCodes.has(summary.error.code)) {
           session.blocked=summary.error.code+(summary.work_id ? " · "+summary.work_id : " · work_id non esposto dal gateway")+
