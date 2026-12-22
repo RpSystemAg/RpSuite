@@ -204,7 +204,16 @@ def test_wordpress_mcp(product_id, read_database):
                 result = wire["result"]
                 if result.get("isError"):
                     error = result.get("structuredContent", {}).get("error") or {}
-                    raise ValueError(f"WordPress MCP {method} returned {error.get('code', 'isError')}")
+                    details = error.get("details") or {}
+                    upstream = details.get("rpc") or {}
+                    upstream_error = upstream.get("error") or {}
+                    codes = [error.get("code"), upstream.get("code"), upstream.get("reason"),
+                             upstream_error.get("code") if isinstance(upstream_error, dict) else upstream_error]
+                    safe_codes = [str(code) for code in codes
+                                  if isinstance(code, (str, int)) and re.fullmatch(r"[a-zA-Z0-9_-]{1,120}", str(code))]
+                    status_code = details.get("http_status")
+                    status_code = status_code if isinstance(status_code, int) else "unavailable"
+                    raise ValueError(f"WordPress MCP {method} returned {', '.join(safe_codes) or 'isError'}; upstream HTTP {status_code}")
                 return result
 
             init = {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "staging", "version": "1"}}
@@ -247,7 +256,12 @@ def test_wordpress_mcp(product_id, read_database):
                 delay = result.get("poll_after_ms", 1000)
                 require(isinstance(delay, (int, float)) and 0 <= delay <= 60_000, "Invalid MCP job polling interval")
                 time.sleep(max(.2, delay / 1000))
-                result = call("prstudio_job", {"job_id": job_id})
+                try:
+                    result = call("prstudio_job", {"job_id": job_id})
+                except ValueError as exc:
+                    observed = read_database(product_id)
+                    raise ValueError(f"{exc}; title_saved={observed['title'] == UPDATED_TITLE}; "
+                                     f"title_changes={observed['title_changes']}") from exc
                 require(result.get("job_id") == job_id, "MCP job changed during polling")
             committed = read_database(product_id)
             failure = result.get("error")

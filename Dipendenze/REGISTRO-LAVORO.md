@@ -675,3 +675,5 @@
 - 22 dicembre 2026. Timeout per attività: sintassi e 317/317 test Node superati localmente; prossimo test con attese di conferma superiori alla finestra attiva e pacchetto canonico.
 
 - 22 dicembre 2026. Generazione canonica dall’origine 444ae48 con audit zero blocchi, SHA-256 Chrome 5c6075525270188833494805367c3ff5cb5d902959cd42c18dcf93f1b1096bff. WordPress, gateway e ChatGPT preservati byte per byte; in corso verifica della finestra di conferma sul nuovo ZIP.
+
+- 22 dicembre 2026. Staging WordPress reale locale con login Chromium: consenso, token OAuth, ricerca prodotto e invio comando raggiunti; polling del job fallito (wordpress_application_error). Aggiunta diagnostica safe del codice HTTP/upstream e lettura indipendente DB al fallimento, senza retry della scrittura. Ricollaudo in corso.
