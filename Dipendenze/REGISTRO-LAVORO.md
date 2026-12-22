@@ -631,3 +631,5 @@
 - 22 dicembre 2026. WordPress di staging locale: registrazione, consenso, PKCE, lettura MCP e identificazione per titolo completati. MariaDB conferma il nuovo titolo, ma il job termina execution_result_unverified. Il motore commerce esegue il salvataggio e restituisce sempre un marcatore di verifica negativo anche per il solo titolo. In analisi il readback indipendente esatto senza alterare i gate degli altri campi.
 
 - 22 dicembre 2026. Aggiunto controllo MariaDB dei campi prodotto memorizzati nella tabella posts prima di attribuire verified. Le mutazioni miste o con stato pianificato divergente conservano verifica prudente. Aggiunti test per effetto esatto e post_title divergente indotto nel sito di collaudo.
+
+- 22 dicembre 2026. Generata la distribuzione canonica del plugin con readback, sorgente 9a23969. Layout esatto verificato; Chrome conserva SHA-256 b61262f4, già provato con NVIDIA NIM. Collaudo locale sul pacchetto aggiornato in corso.
