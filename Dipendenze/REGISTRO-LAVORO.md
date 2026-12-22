@@ -659,3 +659,5 @@
 - 22 dicembre 2026. Registrati tutti i sei job terminali, esito DOM, contatore click=1 e PNG verificato nel collaudo con risposta modello controllata. Suite del pacchetto e layout GitHub passati. 316/316 test Node dopo il miglioramento diagnostico.
 
 - 22 dicembre 2026. Pacchetto canonico rigenerato con diagnostica del protocollo, 316/316 test Node e layout esatto. Avviato il test Low con Inkling 2 Small, ulteriore famiglia con endpoint free NVIDIA NIM.
+
+- 22 dicembre 2026. Inkling 2 Small reale, Low, catalogo NIM autenticato: discovery dispositivo riuscita ma proposta successiva non approvabile dal filtro QA; 316 test Node locali già passati sul pacchetto aggiornato. CI del commit 564686d in coda/in corso; prossimo controllo: validità del comando strutturato e guida di recupero.
