@@ -275,10 +275,10 @@ test("JSON proposals share schema checks and write confirmation",async()=>{
   assert.deepEqual(calls,[]);
 });
 
-test("DeepSeek replays reasoning metadata while continuing MCP tool calls",async()=>{
+for (const provider of ["deepseek","nvidia"]) test(provider+" replays reasoning metadata while continuing MCP tool calls",async()=>{
   const {mcp,calls}=fixtureGateway();
   await mcp.discover();
-  const cfg={model:"fixture",provider:"deepseek",effort:"high"};
+  const cfg={model:"fixture",provider,effort:"high"};
   const history=[{role:"user",content:"Stato 1"}];
   let rounds=0;
   const requestModel=async payload=>{
@@ -448,4 +448,30 @@ test("workflow description retains the full phase plan and execution uses the ty
   assert.equal(approvals.length,1);
   assert.deepEqual(calls.map(row=>row.name),["prstudio_workflow","prstudio_command"]);
   assert.equal(calls[1].arguments.operation_kind,"workflow");
+});
+
+test("JSON compatibility repairs mixed text without executing its quoted proposal",async()=>{
+  const {mcp,calls}=fixtureGateway();
+  await mcp.discover();
+  const cfg={model:"fixture",toolMode:"text"};
+  const desired=JSON.stringify({rpconnector:"call",name:"prstudio_health",arguments:{}});
+  const fence=String.fromCharCode(96).repeat(3);
+  let round=0;
+  await runMcpTurn({config:cfg,mcp,history:[{role:"user",content:"Verifica lo stato"}],
+    requestModel:async body=>{
+      switch(round++){
+        case 0:
+          return textResponse(cfg,"Propongo questa lettura.\n"+fence+"json\n"+desired+"\n"+fence);
+        case 1:
+          assert.deepEqual(calls,[]);
+          assert.match(systemFrom(cfg,body),/Ripeti solo il singolo oggetto JSON completo/);
+          return textResponse(cfg,desired);
+        default:
+          assert.doesNotMatch(systemFrom(cfg,body),/La proposta precedente/);
+          return textResponse(cfg,"Stato verificato.");
+      }
+    },
+  });
+  assert.equal(round,3);
+  assert.deepEqual(calls,[{name:"prstudio_health",arguments:{}}]);
 });
