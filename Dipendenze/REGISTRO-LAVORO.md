@@ -609,3 +609,5 @@
 - 21 dicembre 2026. Due worker PHP verificati fino a inizializzazione OAuth e invio del comando WooCommerce al gateway reale. Il primo oracolo leggeva la riga prima della conclusione del job. Aggiunto polling limitato sul job originale e verifica che la ripetizione idempotente esponga lo stesso job terminale e lasci invariato l’effetto.
 
 - 21 dicembre 2026. Due run ospitati hanno raggiunto il login ma non il form di consenso. Il fixture invia il modulo nativo WordPress con la sessione browser, osserva il redirect del server e richiede il nonce del consenso prima dell’autorizzazione. Il test parallelo del Browser Bridge è passato nel run 50853828520.
+
+- 22 dicembre 2026. Riproduzione utente: titolo WooCommerce senza ID innesca ricerche nel dominio sbagliato, poi browser.devices viene rifiutato dal gateway WordPress. Il catalogo canonico include la ricerca per titolo/SKU nel dominio catalog_commerce. Distinti i contratti browser per endpoint, semplificata la descrizione diretta della capability e aggiunta guida con il percorso esatto.

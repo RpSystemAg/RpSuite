@@ -1810,8 +1810,8 @@
     },
     {
       "path": "lib/panel-mcp-chat.js",
-      "bytes": 29103,
-      "sha256": "54e1be808c3135aa4b7eb6ac9507844a35f8f4df856d42aba83318a25bbbb56f"
+      "bytes": 30350,
+      "sha256": "9d27589a4e8c7d4a06cf4226e7f598d1a2d4bb7c153442edb851f302c062efff"
     },
     {
       "path": "lib/panel-mcp-policy.js",
@@ -1820,8 +1820,8 @@
     },
     {
       "path": "lib/panel-mcp.js",
-      "bytes": 14948,
-      "sha256": "4337b64f7c15fc9d7dd861585200e3bf3bc4b21c2c1841bfaab67f4491b80b96"
+      "bytes": 15168,
+      "sha256": "9f2e97ab76c3f9bc5082d0c8e06a4b3150174ba01418b8c72bf51f0422ecca4f"
     },
     {
       "path": "lib/panel-refresh.js",
@@ -2013,7 +2013,7 @@
   "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "48708d1f80306d8697e33f8f2032e4a4c392db610879df05822d8a50d341469c",
+  "tree_digest": "958d6d508fb54b825198a4d2b8ebf41efeb6c7968f914989d462542193734d04",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.31",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
