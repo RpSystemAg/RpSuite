@@ -375,6 +375,24 @@ test("WordPress finds a product by title, reads an uncertain effect and never re
   assert.match(events.at(-1).text,/Effetto osservato.*execution_result_unverified/);
 });
 
+for (const [mode,endpoint] of [["WordPress",wordpressEndpoint],["resident","https://gateway.example/mcp"]]) {
+  test(mode+" asks for a destination before approving an incomplete browser_open",async()=>{
+    const {mcp,calls}=fixtureGateway({endpoint});
+    await mcp.discover();
+    const config={model:"fixture-browser",reasoning:"low"};
+    const events=[];
+    let round=0;
+    await runMcpTurn({config,mcp,history:[{role:"user",content:"Apri una tab"}],
+      onEvent:event=>events.push(event),
+      approve:async()=>assert.fail("A navigation without a destination must not request approval"),
+      requestModel:async()=>nativeOrCompatible(config,[command("browser_open",{},false)],round++!==0),
+    });
+    assert.deepEqual(calls,[]);
+    assert.match(events.at(-1).text,/Quale indirizzo HTTP o HTTPS/);
+    assert.ok(!events.some(event=>event.verification?.status==="readback_target_missing"));
+  });
+}
+
 test("WordPress browser readback uses tabs and accepts a returned tabId without a resident device",async()=>{
   const url="https://example.test/fixture";
   const {mcp,calls}=fixtureGateway({endpoint:wordpressEndpoint,invoke:({arguments:args})=>

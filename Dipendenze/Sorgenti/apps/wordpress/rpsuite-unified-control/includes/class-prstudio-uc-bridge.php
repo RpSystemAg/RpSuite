@@ -192,11 +192,22 @@ final class PRSTUDIO_UC_Bridge {
 		// ambiguous pool needs an explicit executor before any action is queued.
 		$preferred_devices = $online_devices ?: $dispatchable_devices;
 		if ( '' === $requested_device_hint && 1 < count( $preferred_devices ) ) {
-			return new WP_Error( 'prstudio_browser_executor_ambiguous', 'Più Browser Executor soddisfano la richiesta: selezionare il dispositivo che ha restituito la scheda.', array(
-				'status'=>409, 'retryable'=>false, 'pre_dispatch'=>true, 'executed'=>false, 'mutated'=>false,
+			// Device capability catalogs belong in paged status responses. An
+			// inline routing error needs only enough information to choose.
+			$choices = array();
+			$choice_fields = array_flip( array( 'device_uuid', 'name', 'status', 'online', 'connection_status', 'last_seen_age_seconds' ) );
+			foreach ( array_slice( $preferred_devices, 0, 10 ) as $device ) {
+				$choice = array_intersect_key( $device, $choice_fields );
+				$family = $device['capabilities']['browserFamily'] ?? $device['capabilities']['browser_family'] ?? '';
+				$choice['browser_family'] = in_array( $family, array( 'chrome', 'edge' ), true ) ? $family : '';
+				$choices[] = $choice;
+			}
+			return new WP_Error( 'prstudio_browser_executor_ambiguous', 'Più Browser Executor soddisfano la richiesta: selezionare il dispositivo su cui eseguire il comando.', array(
+				'status'=>409, 'retryable'=>false, 'pre_dispatch'=>true, 'executed'=>false, 'mutated'=>false, 'committed'=>false,
 				'required_arguments'=>array( 'device_id' ),
-				'devices'=>PRSTUDIO_UC_Store::public_devices( $preferred_devices ),
-				'next_action'=>array( 'tool'=>'browser_status', 'arguments'=>array( 'limit'=>10 ) ),
+				'devices'=>$choices,
+				'device_count'=>count( $preferred_devices ),
+				'devices_truncated'=>count( $choices ) < count( $preferred_devices ),
 			) );
 		}
 		$selected_device = $preferred_devices ? (array) $preferred_devices[0] : null;

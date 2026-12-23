@@ -74,7 +74,8 @@ verify_image_wire(($ambiguous['isError']??false)&&($ambiguous['structuredContent
 $ambiguousResult=$ambiguous['structuredContent'];
 verify_image_wire(($ambiguousResult['executed']??null)===false
     &&($ambiguousResult['mutated']??null)===false
-    &&($ambiguousResult['next_action']['tool']??'')==='browser_status'
+    &&($ambiguousResult['next_action']['tool']??'')==='prstudio_command'
+    &&($ambiguousResult['next_action']['arguments']['operation']??'')==='browser_status'
     &&($ambiguousResult['error']['details']['required_arguments']??[])===['device_id'],
     'ambiguous executor returns a read-only discovery continuation and confirms no dispatch');
 $submitted=$invoke('prstudio_command',['operation'=>'browser_screenshot','read_only'=>true,

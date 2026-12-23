@@ -139,7 +139,7 @@ require __DIR__.'/wordpress/index.php';
             thread.join(timeout=5)
 
 
-def test_wordpress_mcp(product_id, read_database, verify_store):
+def test_wordpress_mcp(product_id, device_ids, read_database, verify_store):
     from playwright.sync_api import sync_playwright
 
     root = BASE + "/?rest_route=/prstudio-unified/v1/"
@@ -212,7 +212,7 @@ def test_wordpress_mcp(product_id, read_database, verify_store):
             bearer = exchanged.json()["access_token"]
             rpc_id = 0
 
-            def rpc(method, args, token=bearer):
+            def rpc(method, args, token=bearer, *, allow_error=False):
                 nonlocal rpc_id
                 rpc_id += 1
                 headers = {"Accept": "application/json", "MCP-Protocol-Version": "2025-06-18"}
@@ -233,7 +233,7 @@ def test_wordpress_mcp(product_id, read_database, verify_store):
                 wire = response.json()
                 require(wire.get("id") == rpc_id and isinstance(wire.get("result"), dict), f"Invalid MCP {method} envelope")
                 result = wire["result"]
-                if result.get("isError"):
+                if result.get("isError") and not allow_error:
                     error = result.get("structuredContent", {}).get("error") or {}
                     details = error.get("details") or {}
                     upstream = details.get("rpc") or {}
@@ -256,6 +256,27 @@ def test_wordpress_mcp(product_id, read_database, verify_store):
             def payload(result):
                 wrapped=result.get("result") or {}
                 return result.get("data") or wrapped.get("data") or wrapped.get("result") or wrapped or result
+
+            tabs = {"domain": "browser", "entity": "browser", "operation": "tabs", "read_only": True, "args": {}}
+            wire = rpc("tools/call", {"name": "prstudio_command", "arguments": tabs}, allow_error=True)
+            refusal = wire["structuredContent"]
+            error = refusal.get("error") or {}
+            details = error.get("details") or {}
+            require(wire.get("isError") is True and error.get("code") == "prstudio_browser_executor_ambiguous",
+                    f"Ambiguous tabs returned {error.get('code')!r}")
+            require(refusal.get("terminal") is True and not refusal.get("task_id") and not refusal.get("job_id")
+                    and details.get("pre_dispatch") is True and
+                    all(refusal["effect"].get(flag) is False for flag in ("executed", "mutated", "committed")),
+                    "Browser ambiguity must be returned before creating any job or effect")
+            require(details.get("device_count") == 2 and details.get("devices_truncated") is False
+                    and {device["device_uuid"] for device in details["devices"]} == set(device_ids)
+                    and all("capabilities" not in device for device in details["devices"])
+                    and len(wire["content"][0]["text"].encode()) < 8192,
+                    "Compact refusal did not retain both executor identities")
+            continuation = refusal["next_action"]
+            status = payload(call(continuation["tool"], continuation["arguments"]))
+            require(status.get("page", {}).get("matched") == 2,
+                    "The suggested read-only MCP device status route did not resolve")
 
             lookup_id = "legacy.catalog-commerce.products-manage.list"
             lookup_contract = payload(call("prstudio_capability_describe", {"capability": lookup_id}))
@@ -325,7 +346,8 @@ def test_wordpress_mcp(product_id, read_database, verify_store):
                     and same.get("site_calls") == 1 and read_database(product_id) == observed,
                     "Idempotent recovery must preserve the timed-out job and its single effect")
             verify_store(SLOW_RESPONSE_TITLE)
-            return {"oauth": "real-wordpress-pkce", "unauthenticated_status": 401, "mutation": "database-read-back", "lookup": "exact-mcp-title-match",
+            return {"oauth": "real-wordpress-pkce", "unauthenticated_status": 401,
+                    "ambiguous_tabs": "compact-pre-dispatch", "mutation": "database-read-back", "lookup": "exact-mcp-title-match",
                     "lost_response_job": lost["job_id"], "lost_response_status": lost["status"],
                     "job_id": job_id, "idempotency_key": command["idempotency_key"], "original_status": result.get("status"),
                     "replay_status": replay.get("status")}
@@ -377,7 +399,15 @@ $id = $product->save();
 update_option('rpsuite_staging_product_id', $id, false);
 global $wpdb;
 $title = $wpdb->get_var($wpdb->prepare("SELECT post_title FROM {$wpdb->posts} WHERE ID=%d", $id));
-echo 'QA_PRODUCT '.json_encode(['id'=>$id,'title'=>$title], JSON_THROW_ON_ERROR).PHP_EOL;
+$device_ids = [];
+foreach (['chrome', 'edge'] as $family) {
+    $device = PRSTUDIO_UC_Store::create_device('QA browser '.$family, [
+        'browserFamily'=>$family, 'deviceRole'=>'browser_executor', 'browserTaskExecutor'=>true,
+        'tool_contracts'=>array_fill(0, 100, ['description'=>str_repeat('a', 1000)]),
+    ]);
+    $device_ids[] = $device['device_id'];
+}
+echo 'QA_PRODUCT '.json_encode(['id'=>$id,'title'=>$title,'device_ids'=>$device_ids], JSON_THROW_ON_ERROR).PHP_EOL;
 """, encoding="utf-8")
     (wp / "wp-content/mu-plugins/staging-observation.php").write_text("""<?php
 add_action('post_updated', static function ($id, $after, $before) {
@@ -401,7 +431,7 @@ add_action('post_updated', static function ($id, $after, $before) {
                     f"Public Store API failed to observe title {expected_title!r} with the original price")
 
         verify_store(TITLE)
-        mcp = test_wordpress_mcp(product["id"], read_database, verify_store)
+        mcp = test_wordpress_mcp(product["id"], product["device_ids"], read_database, verify_store)
 
     print(json.dumps({"scope": "wordpress-staging-http-and-database", "mcp": mcp,
                       "delivery": receipt["source"], "package": receipt["inputs"]["rpsuite"],

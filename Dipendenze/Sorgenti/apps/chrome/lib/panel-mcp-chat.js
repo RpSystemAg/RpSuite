@@ -124,7 +124,8 @@ const skillIndex = Object.entries(SKILLS).map(([name,body])=>({
 }));
 
 function browserModeGuidance(mode) {
-  const common = "Per il browser usa domain=browser ed entity=browser. Conserva gli identificativi e verifica l’URL effettivo. ";
+  const common = "Per il browser usa domain=browser ed entity=browser. Conserva gli identificativi e verifica l’URL effettivo. " +
+    "browser_open richiede un URL HTTP(S) concreto in args.url. Se l’utente chiede di aprire una scheda e manca una destinazione, chiedi quale URL aprire prima di elencare le schede o proporre una scrittura. ";
   if (mode==="wordpress") return common +
     'Su questo gateway WordPress elenca le schede con prstudio_command({domain:"browser",entity:"browser",operation:"tabs",read_only:true,args:{}}). ' +
     "Usa una scheda restituita o apri un URL concreto con browser_open. browser.devices è riservato al gateway residente.";
@@ -590,6 +591,11 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
           unresolved="Capability non verificata. La chat non ha eseguito il comando.";
           continue;
         }
+      }
+      if (command && operation==="browser_open" && (typeof args.args?.url!=="string" || !args.args.url.trim())) {
+        reject(call,"browser_destination_required","Chiedi all’utente quale indirizzo HTTP o HTTPS aprire.");
+        unresolved="Quale indirizzo HTTP o HTTPS vuoi aprire nella scheda?";
+        continue;
       }
       const write=!readOnlyTool(tool,args);
       if (write && session.blocked) {

@@ -1331,7 +1331,10 @@ final class PRSTUDIO_UC_MCP_V5 {
         );
         if($code==='invalid_arguments'){$structured['error']['details']['executed']=false;$structured['error']['details']['mutated']=false;$structured['error']['details']['committed']=false;}
         if ($code === 'prstudio_browser_executor_ambiguous') {
-            $structured['next_action'] = $data['next_action'] ?? array( 'tool'=>'browser_status', 'arguments'=>array( 'limit'=>10 ) );
+            $structured['next_action'] = array( 'tool'=>'prstudio_command', 'arguments'=>array(
+                'domain'=>'browser', 'entity'=>'browser', 'operation'=>'browser_status', 'operation_kind'=>'tool',
+                'read_only'=>true, 'args'=>array( 'limit'=>10 ),
+            ) );
             $structured['terminal'] = true;
             $structured['error']['details']['executed'] = $structured['error']['details']['mutated'] = $structured['error']['details']['committed'] = false;
         }
