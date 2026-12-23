@@ -743,3 +743,5 @@
 - 23 dicembre 2026. Staging 51287801375: installazione e prova HTTP del plugin WordPress canonico superate. In esecuzione la prova Chromium dagli ZIP. Ricontrollati layout e integrità del ramo dopo l’aggiornamento del workflow, con entrambi gli SHA-256 dei pacchetti invariati.
 
 - 23 dicembre 2026. Staging GitHub 51287801375 completato con successo sul commit 18abe67: WordPress/WooCommerce e Chromium con gli ZIP canonici. La certificazione operativa complessiva 51286747604 è ancora in corso. L’accesso alla sessione OpenRouter segnalata e una baseline Sol 6.2 High comparabile restano mancanti.
+
+- 23 dicembre 2026. Riavvio collaudo operativo dopo la segnalazione. Run 51289337039: tutte e quattro le combinazioni Chromium/Edge con e senza WordPress offline, 0 pass completi su 25.829 voci, 15 parziali e 2 fallite per combinazione. Errori su stabilità del viewport con screenshot e Web Vitals. Prova locale degli ZIP con Edge e WordPress offline: 13/14, apertura e PNG avvenuti, anomalia nel conteggio del ripristino delle emulazioni obsolete. Catalogo NVIDIA NIM autenticato: 33 voci; collaudo live con Nemotron e MiniMax in avvio dopo rinnovo del certificato isolato.
