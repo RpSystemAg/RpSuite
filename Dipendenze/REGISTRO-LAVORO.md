@@ -741,3 +741,5 @@
 - 23 dicembre 2026. Staging GitHub 51286771784 sul commit 86ca359 concluso con successo, inclusi WordPress/WooCommerce e Browser Bridge. Sul commit di configurazione 18abe67 la suite Node è passata 324/324 e il run 51287801375 che usa gli ZIP canonici in entrambe le prove è in corso.
 
 - 23 dicembre 2026. Staging 51287801375: installazione e prova HTTP del plugin WordPress canonico superate. In esecuzione la prova Chromium dagli ZIP. Ricontrollati layout e integrità del ramo dopo l’aggiornamento del workflow, con entrambi gli SHA-256 dei pacchetti invariati.
+
+- 23 dicembre 2026. Staging GitHub 51287801375 completato con successo sul commit 18abe67: WordPress/WooCommerce e Chromium con gli ZIP canonici. La certificazione operativa complessiva 51286747604 è ancora in corso. L’accesso alla sessione OpenRouter segnalata e una baseline Sol 6.2 High comparabile restano mancanti.
