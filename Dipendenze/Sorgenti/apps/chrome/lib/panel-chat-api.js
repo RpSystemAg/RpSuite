@@ -151,7 +151,9 @@ function providerHeaders(config) {
 
 export class ProviderHttpError extends Error {
   constructor(status) {
-    super("Il provider ha restituito HTTP " + status + ".");
+    super(status === 403 ?
+      "Il provider ha rifiutato l’accesso (HTTP 403). Verifica che la chiave sia autorizzata per il modello o il servizio richiesto." :
+      "Il provider ha restituito HTTP " + status + ".");
     this.status = status;
   }
 }

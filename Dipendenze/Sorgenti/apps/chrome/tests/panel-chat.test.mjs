@@ -64,6 +64,8 @@ test("unexpected tools and arguments are rejected, plain chat and HTTP failures 
   await assert.rejects(sendChat(config, history, null, null, async () => openAiToolReply('{"url":"https://example.com"}')), /perimetro/);
   await assert.rejects(sendChat(config, history, null, null, async () => openAiToolReply("{}", "arbitrary_js")), /perimetro/);
   await assert.rejects(sendChat(config, history, null, null, async () => new Response(key, { status: 401 })), /^Error: Il provider ha restituito HTTP 401\.$/);
+  await assert.rejects(sendChat(config, history, null, null, async () => new Response(key, { status: 403 })),
+    error => error.status === 403 && /chiave sia autorizzata/.test(error.message) && !error.message.includes(key));
   const reply = await sendChat(config, history, null, null, async (_, options) => {
     assert.ok(!JSON.parse(options.body).tools);
     return json({ choices: [{ message: { content: "Pronta" } }] });

@@ -482,12 +482,15 @@ if (environmentOnly) await check('trusted-only overrides leave the tab unchanged
   const command = (command,value) => worker.evaluate(({tabId,command,value}) => testEngine.executeStep(
     {tabId,arguments:{}}, {type:'emulation',command,value}
   ), {tabId,command,value});
-  const media = () => page.evaluate(() => matchMedia('print').matches);
-  const before = await media();
+  const environment = () => page.evaluate(() => {
+    const {locale,timeZone} = new Intl.DateTimeFormat().resolvedOptions();
+    return {print:matchMedia('print').matches,locale,timeZone};
+  });
+  const before = await environment();
   await assert.rejects(command('locale','fr-FR'), /reserves locale/);
   await assert.rejects(command('timezone','Asia/Tokyo'), /reserves locale/);
   await assert.rejects(command('render_environment',{media:'print',timezone:'Asia/Tokyo'}), /reserves locale/);
-  assert.equal(await media(),before);
+  assert.deepEqual(await environment(),before);
   const reset = () => worker.evaluate(id => testEngine.__test.neutralizeTaskBrowserState(id),tabId);
   assert.equal((await reset()).reset,0);
   await worker.evaluate(async id => {
@@ -495,10 +498,14 @@ if (environmentOnly) await check('trusted-only overrides leave the tab unchanged
     await testEngine.__test.markTaskBrowserMutation(id,"timezone");
   },tabId);
   await command('render_environment',{media:'print'});
-  assert.equal(await media(),true);
-  assert.equal((await reset()).reset,1);
+  assert.deepEqual(await environment(),{...before,print:true});
+  // Clearing legacy locale/timezone markers may be acknowledged or rejected
+  // as trusted-only by the browser. The observable environment must recover.
+  const recovered=await reset();
+  assert.equal(recovered.ok,true);
+  assert.ok([1,2,3].includes(recovered.reset));
   assert.equal((await reset()).reset,0);
-  assert.equal(await media(),before);
+  assert.deepEqual(await environment(),before);
 });
 if (environmentOnly) await check('typed DOM waits distinguish visible text, absence, hidden nodes and ambiguous selectors', async () => {
   const condition = args => worker.evaluate(({tabId,args}) => {
