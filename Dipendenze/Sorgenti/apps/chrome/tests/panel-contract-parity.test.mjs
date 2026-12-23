@@ -379,7 +379,7 @@ for (const [mode,endpoint] of [["WordPress",wordpressEndpoint],["resident","http
   test(mode+" asks for a destination before approving an incomplete browser_open",async()=>{
     const {mcp,calls}=fixtureGateway({endpoint});
     await mcp.discover();
-    const config={model:"fixture-browser",reasoning:"low"};
+    const config={model:"fixture-browser",effort:"low"};
     const events=[];
     let round=0;
     await runMcpTurn({config,mcp,history:[{role:"user",content:"Apri una tab"}],

@@ -6,6 +6,10 @@ on:
     paths:
       - ".github/workflows/wordpress-browser-staging.yml"
       - "Dipendenze/Sorgenti/tools/qa_staging.py"
+      - "Dipendenze/Sorgenti/tests/integration/test-resident-browser-gateway.py"
+      - "RpSuite-WordPress.zip"
+      - "Dipendenze/RpConnector-Gateway.zip"
+      - "Dipendenze/RpSuite-Chrome-*.zip"
 
 permissions:
   contents: read
@@ -59,4 +63,4 @@ jobs:
         run: |
           browser=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           test -x "$browser"
-          xvfb-run -a python -B tests/integration/test-resident-browser-gateway.py --php /usr/bin/php8.3 --browser "$browser"
+          xvfb-run -a python -B tests/integration/test-resident-browser-gateway.py --php /usr/bin/php8.3 --browser "$browser" --packaged
