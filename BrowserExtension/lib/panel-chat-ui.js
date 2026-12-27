@@ -402,7 +402,11 @@ async function ask(messages) {
         const tools = await connected.discover(turn.signal);
         get("chatCatalogStatus").textContent = tools.length + " strumenti MCP dal gateway.";
       }
+      const pairedBrowserDevice = connected.browserMode==="wordpress" ? connected.pairedWordPressDevice(
+        await chrome.runtime.sendMessage({type:"status"}).catch(()=>null)
+      ) : undefined;
       await runMcpTurn({
+        pairedBrowserDevice,
         config:using,mcp:connected,history,signal:turn.signal,previousJobs,wordpressObjective,session:mcpSession,
         approve:async (call,signal)=>{
           clearTimeout(deadline);

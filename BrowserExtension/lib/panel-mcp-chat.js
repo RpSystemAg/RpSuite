@@ -354,17 +354,25 @@ function readbackPlan(operation,args,result,browserMode) {
   const row=receipt(result);
   if (operation==="browser_open" || operation==="browser_navigate") {
     const data=resultData(row);
-    const tabId=args.args?.tab_id ?? data.tab_id ?? data.tabId ?? data.tab?.id ?? data.observation?.tab_id ??
-      data.observation?.data?.tab_id ?? row.target?.tab_id;
+    const resultTabId=row.target?.tab_id ?? data.tab_id ?? data.tabId ?? data.tab?.id ?? data.observation?.tab_id ??
+      data.observation?.data?.tab_id;
+    const tabId=operation==="browser_open" ? resultTabId : args.args?.tab_id ?? resultTabId;
     const expected=args.args?.expected_final_url ?? args.args?.url;
-    const deviceId=args.args?.device_id;
-    if (!Number.isSafeInteger(tabId) || !expected || browserMode!=="wordpress" && !deviceId) return null;
+    const deviceId=row.target?.device_id ?? row.device_id ?? args.args?.device_id;
+    const laneHandle=row.target?.lane_handle ?? args.args?.lane_handle ?? args.lane_handle;
+    const readbackArgs={domain:"browser",entity:"browser",operation:browserMode==="wordpress" ? "tabs" : "browser_tabs",
+      read_only:true,args:deviceId ? {device_id:deviceId} : {}};
+    if (browserMode==="wordpress" && /^lane_[a-f0-9]{32}$/.test(laneHandle ?? "")) readbackArgs.args.lane_handle=laneHandle;
+    if (!Number.isSafeInteger(tabId) || tabId<1 || !expected || browserMode!=="wordpress" && !deviceId) return null;
     return {
-      args:{domain:"browser",entity:"browser",operation:browserMode==="wordpress" ? "tabs" : "browser_tabs",
-        read_only:true,args:deviceId ? {device_id:deviceId} : {}},
+      args:readbackArgs,
       check(observed) {
         const payload=receipt(observed);
-        const tabs=resultData(payload).tabs ?? resultData(payload).observation?.data?.tabs;
+        if (deviceId && payload.target?.device_id && payload.target.device_id!==deviceId) {
+          return {verified:false,status:"readback_device_mismatch",tab_id:tabId};
+        }
+        const data=resultData(payload);
+        const tabs=data.tabs ?? data.observation?.data?.tabs;
         const actual=Array.isArray(tabs) && tabs.find(tab=>(tab.tab_id ?? tab.tabId ?? tab.id)===tabId)?.url;
         if (!actual) return {verified:false,status:"tab_not_observed",tab_id:tabId};
         let verified=false;
@@ -397,7 +405,7 @@ function stableSignature(args) {
 }
 
 export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent=()=>{},approve=async()=>false,
-  previousJobs=new Set(),session={},wordpressObjective="RpSuite Browser "+crypto.randomUUID()}) {
+  previousJobs=new Set(),session={},pairedBrowserDevice,wordpressObjective="RpSuite Browser "+crypto.randomUUID()}) {
   const mutations=new Map();
   const described=session.described ??= new Map();
   const tools=catalogTools(mcp);
@@ -597,6 +605,10 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         unresolved="Quale indirizzo HTTP o HTTPS vuoi aprire nella scheda?";
         continue;
       }
+      if (command && mcp.browserMode==="wordpress" && operation==="browser_open" && pairedBrowserDevice &&
+          !["device_id","browser_target","browser_family","target"].some(key=>args.args?.[key])) {
+        args.args={...args.args,device_id:pairedBrowserDevice};
+      }
       const write=!readOnlyTool(tool,args);
       if (write && session.blocked) {
         reject(call,"panel_write_blocked",session.blocked);
@@ -684,7 +696,12 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         unresolved=session.blocked || (pending(row) ? "Lavoro in corso. Riprendi dal job originale "+(id ?? "")+"." :
           verification?.status==="navigation_url_mismatch" ?
             "Verifica URL non conforme. Atteso "+verification.expected_url+" · osservato "+verification.observed_url+"." :
-          verification?.verified===false ? "Effetto non verificato ("+verification.status+")." :
+          verification?.verified===false ? [
+            "Effetto non verificato ("+verification.status+").",
+            verification.receipt?.error?.code,
+            verification.receipt?.error?.message,
+            id ? "Job originale "+id+"." : "",
+          ].filter(Boolean).join(" ") :
           failed(result) ? [
             verification?.verified ? "Effetto osservato con una lettura indipendente." : "",
             summary.error?.code,summary.error?.message,
@@ -703,7 +720,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         if (discovery && !failed(result) && !pending(row)) discoveryResults.set(discoveryKey,{result:contractResult,preserveContract:preservesContract});
         const images=toolResult(call.id,verification ? {...contractResult,panel_readback:verification} : contractResult,preservesContract);
         onEvent({kind:"result",name:operation,isError:failed(result),terminal:row.terminal,
-          jobId:id,workId:summary.work_id,detail:summary.error,verification,images});
+          jobId:id,workId:summary.work_id,detail:summary.error ?? verification?.receipt?.error,verification,images});
         if (session.blocked) {
           for (const remaining of response.calls.slice(response.calls.indexOf(call)+1)) {
             reject(remaining,"panel_write_blocked",session.blocked);
