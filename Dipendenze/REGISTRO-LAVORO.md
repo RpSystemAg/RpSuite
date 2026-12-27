@@ -795,3 +795,8 @@
 - 27 dicembre 2026. Staging GitHub 52094204368 degli ZIP finali completato con successo su WordPress/WooCommerce e Chromium. Edge 159 locale con WordPress offline, 14/14 sullo stesso ZIP Chrome d5a5e0bb, incluso il readback dell’apertura originale. I 429 dei singoli account utente, l’inferenza OpenCode autenticata e la parità operativa completa restano fuori dall’evidenza di questo collaudo.
 
 - 27 dicembre 2026. Segnalato HTTP 403 senza provider o modello indicati. Verificata la documentazione OpenCode: le varianti gratuite di Zen sono riservate al client OpenCode e Go richiede un workspace abilitato. Una prova pubblica senza chiave ha restituito 429 FreeUsageLimitError per MiMo Free e 401 per Kimi K3; non prova il motivo del 403 dell’utente. Il pannello attuale non distingue permessi del catalogo, accesso al modello, entitlement Go e varianti riservate. In preparazione correzione dei messaggi e delle opzioni catalogo.
+
+### Verifica Zen su DeepSeek V4.1 Flash
+
+- L’estensione ha mostrato un HTTP 429 con 3716 secondi di attesa. La chiamata diretta a Zen per `deepseek-v4.1-flash-free`, senza credenziali, ha restituito HTTP 429, `FreeUsageLimitError` e `Retry-After: 3707`. La variante `deepseek-v4.1-flash` ha restituito 401 `AuthError` senza una chiave.
+- La documentazione OpenCode riserva il livello Free al proprio client. Il pannello è in correzione per indicare il vincolo ed evitare il conto alla rovescia nei casi di rifiuto Free. Seguono test della regressione e del pacchetto Chrome.
