@@ -856,6 +856,23 @@ if (residentEndpoint) await check('real extension pairs, opens a tab and returns
   const opened=await execute('browser_open',{device_id:paired.deviceId,url},'original-open');
   const owned=opened.structuredContent.result.tabId;
   assert.ok(Number.isInteger(owned));
+  const panelTarget=await send('Target.createTarget',{url:new URL('/sidepanel.html',target.url).href});
+  const panelSession=(await send('Target.attachToTarget',{targetId:panelTarget.targetId,flatten:true})).sessionId;
+  try {
+    const readback=async overrides=>{
+      const input={type:'chat_browser_readback',endpoint:endpoint.href,deviceId:paired.deviceId,tabId:owned,
+        taskId:opened.structuredContent.task_id,laneHandle:opened.structuredContent.result.laneId,expectedUrl:url,...overrides};
+      const response=await send('Runtime.evaluate',{expression:'chrome.runtime.sendMessage('+JSON.stringify(input)+')',
+        awaitPromise:true,returnByValue:true},panelSession);
+      assert.ok(!response.exceptionDetails,JSON.stringify(response.exceptionDetails));
+      return response.result.value;
+    };
+    assert.deepEqual(await readback({}),{matched:true});
+    assert.deepEqual(await readback({taskId:'unrelated-job'}),{matched:false});
+    assert.deepEqual(await readback({endpoint:'https://another.example/mcp'}),{matched:false});
+    assert.deepEqual(await readback({expectedUrl:url+'other'}),{matched:false});
+    console.log('PASS the panel independently confirms only the original paired browser tab and committed URL');
+  } finally { await send('Target.closeTarget',{targetId:panelTarget.targetId}); }
   const screenshot=await execute('browser_screenshot',{device_id:paired.deviceId,tab_id:owned,format:'png'});
   const receipt=screenshot.structuredContent.browser_evidence_delivery?.[0];
   assert.equal(receipt?.available,true,JSON.stringify(screenshot.structuredContent));

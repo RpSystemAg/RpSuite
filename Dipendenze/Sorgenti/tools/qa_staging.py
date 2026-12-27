@@ -284,7 +284,7 @@ def test_wordpress_mcp(product_id, devices, read_database, verify_store):
                 require(response.ok, f"Browser fixture request {route.split('/')[-1]} returned HTTP {response.status}")
                 return response.json()
 
-            def complete_browser_job(command, action, result, check_arguments):
+            def complete_browser_job(command, action, result, check_arguments, *, uncertain=False):
                 original = call("prstudio_command", command)
                 job_id = original.get("job_id") or original.get("task_id")
                 require(bool(job_id) and original.get("terminal") is False,
@@ -300,7 +300,8 @@ def test_wordpress_mcp(product_id, devices, read_database, verify_store):
                 device_request(devices[0], "POST", route + "/running", lease)
                 device_request(devices[0], "POST", route + "/complete", {**lease, "result": result})
                 for _ in range(25):
-                    terminal = call("prstudio_job", {"job_id": job_id})
+                    terminal = rpc("tools/call", {"name": "prstudio_job", "arguments": {"job_id": job_id}},
+                                   allow_error=uncertain)["structuredContent"]
                     if terminal.get("terminal") is True:
                         return terminal
                     time.sleep(.5)
@@ -315,7 +316,10 @@ def test_wordpress_mcp(product_id, devices, read_database, verify_store):
                 {"domain": "browser", "entity": "browser", "operation": "browser_open",
                  "idempotency_key": "staging-browser-" + secrets.token_hex(12),
                  "args": {"device_id": selected, "url": target_url}},
-                "playwright_new_page", {**observed_tab, "stepType": "open"}, check_open)
+                "playwright_new_page", {**observed_tab, "stepType": "open", "verified": False}, check_open,
+                uncertain=True)
+            require(opening.get("status") == "execution_result_unverified",
+                    "Opening with incomplete evidence was incorrectly reported as verified")
             binding = opening.get("target", {})
             lane = binding.get("lane_handle", "")
             require(binding.get("device_id") == selected and binding.get("tab_id") == 81 and
@@ -324,9 +328,18 @@ def test_wordpress_mcp(product_id, devices, read_database, verify_store):
             def check_readback(arguments):
                 require(arguments.get("_prstudio_lane_id") == lane,
                         "The readback did not enter the original WordPress browser lane")
+            continuation = None
+            receipt = opening
+            while isinstance(receipt, dict):
+                candidate = receipt.get("next_action") or {}
+                if candidate.get("tool") == "prstudio_command" and candidate.get("arguments", {}).get("operation") == "tabs":
+                    continuation = candidate["arguments"]
+                    break
+                receipt = receipt.get("result")
+            require(continuation == {**tabs, "args": {"device_id": selected, "lane_handle": lane}},
+                    "The gateway did not expose a read-only continuation for the same device and lane")
             observation = complete_browser_job(
-                {**tabs, "args": {"device_id": selected, "lane_handle": lane}},
-                "playwright_list_pages", {"tabs": [observed_tab], "verified": True, "ok": True}, check_readback)
+                continuation, "playwright_list_pages", {"tabs": [observed_tab], "verified": True, "ok": True}, check_readback)
             require(observation["target"]["device_id"] == selected and payload(observation)["tabs"][0]["url"] == target_url,
                     "The independent read did not return the same device and URL")
 

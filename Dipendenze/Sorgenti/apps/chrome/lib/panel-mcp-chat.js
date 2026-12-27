@@ -450,6 +450,7 @@ function stableSignature(args) {
 
 export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent=()=>{},approve=async()=>false,
   previousJobs=new Set(),session={},pairedBrowserDevice,readLocalTab,wordpressObjective="RpSuite Browser "+crypto.randomUUID()}) {
+  const userTurn=history.findLast(row=>row.role==="user");
   const mutations=new Map();
   const described=session.described ??= new Map();
   const tools=catalogTools(mcp);
@@ -492,6 +493,14 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
     }
     return {id,verification,message:verificationMessage(verification,id)};
   };
+  if (userTurn && session.browserNavigation?.userTurn===userTurn) {
+    const {operation}=session.browserNavigation;
+    const checked=await blockedNavigation();
+    onEvent({kind:"result",name:operation,jobId:checked.id,verification:checked.verification,
+      terminal:!session.browserNavigation,isError:checked.verification?.verified===false});
+    onEvent({kind:"assistant",text:checked.message});
+    return;
+  }
   if (session.pending) {
     const {tool,args,first}=session.pending;
     const resumed=await followOriginalJob(mcp,tools,first,signal);
@@ -785,7 +794,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         let verification, readback;
         const originalNavigation=navigation && write && id && (!failed(result) || possiblyExecuted(row));
         if (originalNavigation && !session.blocked) {
-          session.browserNavigation={operation,tool:tool.name,args,original:result,readback:null};
+          session.browserNavigation={operation,tool:tool.name,args,original:result,readback:null,userTurn};
         }
         const requiresReadback=write && (navigation ||
           operation==="commerce.product.update" && typeof args.args?.changes?.name==="string");
@@ -809,7 +818,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         const held=write && (pending(row) || verification?.verified===false && verification.status!=="navigation_url_mismatch" ||
           failed(result) && verification?.verified!==true && possiblyExecuted(row));
         if (held) {
-          if (originalNavigation && !raisedBlock) session.browserNavigation={operation,tool:tool.name,args,original:result,readback};
+          if (originalNavigation && !raisedBlock) session.browserNavigation={operation,tool:tool.name,args,original:result,readback,userTurn};
           else {
             session.blocked ||= unresolved;
             if (pending(row) && id) session.pending={tool:tool.name,args,first:result};
