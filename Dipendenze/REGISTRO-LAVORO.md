@@ -800,3 +800,9 @@
 
 - L’estensione ha mostrato un HTTP 429 con 3716 secondi di attesa. La chiamata diretta a Zen per `deepseek-v4.1-flash-free`, senza credenziali, ha restituito HTTP 429, `FreeUsageLimitError` e `Retry-After: 3707`. La variante `deepseek-v4.1-flash` ha restituito 401 `AuthError` senza una chiave.
 - La documentazione OpenCode riserva il livello Free al proprio client. Il pannello è in correzione per indicare il vincolo ed evitare il conto alla rovescia nei casi di rifiuto Free. Seguono test della regressione e del pacchetto Chrome.
+
+
+### Analisi dell'estratto OpenRouter Free
+
+- Il log mostra una ricerca WooCommerce vuota sul titolo con apostrofo curvo e una modifica verificata dopo l'inserimento dell'ID. Il pannello perde il contesto dell'apertura tra il job esterno, il task del browser e il job di lettura. Ripete messaggi di verifica dopo altre letture, mostra un ID di lettura vuoto e chiede conferma per una ricerca già richiesta.
+- Il pacchetto ufficiale di diagnosi OpenCode è stato pubblicato su a103f9f. In corso il lavoro sulle ricevute del browser, la ricerca per titolo e la continuazione della stessa attività. Nessun test sulla produzione.
