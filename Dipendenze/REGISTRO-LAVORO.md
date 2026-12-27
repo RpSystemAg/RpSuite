@@ -806,3 +806,6 @@
 
 - Il log mostra una ricerca WooCommerce vuota sul titolo con apostrofo curvo e una modifica verificata dopo l'inserimento dell'ID. Il pannello perde il contesto dell'apertura tra il job esterno, il task del browser e il job di lettura. Ripete messaggi di verifica dopo altre letture, mostra un ID di lettura vuoto e chiede conferma per una ricerca già richiesta.
 - Il pacchetto ufficiale di diagnosi OpenCode è stato pubblicato su a103f9f. In corso il lavoro sulle ricevute del browser, la ricerca per titolo e la continuazione della stessa attività. Nessun test sulla produzione.
+
+- Sorgente ed01d4d, 342/342 test Node e lint PHP riusciti. La regressione esercita job esterno, task senza job_id, rifiuto temporaneo dell’esecutore, redirect sullo stesso dominio, una sola apertura e confronto sullo stesso dispositivo e sulla stessa scheda. Il caso senza lettura effettiva non presenta suggerimenti come ricerche eseguite.
+- Distribuzione canonica generata da ed01d4d. SHA-256 Chrome 1c145a4d5844bb079813261413e34a7d87ea13319c773d11977f33a47798ce5e e WordPress 3fd764a4916406e0202711822c17dc109b396c40ec1e59b037150298555cf943. Lo staging 52128955021 è riuscito sul precedente pacchetto di diagnostica OpenCode. In esecuzione il collaudo dei nuovi pacchetti e della ricerca con punteggiatura differente.
