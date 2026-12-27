@@ -851,3 +851,8 @@
 - Sullo ZIP Chrome 4292f871, Chromium 159 e il gateway residente canonico hanno superato 14 prove con exit 0. Le verifiche includono apertura OAuth, ripresa dello stesso tab dopo un 429 controllato, passaggio al protocollo JSON, clic singolo, lettura DOM, impostazione del viewport e PNG effettivo di 800 × 640 pixel. Queste prove del runtime sono distinte dalle tre richieste autentiche OpenRouter, respinte per quota prima del dispatch. Rinnovo indicato tra il 27 e il 28 dicembre alle 00:00 UTC, 01:00 italiane.
 
 - Verifica conclusiva sul commit di distribuzione d8a11b7. Suite GitHub 52136705044 e staging WordPress e Browser Bridge 52136612120 riusciti. Il collaudo con inferenza OpenRouter riprende quando torna disponibile la quota gratuita.
+
+### Continuità del lavoro tra modelli
+
+- Nuova lettura autenticata di OpenRouter. Quota gratuita 52 richieste conteggiate su 50, zero disponibili. Nessuna nuova richiesta di inferenza durante il blocco.
+- Il pannello azzera la cronologia al cambio di configurazione. Il registro delle mutazioni vive solo nella singola esecuzione del turno, quindi una ripresa deve anche conservare gli identificativi già verificati. In corso il lavoro per mantenere la richiesta e il job in caso di cambio esplicito di modello e rendere la verifica del gateway indipendente dal provider.
