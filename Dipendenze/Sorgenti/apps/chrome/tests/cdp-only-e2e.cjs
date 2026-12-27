@@ -856,9 +856,18 @@ if (residentEndpoint) await check('real extension pairs, opens a tab and returns
   const opened=await execute('browser_open',{device_id:paired.deviceId,url},'original-open');
   const owned=opened.structuredContent.result.tabId;
   assert.ok(Number.isInteger(owned));
-  const panelTarget=await send('Target.createTarget',{url:new URL('/sidepanel.html',target.url).href});
+  const panelUrl=new URL('/sidepanel.html',target.url).href;
+  const panelTarget=await send('Target.createTarget',{url:panelUrl});
   const panelSession=(await send('Target.attachToTarget',{targetId:panelTarget.targetId,flatten:true})).sessionId;
   try {
+    let ready=false;
+    for(let i=0;i<50&&!ready;i++){
+      const state=await send('Runtime.evaluate',{expression:'location.href === '+JSON.stringify(panelUrl)+
+        ' && typeof globalThis.chrome?.runtime?.sendMessage === "function"',returnByValue:true},panelSession);
+      ready=state.result?.value === true;
+      if(!ready) await wait(100);
+    }
+    assert.equal(ready,true,'Extension panel did not finish loading');
     const readback=async overrides=>{
       const input={type:'chat_browser_readback',endpoint:endpoint.href,deviceId:paired.deviceId,tabId:owned,
         taskId:opened.structuredContent.task_id,laneHandle:opened.structuredContent.result.laneId,expectedUrl:url,...overrides};
