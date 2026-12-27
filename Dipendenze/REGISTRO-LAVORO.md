@@ -832,3 +832,5 @@
 
 - Il proprietario ha autorizzato l’uso della variabile OPENROUTER_API_KEY. Alla verifica iniziale la sessione desktop non riceveva il segreto. Il catalogo pubblico del provider restituisce varianti gratuite con supporto ai tool per più famiglie di modelli. Nessuna inferenza è stata ancora eseguita.
 - Individuata una lacuna concreta: browser_viewport esiste nel worker MV3 e nel contratto WordPress, ma manca dal catalogo del gateway residente. In preparazione la prova sul percorso pannello, gateway e Chromium, con misure indipendenti di viewport e PNG.
+
+- In Chromium isolato il gateway residente ha applicato e misurato un viewport CSS 800 × 640. Nello stesso job di cattura, una lettura dopo lo screenshot ha invece osservato il ritorno alle dimensioni della finestra Chrome. Il worker ora verifica il viewport immediatamente prima della cattura e mantiene la verifica indipendente dei byte del PNG. In corso il collaudo con il browser reale. Preparazione del pannello completata con OAuth e associazione reali sul gateway isolato. OPENROUTER_API_KEY continua a non essere presente. Nessuna inferenza è stata ancora eseguita.

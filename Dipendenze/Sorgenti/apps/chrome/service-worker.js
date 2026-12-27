@@ -4514,6 +4514,10 @@ async function executeStep(state, step, internal = null) {
         }
       }
       const marks = annotate ? await gatherScreenshotTargets(tabId, step.maxMarks, captureDeadlineAt) : null;
+      // Measure the live emulation immediately before capture. Chromium can
+      // settle or restore its surface metrics after the frame is captured.
+      // captureScreenshot separately requires the exact bitmap dimensions.
+      const viewport = step.expectedViewport ? await verifiedViewportEvidence(tabId, step.expectedViewport, { failClosed: true, settleRetries: 3 }) : null;
       const image = await captureScreenshot(tabId, Boolean(step.fullPage), Boolean(step.lazyLoad), { region: step.region || null, scale: Number(step.scale || 0) || 0, format: annotate || comparison ? "png" : step.format, quality: step.quality, maxPixels: step.maxPixels || step.max_pixels, exactViewport: Boolean(comparison || step.exactViewport || step.expectedViewport), expectedViewport: step.expectedViewport || null, deadlineAt: captureDeadlineAt, visualStrict });
       const coordinateContext = await registerVisualCaptureContext(tabId, image);
       let pixelComparison = null;
@@ -4526,7 +4530,6 @@ async function executeStep(state, step, internal = null) {
         pixelComparison = await screenshotComparison(image, coordinateContext, comparison, comparisonBinding.scope, baseline);
       }
       const annotations = marks ? await annotateViewportScreenshot(tabId, image, coordinateContext, marks) : null;
-      const viewport = step.expectedViewport ? await verifiedViewportEvidence(tabId, step.expectedViewport, { failClosed: true }) : null;
       return {
         tabId, artifact: await storeScreenshotArtifact(image, state, null, { deadlineAt }), width: image.width, height: image.height,
         requestedWidth: image.requestedWidth, requestedHeight: image.requestedHeight, fullPage: Boolean(step.fullPage),
