@@ -150,7 +150,12 @@ function renderModels() {
   const filter = modelFilter.value.trim().toLowerCase();
   const matches = catalogModels.filter(row=>(row.id+" "+row.label).toLowerCase().includes(filter));
   const options = document.createDocumentFragment();
-  for (const {id,label} of matches) options.append(new Option(label===id ? id : label+" · "+id,id));
+  for (const {id,label,restriction} of matches) {
+    const name=label===id ? id : label+" · "+id;
+    const option=new Option(restriction==="opencode_client" ? name+" · Solo nel client OpenCode" : name,id);
+    option.disabled=restriction==="opencode_client";
+    options.append(option);
+  }
   modelList.replaceChildren(options);
   modelList.value=model.value.trim();
   get("chatModelCount").textContent=matches.length+" di "+catalogModels.length+" modelli restituiti dal provider";
@@ -203,7 +208,7 @@ async function discoverModels() {
     modelFilter.value="";
     modelCatalog.hidden=models.length===0;
     renderModels();
-    if (models.length === 1 && draft.provider!=="azure" && !model.value.trim()) {
+    if (models.length === 1 && !models[0].restriction && draft.provider!=="azure" && !model.value.trim()) {
       model.value = models[0].id;
       activateConfig(settingsConfig());
       return;
@@ -216,8 +221,9 @@ async function discoverModels() {
   } catch (error) {
     if (!controller.signal.aborted) {
       const message = error?.message ?? "";
-      const safe = /^(?:Il provider ha restituito HTTP \d+\.|Il catalogo modelli |Il provider segnala altre pagine|Il collegamento di paginazione|Catalogo modelli troppo esteso|Risposta del provider troppo grande)/.test(message);
-      settingsStatus.textContent = (safe ? message+" " : "Caricamento non riuscito. ")+"Puoi inserire l’ID manualmente.";
+      const safe = error instanceof ProviderHttpError || /^(?:Il provider ha restituito HTTP \d+\.|Il catalogo modelli |Il provider segnala altre pagine|Il collegamento di paginazione|Catalogo modelli troppo esteso|Risposta del provider troppo grande)/.test(message);
+      settingsStatus.textContent = error instanceof ProviderHttpError && error.status===403 ? message :
+        (safe ? message+" " : "Caricamento non riuscito. ")+"Puoi inserire l’ID manualmente.";
     }
   } finally {
     clearTimeout(deadline);

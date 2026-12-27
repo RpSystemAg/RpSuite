@@ -4,6 +4,9 @@ const openCode = (label, plan="") => {
   return {...compatible(label,base+"/openai/v1"),catalog:base+"/v1/models",openCode:true};
 };
 
+const openCodeClientOnly = model => typeof model==="string" && (model==="big-pickle" || model.endsWith("-free"));
+const openCodeFreeMessage = "Le varianti gratuite di OpenCode Models sono riservate al client OpenCode. In RpSuite scegli un modello OpenCode disponibile tramite API.";
+
 export const CHAT_PROVIDERS = Object.freeze({
   openai: compatible("OpenAI", "https://api.openai.com/v1"),
   anthropic: { label: "Anthropic", endpoint: "https://api.anthropic.com/v1/messages", native: true },
@@ -89,6 +92,7 @@ export function providerConfig({ provider, endpoint, model = "", key = "" }, req
     throw new Error("Inserisci l’endpoint HTTPS completo che termina con /chat/completions.");
   }
   if ((requireModel || model) && !validModelId(model)) throw new Error("Inserisci l’ID del modello del provider.");
+  if (requireModel && provider==="opencode" && openCodeClientOnly(model)) throw new Error(openCodeFreeMessage);
   if ((!preset.local || key) && !/^[!-~]{1,2048}$/.test(key)) throw new Error("Inserisci una chiave API valida.");
   return { provider, endpoint: target.href, model, key, native: Boolean(preset.native),
     ...(preset.openCode ? {providerSession:"ses_"+crypto.randomUUID()} : {}) };
@@ -164,8 +168,7 @@ const quotaCodes = new Set([
 
 export class ProviderHttpError extends Error {
   constructor(status, info = {}) {
-    super(status === 429 ? rateLimitMessage(info) : status === 403 ?
-      "Il provider ha rifiutato l’accesso (HTTP 403). Verifica che la chiave sia autorizzata per il modello o il servizio richiesto." :
+    super(status === 429 ? rateLimitMessage(info) : status === 403 ? accessDeniedMessage(info) :
       "Il provider ha restituito HTTP " + status + ".");
     this.status = status;
     this.retryAt = info.retryAt;
@@ -173,8 +176,19 @@ export class ProviderHttpError extends Error {
   }
 }
 
+function accessDeniedMessage({label="Il provider",phase="modello",reason}) {
+  const title=label+" ha rifiutato "+(phase==="catalogo" ? "l’accesso al catalogo" : "l’accesso al modello")+" (HTTP 403).";
+  if (reason==="opencode_client_only") return title+" "+openCodeFreeMessage;
+  if (reason==="opencode_go_entitlement") return title+" La chiave non è abilitata a Go. Verifica che il suo workspace abbia un piano Go attivo.";
+  if (reason==="opencode_catalog_permission") return title+" Verifica il permesso Models › Read della chiave.";
+  if (reason==="content_policy") return title+" Il provider segnala un vincolo della sua politica sui contenuti.";
+  if (reason==="quota") return title+" Il provider segnala un limite di utilizzo o spesa. Verifica la quota nel tuo account.";
+  return title+" Verifica che la chiave sia autorizzata per il modello o il servizio richiesto.";
+}
+
 function rateLimitMessage({label="Il provider", phase="modello", retryAt, reason}) {
   const title=label+" ha limitato la richiesta "+(phase==="catalogo" ? "del catalogo" : "al modello")+" (HTTP 429).";
+  if (reason==="opencode_client_only") return title+" "+openCodeFreeMessage;
   if (reason==="quota") return title+" Il provider segnala un limite di utilizzo o spesa. Verifica la quota nel tuo account.";
   if (reason==="request_limit") return title+" Il provider indica che la richiesta supera il limite consentito.";
   if (reason==="retry_disallowed") return title+" Il provider chiede di sospendere i tentativi per questa richiesta.";
@@ -183,11 +197,28 @@ function rateLimitMessage({label="Il provider", phase="modello", retryAt, reason
     wait>0 ? "Riprova tra "+wait+" s." : ""].filter(Boolean).join(" ");
 }
 
-async function rateLimitDetails(response, config, phase) {
-  const payload=await readProviderJson(response,16_384).catch(()=>null);
-  const error=payload?.error;
+const opencodeFreeRefusal = (provider, error) => provider==="opencode" && error?.type==="FreeUsageLimitError";
+const quotaRefusal = error => [error?.code,error?.type,error?.details?.error_code].some(code=>quotaCodes.has(code));
+
+function accessDeniedDetails(error, config, phase) {
+  const provider=config?.provider;
+  const label=CHAT_PROVIDERS[provider]?.label;
+  let reason;
+  if (phase==="modello" && (opencodeFreeRefusal(provider,error) ||
+      provider==="opencode" && openCodeClientOnly(config.model))) reason="opencode_client_only";
+  else if (provider==="opencode_go" && error?.type==="EntitlementError") reason="opencode_go_entitlement";
+  else if (phase==="catalogo" && CHAT_PROVIDERS[provider]?.openCode) reason="opencode_catalog_permission";
+  else if (quotaRefusal(error)) reason="quota";
+  else if ([error?.code,error?.type,error?.metadata?.error_type].includes("content_policy_violation")) reason="content_policy";
+  return {label,phase,reason};
+}
+
+function rateLimitDetails(response, config, phase, error) {
   const source=error?.metadata?.limit_source;
-  const quota=[error?.code,error?.type,error?.details?.error_code].some(code=>quotaCodes.has(code));
+  const quota=quotaRefusal(error);
+  if (opencodeFreeRefusal(config?.provider,error)) {
+    return {label:CHAT_PROVIDERS[config.provider].label,phase,reason:"opencode_client_only"};
+  }
   const cannotRetry=response.headers.get("x-should-retry")?.toLowerCase()==="false";
   const reason=quota ? "quota" : cannotRetry ?
     (config?.provider==="openrouter" && source==="openrouter_guardrail_rate_limit" ? "request_limit" : "retry_disallowed") :
@@ -202,9 +233,14 @@ async function rateLimitDetails(response, config, phase) {
 }
 
 async function parseProviderResponse(response, maxBytes = 1_000_000, config, phase) {
-  if (!response.ok) throw new ProviderHttpError(response.status,
-    response.status===429 ? await rateLimitDetails(response,config,phase) : {});
-  return readProviderJson(response,maxBytes);
+  if (response.ok) return readProviderJson(response,maxBytes);
+  if (response.status===429 || response.status===403) {
+    const payload=await readProviderJson(response,16_384).catch(()=>null);
+    const details=response.status===429 ? rateLimitDetails(response,config,phase,payload?.error) :
+      accessDeniedDetails(payload?.error,config,phase);
+    throw new ProviderHttpError(response.status,details);
+  }
+  throw new ProviderHttpError(response.status);
 }
 
 async function readProviderJson(response, maxBytes) {
@@ -274,7 +310,8 @@ export async function listModels(config, signal, transport = fetch) {
       const rawLabel = row?.display_name || row?.displayName || row?.name || id;
       const candidate = typeof rawLabel === "string" ? rawLabel.slice(0,150) : id;
       const label = config.key ? candidate.replaceAll(config.key,"[chiave rimossa]") : candidate;
-      models.set(id, { id, label });
+      const restriction=config.provider==="opencode" && openCodeClientOnly(id) ? "opencode_client" : undefined;
+      models.set(id, { id, label, ...(restriction ? {restriction} : {}) });
     }
     if (cloudflare && rows.length===100) {
       target.searchParams.set("page",String(page+2));
