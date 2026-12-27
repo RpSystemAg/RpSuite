@@ -286,7 +286,10 @@ export class PanelMCP {
     this.#tools = next;
     this.instructions = instructions;
     this.supportsResources = object(info.capabilities?.resources);
-    this.browserMode = isWordPressMcp(new URL(this.#endpoint)) ? "wordpress" :
+    const endpoint=new URL(this.#endpoint);
+    const wordpressProxy=isStandaloneGatewayUrl(endpoint) && info.serverInfo?.name==="RpSuite Standalone Gateway" &&
+      instructions.includes("paired browser through WordPress");
+    this.browserMode = isWordPressMcp(endpoint) || wordpressProxy ? "wordpress" :
       instructions.includes("browser.devices") && instructions.includes("browser_tabs") ? "resident" : "unknown";
     return this.tools();
   }
