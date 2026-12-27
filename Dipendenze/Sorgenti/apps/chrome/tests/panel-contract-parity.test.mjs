@@ -468,7 +468,108 @@ test("WordPress displays an independent readback failure and preserves the origi
   });
   assert.deepEqual(calls.map(row=>row.arguments.operation),["browser_open","tabs"]);
   assert.match(events.at(-1).text,/prstudio_browser_device_unavailable.*Job originale opening/);
-  assert.ok(session.blocked);
+  assert.equal(session.browserNavigation.original.structuredContent.job_id,"opening");
+  assert.ok(!session.blocked);
+});
+
+test("pending browser readback leaves WooCommerce lookup, proposals, change and status independent",async()=>{
+  const url="https://trends.example.test/trends/";
+  const device="3d7ab953-ec7e-43c0-9628-5eda09ab49c5";
+  const lane="lane_"+"b".repeat(32);
+  const title="Prodotto sintetico Alfa";
+  const changed="Prodotto Alfa • confezione da 75 cl";
+  const lookup="legacy.catalog-commerce.products-manage.list";
+  const update="commerce.product.update";
+  const productRead="commerce.product.read";
+  const terminal={job_id:"opening",task_id:"opening-task",status:"execution_result_unverified",terminal:true,
+    ok:false,effect:{executed:true},target:{tab_id:77,device_id:device,lane_handle:lane},
+    error:{code:"execution_result_unverified",message:"Gateway verification failed."}};
+  let readPolls=0,writes=0,storedTitle=title;
+  const {mcp,calls}=fixtureGateway({endpoint:wordpressEndpoint,invoke:({name,arguments:args})=>{
+    if (name==="prstudio_capability_describe") return success({
+      id:args.capability,preferred_executor:"wordpress",browser_required:false,input_schema:{type:"object"},
+    });
+    if (args.operation==="browser_open") return {isError:true,structuredContent:terminal};
+    if (args.operation==="tabs") {
+      assert.deepEqual(args.args,{device_id:device,lane_handle:lane});
+      return {structuredContent:{ok:true,status:"queued",terminal:false,job_id:"read-opening",poll_after_ms:1}};
+    }
+    if (name==="prstudio_job") {
+      assert.equal(args.job_id,"read-opening");
+      if (++readPolls===1) throw Error("Read receipt temporarily unavailable");
+      return {structuredContent:{ok:true,status:"completed",terminal:true,job_id:"read-opening",
+        target:{device_id:device},data:{tabs:[{tabId:77,url}]}}};
+    }
+    if (args.operation===lookup) return success({items:[{id:91,name:storedTitle}]});
+    if (args.operation===update) {
+      writes++;
+      storedTitle=args.args.changes.name;
+      return success({id:91,name:storedTitle});
+    }
+    if (args.operation===productRead) return success({id:91,name:storedTitle});
+    assert.fail("Unexpected operation: "+args.operation);
+  }});
+  await mcp.discover();
+  const config={model:"fixture-chat",effort:"low"};
+  const session={}, history=[], events=[], approvals=[];
+  const turn=async (content,phases,answer)=>{
+    history.push({role:"user",content});
+    return runMcpTurn({config,mcp,history,session,onEvent:event=>events.push(event),
+      approve:async call=>{approvals.push(call.args.operation);return true;},
+      requestModel:async()=>phases.length ? nativeOrCompatible(config,phases.shift()) : textResponse(config,answer),
+    });
+  };
+  await turn("Apri Google Trends",[[command("browser_open",{url},false)]],"");
+  assert.match(events.at(-1).text,/Verifica dell’effetto in corso.*read-opening/);
+  assert.equal(session.browserNavigation.readback.structuredContent.job_id,"read-opening");
+  await turn("Dobbiamo cambiare il titolo di "+title,[[describe(lookup)],
+    [command(lookup,{search:title},true,"catalog_commerce","product",{operation_kind:"capability"})]],"Prodotto trovato.");
+  assert.equal(events.at(-1).text,"Prodotto trovato.");
+  await turn("Fammi 3 proposte",[],"Tre titoli proposti.");
+  assert.equal(events.at(-1).text,"Tre titoli proposti.");
+  await turn("Ok va bene la prima proposta",[[describe(update)],
+    [command(update,{id:91,changes:{name:changed}},false,"commerce","product",{operation_kind:"capability"})]],"Titolo aggiornato.");
+  assert.equal(events.at(-1).text,"Titolo aggiornato.");
+  assert.equal(writes,1);
+  assert.equal(storedTitle,changed);
+  assert.equal(readPolls,1);
+  await turn("Cambiato?",[[describe(productRead)],
+    [command(productRead,{id:91},true,"commerce","product",{operation_kind:"capability"})]],"Sì, il titolo salvato è "+changed+".");
+  assert.match(events.at(-1).text,/^Sì, il titolo salvato/);
+  await turn("Verifica l’apertura già eseguita",[[command("verify",{tab_id:77})]],"Scheda già aperta e verificata.");
+  assert.equal(events.at(-1).text,"Scheda già aperta e verificata.");
+  assert.equal(session.browserNavigation,null);
+  assert.equal(readPolls,2);
+  assert.deepEqual(approvals,["browser_open",update]);
+  assert.equal(calls.filter(row=>row.arguments.operation==="browser_open").length,1);
+  assert.equal(calls.filter(row=>row.arguments.operation==="tabs").length,1);
+  assert.equal(calls.some(row=>row.arguments.operation==="verify"),false);
+});
+
+test("a committed tab observed on the paired browser verifies the uncertain opening without a second job",async()=>{
+  const url="https://trends.example.test/trends/";
+  const device="3d7ab953-ec7e-43c0-9628-5eda09ab49c5";
+  const lane="lane_"+"a".repeat(32);
+  const {mcp,calls}=fixtureGateway({endpoint:wordpressEndpoint,invoke:()=>({isError:true,structuredContent:{
+    ok:false,status:"execution_result_unverified",terminal:true,job_id:"original",task_id:"task-original",
+    effect:{executed:true},target:{device_id:device,tab_id:77,lane_handle:lane},
+  }})});
+  await mcp.discover();
+  const config={model:"fixture-browser",effort:"low"};
+  const events=[];
+  let round=0;
+  await runMcpTurn({config,mcp,history:[{role:"user",content:"Apri Google Trends"}],
+    onEvent:event=>events.push(event),approve:async()=>true,
+    readLocalTab:async target=>{
+      assert.deepEqual(target,{deviceId:device,tabId:77,taskId:"task-original",laneHandle:lane,expectedUrl:url});
+      return {matched:true};
+    },
+    requestModel:async()=>nativeOrCompatible(config,[command("browser_open",{url},false)],round++!==0),
+  });
+  assert.equal(calls.length,1);
+  assert.ok(events.some(event=>event.jobId==="original" && event.verification?.source==="local_browser"
+    && event.verification.verified && !event.isError));
+  assert.match(events.at(-1).text,/Scheda verificata/);
 });
 
 test("a terminal generic job no longer prevents subsequent read and skill turns",async()=>{

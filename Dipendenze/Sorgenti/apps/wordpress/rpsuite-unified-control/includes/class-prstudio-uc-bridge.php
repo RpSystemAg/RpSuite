@@ -313,14 +313,18 @@ final class PRSTUDIO_UC_Bridge {
 		$tab_id = self::result_tab_id( $task['result'] ?? array() );
 		$next_action = null;
 		if ( $executed && ! $completed_verified && $tab_id > 0 ) {
-			$next_arguments = array( 'tab_id'=>$tab_id );
+			$tab_inventory = in_array( (string) ( $task['action'] ?? '' ),
+				array( 'playwright_new_page', 'playwright_goto', 'playwright_close_page' ), true );
+			$next_arguments = $tab_inventory ? array() : array( 'tab_id'=>$tab_id );
+			if ( ! empty( $task['device_uuid'] ) ) { $next_arguments['device_id'] = (string) $task['device_uuid']; }
 			if ( '' !== $lane_handle ) { $next_arguments['lane_handle'] = $lane_handle; }
 			$next_action = array(
 				'tool'=>'prstudio_command',
 				'arguments'=>array(
-					'objective'=>'Verify the effect of the completed Browser Agent task on the same tab without replaying the mutation.',
+					'domain'=>'browser',
 					'entity'=>'browser',
-					'operation'=>'verify',
+					'operation'=>$tab_inventory ? 'tabs' : 'browser_snapshot',
+					'read_only'=>true,
 					'args'=>$next_arguments,
 				),
 			);

@@ -487,6 +487,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       case "unpair":
         sendResponse(await forgetPairing());
         break;
+      case "chat_browser_readback": {
+        const panel = sender.id === chrome.runtime.id && sender.url === chrome.runtime.getURL("sidepanel.html");
+        sendResponse(panel ? await verifyPairedBrowserOpening(message) : { matched: false });
+        break;
+      }
       case "chat_browser_job_ready": {
         if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL("sidepanel.html")) {
           sendResponse({ok:false, skipped:"panel_required"});
@@ -7800,6 +7805,28 @@ async function ownedTab(tabId) {
     record = await updateOwnedTab(id, { windowId: tab.windowId }) || record;
   }
   return { ...record, url: candidateUrl || record.url || "", title: tab.title || record.title || "", windowId: tab.windowId };
+}
+
+async function verifyPairedBrowserOpening({ endpoint, deviceId, tabId, taskId, laneHandle, expectedUrl }) {
+  const config = await getConfig();
+  if (!config?.deviceKey || config.authExpired || deviceId !== config.deviceId
+      || !Number.isSafeInteger(tabId) || tabId < 1 || typeof taskId !== "string" || !taskId) return { matched: false };
+  const pairedEndpoint = config.canonicalUrl || (pairedHostType(config) === "wordpress" && config.apiBase
+    ? composeWordPressRestUrl(config.apiBase, "/mcp").href : "");
+  if (!pairedEndpoint || endpoint !== pairedEndpoint) return { matched: false };
+  const original = (await getTabRegistry())[String(tabId)];
+  if (original?.owner !== "prstudio-agent" || !original.ownershipNonce || original.taskId !== taskId
+      || original.guestContextId || original.adoptedExternal || (laneHandle && original.laneId !== laneHandle)) return { matched: false };
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  const current = (await getTabRegistry())[String(tabId)];
+  if (!tab || tab.incognito || tab.pendingUrl || tab.windowId !== original.windowId
+      || current?.ownershipNonce !== original.ownershipNonce || current.taskId !== taskId
+      || current.laneId !== original.laneId || pairedIssuer(await getConfig()) !== pairedIssuer(config)) return { matched: false };
+  try {
+    const expected = new URL(expectedUrl);
+    const actual = new URL(tab.url);
+    return { matched: /^https?:$/.test(actual.protocol) && actual.href === expected.href };
+  } catch { return { matched: false }; }
 }
 
 async function assertOwnedTab(tabId) {
