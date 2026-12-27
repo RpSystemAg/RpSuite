@@ -107,6 +107,36 @@ test("OpenRouter free-model cooldown reads its documented reset timestamp", asyn
     error=>error.status===429 && error.retryAt===undefined);
 });
 
+test("confirmed OpenRouter daily exhaustion pauses all free models for that key", async () => {
+  const config={...configFor("openrouter"),model:"openrouter/free",providerTraffic:{limits:new Map(),effort:new Map()}};
+  const day=86_400_000;
+  const reset=(Math.floor(Date.now()/day)+1)*day;
+  const methods=[];
+  const transport=async (url,options)=>{
+    methods.push(options.method);
+    if (options.method==="GET") {
+      assert.equal(url,"https://openrouter.ai/api/v1/key");
+      assert.equal(options.headers.Authorization,"Bearer "+key);
+      assert.equal(options.redirect,"error");
+      return Response.json({data:{free_model_daily_requests:{used:52,limit:50,remaining:0}}});
+    }
+    return Response.json({error:{code:429,metadata:{error_type:"rate_limit_exceeded"}}},
+      {status:429,headers:{"X-RateLimit-Reset":String(reset)}});
+  };
+  const chat={messages:history};
+  for (const model of ["openrouter/free","test/other:free"]) {
+    await assert.rejects(requestProvider({...config,model},chat,null,transport), error=>
+      error.reason==="openrouter_free_daily" && error.retryAt===reset && /quota giornaliera/.test(error.message));
+  }
+  assert.deepEqual(methods,["POST","GET"]);
+  const completed=async (_,options)=>{
+    assert.equal(options.method,"POST");
+    return Response.json({choices:[{message:{content:"ok"}}]});
+  };
+  await requestProvider({...config,key:"different-key"},chat,null,completed);
+  await requestProvider({...config,model:"test/other"},chat,null,completed);
+});
+
 test("inference honors Retry-After for the selected model without sending another request", async()=>{
   const config={...configFor("openrouter"),effort:"low",providerTraffic:{limits:new Map(),effort:new Map()}};
   let requests=0;

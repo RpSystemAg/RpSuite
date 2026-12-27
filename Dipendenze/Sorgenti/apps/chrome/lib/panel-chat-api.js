@@ -192,6 +192,11 @@ function rateLimitMessage({label="Il provider", phase="modello", retryAt, reason
   if (reason==="quota") return title+" Il provider segnala un limite di utilizzo o spesa. Verifica la quota nel tuo account.";
   if (reason==="request_limit") return title+" Il provider indica che la richiesta supera il limite consentito.";
   if (reason==="retry_disallowed") return title+" Il provider chiede di sospendere i tentativi per questa richiesta.";
+  if (reason==="openrouter_free_daily") {
+    const reset=new Intl.DateTimeFormat("it-IT",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",
+      timeZone:"UTC",timeZoneName:"short"}).format(retryAt);
+    return "OpenRouter ha esaurito la quota giornaliera dei modelli gratuiti (HTTP 429). Prossimo rinnovo "+reset+".";
+  }
   const wait=Number.isFinite(retryAt) ? Math.max(0,Math.ceil((retryAt-Date.now())/1000)) : 0;
   return [title,reason==="upstream" ? "Il limite è segnalato dal servizio che esegue il modello." : "",
     wait>0 ? "Riprova tra "+wait+" s." : ""].filter(Boolean).join(" ");
@@ -394,11 +399,40 @@ function reasoningOptions(config, payload) {
   return [...options,fallback];
 }
 
+const usesOpenRouterFree = config => config.provider==="openrouter" &&
+  (config.model==="openrouter/free" || config.model.endsWith(":free"));
+
+async function openRouterFreeDailyExhausted(config, error, signal, transport) {
+  // A free-tier 429 can also be a short throttle or an upstream failure.
+  // Check the documented quota only for a platform reset at UTC midnight.
+  const day=86_400_000;
+  const midnight=(Math.floor(Date.now()/day)+1)*day;
+  if (error.reason!=="rate_limit" || Math.abs(error.retryAt-midnight)>60_000) return false;
+  const budget=AbortSignal.timeout(4000);
+  try {
+    const response=await transport("https://openrouter.ai/api/v1/key",{
+      method:"GET",headers:{Authorization:"Bearer "+config.key,Accept:"application/json"},
+      credentials:"omit",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer",
+      signal:signal ? AbortSignal.any([signal,budget]) : budget,
+    });
+    if (!response.ok) return false;
+    const quota=(await readProviderJson(response,64_000))?.data?.free_model_daily_requests;
+    return Number.isInteger(quota?.limit) && quota.limit>0 && quota.remaining===0 &&
+      Number.isInteger(quota.used) && quota.used>=quota.limit;
+  } catch {
+    return false;
+  }
+}
+
 export async function requestProvider(config, payload, signal, transport = fetch, onEffort = () => {}) {
   const options = reasoningOptions(config,payload);
   const state=config.providerTraffic;
   const modelKey=JSON.stringify([config.provider,config.endpoint,config.model]);
   const effortKey=JSON.stringify([modelKey,config.effort,Boolean(payload.tools?.length)]);
+  const free=usesOpenRouterFree(config);
+  const daily=free && state?.freeDaily;
+  if (daily && daily.key===config.key && daily.retryAt>Date.now()) throw new ProviderHttpError(429,daily);
+  if (daily && daily.retryAt<=Date.now()) delete state.freeDaily;
   const limited=state?.limits.get(modelKey);
   if (limited?.retryAt>Date.now()) throw new ProviderHttpError(429,limited);
   state?.limits.delete(modelKey);
@@ -425,7 +459,13 @@ export async function requestProvider(config, payload, signal, transport = fetch
       return result;
     } catch (error) {
       if (error instanceof ProviderHttpError && error.status===429 && error.retryAt) {
-        state?.limits.set(modelKey,{label:CHAT_PROVIDERS[config.provider]?.label,retryAt:error.retryAt,reason:error.reason});
+        const info={label:CHAT_PROVIDERS[config.provider]?.label,retryAt:error.retryAt,reason:error.reason};
+        if (free && await openRouterFreeDailyExhausted(config,error,signal,transport)) {
+          info.reason="openrouter_free_daily";
+          if (state) state.freeDaily={...info,key:config.key};
+          throw new ProviderHttpError(429,info);
+        }
+        state?.limits.set(modelKey,info);
       }
       throw error;
     }
