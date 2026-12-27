@@ -220,6 +220,15 @@ export class PanelMCP {
     this.#transport = transport;
   }
 
+  pairedWordPressDevice(status) {
+    if (this.browserMode!=="wordpress" || status?.paired!==true || status.authExpired ||
+        !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(status.deviceId ?? "")) return undefined;
+    try {
+      if (gatewayEndpoint(status.mcpEndpoint)===this.#endpoint) return status.deviceId;
+    } catch { /* No matching authenticated endpoint. */ }
+    return undefined;
+  }
+
   async rpc(method, params = {}, signal) {
     const id = "panel-" + (++this.#counter);
     const wire = await request(this.#endpoint, {jsonrpc:"2.0",id,method,params}, {

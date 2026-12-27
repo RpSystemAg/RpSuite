@@ -409,6 +409,72 @@ test("WordPress browser readback uses tabs and accepts a returned tabId without 
   assert.ok(events.some(e=>e.verification?.verified));
 });
 
+test("WordPress opens on the paired profile and verifies the returned tab on its original device and lane", async()=>{
+  const url="https://trends.example.test/trends/";
+  const device="3d7ab953-ec7e-43c0-9628-5eda09ab49c5";
+  const lane="lane_"+"a".repeat(32);
+  const target={device_id:device,lane_handle:lane,tab_id:77};
+  const catalog=tools.map(tool=>tool.name==="prstudio_command" ? {
+    ...tool,inputSchema:{...tool.inputSchema,properties:{...tool.inputSchema.properties,lane_handle:{type:"string"}}},
+  } : tool);
+  const {mcp,calls}=fixtureGateway({catalog,endpoint:wordpressEndpoint,invoke:({name,arguments:args})=>{
+    if (args.operation==="browser_open") {
+      assert.equal(args.args.device_id,device);
+      return {structuredContent:{ok:true,status:"queued",terminal:false,job_id:"opening",poll_after_ms:1}};
+    }
+    if (name==="prstudio_job") {
+      assert.equal(args.job_id,"opening");
+      return {structuredContent:{ok:true,status:"completed",terminal:true,job_id:"opening",target,data:{tabId:77,url}}};
+    }
+    assert.equal(args.operation,"tabs");
+    assert.equal(args.lane_handle,lane);
+    assert.deepEqual(args.args,{device_id:device});
+    assert.equal(args.read_only,true);
+    return {structuredContent:{ok:true,status:"completed",terminal:true,target,data:{tabs:[{tabId:77,url}]}}};
+  }});
+  await mcp.discover();
+  const status={paired:true,deviceId:device,mcpEndpoint:wordpressEndpoint};
+  assert.equal(mcp.pairedWordPressDevice({...status,mcpEndpoint:"https://another.example/wp-json/prstudio-unified/v1/mcp"}),undefined);
+  assert.equal(mcp.pairedWordPressDevice({...status,authExpired:true}),undefined);
+  const config={model:"fixture-browser",effort:"low"};
+  const events=[];
+  let round=0;
+  await runMcpTurn({config,mcp,history:[{role:"user",content:"Apri una scheda e vai su Google Trends"}],
+    pairedBrowserDevice:mcp.pairedWordPressDevice(status),onEvent:event=>events.push(event),
+    approve:async call=>{
+      assert.equal(call.args.args.device_id,device);
+      return true;
+    },
+    requestModel:async()=>nativeOrCompatible(config,[command("browser_open",{url,tab_id:14},false)],round++!==0),
+  });
+  assert.deepEqual(calls.map(row=>row.arguments.operation ?? row.name),["browser_open","prstudio_job","tabs"]);
+  assert.ok(events.some(event=>event.jobId==="opening" && event.verification?.verified && event.verification.tab_id===77));
+});
+
+test("WordPress displays an independent readback failure and preserves the original opening job",async()=>{
+  const url="https://example.test/fixture";
+  const device="3d7ab953-ec7e-43c0-9628-5eda09ab49c5";
+  const {mcp,calls}=fixtureGateway({endpoint:wordpressEndpoint,invoke:({arguments:args})=>{
+    if (args.operation==="browser_open") return {structuredContent:{
+      ok:true,status:"completed",terminal:true,job_id:"opening",target:{device_id:device,tab_id:77},data:{tabId:77,url},
+    }};
+    assert.equal(args.args.device_id,device);
+    return {isError:true,structuredContent:{ok:false,status:"technical_error",terminal:true,
+      error:{code:"prstudio_browser_device_unavailable",message:"Il dispositivo originale non risponde."}}};
+  }});
+  await mcp.discover();
+  const config={model:"fixture-browser",effort:"low"};
+  const events=[];
+  const session={};
+  await runMcpTurn({config,mcp,session,history:[{role:"user",content:"Apri la pagina di prova"}],
+    onEvent:event=>events.push(event),approve:async()=>true,
+    requestModel:async()=>nativeOrCompatible(config,[command("browser_open",{url},false)]),
+  });
+  assert.deepEqual(calls.map(row=>row.arguments.operation),["browser_open","tabs"]);
+  assert.match(events.at(-1).text,/prstudio_browser_device_unavailable.*Job originale opening/);
+  assert.ok(session.blocked);
+});
+
 test("a terminal generic job no longer prevents subsequent read and skill turns",async()=>{
   const {mcp,calls}=fixtureGateway({invoke:({name})=>name==="prstudio_job" ?
     {structuredContent:{ok:true,status:"completed",job_id:"original",terminal:true}} : success({healthy:true})});

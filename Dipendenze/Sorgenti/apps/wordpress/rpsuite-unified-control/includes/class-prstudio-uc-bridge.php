@@ -347,6 +347,7 @@ final class PRSTUDIO_UC_Bridge {
 			'error'=>$error,
 			'verification_warning'=>$verification_warning,
 			'lane_handle'=>$lane_handle,
+			'device_id'=>(string) ( $task['device_uuid'] ?? '' ),
 			'executed'=>$executed,
 			'effect_verified'=>$completed_verified,
 			'message'=>$executed && ! $completed_verified ? 'Task eseguito; verifica consigliata sulla stessa scheda.' : ( $terminal ? 'Task terminato.' : 'Task accodato o in esecuzione.' ),

@@ -186,7 +186,20 @@ fs.writeFileSync(path.join(profile,'Default','Preferences'),JSON.stringify({
   extensions:{ui:{developer_mode:true}}, download:{default_directory:downloadDir,prompt_for_download:false},
 }));
 const browserProcess=spawn(process.env.RPSUITE_TEST_BROWSER_EXE || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',['--headless=new','--enable-unsafe-extension-debugging','--site-per-process','--no-first-run','--no-sandbox','--disable-component-update','--disable-background-networking',`--user-data-dir=${profile}`,'--remote-debugging-port=0',...(process.env.RPSUITE_TEST_LOAD_EXTENSION_API==='1'?[]:[`--disable-extensions-except=${fixture}`,`--load-extension=${fixture}`]),'about:blank'],{windowsHide:true,stdio:['ignore','ignore','pipe']});
-cleanupTestBrowser=async()=>{browserProcess.kill()};
+const browserClosed = new Promise(resolve => browserProcess.once('close', () => resolve(true)));
+async function waitForBrowserExit(timeoutMs) {
+  let timer;
+  try {
+    return await Promise.race([browserClosed, new Promise(resolve => {
+      timer = setTimeout(() => resolve(false), timeoutMs);
+    })]);
+  } finally { clearTimeout(timer); }
+}
+async function stopTestBrowser() {
+  browserProcess.kill();
+  assert.equal(await waitForBrowserExit(10000),true,'Disposable browser process did not exit');
+}
+cleanupTestBrowser=stopTestBrowser;
 browserProcess.stderr.on('data',chunk=>fs.appendFileSync(path.join(scratch,'browser-stderr.log'),chunk));browserProcess.on('error',e=>console.error('Launch',e));
 const portFile=path.join(profile,'DevToolsActivePort');const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let port;
@@ -198,7 +211,11 @@ if(!version)throw Error('Browser debugger endpoint unavailable');
 const socket=new WebSocket(version.webSocketDebuggerUrl);await new Promise((r,j)=>{socket.onopen=r;socket.onerror=j});
 let seq=0;const pending=new Map(),contexts=[];socket.onmessage=event=>{const msg=JSON.parse(event.data);if(msg.method==='Runtime.executionContextCreated')contexts.push({...msg.params.context,sessionId:msg.sessionId});if(msg.id){const cb=pending.get(msg.id);pending.delete(msg.id);msg.error?cb?.reject(Error(msg.error.message)):cb?.resolve(msg.result)}};
 const send=(method,params={},sessionId)=>new Promise((resolve,reject)=>{const id=++seq;const timer=setTimeout(()=>{pending.delete(id);reject(Error(`CDP timeout ${method}`))},method==='Runtime.evaluate'?75000:20000);pending.set(id,{resolve:v=>{clearTimeout(timer);resolve(v)},reject:e=>{clearTimeout(timer);reject(e)}});socket.send(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})}))});
-cleanupTestBrowser=async()=>{if(socket.readyState===WebSocket.OPEN)await send('Browser.close').catch(()=>{});socket.close();browserProcess.kill()};
+cleanupTestBrowser=async()=>{
+  if(socket.readyState===WebSocket.OPEN)await send('Browser.close').catch(()=>{});
+  socket.close();
+  if (!await waitForBrowserExit(5000)) await stopTestBrowser();
+};
 let target;
 // Configure only this disposable profile through Chrome's own settings UI.
 // Protected developer-mode preferences may discard a hand-written seed.
