@@ -849,3 +849,5 @@
 - Staging ufficiale 52136612120 in corso e Suite 52136705044 in coda sul commit di distribuzione d8a11b7. La Suite 52136405855 del solo commit sorgente si è fermata al controllo della distribuzione canonica.
 
 - Sullo ZIP Chrome 4292f871, Chromium 159 e il gateway residente canonico hanno superato 14 prove con exit 0. Le verifiche includono apertura OAuth, ripresa dello stesso tab dopo un 429 controllato, passaggio al protocollo JSON, clic singolo, lettura DOM, impostazione del viewport e PNG effettivo di 800 × 640 pixel. Queste prove del runtime sono distinte dalle tre richieste autentiche OpenRouter, respinte per quota prima del dispatch. Rinnovo indicato tra il 27 e il 28 dicembre alle 00:00 UTC, 01:00 italiane.
+
+- Verifica conclusiva sul commit di distribuzione d8a11b7. Suite GitHub 52136705044 e staging WordPress e Browser Bridge 52136612120 riusciti. Il collaudo con inferenza OpenRouter riprende quando torna disponibile la quota gratuita.
