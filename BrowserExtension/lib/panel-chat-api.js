@@ -226,10 +226,15 @@ function rateLimitDetails(response, config, phase, error) {
       "upstream" : "rate_limit";
   const after=response.headers.get("retry-after")?.trim() ?? "";
   const now=Date.now();
-  const retryAt=/^\d{1,8}$/.test(after) ? now+Number(after)*1000 :
+  const retryAfter=/^\d{1,8}$/.test(after) ? now+Number(after)*1000 :
     / GMT$/.test(after) ? Date.parse(after) : NaN;
+  // OpenRouter free-tier limits can omit Retry-After and return a Unix
+  // timestamp in milliseconds. Other providers use incompatible formats.
+  const reset=config?.provider==="openrouter" ? response.headers.get("x-ratelimit-reset")?.trim() ?? "" : "";
+  const retryAt=[retryAfter,/^\d{13}$/.test(reset) ? Number(reset) : NaN]
+    .find(time=>time>now && time-now<=31*86_400_000);
   return {label:CHAT_PROVIDERS[config?.provider]?.label,phase,reason,
-    retryAt:!quota && !cannotRetry && retryAt>now && retryAt-now<=31*86_400_000 ? retryAt : undefined};
+    retryAt:!quota && !cannotRetry ? retryAt : undefined};
 }
 
 async function parseProviderResponse(response, maxBytes = 1_000_000, config, phase) {
