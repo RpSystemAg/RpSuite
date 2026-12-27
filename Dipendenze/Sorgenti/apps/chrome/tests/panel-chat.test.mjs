@@ -88,6 +88,39 @@ test("discovers model lists using the provider key and supports Anthropic pagina
   assert.deepEqual(list.map(row => row.id), ["claude-one", "claude-two"]);
 });
 
+for (const [provider,plan] of [["opencode",""],["opencode_go","/go"]]) {
+  test(provider+" loads its authorized chat catalog and sends a stable conversation session",async()=>{
+    const config={...configFor(provider),effort:"low"};
+    const base="https://opencode.ai/inference"+plan;
+    const listed=await listModels(config,null,async (url,options)=>{
+      assert.equal(url,base+"/v1/models");
+      assert.equal(options.headers.Authorization,"Bearer "+key);
+      assert.equal(options.headers["x-opencode-session"],undefined);
+      return json({data:[
+        {id:"native-messages",name:"Chat via translation",type:"chat",api:{messages:{base_url:"https://other.example"}}},
+        {id:"minimal-metadata"},
+        {id:"embed",type:"embedding"},
+        {id:"decision",type:"decision"},
+      ]});
+    });
+    assert.deepEqual(listed.map(model=>model.id),["minimal-metadata","native-messages"]);
+    assert.notEqual(config.providerSession,configFor(provider).providerSession);
+    const sent=[];
+    const result=await requestProvider({...config,model:"native-messages"},{messages:history},null,async (url,options)=>{
+      assert.equal(url,base+"/openai/v1/chat/completions");
+      assert.equal(options.headers.Authorization,"Bearer "+key);
+      assert.equal(options.redirect,"error");
+      assert.equal(options.headers["x-opencode-session"],config.providerSession);
+      sent.push(JSON.parse(options.body));
+      return sent.length===1 ? new Response("",{status:422}) : json({choices:[{message:{content:"Risposta"}}]});
+    });
+    assert.match(config.providerSession,/^ses_/);
+    assert.equal(sent[0].reasoning_effort,"low");
+    assert.equal(sent[1].reasoning_effort,undefined);
+    assert.equal(result.choices[0].message.content,"Risposta");
+  });
+}
+
 test("Gemini models require generateContent and use the native authenticated catalog", async () => {
   const result = await listModels(configFor("gemini"), null, async (url, options) => {
     assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/models");
