@@ -978,6 +978,28 @@ if (residentEndpoint) await check('real extension pairs, opens a tab and returns
     console.log('PASS extension chat resumes after 429, falls back to JSON and independently confirms one click and one tab');
 
   } finally { await send('Target.closeTarget',{targetId:panelTarget.targetId}); }
+  const viewportArgs={device_id:paired.deviceId,tab_id:owned,width:800,height:640,device_scale_factor:1};
+  const known=(await call('prstudio_command',{operation:'browser.devices',read_only:true,args:{}})).structuredContent;
+  assert.ok(known.browser_operations.includes('browser_viewport'));
+  const invalidViewport=await rpc('tools/call',{name:'prstudio_command',arguments:{
+    operation:'browser_viewport',args:{...viewportArgs,width:80},idempotency_key:'resident-qa-invalid-viewport'}});
+  assert.equal(invalidViewport.wire.result?.isError,true);
+  assert.ok(!invalidViewport.wire.result?.structuredContent?.job_id);
+  assert.match(JSON.stringify(invalidViewport.wire),/browser_viewport_invalid/);
+  const readonlyViewport=await rpc('tools/call',{name:'prstudio_command',arguments:{
+    operation:'browser_screenshot',read_only:true,args:{device_id:paired.deviceId,tab_id:owned,viewport:{width:800,height:640}}}});
+  assert.equal(readonlyViewport.wire.result?.isError,true);
+  assert.ok(!readonlyViewport.wire.result?.structuredContent?.job_id);
+  assert.match(JSON.stringify(readonlyViewport.wire),/browser_route_contract/);
+  const viewport=(await execute('browser_viewport',viewportArgs,'exact-viewport')).structuredContent;
+  assert.ok(viewport.result.applied,JSON.stringify(viewport.result));
+  assert.equal(viewport.result.viewport?.matched,true,JSON.stringify(viewport.result));
+  const screenshotWithViewport=await execute('browser_screenshot',{device_id:paired.deviceId,tab_id:owned,format:'png',
+    viewport:{width:800,height:640,device_scale_factor:1},full_page:false},'exact-viewport-png');
+  const resized=Buffer.from(screenshotWithViewport.content.find(block=>block.type==='image').data,'base64');
+  assert.deepEqual([resized.readUInt32BE(16),resized.readUInt32BE(20)],[800,640]);
+  console.log('PASS the resident gateway verifies viewport and produces an exact 800x640 PNG on the owned tab');
+
   const screenshot=await execute('browser_screenshot',{device_id:paired.deviceId,tab_id:owned,format:'png'});
   const receipt=screenshot.structuredContent.browser_evidence_delivery?.[0];
   assert.equal(receipt?.available,true,JSON.stringify(screenshot.structuredContent));

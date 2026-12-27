@@ -75,7 +75,8 @@ function rpsg_browser_operations(): array {
         'browser_navigate'=>['playwright_goto',false,['tab_id','url','expected_final_url','wait_until','timeout_ms']],
         'browser_reload'=>['playwright_reload',false,['tab_id','action','ignore_cache']],
         'browser_close'=>['playwright_close_page',false,['tab_id']],
-        'browser_screenshot'=>['playwright_screenshot_page',true,['tab_id','format','quality','full_page','region','scale','max_pixels','annotate','max_marks','comparison']],
+        'browser_viewport'=>['playwright_set_viewport',false,['tab_id','width','height','device_scale_factor','mobile','screen_orientation']],
+        'browser_screenshot'=>['playwright_screenshot_page',true,['tab_id','format','quality','full_page','region','scale','max_pixels','annotate','max_marks','comparison','viewport']],
         'browser_pdf'=>['playwright_pdf',true,['tab_id','landscape','print_background','scale','margins','header','footer','max_pages']],
         'browser_dom'=>['playwright_dom_snapshot',true,['tab_id','view','selector','properties','max_bytes','max_items','max_chars','offset','interactive_offset','expected_fingerprint']],
         'browser_accessibility'=>['playwright_accessibility_snapshot',true,['tab_id','selector','max_items','max_bytes','offset']],
@@ -111,6 +112,7 @@ function rpsg_browser_resident_instructions(): string {
         .'Follow the original browser_ job ID with prstudio_job. For NETWORK_TIMEOUT inspect error.timeoutStage and reconcile the original action effect before another mutation. '
         .'For CONTROLLED_TAB_CLOSED or TAB_NOT_CONTROLLED, refresh browser_tabs. If a new tab is needed, open it as a new authorized operation with its own idempotency key and use only the verified new tab ID. '
         .'For sitemap inventories use browser_sitemap_crawl with the exact sitemap URL and device_id. Poll each original job, read result.observation.data, and follow next_arguments until has_more is false. Require inventory_complete and a consistent fingerprint. Sitemap inclusion alone does not verify the HTTP status of an individual URL. '
+        .'Use browser_viewport with args.tab_id, width and height to verify a CSS viewport. For a screenshot at exact dimensions, use browser_screenshot with args.viewport={width,height} and authorize the emulation. Viewport overrides are restored at job cleanup. '
         .'Read the original image block or rpsuite://resident-evidence resource from the completed job using the same OAuth connection. A dispatch alone does not establish a page effect. '
         .'WordPress capabilities are available through the optional WordPress integration. ';
 }
@@ -129,11 +131,40 @@ function rpsg_browser_mcp_route(string $tool, array $arguments): ?array {
     if ($operation==='browser.devices') return [$operation,false];
     $definition=rpsg_browser_operations()[$operation]??null;
     if ($definition) return [$operation,!$definition[1]
-        ||($operation==='browser.studio.debug_capture'&&($arguments['args']['reload']??false)===true)];
+        ||($operation==='browser.studio.debug_capture'&&($arguments['args']['reload']??false)===true)
+        ||($operation==='browser_screenshot'&&is_array($arguments['args']??null)&&array_key_exists('viewport',$arguments['args']))];
     if (str_starts_with($operation,'browser_') || str_starts_with($operation,'browser.') || ($arguments['domain']??'')==='browser') {
         return ['browser_unsupported',false];
     }
     return null;
+}
+
+function rpsg_validate_browser_viewport($viewport, bool $allowOrientation): array {
+    $fields=['width','height','device_scale_factor','mobile'];
+    if ($allowOrientation) $fields[]='screen_orientation';
+    if (!is_array($viewport) || array_diff(array_keys($viewport),$fields)) {
+        throw new RpsgResidentBrowserError('browser_viewport_invalid',400,'Supply an exact viewport object with width and height.');
+    }
+    foreach (['width','height'] as $name) {
+        $size=$viewport[$name]??null;
+        if (!is_int($size) || $size<240 || $size>7680) {
+            throw new RpsgResidentBrowserError('browser_viewport_invalid',400,'Viewport width and height must be integers between 240 and 7680.');
+        }
+    }
+    $scale=$viewport['device_scale_factor']??1;
+    if ((array_key_exists('device_scale_factor',$viewport) && !is_int($viewport['device_scale_factor']) && !is_float($viewport['device_scale_factor']))
+        || $scale<0.5 || $scale>4 || (array_key_exists('mobile',$viewport) && !is_bool($viewport['mobile']))) {
+        throw new RpsgResidentBrowserError('browser_viewport_invalid',400,'Use a device scale factor from 0.5 to 4 and a boolean mobile value.');
+    }
+    if (array_key_exists('screen_orientation',$viewport)) {
+        $orientation=$viewport['screen_orientation'];
+        if (!is_array($orientation) || count($orientation)!==2
+            || !in_array($orientation['type']??null,['portraitPrimary','portraitSecondary','landscapePrimary','landscapeSecondary'],true)
+            || !in_array($orientation['angle']??null,[0,90,180,270],true)) {
+            throw new RpsgResidentBrowserError('browser_viewport_invalid',400,'Supply a valid screen orientation type and angle.');
+        }
+    }
+    return $viewport;
 }
 
 function rpsg_browser_mcp_result(array $state,string $clientId,string $tool,array $request,array $route): array {
@@ -198,6 +229,12 @@ function rpsg_browser_mcp_result(array $state,string $clientId,string $tool,arra
             ||isset($target['user'])||isset($target['pass'])) {
             throw new RpsgResidentBrowserError('browser_destination_invalid',400,'Supply the exact final HTTP(S) URL without embedded credentials.');
         }
+    }
+    if ($operation==='browser_viewport') {
+        rpsg_validate_browser_viewport(array_intersect_key($arguments,array_flip(['width','height','device_scale_factor','mobile','screen_orientation'])),true);
+    }
+    if ($operation==='browser_screenshot' && array_key_exists('viewport',$arguments)) {
+        $arguments['viewport']=rpsg_validate_browser_viewport($arguments['viewport'],false);
     }
     if ($operation==='browser_sitemap_crawl') {
         $arguments['page_size'] ??= 50;
