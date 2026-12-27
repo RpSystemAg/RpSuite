@@ -89,6 +89,24 @@ test("429 uses only recognized provider details, separates quota from waiting an
     error=>error.status===429 && error.retryAt===undefined && /del catalogo/.test(error.message));
 });
 
+test("OpenRouter free-model cooldown reads its documented reset timestamp", async () => {
+  const config={...configFor("openrouter"),model:"openrouter/free",providerTraffic:{limits:new Map(),effort:new Map()}};
+  const reset=Date.now()+45_000;
+  let sent=0;
+  const response=async ()=>{
+    sent++;
+    return Response.json({error:{code:429,metadata:{error_type:"rate_limit_exceeded"}}},
+      {status:429,headers:{"X-RateLimit-Reset":String(reset)}});
+  };
+  for (let attempt=0;attempt<2;attempt++) {
+    await assert.rejects(requestProvider(config,{messages:history},null,response),
+      error=>error.retryAt===reset && /Riprova tra/.test(error.message));
+  }
+  assert.equal(sent,1);
+  await assert.rejects(requestProvider(configFor("nvidia"),{messages:history},null,response),
+    error=>error.status===429 && error.retryAt===undefined);
+});
+
 test("inference honors Retry-After for the selected model without sending another request", async()=>{
   const config={...configFor("openrouter"),effort:"low",providerTraffic:{limits:new Map(),effort:new Map()}};
   let requests=0;
