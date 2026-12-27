@@ -248,6 +248,10 @@ get("chatSettings").addEventListener("submit", event => {
 
 get("chatForget").addEventListener("click", () => {
   config = null;
+  trafficBinding = null;
+  providerTraffic.limits.clear();
+  providerTraffic.effort.clear();
+  delete providerTraffic.freeDaily;
   resetModels();
   key.value = "";
   reset();
@@ -391,6 +395,7 @@ async function ask(messages) {
       trafficBinding.key!==config.key) {
     providerTraffic.limits.clear();
     providerTraffic.effort.clear();
+    delete providerTraffic.freeDaily;
     trafficBinding=config;
   }
   const using = {...config,effort:effort.value,toolMode:toolMode.value,providerSession,providerTraffic};
