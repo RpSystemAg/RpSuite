@@ -125,7 +125,7 @@ const skillIndex = Object.entries(SKILLS).map(([name,body])=>({
 
 function browserModeGuidance(mode) {
   const common = "Per il browser usa domain=browser ed entity=browser. Conserva gli identificativi e verifica l’URL effettivo. " +
-    "browser_open richiede un URL HTTP(S) concreto in args.url. Se l’utente chiede di aprire una scheda e manca una destinazione, chiedi quale URL aprire prima di elencare le schede o proporre una scrittura. ";
+    "browser_open richiede un URL HTTP(S) concreto in args.url. Per navigare su una scheda già restituita usa browser_navigate con args.tab_id e args.url. Queste operazioni del router non richiedono prstudio_capability_describe. Per un job già emesso usa prstudio_job con il job_id esterno e osserva la scheda originale. Se l’utente chiede di aprire una scheda e manca una destinazione, chiedi quale URL aprire prima di elencare le schede o proporre una scrittura. ";
   if (mode==="wordpress") return common +
     'Su questo gateway WordPress elenca le schede con prstudio_command({domain:"browser",entity:"browser",operation:"tabs",read_only:true,args:{}}). ' +
     "Usa una scheda restituita o apri un URL concreto con browser_open. browser.devices è riservato al gateway residente.";
@@ -485,8 +485,9 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
   let verifiedThisTurn;
   let externalReadObserved=false;
   let externalReadRepaired=false;
-  const explicitBrowserSearch=/\b(?:cerc[aa]|cercare|confronta|search(?: for)?|compare)\b[^.!?\n]{0,160}\b(?:su|in|on|using)\s+(?:google trends|(?:questa|quella|the|this) (?:scheda|tab|page))/iu.test(userTurn?.content ?? "") ||
-    /\b(?:su|on)\s+google trends\b[^.!?\n]{0,160}\b(?:cerca|cercare|search|compare)\b/iu.test(userTurn?.content ?? "");
+  const userText=typeof userTurn?.content==="string" ? userTurn.content : "";
+  const explicitBrowserSearch=/^(?:ora\s+|adesso\s+|per favore\s+)?(?:cerca|confronta|search|compare)\b[^.!?\n]{0,160}\b(?:su|in|on|using)\s+\S/iu.test(userText.trim()) ||
+    /\b(?:apri|vai|open|go to)\b[^.!?\n]{0,160}\b(?:cerca(?:re)?|search|compare)\b/iu.test(userText);
   const discoveryResults=new Map();
   const bindVerifiedBrowserTarget = (args, target) => {
     if (args.domain!=="browser" || !target?.tab_id || args.args?.tab_id!==target.tab_id) return;

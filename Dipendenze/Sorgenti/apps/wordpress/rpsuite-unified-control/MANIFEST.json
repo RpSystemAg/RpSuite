@@ -10305,8 +10305,8 @@
     },
     {
       "path": "includes/class-wpaib-enterprise.php",
-      "bytes": 72091,
-      "sha256": "22cdb0849fd5090c496caab3efb0c438d1e42fd103088a73455006b976a7b51e"
+      "bytes": 72548,
+      "sha256": "b3ded55a1c80bbc9e282829f2dbd4fca75acd06947883b952c4fbadaf214692a"
     },
     {
       "path": "includes/class-wpaib-files.php",
@@ -11028,7 +11028,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "fa487dfd5907dc8b2474fbc4c223aea999c150322168adeb453c3a0a00a40242",
+  "tree_digest": "6c071f0d07b8178dec5b8ecd0953e793d2494ba0b7ed8f30cb6c2293404b2d4f",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.66",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
