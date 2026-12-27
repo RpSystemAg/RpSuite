@@ -35,6 +35,8 @@ const approval = get("chatApproval");
 const preview = get("chatPreview");
 let history = [];
 let providerSession = "ses_"+crypto.randomUUID();
+const providerTraffic = {limits:new Map(),effort:new Map()};
+let trafficBinding;
 let config;
 let active;
 let pending;
@@ -379,7 +381,13 @@ get("chatSkip").addEventListener("click", () => settleApproval(false));
 
 async function ask(messages) {
   const turn = new AbortController();
-  const using = {...config,effort:effort.value,toolMode:toolMode.value,providerSession};
+  if (!trafficBinding || trafficBinding.provider!==config.provider || trafficBinding.endpoint!==config.endpoint ||
+      trafficBinding.key!==config.key) {
+    providerTraffic.limits.clear();
+    providerTraffic.effort.clear();
+    trafficBinding=config;
+  }
+  const using = {...config,effort:effort.value,toolMode:toolMode.value,providerSession,providerTraffic};
   const connected = gateway;
   effortApplied.hidden = true;
   history = messages;
@@ -467,7 +475,9 @@ async function ask(messages) {
     status.textContent = writeStatus ||
       (toolUsed && !writeSent ? "Turno concluso. Nessuna modifica inviata." : "");
   } catch (error) {
-    if (active === turn) status.textContent = turn.signal.aborted ?
+    if (active === turn && error instanceof ProviderHttpError && error.status===429 && !turn.signal.aborted) {
+      status.textContent = [error.message,writeStatus].filter(Boolean).join(" ");
+    } else if (active === turn) status.textContent = turn.signal.aborted ?
       "Richiesta interrotta o scaduta. Verifica gli identificativi dei job originali prima di ripetere." :
       error instanceof ProviderHttpError || error instanceof PanelModelProtocolError || error instanceof PanelGatewayError ? error.message :
       (connected ? "Esecuzione interrotta. Verifica gli strumenti, le autorizzazioni e l’eventuale job originale." :
