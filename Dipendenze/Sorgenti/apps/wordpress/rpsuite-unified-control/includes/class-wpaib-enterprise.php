@@ -838,6 +838,15 @@ final class WPAIB_Enterprise {
 		}
 
 		$result = wc_get_products( $query );
+		if ( 0 === (int) $result->total && ! empty( $query['s'] ) && empty( $query['sku'] ) ) {
+			// WordPress search treats punctuation inside titles as literal text.
+			// Retry a miss with the same words, allowing different typography.
+			$words = trim( preg_replace( '/[^\p{L}\p{M}\p{N}]+/u', ' ', $query['s'] ) ?? '' );
+			if ( '' !== $words && $words !== $query['s'] ) {
+				$query['s'] = $words;
+				$result = wc_get_products( $query );
+			}
+		}
 
 		return array(
 			'items'       => array_map( array( self::class, 'product_item' ), $result->products ),

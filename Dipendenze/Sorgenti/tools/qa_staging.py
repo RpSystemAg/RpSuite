@@ -21,7 +21,8 @@ from qa_factory import listening, require, verified_inputs, wp_setup
 
 
 BASE = "http://127.0.0.1:39474"
-TITLE = "RpSuite staging product"
+TITLE = "RpSuite staging Clerì Bianco 75 cl"
+TITLE_SEARCH = "RpSuite staging Clerì’ Bianco 75 cl"
 PRICE = "1945"
 UPDATED_TITLE = "RpSuite staging product updated"
 SLOW_RESPONSE_TITLE = "RpSuite staging product after lost response"
@@ -352,7 +353,7 @@ def test_wordpress_mcp(product_id, devices, read_database, verify_store):
                     "objective": "RpSuite staging " + uuid}
             lookup = payload(call("prstudio_command", {
                 **base, "domain": "catalog_commerce", "operation": lookup_id, "read_only": True,
-                "args": {"search": TITLE, "per_page": 20},
+                "args": {"search": TITLE_SEARCH, "per_page": 20},
             }))
             matches = [item for item in (lookup.get("items") or lookup.get("products") or [])
                        if item.get("name") == TITLE]
@@ -457,7 +458,7 @@ if (!PRSTUDIO_UC_Standalone_Gateway::ensure_installation()) {
     throw new RuntimeException('Canonical gateway could not provision its staging routes');
 }
 $product = new WC_Product_Simple();
-$product->set_name('RpSuite staging product');
+$product->set_name('RpSuite staging Clerì Bianco 75 cl');
 $product->set_regular_price('19.45');
 $product->set_status('publish');
 $id = $product->save();

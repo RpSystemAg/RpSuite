@@ -440,6 +440,7 @@ async function ask(messages) {
         },
         onEvent:event=>{
           if(event.kind==="assistant") line("assistant",using.model,event.text);
+          else if(event.kind==="progress") line("tool","RpConnector",event.text);
           else if(event.kind==="tool_mode") line("tool","RpConnector","Compatibilità JSON attiva per questo modello.");
           else if(event.kind==="image_mode") line("tool","RpConnector","Il provider ha rifiutato il messaggio con immagini. Le prove sono disponibili nel pannello e il modello riceve i risultati testuali.");
           else if(event.kind==="call") {

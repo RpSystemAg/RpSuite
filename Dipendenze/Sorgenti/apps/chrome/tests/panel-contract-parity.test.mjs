@@ -569,7 +569,82 @@ test("a committed tab observed on the paired browser verifies the uncertain open
   assert.equal(calls.length,1);
   assert.ok(events.some(event=>event.jobId==="original" && event.verification?.source==="local_browser"
     && event.verification.verified && !event.isError));
-  assert.match(events.at(-1).text,/Scheda verificata/);
+  assert.ok(events.some(event=>event.name==="browser_open" && event.verification?.observed_url===url));
+  assert.equal(events.at(-1).text,"Fixture completa");
+});
+
+test("a verified opening redirect releases the original job and continues in the same tab",async()=>{
+  const root="https://trends.google.com/";
+  const redirected=root+"trends/";
+  const query=redirected+"explore?q=Cler%C3%AC%2CFirriato%2CBianco%20frizzante%2CVino%20bianco";
+  const device="3d7ab953-ec7e-43c0-9628-5eda09ab49c5",lane="lane_"+"a".repeat(32);
+  const target={device_id:device,tab_id:77,lane_handle:lane};
+  let checks=0;
+  let url=redirected;
+  const {mcp,calls}=fixtureGateway({endpoint:wordpressEndpoint,invoke:({name,arguments:args})=>{
+    if (args.operation==="browser_open") return {isError:true,structuredContent:{
+      ok:false,status:"execution_result_unverified",terminal:true,job_id:"opening",task_id:"opening-task",
+      effect:{executed:true},target,data:{tabId:77,url:redirected},
+    }};
+    if (args.operation==="tabs") {
+      assert.deepEqual(args.args,{device_id:device,lane_handle:lane});
+      if (++checks===1) return {structuredContent:{ok:false,status:"technical_error",terminal:true,
+        error:{code:"exact_executor_unavailable"},effect:{executed:false}}};
+      return {structuredContent:{ok:true,status:"running",terminal:false,job_id:"",task_id:"tabs-task",
+        poll_after_ms:1,next_action:{tool:"prstudio_job",arguments:{job_id:"tabs-task"}}}};
+    }
+    if (name==="prstudio_job") {
+      assert.equal(args.job_id,"tabs-task");
+      return {structuredContent:{ok:true,status:"completed",terminal:true,job_id:"",task_id:"tabs-task",
+        target,data:{tabs:[{tabId:77,url}]}}};
+    }
+    assert.equal(args.args.device_id,device);
+    assert.equal(args.args.lane_handle,lane);
+    if (args.operation==="browser_navigate") {
+      url=args.args.url;
+      return {structuredContent:{ok:true,status:"completed",terminal:true,job_id:"comparison",target,data:{tabId:77,url}}};
+    }
+    assert.equal(args.operation,"browser_dom");
+    return success({visible:"Clerì • Firriato • Bianco frizzante • Vino bianco"});
+  }});
+  await mcp.discover();
+  const config={provider:"openrouter",model:"openrouter/free",effort:"low"};
+  const session={}, history=[], events=[], approvals=[];
+  const turn=async (content,phases,answer)=>{
+    history.push({role:"user",content});
+    return runMcpTurn({config,mcp,history,session,onEvent:event=>events.push(event),
+      approve:async call=>{approvals.push(call.args.operation);return true;},
+      requestModel:async()=>phases.length ? nativeOrCompatible(config,phases.shift()) : textResponse(config,answer),
+    });
+  };
+  await turn("Apri Google Trends",[[command("browser_open",{url:root},false)]],"");
+  assert.match(events.at(-1).text,/exact_executor_unavailable/);
+  await turn("Ora cerca quattro termini su Google Trends",[
+    [command("browser.navigate",{tab_id:77,url:query},false)],
+    [command("browser_dom",{tab_id:77})],
+  ],"Ho letto il confronto dei quattro termini.");
+  assert.equal(session.browserNavigation,null);
+  assert.deepEqual(approvals,["browser_open","browser_navigate"]);
+  assert.deepEqual(calls.map(row=>row.arguments.operation ?? row.name),
+    ["browser_open","tabs","tabs","prstudio_job","browser_navigate","tabs","prstudio_job","browser_dom"]);
+  assert.match(events.at(-1).text,/Ho letto il confronto/);
+});
+
+test("a keyword suggestion does not substitute for an explicit browser search",async()=>{
+  const {mcp,calls}=fixtureGateway({endpoint:wordpressEndpoint,invoke:()=>success({})});
+  await mcp.discover();
+  const config={provider:"openrouter",model:"openrouter/free",effort:"low"};
+  const messages=[];
+  let requests=0;
+  await runMcpTurn({config,mcp,history:[{role:"user",content:"Ora cerca su Google Trends 4 parole chiave pertinenti"}],
+    onEvent:event=>messages.push(event),
+    requestModel:async body=>{
+      if (requests++) assert.match(systemFrom(config,body),/Completa la ricerca richiesta/);
+      return textResponse(config,"Ecco quattro idee. Vuoi che faccia la ricerca?");
+    }});
+  assert.equal(requests,2);
+  assert.equal(calls.length,0);
+  assert.match(messages.at(-1).text,/Nessun risultato è stato letto/);
 });
 
 test("a terminal generic job no longer prevents subsequent read and skill turns",async()=>{
