@@ -32,7 +32,7 @@ const systemFrom=(config,body)=>config.native ? body.system : body.messages[0]?.
 const definitionsFrom=(config,body)=>config.native ? body.tools.map(t=>({name:t.name,description:t.description,schema:t.input_schema})) :
   body.tools.map(t=>({name:t.function.name,description:t.function.description,schema:t.function.parameters}));
 
-function fixtureGateway({catalog=tools,initialInstructions=instructions,endpoint="https://gateway.example/mcp",invoke}={}) {
+function fixtureGateway({catalog=tools,initialInstructions=instructions,endpoint="https://gateway.example/mcp",serverInfo,invoke}={}) {
   const calls=[];
   const pages=[];
   let pageOverride;
@@ -41,7 +41,7 @@ function fixtureGateway({catalog=tools,initialInstructions=instructions,endpoint
     assert.equal(request.headers.Authorization,"Bearer "+gatewayToken);
     const wire=JSON.parse(request.body);
     let result;
-    if(wire.method==="initialize") result={protocolVersion:"2025-06-18",instructions:instructionOverride};
+    if(wire.method==="initialize") result={protocolVersion:"2025-06-18",instructions:instructionOverride,serverInfo};
     else if(wire.method==="tools/list") {
       const cursor=wire.params.cursor;
       pages.push(cursor ?? "");
@@ -89,6 +89,16 @@ function assertGatewayContract(config,body,mcp) {
   assert.ok(!JSON.stringify(body).includes(gatewayToken));
   assert.ok(!JSON.stringify(body).includes(modelKey));
 }
+
+test("the browser-only standalone gateway keeps the resident route",async()=>{
+  const {mcp}=fixtureGateway({
+    endpoint:"https://gateway.example/rpsuite-gateway/index.php",
+    serverInfo:{name:"RpSuite Standalone Gateway"},
+    initialInstructions:"Use browser.devices for discovery and browser_tabs to check the selected device.",
+  });
+  await mcp.discover();
+  assert.equal(mcp.browserMode,"resident");
+});
 
 test("all five shipped skills are identical to the official ChatGPT source files",()=>{
   assert.equal(Object.keys(SKILLS).length,5);
@@ -581,7 +591,11 @@ test("a verified opening redirect releases the original job and continues in the
   const target={device_id:device,tab_id:77,lane_handle:lane};
   let checks=0;
   let url=redirected;
-  const {mcp,calls}=fixtureGateway({endpoint:wordpressEndpoint,invoke:({name,arguments:args})=>{
+  const {mcp,calls}=fixtureGateway({
+    endpoint:"https://gateway.example/rpsuite-gateway/index.php",
+    serverInfo:{name:"RpSuite Standalone Gateway"},
+    initialInstructions:"RpConnector orchestrates the paired browser through WordPress.",
+    invoke:({name,arguments:args})=>{
     if (args.operation==="browser_open") return {isError:true,structuredContent:{
       ok:false,status:"execution_result_unverified",terminal:true,job_id:"opening",task_id:"opening-task",
       effect:{executed:true},target,data:{tabId:77,url:redirected},
@@ -608,6 +622,7 @@ test("a verified opening redirect releases the original job and continues in the
     return success({visible:"Clerì • Firriato • Bianco frizzante • Vino bianco"});
   }});
   await mcp.discover();
+  assert.equal(mcp.browserMode,"wordpress");
   const config={provider:"openrouter",model:"openrouter/free",effort:"low"};
   const session={}, history=[], events=[], approvals=[];
   const turn=async (content,phases,answer)=>{
