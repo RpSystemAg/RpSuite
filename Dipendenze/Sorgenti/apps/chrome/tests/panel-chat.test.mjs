@@ -73,6 +73,49 @@ test("unexpected tools and arguments are rejected, plain chat and HTTP failures 
   assert.equal(reply.text, "Pronta");
 });
 
+test("429 uses only recognized provider details, separates quota from waiting and protects the key", async()=>{
+  const send=async (provider,error,headers={})=>requestProvider({...configFor(provider),effort:"low"},{messages:history},
+    null,async()=>Response.json({error:{...error,message:"private "+key}},{status:429,headers}));
+  await assert.rejects(send("anthropic",{details:{error_code:"enforced_spend_limit_reached"}},{"Retry-After":"60"}),
+    error=>error.reason==="quota" && error.retryAt===undefined && /quota/.test(error.message) && !error.message.includes(key));
+  await assert.rejects(send("openai",{code:"project_spend_limit_exceeded"}),
+    error=>error.reason==="quota" && /HTTP 429/.test(error.message));
+  await assert.rejects(send("openrouter",{metadata:{limit_source:"openrouter_guardrail_rate_limit"}},
+    {"X-Should-Retry":"false","Retry-After":"60"}),
+    error=>error.reason==="request_limit" && error.retryAt===undefined && /supera il limite/.test(error.message));
+  await assert.rejects(send("openrouter",{metadata:{provider_code:429}},{"Retry-After":"13"}),
+    error=>error.reason==="upstream" && error.retryAt>Date.now() && /Riprova tra 13 s/.test(error.message));
+  await assert.rejects(listModels(configFor("opencode"),null,async()=>new Response("Limit",{status:429})),
+    error=>error.status===429 && error.retryAt===undefined && /del catalogo/.test(error.message));
+});
+
+test("inference honors Retry-After for the selected model without sending another request", async()=>{
+  const config={...configFor("openrouter"),effort:"low",providerTraffic:{limits:new Map(),effort:new Map()}};
+  let requests=0;
+  const limited=async()=>{requests++;return new Response("",{status:429,headers:{"Retry-After":"60"}});};
+  await assert.rejects(requestProvider(config,{messages:history},null,limited),/HTTP 429/);
+  await assert.rejects(requestProvider(config,{messages:history},null,limited),/HTTP 429/);
+  assert.equal(requests,1);
+  await requestProvider({...config,model:"other-model"},{messages:history},null,async()=>{
+    requests++;
+    return json({choices:[{message:{content:"ok"}}]});
+  });
+  assert.equal(requests,2);
+});
+
+test("a successful reasoning fallback is reused for matching requests", async()=>{
+  const config={...configFor("openrouter"),effort:"low",providerTraffic:{limits:new Map(),effort:new Map()}};
+  const calls=[];
+  const request=async (_,options)=>{
+    const payload=JSON.parse(options.body);
+    calls.push(payload.reasoning?.effort ?? "prompt");
+    return payload.reasoning ? new Response("",{status:422}) : json({choices:[{message:{content:"ok"}}]});
+  };
+  await requestProvider(config,{messages:history},null,request);
+  await requestProvider(config,{messages:history},null,request);
+  assert.deepEqual(calls,["low","prompt","prompt"]);
+});
+
 test("discovers model lists using the provider key and supports Anthropic pagination", async () => {
   const draft = providerConfig({ provider: "anthropic", key }, false);
   let page = 0;

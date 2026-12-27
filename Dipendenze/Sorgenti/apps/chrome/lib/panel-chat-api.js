@@ -156,17 +156,58 @@ function providerHeaders(config) {
   return headers;
 }
 
+const quotaCodes = new Set([
+  "insufficient_quota", "credit_balance_exhausted", "organization_spend_limit_exceeded",
+  "project_spend_limit_exceeded", "api_key_spend_limit_exceeded", "organization_usage_limit_exceeded",
+  "enforced_spend_limit_reached",
+]);
+
 export class ProviderHttpError extends Error {
-  constructor(status) {
-    super(status === 403 ?
+  constructor(status, info = {}) {
+    super(status === 429 ? rateLimitMessage(info) : status === 403 ?
       "Il provider ha rifiutato l’accesso (HTTP 403). Verifica che la chiave sia autorizzata per il modello o il servizio richiesto." :
       "Il provider ha restituito HTTP " + status + ".");
     this.status = status;
+    this.retryAt = info.retryAt;
+    this.reason = info.reason;
   }
 }
 
-async function parseProviderResponse(response, maxBytes = 1_000_000) {
-  if (!response.ok) throw new ProviderHttpError(response.status);
+function rateLimitMessage({label="Il provider", phase="modello", retryAt, reason}) {
+  const title=label+" ha limitato la richiesta "+(phase==="catalogo" ? "del catalogo" : "al modello")+" (HTTP 429).";
+  if (reason==="quota") return title+" Il provider segnala un limite di utilizzo o spesa. Verifica la quota nel tuo account.";
+  if (reason==="request_limit") return title+" Il provider indica che la richiesta supera il limite consentito.";
+  if (reason==="retry_disallowed") return title+" Il provider chiede di sospendere i tentativi per questa richiesta.";
+  const wait=Number.isFinite(retryAt) ? Math.max(0,Math.ceil((retryAt-Date.now())/1000)) : 0;
+  return [title,reason==="upstream" ? "Il limite è segnalato dal servizio che esegue il modello." : "",
+    wait>0 ? "Riprova tra "+wait+" s." : ""].filter(Boolean).join(" ");
+}
+
+async function rateLimitDetails(response, config, phase) {
+  const payload=await readProviderJson(response,16_384).catch(()=>null);
+  const error=payload?.error;
+  const source=error?.metadata?.limit_source;
+  const quota=[error?.code,error?.type,error?.details?.error_code].some(code=>quotaCodes.has(code));
+  const cannotRetry=response.headers.get("x-should-retry")?.toLowerCase()==="false";
+  const reason=quota ? "quota" : cannotRetry ?
+    (config?.provider==="openrouter" && source==="openrouter_guardrail_rate_limit" ? "request_limit" : "retry_disallowed") :
+    config?.provider==="openrouter" && (source==="upstream_provider_shared_pool" || error?.metadata?.provider_code!=null) ?
+      "upstream" : "rate_limit";
+  const after=response.headers.get("retry-after")?.trim() ?? "";
+  const now=Date.now();
+  const retryAt=/^\d{1,8}$/.test(after) ? now+Number(after)*1000 :
+    / GMT$/.test(after) ? Date.parse(after) : NaN;
+  return {label:CHAT_PROVIDERS[config?.provider]?.label,phase,reason,
+    retryAt:!quota && !cannotRetry && retryAt>now && retryAt-now<=31*86_400_000 ? retryAt : undefined};
+}
+
+async function parseProviderResponse(response, maxBytes = 1_000_000, config, phase) {
+  if (!response.ok) throw new ProviderHttpError(response.status,
+    response.status===429 ? await rateLimitDetails(response,config,phase) : {});
+  return readProviderJson(response,maxBytes);
+}
+
+async function readProviderJson(response, maxBytes) {
   if (!response.body) throw new Error("Risposta del provider vuota.");
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -219,7 +260,7 @@ export async function listModels(config, signal, transport = fetch) {
       method: "GET", headers, credentials: "omit", redirect: "error", cache: "no-store",
       referrerPolicy: "no-referrer", signal,
     });
-    const data = await parseProviderResponse(response,8_000_000);
+    const data = await parseProviderResponse(response,8_000_000,config,"catalogo");
     const rows = cloudflare ? data.result : gemini || cohere ? data.models : data.data;
     if (!Array.isArray(rows)) throw new Error("Il catalogo modelli del provider non è leggibile.");
     for (const row of rows) {
@@ -313,12 +354,20 @@ function reasoningOptions(config, payload) {
 
 export async function requestProvider(config, payload, signal, transport = fetch, onEffort = () => {}) {
   const options = reasoningOptions(config,payload);
+  const state=config.providerTraffic;
+  const modelKey=JSON.stringify([config.provider,config.endpoint,config.model]);
+  const effortKey=JSON.stringify([modelKey,config.effort,Boolean(payload.tools?.length)]);
+  const limited=state?.limits.get(modelKey);
+  if (limited?.retryAt>Date.now()) throw new ProviderHttpError(429,limited);
+  state?.limits.delete(modelKey);
+  const firstOption=state?.effort.get(effortKey) ?? 0;
   const headers = providerHeaders(config);
   if (CHAT_PROVIDERS[config.provider]?.openCode) {
     if (!/^ses_[a-zA-Z0-9_-]{1,120}$/.test(config.providerSession ?? "")) throw new Error("Sessione OpenCode non valida.");
     headers["x-opencode-session"] = config.providerSession;
   }
-  for (const [body,label] of options) {
+  for (let index=firstOption; index<options.length; index++) {
+    const [body,label]=options[index];
     const response = await transport(config.endpoint, {
       method:"POST",headers,body:JSON.stringify(body),credentials:"omit",redirect:"error",cache:"no-store",
       referrerPolicy:"no-referrer",signal,
@@ -327,9 +376,17 @@ export async function requestProvider(config, payload, signal, transport = fetch
       await response.body?.cancel();
       continue;
     }
-    const result = await parseProviderResponse(response);
-    onEffort(label);
-    return result;
+    try {
+      const result = await parseProviderResponse(response,undefined,config,"modello");
+      if (index>0) state?.effort.set(effortKey,index);
+      onEffort(label);
+      return result;
+    } catch (error) {
+      if (error instanceof ProviderHttpError && error.status===429 && error.retryAt) {
+        state?.limits.set(modelKey,{label:CHAT_PROVIDERS[config.provider]?.label,retryAt:error.retryAt,reason:error.reason});
+      }
+      throw error;
+    }
   }
 }
 
