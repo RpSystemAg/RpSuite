@@ -229,6 +229,13 @@ export class PanelMCP {
     return undefined;
   }
 
+  async readPairedBrowserTab(target, runtime, signal) {
+    signal?.throwIfAborted();
+    const result = await runtime.sendMessage({ ...target, type:"chat_browser_readback", endpoint:this.#endpoint }).catch(()=>null);
+    signal?.throwIfAborted();
+    return result;
+  }
+
   async rpc(method, params = {}, signal) {
     const id = "panel-" + (++this.#counter);
     const wire = await request(this.#endpoint, {jsonrpc:"2.0",id,method,params}, {

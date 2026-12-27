@@ -394,6 +394,9 @@ async function ask(messages) {
   armDeadline();
   updateControls();
   status.textContent = "In attesa del modello…";
+  let toolUsed = false;
+  let writeSent = false;
+  let writeStatus = "";
   try {
     if (connected && get("chatTools").checked) {
       // The exact same public MCP tools as the gateway client. No local
@@ -407,6 +410,7 @@ async function ask(messages) {
       ) : undefined;
       await runMcpTurn({
         pairedBrowserDevice,
+        readLocalTab:(target,signal)=>connected.readPairedBrowserTab(target,chrome.runtime,signal),
         config:using,mcp:connected,history,signal:turn.signal,previousJobs,wordpressObjective,session:mcpSession,
         approve:async (call,signal)=>{
           clearTimeout(deadline);
@@ -424,6 +428,8 @@ async function ask(messages) {
           else if(event.kind==="image_mode") line("tool","RpConnector","Il provider ha rifiutato il messaggio con immagini. Le prove sono disponibili nel pannello e il modello riceve i risultati testuali.");
           else if(event.kind==="call") {
             armDeadline();
+            toolUsed = true;
+            writeSent ||= event.write===true;
             status.textContent = "Esecuzione " + event.name + "…";
           }
           else if(event.kind==="job") {
@@ -432,13 +438,20 @@ async function ask(messages) {
               chrome.runtime.sendMessage({type:"chat_browser_job_ready",deviceId:event.deviceId,jobId:event.jobId}).catch(()=>{});
             }
           }
-          else line("tool","RpConnector",event.name + (event.isError ? " · errore del gateway" :
+          else if (event.kind==="result") {
+            if (event.write) writeStatus = event.verified ? "Operazione verificata." :
+              event.verification?.status==="readback_pending" ? "Verifica dell’operazione in corso." :
+              event.terminal===false ? "Operazione in corso." :
+              event.isError || event.verification?.verified===false ? "Operazione non verificata. Consulta l’esito in chat." :
+              "Risposta dell’operazione ricevuta.";
+            line("tool","RpConnector",event.name + (event.isError ? " · errore del gateway" :
             event.terminal===false ? " · job in corso" :
               ["prstudio_capability_search","prstudio_capability_describe","prstudio_tool_manual","prstudio_workflow"].includes(event.name)
                 ? " · contratto consultato" : " · risposta ricevuta") +
             (event.jobId ? " · job " + event.jobId : "") + (event.workId ? " · lavoro " + event.workId : "") +
             (event.detail ? " · "+event.detail.code+" · "+event.detail.message : "") +
             (event.verification ? " · "+event.verification.status : ""),event.images);
+          }
         },
       });
     } else {
@@ -449,7 +462,8 @@ async function ask(messages) {
       history = [...messages,{role:"assistant",content:reply.text}];
       line("assistant",using.model,reply.text);
     }
-    status.textContent = "";
+    status.textContent = writeStatus ||
+      (toolUsed && !writeSent ? "Turno concluso. Nessuna modifica inviata." : "");
   } catch (error) {
     if (active === turn) status.textContent = turn.signal.aborted ?
       "Richiesta interrotta o scaduta. Verifica gli identificativi dei job originali prima di ripetere." :
