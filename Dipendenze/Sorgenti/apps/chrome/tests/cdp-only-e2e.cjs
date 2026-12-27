@@ -881,6 +881,102 @@ if (residentEndpoint) await check('real extension pairs, opens a tab and returns
     assert.deepEqual(await readback({endpoint:'https://another.example/mcp'}),{matched:false});
     assert.deepEqual(await readback({expectedUrl:url+'other'}),{matched:false});
     console.log('PASS the panel independently confirms only the original paired browser tab and committed URL');
+
+    // Exercise the shipped chat coordinator inside the extension. The model
+    // responses are controlled, while every browser job uses the live gateway
+    // and the paired Chromium worker without fixture wake-ups.
+    const chatFlow=async ({endpoint,owner,deviceId,url})=>{
+      const {PanelMCP}=await import(chrome.runtime.getURL("lib/panel-mcp.js"));
+      const {runMcpTurn}=await import(chrome.runtime.getURL("lib/panel-mcp-chat.js"));
+      const {providerConfig,requestProvider,ProviderHttpError}=await import(chrome.runtime.getURL("lib/panel-chat-api.js"));
+      const mcp=new PanelMCP("https://browser-fixture.example/index.php",owner,(_url,options)=>fetch(endpoint,options));
+      const config={...providerConfig({provider:"openrouter",model:"openrouter/free",key:"fixture-model-key"}),
+        effort:"low",providerTraffic:{limits:new Map(),effort:new Map()}};
+      const signal=AbortSignal.timeout(63000);
+      await mcp.discover(signal);
+      const initial=new URL("panel-workflow",url).href;
+      const comparison=new URL("panel-comparison?items=alfa,beta,gamma,delta",url).href;
+      const session={},events=[],approvals=[],jobs=[],history=[{role:"user",content:"Apri il sito e cerca quattro termini"}];
+      const fail=reason=>{throw new Error(reason);};
+      let turn=0,modelCalls=0,tabId;
+      const requestModel=(payload,requestSignal)=>requestProvider(config,payload,requestSignal,async(_url,options)=>{
+        const request=JSON.parse(options.body);
+        if (options.body.includes(owner)) fail("The model received the gateway bearer");
+        modelCalls++;
+        if (turn===2 && request.tools) {
+          // A provider can reject native calls during a resumed conversation.
+          // Let the real adapter negotiate JSON without replaying the opening.
+          return Response.json({error:{code:422}},{status:422});
+        }
+        if (request.reasoning?.effort!=="low") fail("Low effort was not sent to the model endpoint");
+        if (turn===1) {
+          if (!session.verifiedBrowserTarget?.tab_id) fail("No verified browser tab before the provider error");
+          tabId=session.verifiedBrowserTarget.tab_id;
+          turn++;
+          return Response.json({error:{code:429,metadata:{error_type:"rate_limit_exceeded"}}},
+            {status:429,headers:{"X-RateLimit-Reset":String(Date.now()+1000)}});
+        }
+        const operations=[
+          {operation:"browser_open",args:{device_id:deviceId,url:initial}},
+          null,
+          {operation:"browser_navigate",args:{tab_id:tabId,url:comparison}},
+          {operation:"browser_click",args:{tab_id:tabId,selector:"#counter"}},
+          {operation:"browser_dom",read_only:true,args:{tab_id:tabId,selector:"body"}},
+        ];
+        const action=operations[turn++];
+        if (!action) {
+          if (!request.messages.some(message=>typeof message.content==="string" &&
+              message.content.includes('"rpconnector":"result"') && message.content.includes("Fixture text"))) {
+            fail("The model never received the page content from the paired worker");
+          }
+          return Response.json({choices:[{message:{content:"Risultati letti."}}]});
+        }
+        const args={domain:"browser",entity:"browser",...action};
+        const message=request.tools ? {tool_calls:[{id:"panel_call_"+turn,type:"function",
+          function:{name:"prstudio_command",arguments:JSON.stringify(args)}}]} :
+          {content:JSON.stringify({rpconnector:"call",name:"prstudio_command",arguments:args})};
+        return Response.json({choices:[{message}]});
+      });
+      const run=()=>runMcpTurn({config,mcp,history,session,signal,requestModel,
+        approve:async call=>{approvals.push(call.args.operation);return true;},
+        onEvent:event=>{
+          events.push(event.kind==="assistant" ? {kind:event.kind,text:event.text} :
+            {kind:event.kind,name:event.name,verified:event.verification?.verified,detail:event.detail});
+          if(event.kind==="job") jobs.push({name:event.name,id:event.jobId});
+        }});
+      let retryAt;
+      try { await run(); }
+      catch(error) {
+        if (!(error instanceof ProviderHttpError) || error.status!==429) throw error;
+        retryAt=error.retryAt;
+      }
+      if (!retryAt || !session.browserSearchPending) fail("No cooldown and pending search after the provider error");
+      await new Promise(resolve=>setTimeout(resolve,Math.max(0,retryAt-Date.now())+10));
+      history.push({role:"user",content:"Continua"});
+      await run();
+      const observed=await chrome.scripting.executeScript({target:{tabId},func:()=>({
+        url:location.href,count:document.querySelector("#count")?.textContent,
+      })});
+      const tabs=await chrome.tabs.query({});
+      return {events,approvals,jobs,modelCalls,tabId,comparison,observed:observed[0]?.result,
+        pending:session.browserSearchPending,comparisonTabs:tabs.filter(tab=>tab.url===comparison).length};
+    };
+    const workflow=await send('Runtime.evaluate',{
+      expression:'('+chatFlow.toString()+')('+JSON.stringify({endpoint:endpoint.href,owner,deviceId:paired.deviceId,url})+')',
+      awaitPromise:true,returnByValue:true,
+    },panelSession);
+    assert.ok(!workflow.exceptionDetails,workflow.result?.description);
+    const evidence=workflow.result.value;
+    assert.deepEqual(evidence.approvals,["browser_open","browser_navigate","browser_click"],JSON.stringify(evidence.events));
+    assert.deepEqual(evidence.observed,{url:evidence.comparison,count:"1"});
+    assert.equal(evidence.comparisonTabs,1);
+    assert.equal(evidence.pending,false);
+    assert.equal(evidence.modelCalls,8);
+    assert.equal(evidence.events.filter(event=>event.kind==="tool_mode").length,1);
+    assert.equal(evidence.jobs.filter(job=>job.name==="browser_open").length,1);
+    assert.equal(evidence.events.at(-1).text,"Risultati letti.");
+    console.log('PASS extension chat resumes after 429, falls back to JSON and independently confirms one click and one tab');
+
   } finally { await send('Target.closeTarget',{targetId:panelTarget.targetId}); }
   const screenshot=await execute('browser_screenshot',{device_id:paired.deviceId,tab_id:owned,format:'png'});
   const receipt=screenshot.structuredContent.browser_evidence_delivery?.[0];
