@@ -381,18 +381,28 @@ function readbackPlan(operation,args,result,browserMode) {
       if (!args.args?.expected_final_url && observedDestination &&
           new URL(observedDestination).origin===new URL(expected).origin) destination=observedDestination;
     } catch { /* Keep the originally requested destination. */ }
+    const precise=browserMode==="wordpress" && deviceId ? {...readbackArgs,operation:"browser_verify_url",
+      args:{...readbackArgs.args,tab_id:tabId,url:destination}} : null;
     return {
-      args:readbackArgs,
+      args:readbackArgs,precise,
       localTarget:operation==="browser_open" && deviceId && handlePattern.test(row.task_id ?? "") ?
         {deviceId,tabId,taskId:row.task_id,laneHandle,expectedUrl:destination} : null,
-      check(observed) {
+      check(observed, exactTab=false) {
         const payload=receipt(observed);
-        if (deviceId && payload.target?.device_id && payload.target.device_id!==deviceId) {
+        const data=resultData(payload);
+        const observation=data.observation?.data ?? data.observation ?? data;
+        const observedDevice=payload.target?.device_id || data.device_id;
+        const observedLane=payload.target?.lane_handle || observation.laneId;
+        if (deviceId && observedDevice && observedDevice!==deviceId) {
           return {verified:false,status:"readback_device_mismatch",tab_id:tabId};
         }
-        const data=resultData(payload);
-        const tabs=data.tabs ?? data.observation?.data?.tabs;
-        const actual=Array.isArray(tabs) && tabs.find(tab=>(tab.tab_id ?? tab.tabId ?? tab.id)===tabId)?.url;
+        if (laneHandle && observedLane && observedLane!==laneHandle) {
+          return {verified:false,status:"readback_lane_mismatch",tab_id:tabId};
+        }
+        const tabs=observation.tabs;
+        const matchingTab=Array.isArray(tabs) && tabs.find(tab=>(tab.tab_id ?? tab.tabId ?? tab.id)===tabId);
+        const actual=exactTab ? (observation.tabId===tabId || observation.tab_id===tabId) && observation.matched===true && observation.url :
+          matchingTab?.url;
         if (!actual) return {verified:false,status:"tab_not_observed",tab_id:tabId};
         let verified=false;
         try { verified=new URL(actual).href===new URL(destination).href; } catch {}
@@ -431,19 +441,29 @@ async function observeReadback({mcp,tools,tool,plan,signal,onEvent,readback,read
       tab_id:plan.localTarget.tabId,expected_url:plan.localTarget.expectedUrl,observed_url:plan.localTarget.expectedUrl,
       device_id:plan.localTarget.deviceId,lane_handle:plan.localTarget.laneHandle}};
   }
-  if (!readback) {
-    onEvent({kind:"call",name:plan.args.operation,args:plan.args});
-    readback=await mcp.call(tool,plan.args,signal);
-    const first=receipt(readback);
-    if (pending(first) && handle(first)) onEvent({kind:"job",name:"Verifica "+plan.args.operation,jobId:handle(first),
-      deviceId:first.target?.device_id ?? plan.args.args?.device_id});
+  const read = async (args,first) => {
+    if (!first) {
+      onEvent({kind:"call",name:args.operation,args});
+      first=await mcp.call(tool,args,signal);
+      const row=receipt(first);
+      if (pending(row) && handle(row)) onEvent({kind:"job",name:"Verifica "+args.operation,jobId:handle(row),
+        deviceId:row.target?.device_id ?? args.args?.device_id});
+    }
+    return followOriginalJob(mcp,tools,first,signal);
+  };
+  let exactTab=readback?.exactTab===true;
+  let observed=await read(exactTab ? plan.precise : plan.args,readback?.result);
+  const primary=receipt(observed);
+  const budget=receiptError(primary)?.code==="result_readback_limit_exceeded" || resultData(primary)?.readback_only===true;
+  if (!exactTab && !pending(primary) && plan.precise && budget) {
+    exactTab=true;
+    observed=await read(plan.precise);
   }
-  const observed=await followOriginalJob(mcp,tools,readback,signal);
   const row=receipt(observed);
   const waiting=pending(row);
   const verification=waiting || failed(observed) ?
-    {verified:false,status:waiting ? "readback_pending" : "readback_unavailable",receipt:receiptSummary(observed)} : plan.check(observed);
-  return {verification,readback:waiting && handle(row) ? observed : null};
+    {verified:false,status:waiting ? "readback_pending" : "readback_unavailable",receipt:receiptSummary(observed)} : plan.check(observed,exactTab);
+  return {verification,readback:waiting && handle(row) ? {result:observed,exactTab} : null};
 }
 
 function verificationMessage(verification, originalId) {
@@ -492,7 +512,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
   const resumeBrowserSearch=session.browserSearchPending && /^(?:s[iì],?\s+)?(?:continua|prosegui|procedi|riprendi|continue|go ahead|resume)\b/iu.test(userText);
   const explicitBrowserSearch=requestedBrowserSearch || resumeBrowserSearch;
   if (explicitBrowserSearch) session.browserSearchPending=true;
-  let browserContinuation;
+  let browserContinuation=resumeBrowserSearch ? session.verifiedBrowserTarget : undefined;
   const discoveryResults=new Map();
   const bindVerifiedBrowserTarget = (args, target) => {
     if (args.domain!=="browser" || !target?.tab_id || args.args?.tab_id!==target.tab_id) return;

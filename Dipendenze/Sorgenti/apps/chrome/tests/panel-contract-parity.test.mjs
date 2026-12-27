@@ -521,7 +521,7 @@ test("pending browser readback leaves WooCommerce lookup, proposals, change and 
   };
   await turn("Apri Google Trends",[[command("browser_open",{url},false)]],"");
   assert.match(events.at(-1).text,/Verifica dell’effetto in corso.*read-opening/);
-  assert.equal(session.browserNavigation.readback.structuredContent.job_id,"read-opening");
+  assert.equal(session.browserNavigation.readback.result.structuredContent.job_id,"read-opening");
   await turn("Dobbiamo cambiare il titolo di "+title,[[describe(lookup)],
     [command(lookup,{search:title},true,"catalog_commerce","product",{operation_kind:"capability"})]],"Prodotto trovato.");
   assert.equal(events.at(-1).text,"Prodotto trovato.");
@@ -629,6 +629,80 @@ test("a verified opening redirect releases the original job and continues in the
   assert.deepEqual(calls.map(row=>row.arguments.operation ?? row.name),
     ["browser_open","tabs","tabs","prstudio_job","browser_navigate","tabs","prstudio_job","browser_dom"]);
   assert.match(events.at(-1).text,/Ho letto il confronto/);
+});
+
+for (const mismatch of ["none","device","lane","tab","url"]) {
+  test("oversized tabs verifies just the owned tab and rejects "+mismatch+" mismatch",async()=>{
+    const url="https://example.test/ricerca";
+    const device="3d7ab953-ec7e-43c0-9628-5eda09ab49c5",lane="lane_"+"a".repeat(32);
+    const target={device_id:device,tab_id:77,lane_handle:lane};
+    const verificationTarget={...target};
+    if (mismatch==="device") verificationTarget.device_id="other-device";
+    if (mismatch==="lane") verificationTarget.lane_handle="lane_"+"b".repeat(32);
+    const {mcp,calls}=fixtureGateway({endpoint:wordpressEndpoint,invoke:({arguments:args})=>{
+      if (args.operation==="browser_open") return {isError:true,structuredContent:{
+        ok:false,status:"execution_result_unverified",terminal:true,job_id:"opening",task_id:"opening-task",
+        effect:{executed:true},target,data:{tabId:77,url},
+      }};
+      if (args.operation==="tabs") return {isError:true,structuredContent:{ok:false,status:"degraded",terminal:true,
+        error:{code:"result_readback_limit_exceeded"}}};
+      assert.equal(args.operation,"browser_verify_url");
+      assert.deepEqual(args.args,{device_id:device,lane_handle:lane,tab_id:77,url});
+      assert.equal(args.read_only,true);
+      return {structuredContent:{ok:true,status:"completed",terminal:true,target:verificationTarget,
+        data:{tabId:mismatch==="tab" ? 78 : 77,url:mismatch==="url" ? url+"/other" : url,matched:true}}};
+    }});
+    await mcp.discover();
+    const config={provider:"openrouter",model:"openrouter/free",effort:"low"};
+    const session={},events=[];
+    let rounds=0;
+    await runMcpTurn({config,mcp,session,history:[{role:"user",content:"Apri la pagina"}],
+      approve:async()=>true,onEvent:event=>events.push(event),
+      requestModel:async()=>nativeOrCompatible(config,[command("browser_open",{url},false)],rounds++!==0)});
+    assert.deepEqual(calls.map(row=>row.arguments.operation),["browser_open","tabs","browser_verify_url"]);
+    assert.equal(events.find(event=>event.name==="browser_open" && event.verification)?.verification.verified,mismatch==="none");
+    assert.equal(Boolean(session.verifiedBrowserTarget),mismatch==="none");
+  });
+}
+
+test("a provider 429 keeps the verified tab available for the unfinished browser search",async()=>{
+  const url="https://example.test/ricerca";
+  const device="3d7ab953-ec7e-43c0-9628-5eda09ab49c5",lane="lane_"+"a".repeat(32);
+  const target={device_id:device,tab_id:77,lane_handle:lane};
+  const {mcp,calls}=fixtureGateway({endpoint:wordpressEndpoint,invoke:({arguments:args})=>{
+    if (args.operation==="browser_open") return {structuredContent:{ok:true,status:"completed",terminal:true,
+      job_id:"opening",target,data:{tabId:77,url}}};
+    if (args.operation==="tabs") return {structuredContent:{ok:true,status:"completed",terminal:true,
+      target,data:{tabs:[{tabId:77,url}]}}};
+    assert.equal(args.operation,"browser_dom");
+    assert.equal(args.args.device_id,device);
+    assert.equal(args.args.lane_handle,lane);
+    return success({visible:"Risultati della ricerca"});
+  }});
+  await mcp.discover();
+  const config={provider:"openrouter",model:"openrouter/free",effort:"low"};
+  const session={},events=[],history=[{role:"user",content:"Apri il sito e cerca quattro articoli"}];
+  let rounds=0;
+  await assert.rejects(runMcpTurn({config,mcp,session,history,approve:async()=>true,onEvent:event=>events.push(event),
+    requestModel:async()=>{
+      if (!rounds++) return nativeOrCompatible(config,[command("browser_open",{url},false)]);
+      throw new ProviderHttpError(429,{label:"OpenRouter"});
+    },
+  }),error=>error.status===429);
+  assert.equal(session.browserSearchPending,true);
+  assert.ok(events.some(event=>event.kind==="progress" && event.text.includes(url)));
+  history.push({role:"user",content:"Continua"});
+  rounds=0;
+  await runMcpTurn({config,mcp,session,history,onEvent:event=>events.push(event),
+    requestModel:async body=>{
+      assert.match(systemFrom(config,body),/Dati della verifica della scheda originale/);
+      return rounds++ ? textResponse(config,"Ho letto i risultati.") :
+        nativeOrCompatible(config,[command("browser_dom",{tab_id:77})]);
+    },
+  });
+  assert.equal(session.browserSearchPending,false);
+  assert.deepEqual(calls.map(row=>row.arguments.operation),["browser_open","tabs","browser_dom"]);
+  assert.match(events.at(-1).text,/Ho letto i risultati/);
 });
 
 test("a keyword suggestion does not substitute for an explicit browser search",async()=>{

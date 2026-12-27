@@ -344,6 +344,19 @@ def test_wordpress_mcp(product_id, devices, read_database, verify_store):
             require(observation["target"]["device_id"] == selected and payload(observation)["tabs"][0]["url"] == target_url,
                     "The independent read did not return the same device and URL")
 
+            def check_exact_tab(arguments):
+                check_readback(arguments)
+                require(arguments.get("tab_id") == 81 and arguments.get("url") == target_url,
+                        "The compact verification changed the tab or URL")
+
+            compact = complete_browser_job(
+                {**tabs, "operation": "browser_verify_url",
+                 "args": {"device_id": selected, "lane_handle": lane, "tab_id": 81, "url": target_url}},
+                "verify_url", {**observed_tab, "matched": True}, check_exact_tab)
+            require(compact["target"]["device_id"] == selected and payload(compact)["tabId"] == 81
+                    and payload(compact)["matched"] is True,
+                    "Compact URL verification omitted the original tab or device")
+
             lookup_id = "legacy.catalog-commerce.products-manage.list"
             lookup_contract = payload(call("prstudio_capability_describe", {"capability": lookup_id}))
             require(lookup_contract.get("id") == lookup_id and lookup_contract.get("read_only") is True,
