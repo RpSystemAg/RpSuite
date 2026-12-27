@@ -617,13 +617,14 @@ test("a verified opening redirect releases the original job and continues in the
       requestModel:async()=>phases.length ? nativeOrCompatible(config,phases.shift()) : textResponse(config,answer),
     });
   };
-  await turn("Apri Google Trends",[[command("browser_open",{url:root},false)]],"");
+  await turn("Apri Google Trends e cerca quattro termini",[[command("browser_open",{url:root},false)]],"");
   assert.match(events.at(-1).text,/exact_executor_unavailable/);
-  await turn("Ora cerca quattro termini su Google Trends",[
+  await turn("Continua",[
     [command("browser.navigate",{tab_id:77,url:query},false)],
     [command("browser_dom",{tab_id:77})],
   ],"Ho letto il confronto dei quattro termini.");
   assert.equal(session.browserNavigation,null);
+  assert.equal(session.browserSearchPending,false);
   assert.deepEqual(approvals,["browser_open","browser_navigate"]);
   assert.deepEqual(calls.map(row=>row.arguments.operation ?? row.name),
     ["browser_open","tabs","tabs","prstudio_job","browser_navigate","tabs","prstudio_job","browser_dom"]);

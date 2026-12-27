@@ -134,7 +134,7 @@ function browserModeGuidance(mode) {
   return common + "Usa il contratto del gateway per scegliere tra il percorso WordPress e quello residente.";
 }
 
-export function buildMcpRequest(config, mcp, history, textTools = false, repairFormat = false, includeImages = true) {
+export function buildMcpRequest(config, mcp, history, textTools = false, repairFormat = false, includeImages = true, browserContinuation) {
   const gatewayTools = mcp.tools();
   const catalog = [...gatewayTools,...panelTools(mcp)];
   const tools = textTools ? catalog : panelMcpTools(catalog,config);
@@ -162,6 +162,7 @@ export function buildMcpRequest(config, mcp, history, textTools = false, repairF
     repairFormat ? "La risposta precedente era vuota o non conteneva una proposta valida. Continua dai risultati già ricevuti. Usa il nome esatto dello strumento dichiarato; per un’operazione del router il nome è prstudio_command e l’ID va in arguments.operation. Ripeti solo il singolo oggetto JSON completo se intendevi richiedere proprio quell’operazione autorizzata. Se era un esempio o una citazione, rispondi normalmente senza proporre una chiamata." : "",
     typeof repairFormat==="string" ? repairFormat : "",
     browserModeGuidance(mcp.browserMode),
+    browserContinuation ? "Dati della verifica della scheda originale. Continua la ricerca richiesta usando questi dati come ricevuta, senza riaprire la pagina. "+JSON.stringify(browserContinuation) : "",
     "Per i workflow usa prstudio_workflow con action=search o describe per ottenere l'ID e le fasi. Se serve, usa action=validate per verificare gli input. Per avviare il workflow usa prstudio_command con operation_kind=workflow e operation uguale all'ID verificato. L'ispezione del contratto non avvia il lavoro.",
     "Per trovare un prodotto WooCommerce di cui conosci il titolo o lo SKU, descrivi legacy.catalog-commerce.products-manage.list. Se esposto dal gateway, invoca prstudio_command con domain=catalog_commerce, entity=product, operation_kind=capability, operation=legacy.catalog-commerce.products-manage.list, read_only=true e args={search:titolo esistente,per_page:20} oppure args={sku:SKU,per_page:20}. Seleziona un ID dal risultato solo quando il prodotto è univoco. Se la ricerca esatta è vuota, prova una volta il nome distintivo. Chiedi un dato ulteriore quando restano più candidati o nessuna corrispondenza. Non chiedere subito l'ID quando puoi cercare. Per cambiare il titolo descrivi commerce.product.update e usa args.changes.name. Leggi nuovamente commerce.product.read per verificare il nome salvato.",
   ].filter(Boolean).join("\n\n");
@@ -485,9 +486,13 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
   let verifiedThisTurn;
   let externalReadObserved=false;
   let externalReadRepaired=false;
-  const userText=typeof userTurn?.content==="string" ? userTurn.content : "";
-  const explicitBrowserSearch=/^(?:ora\s+|adesso\s+|per favore\s+)?(?:cerca|confronta|search|compare)\b[^.!?\n]{0,160}\b(?:su|in|on|using)\s+\S/iu.test(userText.trim()) ||
+  const userText=typeof userTurn?.content==="string" ? userTurn.content.trim() : "";
+  const requestedBrowserSearch=/^(?:ora\s+|adesso\s+|per favore\s+)?(?:cerca|confronta|search|compare)\b[^.!?\n]{0,160}\b(?:su|in|on|using)\s+(?:(?:questa|quella|the|this)\s+)?(?:google trends|chrome|browser|scheda|tab|web|(?:il\s+)?sito)\b/iu.test(userText) ||
     /\b(?:apri|vai|open|go to)\b[^.!?\n]{0,160}\b(?:cerca(?:re)?|search|compare)\b/iu.test(userText);
+  const resumeBrowserSearch=session.browserSearchPending && /^(?:s[iì],?\s+)?(?:continua|prosegui|procedi|riprendi|continue|go ahead|resume)\b/iu.test(userText);
+  const explicitBrowserSearch=requestedBrowserSearch || resumeBrowserSearch;
+  if (explicitBrowserSearch) session.browserSearchPending=true;
+  let browserContinuation;
   const discoveryResults=new Map();
   const bindVerifiedBrowserTarget = (args, target) => {
     if (args.domain!=="browser" || !target?.tab_id || args.args?.tab_id!==target.tab_id) return;
@@ -529,6 +534,17 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
       terminal:!session.browserNavigation,isError:checked.verification?.verified===false});
     onEvent({kind:"assistant",text:checked.message});
     return;
+  }
+  if (explicitBrowserSearch && session.browserNavigation) {
+    const {operation}=session.browserNavigation;
+    const checked=await blockedNavigation();
+    onEvent({kind:"result",name:operation,jobId:checked.id,verification:checked.verification,
+      terminal:!session.browserNavigation,isError:checked.verification?.verified===false});
+    if (session.browserNavigation) {
+      onEvent({kind:"assistant",text:checked.message});
+      return;
+    }
+    if (checked.verification?.verified) browserContinuation=checked.verification;
   }
   if (session.pending) {
     const {tool,args,first}=session.pending;
@@ -575,14 +591,14 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
     signal?.throwIfAborted();
     const request = async useTextTools=>{
       const includeImages=session.noImageInputs!==true;
-      const body=buildMcpRequest(config,mcp,history,useTextTools,repairFormat,includeImages);
+      const body=buildMcpRequest(config,mcp,history,useTextTools,repairFormat,includeImages,browserContinuation);
       try { return await requestModel(body,signal); }
       catch (error) {
         if (!includeImages || !(error instanceof ProviderHttpError) || ![400,415,422].includes(error.status) ||
             !history.some(row=>row.role==="tool" && row.images.length)) throw error;
         // The MCP operation has already completed. Retry only inference using
         // its exact result metadata, never repeat the operation to obtain it.
-        const reply=await requestModel(buildMcpRequest(config,mcp,history,useTextTools,repairFormat,false),signal);
+        const reply=await requestModel(buildMcpRequest(config,mcp,history,useTextTools,repairFormat,false,browserContinuation),signal);
         session.noImageInputs=true;
         onEvent({kind:"image_mode"});
         return reply;
@@ -638,6 +654,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
     history.push(response);
     if (!response.calls.length) {
       if (unresolved) response.content=unresolved;
+      if (explicitBrowserSearch && externalReadObserved && !unresolved) session.browserSearchPending=false;
       if (response.content) onEvent({kind:"assistant",text:response.content});
       return;
     }
