@@ -34,6 +34,7 @@ function showEffort(label) {
 const approval = get("chatApproval");
 const preview = get("chatPreview");
 let history = [];
+let providerSession = "ses_"+crypto.randomUUID();
 let config;
 let active;
 let pending;
@@ -100,6 +101,7 @@ function stop() {
 }
 
 function reset() {
+  providerSession = "ses_"+crypto.randomUUID();
   stop();
   history = [];
   turnCount = 0;
@@ -377,7 +379,7 @@ get("chatSkip").addEventListener("click", () => settleApproval(false));
 
 async function ask(messages) {
   const turn = new AbortController();
-  const using = {...config,effort:effort.value,toolMode:toolMode.value};
+  const using = {...config,effort:effort.value,toolMode:toolMode.value,providerSession};
   const connected = gateway;
   effortApplied.hidden = true;
   history = messages;

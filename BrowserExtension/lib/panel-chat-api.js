@@ -1,4 +1,8 @@
 const compatible = (label, base) => ({ label, endpoint: base + "/chat/completions" });
+const openCode = (label, plan="") => {
+  const base="https://opencode.ai/inference"+plan;
+  return {...compatible(label,base+"/openai/v1"),catalog:base+"/v1/models",openCode:true};
+};
 
 export const CHAT_PROVIDERS = Object.freeze({
   openai: compatible("OpenAI", "https://api.openai.com/v1"),
@@ -9,6 +13,8 @@ export const CHAT_PROVIDERS = Object.freeze({
   xai: compatible("xAI", "https://api.x.ai/v1"),
   deepseek: compatible("DeepSeek", "https://api.deepseek.com/v1"),
   openrouter: compatible("OpenRouter", "https://openrouter.ai/api/v1"),
+  opencode: openCode("OpenCode Models · Zen"),
+  opencode_go: openCode("OpenCode Go", "/go"),
   together: compatible("Together AI", "https://api.together.ai/v1"),
   fireworks: compatible("Fireworks AI", "https://api.fireworks.ai/inference/v1"),
   cerebras: compatible("Cerebras Inference", "https://api.cerebras.ai/v1"),
@@ -84,7 +90,8 @@ export function providerConfig({ provider, endpoint, model = "", key = "" }, req
   }
   if ((requireModel || model) && !validModelId(model)) throw new Error("Inserisci l’ID del modello del provider.");
   if ((!preset.local || key) && !/^[!-~]{1,2048}$/.test(key)) throw new Error("Inserisci una chiave API valida.");
-  return { provider, endpoint: target.href, model, key, native: Boolean(preset.native) };
+  return { provider, endpoint: target.href, model, key, native: Boolean(preset.native),
+    ...(preset.openCode ? {providerSession:"ses_"+crypto.randomUUID()} : {}) };
 }
 
 function requestPayload(config, history, approved, allowTool) {
@@ -186,14 +193,15 @@ async function parseProviderResponse(response, maxBytes = 1_000_000) {
 export async function listModels(config, signal, transport = fetch) {
   if (CHAT_PROVIDERS[config.provider]?.manualModels) return [];
   const gemini = config.provider === "gemini";
+  const preset = CHAT_PROVIDERS[config.provider];
   const cohere = config.provider === "cohere";
   const cloudflare = config.provider === "cloudflare";
   // Cohere documents the model catalog on its native API, outside the compatibility route.
-  let target = new URL(cohere ? "https://api.cohere.com/v1/models?endpoint=chat" : config.endpoint);
+  let target = new URL(preset?.catalog ?? (cohere ? "https://api.cohere.com/v1/models?endpoint=chat" : config.endpoint));
   if (cloudflare) {
     target.pathname=target.pathname.replace(/\/v1\/chat\/completions$/,"/models/search");
     target.search=new URLSearchParams({task:"Text Generation",per_page:"100",page:"1"});
-  } else if (!cohere) target.pathname = target.pathname.replace(/\/(?:chat\/completions|messages)$/, "/models");
+  } else if (!cohere && !preset?.catalog) target.pathname = target.pathname.replace(/\/(?:chat\/completions|messages)$/, "/models");
   const headers = providerHeaders(config);
   if (gemini) {
     target.pathname = "/v1beta/models";
@@ -215,6 +223,8 @@ export async function listModels(config, signal, transport = fetch) {
     const rows = cloudflare ? data.result : gemini || cohere ? data.models : data.data;
     if (!Array.isArray(rows)) throw new Error("Il catalogo modelli del provider non è leggibile.");
     for (const row of rows) {
+      if (preset?.openCode && (row?.type && row.type!=="chat" ||
+          Array.isArray(row?.modalities?.output) && !row.modalities.output.includes("text"))) continue;
       if (gemini && !row?.supportedGenerationMethods?.includes("generateContent")) continue;
       if (cohere && (row?.is_deprecated || (row?.endpoints != null &&
           (!Array.isArray(row.endpoints) || !row.endpoints.includes("chat"))))) continue;
@@ -304,6 +314,10 @@ function reasoningOptions(config, payload) {
 export async function requestProvider(config, payload, signal, transport = fetch, onEffort = () => {}) {
   const options = reasoningOptions(config,payload);
   const headers = providerHeaders(config);
+  if (CHAT_PROVIDERS[config.provider]?.openCode) {
+    if (!/^ses_[a-zA-Z0-9_-]{1,120}$/.test(config.providerSession ?? "")) throw new Error("Sessione OpenCode non valida.");
+    headers["x-opencode-session"] = config.providerSession;
+  }
   for (const [body,label] of options) {
     const response = await transport(config.endpoint, {
       method:"POST",headers,body:JSON.stringify(body),credentials:"omit",redirect:"error",cache:"no-store",
