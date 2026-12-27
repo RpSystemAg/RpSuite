@@ -827,3 +827,8 @@
 - Prova completa dell’estensione sullo ZIP de203a2a, Chromium 159 con gateway residente reale e sito di test locale. Il pannello ha aperto una scheda, conservato il lavoro dopo un 429 controllato, ripreso con «Continua», navigato sulla stessa scheda, eseguito un solo clic e letto il DOM. L’osservazione indipendente del browser conferma una sola scheda di confronto e contatore a 1. In corso il percorso aggiuntivo con rifiuto delle chiamate native e ripresa JSON. Staging GitHub 52131832882 riuscito sul commit di distribuzione 9c8ebdf.
 
 - Prova Chrome aggiuntiva riuscita sullo ZIP de203a2a: 429 reale per il client da risposta HTTP controllata, ripresa a Low, rifiuto HTTP 422 delle chiamate native, passaggio al protocollo JSON, navigazione sullo stesso tab, clic e lettura DOM effettivi. Il browser conferma il contatore a 1 e una sola scheda di confronto. Il motore della chat gira nell’estensione caricata e usa gateway e worker reali. Le risposte del modello sono sintetiche. La prova è ora parte del collaudo ufficiale Chromium.
+
+### Collaudo OpenRouter live dei soli modelli gratuiti
+
+- Il proprietario ha autorizzato l’uso della variabile OPENROUTER_API_KEY. Alla verifica iniziale la sessione desktop non riceveva il segreto. Il catalogo pubblico del provider restituisce varianti gratuite con supporto ai tool per più famiglie di modelli. Nessuna inferenza è stata ancora eseguita.
+- Individuata una lacuna concreta: browser_viewport esiste nel worker MV3 e nel contratto WordPress, ma manca dal catalogo del gateway residente. In preparazione la prova sul percorso pannello, gateway e Chromium, con misure indipendenti di viewport e PNG.
