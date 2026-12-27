@@ -414,10 +414,7 @@ test("WordPress opens on the paired profile and verifies the returned tab on its
   const device="3d7ab953-ec7e-43c0-9628-5eda09ab49c5";
   const lane="lane_"+"a".repeat(32);
   const target={device_id:device,lane_handle:lane,tab_id:77};
-  const catalog=tools.map(tool=>tool.name==="prstudio_command" ? {
-    ...tool,inputSchema:{...tool.inputSchema,properties:{...tool.inputSchema.properties,lane_handle:{type:"string"}}},
-  } : tool);
-  const {mcp,calls}=fixtureGateway({catalog,endpoint:wordpressEndpoint,invoke:({name,arguments:args})=>{
+  const {mcp,calls}=fixtureGateway({endpoint:wordpressEndpoint,invoke:({name,arguments:args})=>{
     if (args.operation==="browser_open") {
       assert.equal(args.args.device_id,device);
       return {structuredContent:{ok:true,status:"queued",terminal:false,job_id:"opening",poll_after_ms:1}};
@@ -427,8 +424,7 @@ test("WordPress opens on the paired profile and verifies the returned tab on its
       return {structuredContent:{ok:true,status:"completed",terminal:true,job_id:"opening",target,data:{tabId:77,url}}};
     }
     assert.equal(args.operation,"tabs");
-    assert.equal(args.lane_handle,lane);
-    assert.deepEqual(args.args,{device_id:device});
+    assert.deepEqual(args.args,{device_id:device,lane_handle:lane});
     assert.equal(args.read_only,true);
     return {structuredContent:{ok:true,status:"completed",terminal:true,target,data:{tabs:[{tabId:77,url}]}}};
   }});

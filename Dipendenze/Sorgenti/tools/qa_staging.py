@@ -139,7 +139,7 @@ require __DIR__.'/wordpress/index.php';
             thread.join(timeout=5)
 
 
-def test_wordpress_mcp(product_id, device_ids, read_database, verify_store):
+def test_wordpress_mcp(product_id, devices, read_database, verify_store):
     from playwright.sync_api import sync_playwright
 
     root = BASE + "/?rest_route=/prstudio-unified/v1/"
@@ -269,7 +269,7 @@ def test_wordpress_mcp(product_id, device_ids, read_database, verify_store):
                     all(refusal["effect"].get(flag) is False for flag in ("executed", "mutated", "committed")),
                     "Browser ambiguity must be returned before creating any job or effect")
             require(details.get("device_count") == 2 and details.get("devices_truncated") is False
-                    and {device["device_uuid"] for device in details["devices"]} == set(device_ids)
+                    and {device["device_uuid"] for device in details["devices"]} == {device["device_id"] for device in devices}
                     and all("capabilities" not in device for device in details["devices"])
                     and len(wire["content"][0]["text"].encode()) < 8192,
                     "Compact refusal did not retain both executor identities")
@@ -277,6 +277,58 @@ def test_wordpress_mcp(product_id, device_ids, read_database, verify_store):
             status = payload(call(continuation["tool"], continuation["arguments"]))
             require(status.get("page", {}).get("matched") == 2,
                     "The suggested read-only MCP device status route did not resolve")
+
+            def device_request(device, method, route, data=None):
+                response = http.fetch(root + route, method=method, data=data,
+                                      headers={"X-PRStudio-Device-Key": device["device_key"]}, max_redirects=0)
+                require(response.ok, f"Browser fixture request {route.split('/')[-1]} returned HTTP {response.status}")
+                return response.json()
+
+            def complete_browser_job(command, action, result, check_arguments):
+                original = call("prstudio_command", command)
+                job_id = original.get("job_id") or original.get("task_id")
+                require(bool(job_id) and original.get("terminal") is False,
+                        f"{action} did not expose a pending original job")
+                require(not device_request(devices[1], "GET", "tasks/next").get("task"),
+                        "The other browser received a task assigned to the selected device")
+                claim = device_request(devices[0], "GET", "tasks/next").get("task") or {}
+                require(claim.get("action") == action and bool(claim.get("task_uuid")),
+                        f"The selected browser did not receive {action}")
+                check_arguments(claim["arguments"])
+                route = "tasks/" + claim["task_uuid"]
+                lease = {"lease_token": claim["lease_token"]}
+                device_request(devices[0], "POST", route + "/running", lease)
+                device_request(devices[0], "POST", route + "/complete", {**lease, "result": result})
+                for _ in range(25):
+                    terminal = call("prstudio_job", {"job_id": job_id})
+                    if terminal.get("terminal") is True:
+                        return terminal
+                    time.sleep(.5)
+                raise ValueError(f"{action} did not reach a terminal job")
+
+            selected = devices[0]["device_id"]
+            target_url = BASE + "/?rpsuite_browser_fixture=1"
+            observed_tab = {"tabId": 81, "url": target_url, "verified": True, "ok": True}
+            def check_open(arguments):
+                require(arguments.get("url") == target_url, "The original URL was replaced")
+            opening = complete_browser_job(
+                {"domain": "browser", "entity": "browser", "operation": "browser_open",
+                 "idempotency_key": "staging-browser-" + secrets.token_hex(12),
+                 "args": {"device_id": selected, "url": target_url}},
+                "playwright_new_page", {**observed_tab, "stepType": "open"}, check_open)
+            binding = opening.get("target", {})
+            lane = binding.get("lane_handle", "")
+            require(binding.get("device_id") == selected and binding.get("tab_id") == 81 and
+                    re.fullmatch(r"lane_[a-f0-9]{32}", lane),
+                    "The terminal opening receipt omitted its authenticated device, lane or tab")
+            def check_readback(arguments):
+                require(arguments.get("_prstudio_lane_id") == lane,
+                        "The readback did not enter the original WordPress browser lane")
+            observation = complete_browser_job(
+                {**tabs, "args": {"device_id": selected, "lane_handle": lane}},
+                "playwright_list_pages", {"tabs": [observed_tab], "verified": True, "ok": True}, check_readback)
+            require(observation["target"]["device_id"] == selected and payload(observation)["tabs"][0]["url"] == target_url,
+                    "The independent read did not return the same device and URL")
 
             lookup_id = "legacy.catalog-commerce.products-manage.list"
             lookup_contract = payload(call("prstudio_capability_describe", {"capability": lookup_id}))
@@ -347,7 +399,7 @@ def test_wordpress_mcp(product_id, device_ids, read_database, verify_store):
                     "Idempotent recovery must preserve the timed-out job and its single effect")
             verify_store(SLOW_RESPONSE_TITLE)
             return {"oauth": "real-wordpress-pkce", "unauthenticated_status": 401,
-                    "ambiguous_tabs": "compact-pre-dispatch", "mutation": "database-read-back", "lookup": "exact-mcp-title-match",
+                    "ambiguous_tabs": "compact-pre-dispatch", "browser_readback": "original-device-lane-and-tab", "mutation": "database-read-back", "lookup": "exact-mcp-title-match",
                     "lost_response_job": lost["job_id"], "lost_response_status": lost["status"],
                     "job_id": job_id, "idempotency_key": command["idempotency_key"], "original_status": result.get("status"),
                     "replay_status": replay.get("status")}
@@ -399,15 +451,15 @@ $id = $product->save();
 update_option('rpsuite_staging_product_id', $id, false);
 global $wpdb;
 $title = $wpdb->get_var($wpdb->prepare("SELECT post_title FROM {$wpdb->posts} WHERE ID=%d", $id));
-$device_ids = [];
+$devices = [];
 foreach (['chrome', 'edge'] as $family) {
     $device = PRSTUDIO_UC_Store::create_device('QA browser '.$family, [
         'browserFamily'=>$family, 'deviceRole'=>'browser_executor', 'browserTaskExecutor'=>true,
         'tool_contracts'=>array_fill(0, 100, ['description'=>str_repeat('a', 1000)]),
     ]);
-    $device_ids[] = $device['device_id'];
+    $devices[] = $device;
 }
-echo 'QA_PRODUCT '.json_encode(['id'=>$id,'title'=>$title,'device_ids'=>$device_ids], JSON_THROW_ON_ERROR).PHP_EOL;
+echo 'QA_PRODUCT '.json_encode(['id'=>$id,'title'=>$title,'devices'=>$devices], JSON_THROW_ON_ERROR).PHP_EOL;
 """, encoding="utf-8")
     (wp / "wp-content/mu-plugins/staging-observation.php").write_text("""<?php
 add_action('post_updated', static function ($id, $after, $before) {
@@ -431,7 +483,7 @@ add_action('post_updated', static function ($id, $after, $before) {
                     f"Public Store API failed to observe title {expected_title!r} with the original price")
 
         verify_store(TITLE)
-        mcp = test_wordpress_mcp(product["id"], product["device_ids"], read_database, verify_store)
+        mcp = test_wordpress_mcp(product["id"], product["devices"], read_database, verify_store)
 
     print(json.dumps({"scope": "wordpress-staging-http-and-database", "mcp": mcp,
                       "delivery": receipt["source"], "package": receipt["inputs"]["rpsuite"],

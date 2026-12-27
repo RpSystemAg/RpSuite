@@ -350,7 +350,7 @@ function possiblyExecuted(row) {
   return row.effect?.executed!==false && row.error?.details?.executed!==false && row.executed!==false;
 }
 
-function readbackPlan(operation,args,result,browserMode,tool) {
+function readbackPlan(operation,args,result,browserMode) {
   const row=receipt(result);
   if (operation==="browser_open" || operation==="browser_navigate") {
     const data=resultData(row);
@@ -359,11 +359,10 @@ function readbackPlan(operation,args,result,browserMode,tool) {
     const tabId=operation==="browser_open" ? resultTabId : args.args?.tab_id ?? resultTabId;
     const expected=args.args?.expected_final_url ?? args.args?.url;
     const deviceId=row.target?.device_id ?? row.device_id ?? args.args?.device_id;
-    const laneHandle=row.target?.lane_handle ?? args.lane_handle;
+    const laneHandle=row.target?.lane_handle ?? args.args?.lane_handle ?? args.lane_handle;
     const readbackArgs={domain:"browser",entity:"browser",operation:browserMode==="wordpress" ? "tabs" : "browser_tabs",
       read_only:true,args:deviceId ? {device_id:deviceId} : {}};
-    if (browserMode==="wordpress" && /^lane_[a-f0-9]{32}$/.test(laneHandle ?? "") &&
-        Object.hasOwn(tool?.parameters?.properties ?? {},"lane_handle")) readbackArgs.lane_handle=laneHandle;
+    if (browserMode==="wordpress" && /^lane_[a-f0-9]{32}$/.test(laneHandle ?? "")) readbackArgs.args.lane_handle=laneHandle;
     if (!Number.isSafeInteger(tabId) || tabId<1 || !expected || browserMode!=="wordpress" && !deviceId) return null;
     return {
       args:readbackArgs,
@@ -429,7 +428,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
     const row=receipt(resumed);
     const summary=receiptSummary(resumed);
     if (!pending(row) && !failed(resumed)) {
-      const plan=readbackPlan(args.operation,args,resumed,mcp.browserMode,tools.find(row=>row.name===tool));
+      const plan=readbackPlan(args.operation,args,resumed,mcp.browserMode);
       if (plan) {
         const observed=await followOriginalJob(mcp,tools,await mcp.call(tool,plan.args,signal),signal);
         const verification=!failed(observed) && !pending(receipt(observed)) ? plan.check(observed) : {verified:false,status:"readback_unavailable"};
@@ -686,7 +685,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         const requiresReadback=write && (["browser_open","browser_navigate"].includes(operation) ||
           operation==="commerce.product.update" && typeof args.args?.changes?.name==="string");
         if (requiresReadback && !session.blocked && !pending(row) && (!failed(result) || possiblyExecuted(row))) {
-          const plan=readbackPlan(operation,args,result,mcp.browserMode,tool);
+          const plan=readbackPlan(operation,args,result,mcp.browserMode);
           if (plan) {
             onEvent({kind:"call",name:plan.args.operation,args:plan.args});
             const observed=await followOriginalJob(mcp,tools,await mcp.call(tool.name,plan.args,signal),signal);
