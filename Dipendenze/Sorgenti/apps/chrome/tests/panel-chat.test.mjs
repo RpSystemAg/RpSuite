@@ -131,6 +131,52 @@ test("discovers model lists using the provider key and supports Anthropic pagina
   assert.deepEqual(list.map(row => row.id), ["claude-one", "claude-two"]);
 });
 
+test("Zen labels its client-only models and prevents manual selection in the chat", async () => {
+  const free = "deepseek-v4.1-flash-free";
+  const paid = "deepseek-v4.1-flash";
+  const transport = async () => json({data:[{id:free},{id:paid},{id:"big-pickle"}]});
+  const settings = {provider:"opencode",model:free,key};
+  const models = await listModels(providerConfig(settings,false),null,transport);
+  assert.deepEqual(models.filter(model=>model.restriction==="opencode_client").map(model=>model.id),["big-pickle",free]);
+  assert.equal(models.find(model=>model.id===paid).restriction,undefined);
+  assert.throws(()=>providerConfig(settings),/riservate al client OpenCode/);
+  assert.throws(()=>providerConfig({...settings,model:"big-pickle"}),/riservate al client OpenCode/);
+  assert.equal(providerConfig({...settings,model:paid}).model,paid);
+  const go = await listModels(providerConfig({...settings,provider:"opencode_go"}),null,transport);
+  assert.ok(go.every(model=>model.restriction===undefined));
+});
+
+test("Zen FreeUsageLimitError takes precedence over its 429 Retry-After", async () => {
+  const config = {...configFor("opencode"), effort:"low",providerTraffic:{limits:new Map(),effort:new Map()}};
+  const transport = async () => Response.json({error:{type:"FreeUsageLimitError",message:"private "+key}},
+    {status:429,headers:{"Retry-After":"3716"}});
+  await assert.rejects(requestProvider(config,{messages:history},null,transport), error =>
+    error.status===429 && error.reason==="opencode_client_only" && !error.retryAt &&
+    /client OpenCode/.test(error.message) && !error.message.includes(key) && !/Riprova/.test(error.message));
+  assert.equal(config.providerTraffic.limits.size,0);
+
+  const throttle = async () => Response.json({error:{type:"RateLimitError"}},{status:429,headers:{"Retry-After":"3716"}});
+  await assert.rejects(requestProvider(config,{messages:history},null,throttle), error =>
+    error.status===429 && error.retryAt>Date.now() && /Riprova tra 371[56] s/.test(error.message));
+  assert.equal(config.providerTraffic.limits.size,1);
+});
+
+test("403 distinguishes OpenCode model refusal, Go entitlement, and catalog permissions", async () => {
+  const deny = type => async () => Response.json({error:{type,message:"private "+key}},{status:403});
+  for (const [provider,type,phase,pattern] of [
+    ["opencode","FreeUsageLimitError","modello",/client OpenCode/],
+    ["opencode_go","EntitlementError","modello",/piano Go attivo/],
+    ["opencode","forbidden","catalogo",/Models › Read/],
+    ["openrouter","content_policy_violation","modello",/politica sui contenuti/],
+  ]) {
+    const config = configFor(provider);
+    const operation = phase==="catalogo" ? listModels(config,null,deny(type)) :
+      requestProvider(config,{messages:history},null,deny(type));
+    await assert.rejects(operation,error=>error.status===403 && pattern.test(error.message) &&
+      error.message.includes(phase) && !error.message.includes(key));
+  }
+});
+
 for (const [provider,plan] of [["opencode",""],["opencode_go","/go"]]) {
   test(provider+" loads its authorized chat catalog and sends a stable conversation session",async()=>{
     const config={...configFor(provider),effort:"low"};
