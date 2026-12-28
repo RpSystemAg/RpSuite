@@ -1137,3 +1137,66 @@ test("resident browser opening binds a fresh single executor before approval and
     if (!expected) assert.ok(events.some(event=>event.kind==="assistant" && /esecutor/.test(event.text)));
   }
 });
+
+test("resident DOM verification is read-only even when the model omits the flag",async()=>{
+  for (const flag of [false,undefined]) {
+    const {mcp,calls}=fixtureGateway({
+      endpoint:"https://gateway.example/rpsuite-gateway/index.php",
+      serverInfo:{name:"RpSuite Standalone Gateway"},
+      initialInstructions:"Use browser.devices for discovery and browser_tabs to check the selected device.",
+      invoke:({arguments:args})=>{
+        assert.equal(args.operation,"browser_dom");
+        assert.equal(args.read_only,true);
+        return success({visible:"prova QA 58213"});
+      },
+    });
+    await mcp.discover();
+    const config={provider:"nvidia",model:"fixture",effort:"low"};
+    let count=0;
+    await runMcpTurn({config,mcp,history:[{role:"user",content:"Verifica il testo"}],
+      approve:async()=>assert.fail("A DOM read must not prompt for write approval"),
+      requestModel:async()=>count++===0 ? nativeOrCompatible(config,[
+        command("browser_dom",{tab_id:77,selector:"#qa-output"},flag ?? false),
+      ].map(call=>{
+        if (flag===undefined) delete call.args.read_only;
+        return call;
+      })) : nativeOrCompatible(config,[],true),
+    });
+    assert.equal(calls.length,1);
+  }
+});
+
+test("a later denied operation preserves earlier click evidence even after another successful read",async()=>{
+  const job="browser_0d136ce2-81a5-4a75-8d8a-caad2d670079";
+  const {mcp,calls}=fixtureGateway({
+    endpoint:"https://gateway.example/rpsuite-gateway/index.php",
+    serverInfo:{name:"RpSuite Standalone Gateway"},
+    initialInstructions:"Use browser.devices for discovery and browser_tabs to check the selected device.",
+    invoke:({arguments:args})=>{
+      if(args.operation==="browser_click") return {structuredContent:{
+        ok:true,status:"completed",terminal:true,job_id:job,result:{application_effect_verified:true},
+      }};
+      assert.equal(args.operation,"browser_dom");
+      return success({visible:"prova QA 58213"});
+    },
+  });
+  await mcp.discover();
+  const config={provider:"nvidia",model:"fixture",effort:"low"};
+  const phases=[
+    [command("browser_click",{tab_id:77,selector:"#qa-apply"},false)],
+    [command("browser_observation_bundle",{tab_id:77},false)],
+    [command("browser_dom",{tab_id:77,selector:"#qa-output"},false)],
+  ];
+  const events=[];
+  await runMcpTurn({config,mcp,history:[{role:"user",content:"Premi e verifica il risultato"}],
+    approve:async call=>call.args.operation==="browser_click",
+    requestModel:async()=>phases.length ? nativeOrCompatible(config,phases.shift()) : nativeOrCompatible(config,[],true),
+    onEvent:event=>events.push(event),
+  });
+  assert.deepEqual(calls.map(call=>call.arguments.operation),["browser_click","browser_dom"]);
+  const final=events.at(-1);
+  assert.equal(final.kind,"assistant");
+  assert.equal(final.partial,true);
+  assert.ok(final.text.includes("browser_click · job "+job+" · effetto verificato"));
+  assert.match(final.text,/browser_observation_bundle · conferma non concessa/);
+});
