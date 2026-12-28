@@ -4208,18 +4208,9 @@ async function executeStep(state, step, internal = null) {
       // surface, so this is the direct answer when a capture needs one.
       if (step.activate) {
         const target = await resolveTabId(state, step);
-        await assertOwnedTab(target);
-        await chrome.tabs.update(target, { active: true });
-        const tab = await chrome.tabs.get(target);
-        const win = await chrome.windows.get(tab.windowId);
-        if (win.state === "minimized") await chrome.windows.update(tab.windowId, { state: "normal" });
-        await chrome.windows.update(tab.windowId, { focused: true });
-        const [liveTab, liveWin] = await Promise.all([chrome.tabs.get(target), chrome.windows.get(tab.windowId)]);
-        displayGeometryCache.delete(target);
-        perceptionFrameCache.delete(target);
-        screenshotCoordinateContexts.delete(target);
-        if (!liveTab.active || liveTab.windowId !== tab.windowId || liveWin.state === "minimized" || !liveWin.focused) throw codedError("browser_activation_unverified", "The owned tab is not in a visible focused window.");
-        return { tabId: target, activated: true, windowId: tab.windowId, windowState: liveWin.state, windowFocused: liveWin.focused, verified: true, applicationAccepted: true, effectVerified: true, verificationStrength: "application_readback" };
+        const {windowId}=await assertOwnedTab(target);
+        const liveWin=await revealOwnedTab(target,windowId);
+        return { tabId: target, activated: true, windowId, windowState: liveWin.state, windowFocused: liveWin.focused, verified: true, applicationAccepted: true, effectVerified: true, verificationStrength: "application_readback" };
       }
       const laneId = String(state?.arguments?._prstudio_lane_id || "");
       const all = await listOwnedTabs();
@@ -7810,7 +7801,24 @@ async function ownedTab(tabId) {
   return { ...record, url: candidateUrl || record.url || "", title: tab.title || record.title || "", windowId: tab.windowId };
 }
 
-async function verifyPairedBrowserOpening({ endpoint, deviceId, tabId, taskId, laneHandle, expectedUrl }) {
+async function revealOwnedTab(tabId, windowId) {
+  const tab=await chrome.tabs.get(tabId);
+  if (tab.windowId!==windowId) throw codedError("browser_activation_unverified", "The owned tab changed windows.");
+  await chrome.tabs.update(tabId,{active:true});
+  const win=await chrome.windows.get(windowId);
+  if (win.state==="minimized") await chrome.windows.update(windowId,{state:"normal"});
+  await chrome.windows.update(windowId,{focused:true});
+  const [liveTab,liveWin]=await Promise.all([chrome.tabs.get(tabId),chrome.windows.get(windowId)]);
+  displayGeometryCache.delete(tabId);
+  perceptionFrameCache.delete(tabId);
+  screenshotCoordinateContexts.delete(tabId);
+  if (!liveTab.active || liveTab.windowId!==windowId || liveWin.state==="minimized" || !liveWin.focused) {
+    throw codedError("browser_activation_unverified", "The owned tab is not in a visible focused window.");
+  }
+  return liveWin;
+}
+
+async function verifyPairedBrowserOpening({ endpoint, deviceId, tabId, taskId, laneHandle, expectedUrl, reveal }) {
   const config = await getConfig();
   if (!config?.deviceKey || config.authExpired || deviceId !== config.deviceId
       || !Number.isSafeInteger(tabId) || tabId < 1 || typeof taskId !== "string" || !taskId) return { matched: false };
@@ -7828,7 +7836,14 @@ async function verifyPairedBrowserOpening({ endpoint, deviceId, tabId, taskId, l
   try {
     const expected = new URL(expectedUrl);
     const actual = new URL(tab.url);
-    return { matched: /^https?:$/.test(actual.protocol) && actual.href === expected.href };
+    if (!/^https?:$/.test(actual.protocol) || actual.href!==expected.href) return {matched:false};
+    if (reveal!==true) return {matched:true};
+    const focused=await revealOwnedTab(tabId,original.windowId).catch(()=>null);
+    const [revealed,ownership]=await Promise.all([chrome.tabs.get(tabId).catch(()=>null),getTabRegistry()]);
+    if (!revealed || revealed.pendingUrl || revealed.url!==actual.href ||
+        revealed.windowId!==original.windowId || ownership[String(tabId)]?.ownershipNonce!==original.ownershipNonce ||
+        pairedIssuer(await getConfig())!==pairedIssuer(config)) return {matched:false};
+    return {matched:true,visible:Boolean(focused && revealed.active)};
   } catch { return { matched: false }; }
 }
 

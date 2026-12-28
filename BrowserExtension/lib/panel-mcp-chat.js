@@ -362,7 +362,7 @@ function possiblyExecuted(row) {
   return row.effect?.executed!==false && row.error?.details?.executed!==false && row.executed!==false;
 }
 
-function readbackPlan(operation,args,result,browserMode) {
+function readbackPlan(operation,args,result,browserMode,reveal=false) {
   const row=receipt(result);
   if (operation==="browser_open" || operation==="browser_navigate") {
     const data=resultData(row);
@@ -388,9 +388,9 @@ function readbackPlan(operation,args,result,browserMode) {
     const precise=browserMode==="wordpress" && deviceId ? {...readbackArgs,operation:"browser_verify_url",
       args:{...readbackArgs.args,tab_id:tabId,url:destination}} : null;
     return {
-      args:readbackArgs,precise,
+      args:readbackArgs,precise,preferPrecise:reveal && Boolean(precise),
       localTarget:operation==="browser_open" && deviceId && handlePattern.test(row.task_id ?? "") ?
-        {deviceId,tabId,taskId:row.task_id,laneHandle,expectedUrl:destination} : null,
+        {deviceId,tabId,taskId:row.task_id,laneHandle,expectedUrl:destination,...(reveal ? {reveal:true} : {})} : null,
       check(observed, exactTab=false) {
         const payload=receipt(observed);
         const data=resultData(payload);
@@ -444,7 +444,8 @@ async function observeReadback({mcp,tools,tool,plan,signal,onEvent,readback,read
     signal?.throwIfAborted();
     if (local?.matched===true) return {verification:{verified:true,status:"verified",source:"local_browser",
       tab_id:plan.localTarget.tabId,expected_url:plan.localTarget.expectedUrl,observed_url:plan.localTarget.expectedUrl,
-      device_id:plan.localTarget.deviceId,lane_handle:plan.localTarget.laneHandle}};
+      device_id:plan.localTarget.deviceId,lane_handle:plan.localTarget.laneHandle,
+      ...(typeof local.visible==="boolean" ? {visible:local.visible} : {})}};
   }
   const read = async (args,first) => {
     if (!first) {
@@ -456,11 +457,16 @@ async function observeReadback({mcp,tools,tool,plan,signal,onEvent,readback,read
     }
     return followOriginalJob(mcp,tools,first,signal);
   };
-  let exactTab=readback?.exactTab===true;
+  let exactTab=readback ? readback.exactTab===true : plan.preferPrecise===true;
   let observed=await read(exactTab ? plan.precise : plan.args,readback?.result);
   const primary=receipt(observed);
-  const budget=receiptError(primary)?.code==="result_readback_limit_exceeded" || resultData(primary)?.readback_only===true;
-  if (!exactTab && !pending(primary) && plan.precise && budget) {
+  const errorCode=receiptError(primary)?.code;
+  const budget=errorCode==="result_readback_limit_exceeded" || resultData(primary)?.readback_only===true;
+  if (exactTab && !pending(primary) && ["invalid_arguments","command_route_unresolved","unsupported_tool",
+      "prstudio_unknown_tool","browser_action_unsupported"].includes(errorCode)) {
+    exactTab=false;
+    observed=await read(plan.args);
+  } else if (!exactTab && !pending(primary) && plan.precise && budget) {
     exactTab=true;
     observed=await read(plan.precise);
   }
@@ -469,6 +475,15 @@ async function observeReadback({mcp,tools,tool,plan,signal,onEvent,readback,read
   const verification=waiting || failed(observed) ?
     {verified:false,status:waiting ? "readback_pending" : "readback_unavailable",receipt:receiptSummary(observed)} : plan.check(observed,exactTab);
   return {verification,readback:waiting && handle(row) ? {result:observed,exactTab} : null};
+}
+
+function openingMessage(verification, originalId) {
+  return [
+    "Scheda aperta. URL verificato "+verification.observed_url+".",
+    verification.visible===true ? "Scheda portata in primo piano nel browser associato." :
+      "La visibilità in primo piano sul tuo Chrome non è confermata.",
+    originalId ? "Job originale "+originalId+"." : "",
+  ].filter(Boolean).join(" ");
 }
 
 function verificationMessage(verification, originalId) {
@@ -502,7 +517,7 @@ async function recoverBrowserNavigation({mcp,tools,session,signal,onEvent,readLo
     session.browserNavigation=null;
     return {id,message:"Il job browser originale "+id+" si è chiuso prima dell’esecuzione."};
   }
-  const plan=readbackPlan(saved.operation,saved.args,original,mcp.browserMode);
+  const plan=readbackPlan(saved.operation,saved.args,original,mcp.browserMode,saved.reveal);
 
   if (!plan) return {id,message:verificationMessage({status:"readback_target_missing"},id)};
   const {verification,readback}=await observeReadback({
@@ -512,7 +527,8 @@ async function recoverBrowserNavigation({mcp,tools,session,signal,onEvent,readLo
   if (verification.verified || verification.status==="navigation_url_mismatch") {
     session.browserNavigation=null;
     if (verification.verified) session.verifiedBrowserTarget=verification;
-    return {id,verification,message:verification.verified ? "Verificato l’effetto del job browser originale "+id+"." :
+    return {id,verification,message:verification.verified ? (saved.operation==="browser_open" && saved.reveal ?
+      openingMessage(verification,id) : "Verificato l’effetto del job browser originale "+id+".") :
       "Verifica URL non conforme. Atteso "+verification.expected_url+" · osservato "+verification.observed_url+"."};
   }
   return {id,verification,message:verificationMessage(verification,id)};
@@ -630,7 +646,17 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
   let verifiedThisTurn;
   let externalReadObserved=false;
   let externalReadRepaired=false;
+  let openingRepaired=false;
+  let verifiedOpening;
   const userText=typeof userTurn?.content==="string" ? userTurn.content.trim() : "";
+  const explicitBrowserOpen=/^(?:(?:ora|adesso|per favore)\s+)?(?:apri|open)\b[^.!?\n]{0,100}\b(?:tab|scheda)\b/iu.test(userText);
+  const revealOpening=explicitBrowserOpen && !/\b(?:in secondo piano|in background|senza (?:attivarla|mostrarla))\b/iu.test(userText);
+  const openingDestination=userText.match(/^(?:apri (?:una |un’|la )?(?:nuova )?(?:tab|scheda)|open (?:a |the )?(?:new )?tab)(?:\s+(?:e vai su|su|and go to|at)\s+([^\n]+?))?[.!?]*$/iu);
+  const openingOnly=Boolean(openingDestination && (!openingDestination[1] ||
+    /^(?:https?:\/\/\S+|[\p{L}\d'-]+(?:\s+(?!(?:e|poi|quindi|and|then)\b)[\p{L}\d'-]+)*)$/iu.test(openingDestination[1])));
+  const followupOpening=explicitBrowserOpen && session.browserNavigation && (
+    userText.toLowerCase()===session.browserNavigation.userTurn?.content?.trim().toLowerCase() ||
+    /^(?:apri (?:la|questa|quella) (?:tab|scheda)|open (?:the|this|that) tab)[.!?]*$/iu.test(userText));
   const requestedBrowserSearch=/^(?:ora\s+|adesso\s+|per favore\s+)?(?:cerca|confronta|search|compare)\b[^.!?\n]{0,160}\b(?:su|in|on|using)\s+(?:(?:questa|quella|the|this)\s+)?(?:google trends|chrome|browser|scheda|tab|web|(?:il\s+)?sito)\b/iu.test(userText) ||
     /\b(?:apri|vai|open|go to)\b[^.!?\n]{0,160}\b(?:cerca(?:re)?|search|compare)\b/iu.test(userText);
   const resumeBrowserSearch=session.browserSearchPending && /^(?:s[iì],?\s+)?(?:continua|prosegui|procedi|riprendi|continue|go ahead|resume)\b/iu.test(userText);
@@ -654,6 +680,13 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
       return;
     }
     browserContinuation=checked.verification;
+  }
+  if (followupOpening && session.browserNavigation) {
+    const {operation}=session.browserNavigation;
+    const checked=await blockedNavigation();
+    reportBrowserRecovery(operation,checked,session,onEvent);
+    onEvent({kind:"assistant",text:checked.message});
+    return;
   }
   if (explicitBrowserSearch && session.browserNavigation) {
     const {operation}=session.browserNavigation;
@@ -722,6 +755,14 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
       onEvent({kind:"tool_mode",mode:"text"});
       continue;
     }
+    if (!response.calls.length && explicitBrowserOpen && !verifiedOpening && !unresolved) {
+      if (!openingRepaired) {
+        openingRepaired=true;
+        repairFormat="L’utente ha chiesto di aprire una scheda. Un elenco tabs non apre una scheda e non dimostra l’effetto. Usa browser_open con la destinazione richiesta o chiedi l’indirizzo mancante.";
+        continue;
+      }
+      response.content="Apertura non verificata. Per aprire la scheda serve una destinazione e un esecutore browser identificato.";
+    }
     if (!response.calls.length && explicitBrowserSearch && !externalReadObserved && !unresolved) {
       if (!externalReadRepaired) {
         externalReadRepaired=true;
@@ -734,6 +775,9 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
     if (!response.calls.length) {
       const summary=issueSummary(unresolved);
       if (summary) response.content=summary;
+      else if (openingOnly && verifiedOpening && !explicitBrowserSearch) {
+        response.content=openingMessage(verifiedOpening.verification,verifiedOpening.id);
+      }
       if (explicitBrowserSearch && externalReadObserved && !unresolved) session.browserSearchPending=false;
       reportAssistant(response.content,Boolean(summary));
       return;
@@ -864,7 +908,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
           isError:checked.verification?.verified===false});
         continue;
       }
-      if (command && mcp.browserMode==="wordpress" && operation==="browser_open" && pairedBrowserDevice &&
+      if (command && mcp.browserMode==="wordpress" && ["browser_open","tabs","browser_tabs"].includes(operation) && pairedBrowserDevice &&
           !["device_id","browser_target","browser_family","target"].some(key=>args.args?.[key])) {
         args.args={...args.args,device_id:pairedBrowserDevice};
       }
@@ -973,13 +1017,14 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         }
         let verification, readback;
         const originalNavigation=navigation && write && id && (!failed(result) || possiblyExecuted(row));
+        const reveal=operation==="browser_open" && revealOpening;
         if (originalNavigation && !session.blocked) {
-          session.browserNavigation={operation,tool:tool.name,args,original:result,readback:null,userTurn};
+          session.browserNavigation={operation,tool:tool.name,args,original:result,readback:null,userTurn,reveal};
         }
         const requiresReadback=write && (navigation ||
           operation==="commerce.product.update" && typeof args.args?.changes?.name==="string");
         if (requiresReadback && !session.blocked && !pending(row) && (!failed(result) || possiblyExecuted(row))) {
-          const plan=readbackPlan(operation,args,result,mcp.browserMode);
+          const plan=readbackPlan(operation,args,result,mcp.browserMode,reveal);
           if (plan) {
             ({verification,readback}=await observeReadback({mcp,tools,tool:tool.name,plan,signal,onEvent,readLocalTab}));
           } else verification={verified:false,status:"readback_target_missing"};
@@ -996,7 +1041,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         const held=write && (pending(row) || verification?.verified===false && verification.status!=="navigation_url_mismatch" ||
           failed(result) && verification?.verified!==true && possiblyExecuted(row));
         if (held) {
-          if (originalNavigation && !raisedBlock) session.browserNavigation={operation,tool:tool.name,args,original:result,readback,userTurn};
+          if (originalNavigation && !raisedBlock) session.browserNavigation={operation,tool:tool.name,args,original:result,readback,userTurn,reveal};
           else {
             session.blocked ||= unresolved;
             if (id && (pending(row) || requiresReadback && readbackPlan(operation,args,result,mcp.browserMode))) {
@@ -1008,6 +1053,10 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
           if (verification?.verified) {
             session.verifiedBrowserTarget=verification;
             verifiedThisTurn=verification;
+            if (operation==="browser_open") {
+              verifiedOpening={verification,id};
+              if (explicitBrowserOpen) onEvent({kind:"progress",text:openingMessage(verification,id)});
+            }
           }
         }
         const preservesContract=(workflowContract || ["prstudio_tool_manual","prstudio_capability_describe"].includes(tool.originalName)) && !failed(result);
