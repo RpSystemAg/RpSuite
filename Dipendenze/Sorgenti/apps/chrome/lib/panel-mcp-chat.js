@@ -809,6 +809,26 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         unresolved="Quale indirizzo HTTP o HTTPS vuoi aprire nella scheda?";
         continue;
       }
+      if (command && mcp.browserMode==="resident" && operation==="browser_open" &&
+          !["device_id","browser_target","browser_family","target"].some(key=>args.args?.[key])) {
+        const discovery={operation:"browser.devices",domain:"browser",entity:"browser",read_only:true};
+        onEvent({kind:"call",name:discovery.operation,args:discovery,write:false});
+        const found=await mcp.call(tool.name,discovery,signal);
+        const row=receipt(found);
+        const result=receiptSummary(found);
+        onEvent({kind:"result",name:discovery.operation,isError:failed(found),error:result.error});
+        const online=Array.isArray(row.devices) && !failed(found) && !pending(row)
+          ? row.devices.filter(device=>device?.online===true) : [];
+        const deviceId=online[0]?.device_id;
+        if (online.length!==1 || !/^[a-f0-9-]{36}$/.test(deviceId ?? "")) {
+          unresolved=online.length>1 ? "Più esecutori browser sono online. Indica quale usare." :
+            "Nessun esecutore browser online verificato dal gateway.";
+          reject(call,"browser_device_required",unresolved);
+          needsActionRecovery=true;
+          continue;
+        }
+        args.args={...args.args,device_id:deviceId};
+      }
       const originalBrowser=session.browserNavigation;
       const task=args.args?.task_id;
       const originalTask=task && task===receipt(originalBrowser?.original).task_id;
@@ -871,6 +891,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
       if (write && !await approve({name:tool.originalName,args},signal)) {
         reject(call,"not_executed","Operazione non approvata dall’utente.");
         unresolved="Operazione non eseguita. La conferma utente è necessaria.";
+        onEvent({kind:"progress",text:operation+" · "+unresolved});
         continue;
       }
       const workflowContract=tool.originalName==="prstudio_workflow" && ["describe","validate"].includes(args.action);

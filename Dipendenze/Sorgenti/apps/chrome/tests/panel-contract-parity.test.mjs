@@ -1096,3 +1096,44 @@ test("resident dot-style operation feedback uses observed catalog and waits for 
   assert.equal(approvals.length,0);
   assert.deepEqual(calls.map(call=>call.arguments.operation),["browser.devices","browser_dom","browser.studio.inspect_element"]);
 });
+
+test("resident browser opening binds a fresh single executor before approval and rejects ambiguity",async()=>{
+  const primary="3d7ab953-ec7e-43c0-9628-5eda09ab49c5";
+  const secondary="3d7ab953-ec7e-43c0-9628-5eda09ab49c6";
+  const url="https://example.com/fixture";
+  const config={provider:"nvidia",model:"fixture",effort:"low"};
+  const online=device_id=>({device_id,online:true});
+  for (const [devices,expected] of [
+    [[online(primary),{device_id:secondary,online:false}],primary],
+    [[online(primary),online(secondary)],null],
+    [[],null],
+  ]) {
+    const {mcp,calls}=fixtureGateway({
+      endpoint:"https://gateway.example/rpsuite-gateway/index.php",
+      serverInfo:{name:"RpSuite Standalone Gateway"},
+      initialInstructions:"Use browser.devices for discovery and browser_tabs to check the selected device.",
+      invoke:({arguments:args})=>{
+        if(args.operation==="browser.devices")return {structuredContent:{
+          ok:true,status:"completed",terminal:true,devices,browser_operations:["browser_open"]}};
+        assert.equal(args.operation,"browser_open");
+        assert.equal(args.args.device_id,primary);
+        assert.equal(args.args.url,url);
+        return {structuredContent:{ok:false,status:"rejected",terminal:true,executed:false,error:{code:"fixture_no_write"}}};
+      }
+    });
+    await mcp.discover();
+    assert.equal(mcp.browserMode,"resident");
+    const history=[{role:"user",content:"Apri "+url}];
+    const events=[];
+    const approvals=[];
+    let inference=0;
+    await runMcpTurn({config,mcp,history,onEvent:event=>events.push(event),
+      approve:async call=>{approvals.push(call.args.args.device_id);return true;},
+      requestModel:async()=>inference++===0 ? nativeOrCompatible(config,[command("browser_open",{url},false)]) :
+        nativeOrCompatible(config,[],true),
+    });
+    assert.deepEqual(calls.map(call=>call.arguments.operation),expected ? ["browser.devices","browser_open"] : ["browser.devices"]);
+    assert.deepEqual(approvals,expected ? [expected] : []);
+    if (!expected) assert.ok(events.some(event=>event.kind==="assistant" && /esecutor/.test(event.text)));
+  }
+});
