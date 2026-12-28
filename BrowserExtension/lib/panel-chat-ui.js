@@ -476,7 +476,10 @@ async function ask(messages, resume=false) {
           return requestProvider(using,payload,signal,fetch,showEffort);
         },
         onEvent:event=>{
-          if(event.kind==="assistant") line("assistant",using.model,event.text);
+          if(event.kind==="assistant") {
+            if (event.partial) writeStatus="Alcuni passaggi non sono stati completati. Consulta l’esito in chat.";
+            line("assistant",using.model,event.text);
+          }
           else if(event.kind==="progress") line("tool","RpConnector",event.text);
           else if(event.kind==="tool_mode") line("tool","RpConnector","Compatibilità JSON attiva per questo modello.");
           else if(event.kind==="image_mode") line("tool","RpConnector","Il provider ha rifiutato il messaggio con immagini. Le prove sono disponibili nel pannello e il modello riceve i risultati testuali.");

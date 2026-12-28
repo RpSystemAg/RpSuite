@@ -122,6 +122,8 @@ def main():
             with launch() as context:
                 w=worker(context)
                 panel=context.new_page();panel.goto(origin+'/sidepanel.html')
+                panel.locator('[data-tab="automation"]').click()
+                expect(panel.locator('#tab-automation')).to_be_visible()
                 expect(panel.locator('#chatContinuationEnabled')).not_to_be_checked()
                 expect(panel.locator('#chatContinuationStatus')).to_have_text('Ripresa automatica in pausa.')
                 check(w.evaluate("async()=> (await chrome.storage.local.get('rpChatContinuationEnabled')).rpChatContinuationEnabled") is False,'restart storage')

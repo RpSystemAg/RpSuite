@@ -609,6 +609,20 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
   };
   const reject=(call,code,message)=>toolResult(call.id,{isError:true,error:{code,message}});
   let unresolved="";
+  const completedWrites=new Map();
+  const declinedWrites=new Map();
+  const issueSummary=message=>{
+    const issues=[...new Set([message,...declinedWrites.values()].filter(Boolean))];
+    if (!issues.length) return "";
+    const completed=[...completedWrites.values()];
+    return [...(completed.length ? ["Passaggi già conclusi",...completed] : []),...issues].join("\n");
+  };
+  const reportAssistant=(text,hasIssue)=>{
+    if (!text) return;
+    const event={kind:"assistant",text};
+    if (hasIssue && completedWrites.size) event.partial=true;
+    onEvent(event);
+  };
   let needsActionRecovery=false;
   let repairFormat=false;
   let repairedFormat=false;
@@ -718,9 +732,10 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
     }
     history.push(response);
     if (!response.calls.length) {
-      if (unresolved) response.content=unresolved;
+      const summary=issueSummary(unresolved);
+      if (summary) response.content=summary;
       if (explicitBrowserSearch && externalReadObserved && !unresolved) session.browserSearchPending=false;
-      if (response.content) onEvent({kind:"assistant",text:response.content});
+      reportAssistant(response.content,Boolean(summary));
       return;
     }
     for (const call of response.calls) {
@@ -854,6 +869,12 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         args.args={...args.args,device_id:pairedBrowserDevice};
       }
       if (command) bindVerifiedBrowserTarget(args,session.verifiedBrowserTarget);
+      // A resident DOM snapshot is a read. Enforce the gateway's read-only
+      // ingress lock, even when the provider omitted or mislabeled the flag.
+      if (command && mcp.browserMode==="resident" && operation==="browser_dom" &&
+          args.operation_kind!=="capability" && !args.commands?.length && !args.workflow_id) {
+        args.read_only=true;
+      }
       const write=!readOnlyTool(tool,args);
       const navigation=command && navigationOperations.has(operation);
       if (write && session.browserNavigation && !independentSiteMutation(tool,args,described.get(operation))) {
@@ -889,11 +910,13 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
       }
       if (write && Object.hasOwn(tool.parameters?.properties ?? {},"objective")) args.objective ??= wordpressObjective;
       if (write && !await approve({name:tool.originalName,args},signal)) {
-        reject(call,"not_executed","Operazione non approvata dall’utente.");
-        unresolved="Operazione non eseguita. La conferma utente è necessaria.";
-        onEvent({kind:"progress",text:operation+" · "+unresolved});
+        unresolved=safeText(operation,config.key)+" · conferma non concessa. Questo passaggio non è stato eseguito.";
+        reject(call,"not_executed",unresolved);
+        declinedWrites.set(mutationKey,unresolved);
+        onEvent({kind:"progress",text:unresolved});
         continue;
       }
+      if (write) declinedWrites.delete(mutationKey);
       const workflowContract=tool.originalName==="prstudio_workflow" && ["describe","validate"].includes(args.action);
       const discovery=workflowContract || ["prstudio_capability_search","prstudio_capability_describe","prstudio_tool_manual"].includes(tool.originalName);
       const discoveryKey=discovery ? tool.originalName+":"+stableSignature(args) : "";
@@ -996,6 +1019,16 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
           : result;
         if (discovery && !failed(result) && !pending(row)) discoveryResults.set(discoveryKey,{result:contractResult,preserveContract:preservesContract});
         const verifiedNavigation=navigation && verification?.verified===true;
+        const data=resultData(row);
+        const verified=verification?.verified ?? (row.verified===true ||
+          !failed(result) && row.terminal===true &&
+          (data.effectVerified===true || data.application_effect_verified===true));
+        const completedId=handle(row) ?? id;
+        if (write && completedId && (verifiedNavigation ||
+            !failed(result) && row.status==="completed" && row.terminal===true && possiblyExecuted(row))) {
+          completedWrites.set(completedId,safeText(operation,config.key)+" · job "+completedId+
+            (verified ? " · effetto verificato" : " · concluso dal gateway, effetto da verificare"));
+        }
         const observedNavigation=verifiedNavigation ?
           {structuredContent:{ok:true,status:"completed",terminal:true,job_id:id,task_id:row.task_id,
             data:{tab_id:verification.tab_id,url:verification.observed_url,device_id:verification.device_id,lane_handle:verification.lane_handle},
@@ -1003,13 +1036,13 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         const images=toolResult(call.id,verification && !verifiedNavigation ?
           {...contractResult,panel_readback:verification} : observedNavigation,preservesContract);
         onEvent({kind:"result",name:operation,isError:failed(result) && !verifiedNavigation,terminal:row.terminal,write,
-          verified:verification?.verified ?? row.verified===true,jobId:id,workId:summary.work_id,
+          verified,jobId:id,workId:summary.work_id,
           detail:verifiedNavigation ? undefined : summary.error ?? verification?.receipt?.error,verification,images});
         if (held || raisedBlock) {
           for (const remaining of response.calls.slice(response.calls.indexOf(call)+1)) {
             reject(remaining,"panel_write_blocked",unresolved);
           }
-          onEvent({kind:"assistant",text:unresolved});
+          reportAssistant(issueSummary(unresolved),true);
           return;
         }
       } catch(error) {
@@ -1018,7 +1051,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         for (const remaining of response.calls.slice(response.calls.indexOf(call))) {
           reject(remaining,"unverified",session.blocked ?? "Trasporto interrotto. Verifica il job originale.");
         }
-        if (session.blocked) onEvent({kind:"assistant",text:session.blocked});
+        if (session.blocked) reportAssistant(issueSummary(session.blocked),true);
         throw error;
       }
     }
