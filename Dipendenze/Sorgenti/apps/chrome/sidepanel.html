@@ -46,6 +46,10 @@
   <div class="chatFooter">
     <p id="chatStatus" role="status" class="hint"></p>
     <p id="chatEffortApplied" role="status" class="hint" hidden></p>
+    <div id="chatRecoveryActions" class="buttons compact" hidden>
+      <button id="chatVerifyPending" type="button" class="secondary" hidden>Verifica job</button>
+      <button id="chatRetry" type="button" class="secondary" hidden>Riprendi richiesta</button>
+    </div>
     <form id="chatComposer" aria-label="Componi un messaggio">
       <label class="visuallyHidden" for="chatPrompt">Messaggio</label>
       <textarea id="chatPrompt" rows="2" maxlength="8000" placeholder="Scrivi un messaggio…" required></textarea>
@@ -81,6 +85,7 @@
     </div>
     <button id="chatLoadModels" type="button" class="secondary">Carica modelli con la chiave</button>
     <label><span id="chatKeyCaption">Chiave API</span><input id="chatKey" type="password" maxlength="2048" required autocomplete="off" spellcheck="false"></label>
+    <label class="chatContinuationToggle" id="chatCarryHistoryLabel" hidden><input type="checkbox" id="chatCarryHistory"> Condividi la chat e i risultati precedenti se cambi provider, indirizzo o chiave</label>
     <div class="buttons"><button type="submit">Usa in questa sessione</button><button id="chatForget" type="button" class="secondary">Rimuovi chiave</button></div>
     <p id="chatSettingsStatus" class="hint" role="status"></p>
   </form>

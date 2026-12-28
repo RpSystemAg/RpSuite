@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { CHAT_PROVIDERS, providerConfig, ProviderHttpError, requestProvider } from "../lib/panel-chat-api.js";
 import { PanelMCP } from "../lib/panel-mcp.js";
-import { buildMcpRequest, runMcpTurn } from "../lib/panel-mcp-chat.js";
+import { buildMcpRequest, portableMcpHistory, runMcpTurn, verifyPendingMcpWork } from "../lib/panel-mcp-chat.js";
 import { OPERATIONAL_SKILLS, SKILLS } from "../lib/rpconnector-skills.js";
 
 const source=new URL("../../../",import.meta.url);
@@ -679,6 +679,77 @@ for (const mismatch of ["none","device","lane","tab","url"]) {
     assert.equal(Boolean(session.verifiedBrowserTarget),mismatch==="none");
   });
 }
+
+test("resuming with a different provider retains the original write and removes model-specific reasoning",async()=>{
+  const url="https://example.test/continuity";
+  const {mcp,calls}=fixtureGateway({endpoint:wordpressEndpoint,invoke:({arguments:args})=>
+    success(args.operation==="browser_open" ? {tabId:77,url} :
+      args.operation==="tabs" ? {tabs:[{tabId:77,url}]} : {visible:"page"})
+  });
+  await mcp.discover();
+  const first={provider:"openrouter",model:"first:free",effort:"low"};
+  const second={provider:"nvidia",model:"second",effort:"low"};
+  const original=command("browser_open",{url},false);
+  const user={role:"user",content:"Apri la pagina e controlla il contenuto"};
+  const history=[user],session={},approvals=[];
+  let round=0;
+  const approve=async call=>{approvals.push(call.args.operation);return true;};
+  await assert.rejects(runMcpTurn({config:first,mcp,history,session,approve,
+    requestModel:async()=>{
+      if (round++) throw new ProviderHttpError(429,{label:"OpenRouter"});
+      const reply=nativeOrCompatible(first,[original]);
+      reply.choices[0].message.reasoning_content="OLD_PROVIDER_REASONING";
+      reply.choices[0].message.reasoning_details=[{text:"OLD_PROVIDER_REASONING"}];
+      return reply;
+    }}),error=>error.status===429);
+  const portable=portableMcpHistory(history);
+  assert.equal(portable[0],user);
+  assert.ok(history.some(row=>row.reasoningDetails?.[0]?.text==="OLD_PROVIDER_REASONING"));
+
+  round=0;
+  await runMcpTurn({config:second,mcp,history:portable,session,approve,resume:true,
+    requestModel:async body=>{
+      assert.doesNotMatch(JSON.stringify(body),/OLD_PROVIDER_REASONING/);
+      if (round===0) {
+        round++;
+        assert.ok(body.messages.every(row=>row.role!=="tool" && !row.tool_calls));
+        assert.match(JSON.stringify(body.messages),/rpconnector.*result/);
+        return nativeOrCompatible(second,[original]);
+      }
+      if (round===1) {
+        round++;
+        assert.match(JSON.stringify(body),/panel_mutation_already_submitted/);
+        return nativeOrCompatible(second,[command("browser_dom",{tab_id:77})]);
+      }
+      return textResponse(second,"Contenuto letto sulla scheda originale.");
+    }});
+  assert.deepEqual(approvals,["browser_open"]);
+  assert.deepEqual(calls.map(row=>row.arguments.operation),["browser_open","tabs","browser_dom"]);
+});
+
+test("checking an original browser job runs through MCP alone and never repeats the opening",async()=>{
+  const url="https://example.test/readback";
+  const target={device_id:"browser-original",tab_id:77};
+  const {mcp,calls}=fixtureGateway({endpoint:wordpressEndpoint,invoke:({name,arguments:args})=>{
+    if (name==="prstudio_job") {
+      assert.equal(args.job_id,"original");
+      return {structuredContent:{ok:false,status:"execution_result_unverified",terminal:true,job_id:"original",target,
+        effect:{executed:true},data:{tabId:77,url}}};
+    }
+    assert.equal(args.operation,"tabs");
+    assert.equal(args.read_only,true);
+    assert.equal(args.args.device_id,target.device_id);
+    return success({tabs:[{tabId:77,url}]});
+  }});
+  await mcp.discover();
+  const session={browserNavigation:{operation:"browser_open",tool:"prstudio_command",
+    args:{args:{url}},original:{structuredContent:{ok:true,status:"running",terminal:false,job_id:"original",poll_after_ms:1}}}};
+  const events=[];
+  await verifyPendingMcpWork({mcp,session,onEvent:event=>events.push(event)});
+  assert.equal(session.browserNavigation,null);
+  assert.deepEqual(calls.map(row=>row.arguments.operation ?? row.name),["prstudio_job","tabs"]);
+  assert.ok(events.some(event=>event.verification?.verified===true));
+});
 
 test("a provider 429 keeps the verified tab available for the unfinished browser search",async()=>{
   const url="https://example.test/ricerca";

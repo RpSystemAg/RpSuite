@@ -856,3 +856,6 @@
 
 - Nuova lettura autenticata di OpenRouter. Quota gratuita 52 richieste conteggiate su 50, zero disponibili. Nessuna nuova richiesta di inferenza durante il blocco.
 - Il pannello azzera la cronologia al cambio di configurazione. Il registro delle mutazioni vive solo nella singola esecuzione del turno, quindi una ripresa deve anche conservare gli identificativi già verificati. In corso il lavoro per mantenere la richiesta e il job in caso di cambio esplicito di modello e rendere la verifica del gateway indipendente dal provider.
+
+- Le regressioni mantengono il lavoro originale dopo il cambio di provider, escludono firme e blocchi di ragionamento specifici del modello precedente e impediscono una nuova esecuzione della stessa mutazione alla ripresa. La verifica del job usa soltanto il gateway, il job e l’esecutore originali. Nel pannello il cambio di modello sulla stessa connessione conserva la chat. Il trasferimento a un’altra connessione richiede una scelta esplicita, senza invio automatico.
+- Il 28 dicembre è trascorso il rinnovo indicato da OpenRouter. Il percorso del file di credenziale comunicato in precedenza risulta assente e OPENROUTER_API_KEY non è disponibile. In attesa del percorso aggiornato per la nuova prova di inferenza.
