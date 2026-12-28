@@ -1,7 +1,7 @@
 import { CHAT_PROVIDERS, ProviderHttpError, listModels, providerConfig, requestProvider, sendChat } from "./panel-chat-api.js";
 import { authorizeGateway, PanelGatewayError, PanelMCP } from "./panel-mcp.js";
 import { panelMcpTools } from "./panel-mcp-policy.js";
-import { PanelModelProtocolError, runMcpTurn } from "./panel-mcp-chat.js";
+import { PanelModelProtocolError, portableMcpHistory, runMcpTurn, verifyPendingMcpWork } from "./panel-mcp-chat.js";
 
 const get = id => document.getElementById(id);
 const provider = get("chatProvider");
@@ -49,6 +49,7 @@ let gatewayBinding;
 let wordpressObjective = "RpSuite Browser " + crypto.randomUUID();
 let turnCount = 0;
 let returnToChat = false;
+let retryCurrent = false;
 
 function updateControls() {
   get("chatSend").disabled = !config || !prompt.value.trim() || Boolean(active || pending || gatewayBusy);
@@ -70,6 +71,14 @@ function updateControls() {
   get("chatDisconnectGateway").disabled = Boolean(active || gatewayBusy);
   get("chatPairGateway").hidden = !gateway;
   get("chatPairGateway").disabled = Boolean(active || gatewayBusy);
+  const canVerify=Boolean(gateway && (mcpSession.browserNavigation || mcpSession.pending));
+  get("chatVerifyPending").hidden = !canVerify;
+  get("chatRetry").hidden = !retryCurrent || !config;
+  get("chatRecoveryActions").hidden = !canVerify && (!retryCurrent || !config);
+  get("chatVerifyPending").disabled = Boolean(active || pending || gatewayBusy);
+  get("chatRetry").disabled = Boolean(active || pending || gatewayBusy);
+  get("chatCarryHistoryLabel").hidden = history.length===0;
+  get("chatConfigure").disabled = Boolean(active || pending || gatewayBusy);
   get("chatShare").disabled = !pending;
   get("chatSkip").disabled = !pending;
 }
@@ -106,6 +115,11 @@ function reset() {
   providerSession = "ses_"+crypto.randomUUID();
   stop();
   history = [];
+  delete mcpSession.browserSearchPending;
+  delete mcpSession.verifiedBrowserTarget;
+  delete mcpSession.mutationTurn;
+  retryCurrent = false;
+  get("chatCarryHistory").checked = false;
   turnCount = 0;
   settleApproval(false);
   preview.textContent = "";
@@ -116,23 +130,37 @@ function reset() {
 
 for (const [value, entry] of Object.entries(CHAT_PROVIDERS)) provider.add(new Option(entry.label, value));
 function settingsConfig(requireModel = true) {
-  return providerConfig({
+  const draft={
     provider: provider.value,
     model: model.value.trim(),
     key: key.value.trim(),
     endpoint: endpoint.value.trim(),
-  }, requireModel);
+  };
+  if (!draft.key && config?.key && draft.provider===config.provider) {
+    const next=providerConfig({...draft,key:config.key},requireModel);
+    if (next.endpoint===config.endpoint) return next;
+  }
+  return providerConfig(draft,requireModel);
 }
 
 function activateConfig(next) {
-  reset();
+  if (active || pending || gatewayBusy) throw new Error("Attendi la conclusione dell’operazione corrente.");
+  const sameConnection=config?.provider===next.provider && config?.endpoint===next.endpoint && config?.key===next.key;
+  const keep=history.length>0 && (sameConnection || get("chatCarryHistory").checked);
+  if (keep && (!sameConnection || config.model!==next.model)) history=portableMcpHistory(history);
+  if (!keep) reset();
+  providerSession = "ses_"+crypto.randomUUID();
   config = next;
   delete mcpSession.textTools;
   delete mcpSession.noImageInputs;
   key.value = "";
+  key.required = false;
+  get("chatCarryHistory").checked = false;
   get("chatConnection").textContent = CHAT_PROVIDERS[next.provider].label + " · " + next.model;
-  get("chatSettingsStatus").textContent = "Configurazione attiva per questo pannello.";
-  status.textContent = "";
+  get("chatSettingsStatus").textContent = keep ?
+    "Modello attivo. Chat e job originali disponibili per la ripresa." :
+    "Configurazione attiva per questo pannello.";
+  status.textContent = keep && retryCurrent ? "Riprendi la richiesta interrotta dal pannello." : "";
   updateControls();
   if (returnToChat) {
     returnToChat = false;
@@ -174,7 +202,7 @@ modelList.addEventListener("change",()=>{ if (modelList.value) model.value=model
 provider.addEventListener("change", () => {
   const selected = CHAT_PROVIDERS[provider.value];
   get("chatEndpointLabel").hidden = !selected.parameter;
-  key.required = !selected.local;
+  key.required = !selected.local && provider.value!==config?.provider;
   get("chatKeyCaption").textContent = selected.local ? "Chiave API (se richiesta dal server)" : "Chiave API";
   get("chatEndpointCaption").textContent = selected.parameter || "Endpoint";
   endpoint.value = "";
@@ -255,6 +283,7 @@ get("chatForget").addEventListener("click", () => {
   resetModels();
   key.value = "";
   reset();
+  key.required = !CHAT_PROVIDERS[provider.value].local;
   get("chatConnection").textContent = "Provider da configurare";
   get("chatSettingsStatus").textContent = "Chiave rimossa dalla sessione.";
   status.textContent = "";
@@ -264,6 +293,8 @@ get("chatConfigure").addEventListener("click", () => {
   returnToChat = true;
   document.querySelector('.tabButton[data-tab="automation"]').click();
   get("chatProviderSettings").open = true;
+  get("chatCarryHistory").checked = false;
+  updateControls();
   provider.focus();
 });
 get("chatClear").addEventListener("click", () => {
@@ -389,7 +420,8 @@ function approveCommand(call, signal) {
 get("chatShare").addEventListener("click", () => settleApproval(true));
 get("chatSkip").addEventListener("click", () => settleApproval(false));
 
-async function ask(messages) {
+async function ask(messages, resume=false) {
+  retryCurrent=false;
   const turn = new AbortController();
   if (!trafficBinding || trafficBinding.provider!==config.provider || trafficBinding.endpoint!==config.endpoint ||
       trafficBinding.key!==config.key) {
@@ -432,7 +464,7 @@ async function ask(messages) {
       await runMcpTurn({
         pairedBrowserDevice,
         readLocalTab:(target,signal)=>connected.readPairedBrowserTab(target,chrome.runtime,signal),
-        config:using,mcp:connected,history,signal:turn.signal,previousJobs,wordpressObjective,session:mcpSession,
+        config:using,mcp:connected,history,signal:turn.signal,previousJobs,wordpressObjective,session:mcpSession,resume,
         approve:async (call,signal)=>{
           clearTimeout(deadline);
           try { return await approveCommand(call,signal); }
@@ -487,6 +519,9 @@ async function ask(messages) {
     status.textContent = writeStatus ||
       (toolUsed && !writeSent ? "Turno concluso. Nessuna modifica inviata." : "");
   } catch (error) {
+    if (active === turn && !turn.signal.aborted) {
+      retryCurrent=error instanceof ProviderHttpError || error instanceof PanelModelProtocolError;
+    }
     if (active === turn && error instanceof ProviderHttpError && error.status===429 && !turn.signal.aborted) {
       status.textContent = [error.message,writeStatus].filter(Boolean).join(" ");
     } else if (active === turn) status.textContent = turn.signal.aborted ?
@@ -501,6 +536,39 @@ async function ask(messages) {
     updateControls();
   }
 }
+
+get("chatRetry").addEventListener("click",()=>{
+  if (!active && !pending && !gatewayBusy && config && retryCurrent) void ask(history,true);
+});
+
+get("chatVerifyPending").addEventListener("click",async()=>{
+  if (active || pending || gatewayBusy || !gateway || !(mcpSession.browserNavigation || mcpSession.pending)) return;
+  const connected=gateway;
+  const turn=new AbortController();
+  const deadline=setTimeout(()=>turn.abort(),90_000);
+  active=turn;
+  status.textContent="Lettura del job originale…";
+  updateControls();
+  try {
+    await verifyPendingMcpWork({
+      mcp:connected,session:mcpSession,signal:turn.signal,
+      readLocalTab:(target,signal)=>connected.readPairedBrowserTab(target,chrome.runtime,signal),
+      onEvent:event=>{
+        if (event.kind==="assistant") {
+          status.textContent=event.text;
+          line("tool","RpConnector",event.text);
+        } else if (event.kind==="job") line("tool","RpConnector",event.name+" · job "+event.jobId);
+      },
+    });
+  } catch (error) {
+    status.textContent=error instanceof PanelGatewayError ? error.message :
+      "Lettura del job interrotta. Il lavoro originale resta disponibile per la verifica.";
+  } finally {
+    clearTimeout(deadline);
+    active=null;
+    updateControls();
+  }
+});
 
 prompt.addEventListener("input", updateControls);
 prompt.addEventListener("keydown", event => {

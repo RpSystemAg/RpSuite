@@ -29,7 +29,7 @@ function textToolHistory(config, history) {
     }
     if (row.role !== "tool") return { role:row.role, content:row.content };
     const text = JSON.stringify({rpconnector:"result",id:row.id,result:JSON.parse(row.text)});
-    if (!row.images.length) return {role:"user",content:text};
+    if (row.historical || !row.images.length) return {role:"user",content:text};
     return {role:"user",content:[{type:"text",text},...row.images.map(image=>config.native
       ? {type:"image",source:{type:"base64",media_type:image.mimeType,data:image.data}}
       : {type:"image_url",image_url:{url:"data:"+image.mimeType+";base64,"+image.data}})]};
@@ -39,6 +39,10 @@ function textToolHistory(config, history) {
 function wireHistory(config, history) {
   const wire = [];
   for (const row of history) {
+    if (row.historical && (row.role==="tool" || row.role==="assistant" && row.calls?.length)) {
+      wire.push(...textToolHistory(config,[row]));
+      continue;
+    }
     if (row.role === "user" || row.role === "assistant") {
       const reasoning = row.role==="assistant" && row.reasoningContent!=null
         ? {reasoning_content:row.reasoningContent} : {};
@@ -418,7 +422,8 @@ function readbackPlan(operation,args,result,browserMode) {
       check(observed) {
         const payload=receipt(observed);
         const product=resultData(payload);
-        const verified=product.id===id && product.name===changes.name;
+        if (product.id!==id || typeof product.name!=="string") return {verified:false,status:"readback_target_missing",id};
+        const verified=product.name===changes.name;
         return {verified,status:verified ? "verified":"product_title_mismatch",id,observed_name:product.name};
       },
     };
@@ -485,10 +490,115 @@ function stableSignature(args) {
   return JSON.stringify(sort(operation));
 }
 
+async function recoverBrowserNavigation({mcp,tools,session,signal,onEvent,readLocalTab}) {
+  const saved=session.browserNavigation;
+  if (!saved) return "";
+  const original=await followOriginalJob(mcp,tools,saved.original,signal);
+  saved.original=original;
+  const row=receipt(original);
+  const id=handle(row);
+  if (pending(row)) return {id,message:"Operazione browser in corso sul job originale "+id+"."};
+  if (failed(original) && !possiblyExecuted(row)) {
+    session.browserNavigation=null;
+    return {id,message:"Il job browser originale "+id+" si è chiuso prima dell’esecuzione."};
+  }
+  const plan=readbackPlan(saved.operation,saved.args,original,mcp.browserMode);
+
+  if (!plan) return {id,message:verificationMessage({status:"readback_target_missing"},id)};
+  const {verification,readback}=await observeReadback({
+    mcp,tools,tool:saved.tool,plan,signal,onEvent,readback:saved.readback,readLocalTab,
+  });
+  saved.readback=readback;
+  if (verification.verified || verification.status==="navigation_url_mismatch") {
+    session.browserNavigation=null;
+    if (verification.verified) session.verifiedBrowserTarget=verification;
+    return {id,verification,message:verification.verified ? "Verificato l’effetto del job browser originale "+id+"." :
+      "Verifica URL non conforme. Atteso "+verification.expected_url+" · osservato "+verification.observed_url+"."};
+  }
+  return {id,verification,message:verificationMessage(verification,id)};
+}
+
+async function settlePendingMcpJob({mcp,tools,session,signal,onEvent}) {
+  const saved=session.pending;
+  const {tool,args,first}=saved;
+  const resumed=await followOriginalJob(mcp,tools,first,signal);
+  const row=receipt(resumed);
+  const summary=receiptSummary(resumed);
+  const plan=!pending(row) && possiblyExecuted(row) ? readbackPlan(args.operation,args,resumed,mcp.browserMode) : null;
+  if (plan) {
+    const {verification,readback}=await observeReadback({mcp,tools,tool,plan,signal,onEvent,readback:saved.readback});
+    saved.readback=readback;
+    saved.first=resumed;
+    const job=handle(row);
+    const settled=verification.verified || ["navigation_url_mismatch","product_title_mismatch"].includes(verification.status);
+    onEvent({kind:"result",name:args.operation,jobId:job,terminal:settled,isError:!verification.verified,verification});
+    if (settled) {
+      session.pending=null;
+      session.blocked="";
+    }
+    const message=verification.verified ? "Verificato l’effetto del job originale "+job+"." :
+      verificationMessage(verification,job);
+    onEvent({kind:"assistant",text:message});
+    return;
+  }
+  if (!pending(row) && handle(row)===handle(receipt(first))) {
+    session.pending=null;
+    if (!failed(resumed) && (row.effect?.verified===true || row.verified===true)) {
+      session.blocked="";
+    } else if (failed(resumed) && !possiblyExecuted(row)) {
+      session.blocked="";
+    } else {
+      session.blocked="Il job "+handle(row)+" è terminale. Verifica l’effetto con una lettura prima di ripetere una scrittura.";
+    }
+    onEvent({kind:"result",name:args.operation,jobId:handle(row),terminal:true,isError:failed(resumed),detail:summary.error});
+    onEvent({kind:"assistant",text:session.blocked || (failed(resumed) ?
+      "Il job "+handle(row)+" si è chiuso con un errore prima dell’esecuzione." :
+      "Il gateway ha confermato il job "+handle(row)+".")});
+    return;
+  }
+  session.pending.first=failed(resumed) ? first : resumed;
+  onEvent({kind:"result",name:args.operation,jobId:handle(receipt(first)),terminal:row.terminal,isError:failed(resumed),detail:summary.error});
+  onEvent({kind:"assistant",text:session.blocked});
+  return;
+}
+
+function reportBrowserRecovery(operation, checked, session, onEvent) {
+  onEvent({kind:"result",name:operation,jobId:checked.id,verification:checked.verification,
+    terminal:!session.browserNavigation,isError:checked.verification?.verified===false});
+}
+
+export async function verifyPendingMcpWork({mcp,session,signal,onEvent,readLocalTab}) {
+  const tools=catalogTools(mcp);
+  if (session.browserNavigation) {
+    const {operation}=session.browserNavigation;
+    const checked=await recoverBrowserNavigation({mcp,tools,session,signal,onEvent,readLocalTab});
+    reportBrowserRecovery(operation,checked,session,onEvent);
+    onEvent({kind:"assistant",text:checked.message});
+  } else if (session.pending) {
+    await settlePendingMcpJob({mcp,tools,session,signal,onEvent});
+  }
+}
+
+export function portableMcpHistory(history) {
+  // Native thinking blocks and reasoning signatures belong to the issuing
+  // model. Keep past tool exchanges as textual receipts and reserve the new
+  // provider’s native tool protocol for its own calls.
+  return history.map(row=>{
+    if (row.role==="tool") return {...row,historical:true};
+    if (row.role!=="assistant") return row;
+    const {nativeBlocks,reasoningContent,reasoningDetails,...portable}=row;
+    return {...portable,historical:true};
+  });
+}
+
 export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent=()=>{},approve=async()=>false,
-  previousJobs=new Set(),session={},pairedBrowserDevice,readLocalTab,wordpressObjective="RpSuite Browser "+crypto.randomUUID()}) {
+  previousJobs=new Set(),session={},pairedBrowserDevice,readLocalTab,resume=false,
+  wordpressObjective="RpSuite Browser "+crypto.randomUUID()}) {
   const userTurn=history.findLast(row=>row.role==="user");
-  const mutations=new Map();
+  if (session.mutationTurn?.userTurn!==userTurn || !session.mutationTurn) {
+    session.mutationTurn={userTurn,mutations:new Map()};
+  }
+  const {mutations}=session.mutationTurn;
   const described=session.described ??= new Map();
   const tools=catalogTools(mcp);
   let textTools=config.toolMode==="text" || config.toolMode!=="native" && session.textTools===true;
@@ -512,7 +622,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
   const resumeBrowserSearch=session.browserSearchPending && /^(?:s[iì],?\s+)?(?:continua|prosegui|procedi|riprendi|continue|go ahead|resume)\b/iu.test(userText);
   const explicitBrowserSearch=requestedBrowserSearch || resumeBrowserSearch;
   if (explicitBrowserSearch) session.browserSearchPending=true;
-  let browserContinuation=resumeBrowserSearch ? session.verifiedBrowserTarget : undefined;
+  let browserContinuation=resumeBrowserSearch || resume ? session.verifiedBrowserTarget : undefined;
   const discoveryResults=new Map();
   const bindVerifiedBrowserTarget = (args, target) => {
     if (args.domain!=="browser" || !target?.tab_id || args.args?.tab_id!==target.tab_id) return;
@@ -520,93 +630,28 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
     if (device_id && !args.args.device_id) args.args={...args.args,device_id};
     if (lane_handle && !args.args.lane_handle && mcp.browserMode==="wordpress") args.args={...args.args,lane_handle};
   };
-  const blockedNavigation = async () => {
-    const saved=session.browserNavigation;
-    if (!saved) return "";
-    const original=await followOriginalJob(mcp,tools,saved.original,signal);
-    saved.original=original;
-    const row=receipt(original);
-    const id=handle(row);
-    if (pending(row)) return {id,message:"Operazione browser in corso sul job originale "+id+"."};
-    if (failed(original) && !possiblyExecuted(row)) {
-      session.browserNavigation=null;
-      return {id,message:"Il job browser originale "+id+" si è chiuso prima dell’esecuzione."};
-    }
-    const plan=readbackPlan(saved.operation,saved.args,original,mcp.browserMode);
-
-    if (!plan) return {id,message:verificationMessage({status:"readback_target_missing"},id)};
-    const {verification,readback}=await observeReadback({
-      mcp,tools,tool:saved.tool,plan,signal,onEvent,readback:saved.readback,readLocalTab,
-    });
-    saved.readback=readback;
-    if (verification.verified || verification.status==="navigation_url_mismatch") {
-      session.browserNavigation=null;
-      if (verification.verified) session.verifiedBrowserTarget=verification;
-      return {id,verification,message:verification.verified ? "Verificato l’effetto del job browser originale "+id+"." :
-        "Verifica URL non conforme. Atteso "+verification.expected_url+" · osservato "+verification.observed_url+"."};
-    }
-    return {id,verification,message:verificationMessage(verification,id)};
-  };
+  const blockedNavigation = () => recoverBrowserNavigation({mcp,tools,session,signal,onEvent,readLocalTab});
   if (userTurn && session.browserNavigation?.userTurn===userTurn) {
     const {operation}=session.browserNavigation;
     const checked=await blockedNavigation();
-    onEvent({kind:"result",name:operation,jobId:checked.id,verification:checked.verification,
-      terminal:!session.browserNavigation,isError:checked.verification?.verified===false});
-    onEvent({kind:"assistant",text:checked.message});
-    return;
+    reportBrowserRecovery(operation,checked,session,onEvent);
+    if (!resume || !checked.verification?.verified) {
+      onEvent({kind:"assistant",text:checked.message});
+      return;
+    }
+    browserContinuation=checked.verification;
   }
   if (explicitBrowserSearch && session.browserNavigation) {
     const {operation}=session.browserNavigation;
     const checked=await blockedNavigation();
-    onEvent({kind:"result",name:operation,jobId:checked.id,verification:checked.verification,
-      terminal:!session.browserNavigation,isError:checked.verification?.verified===false});
+    reportBrowserRecovery(operation,checked,session,onEvent);
     if (session.browserNavigation) {
       onEvent({kind:"assistant",text:checked.message});
       return;
     }
     if (checked.verification?.verified) browserContinuation=checked.verification;
   }
-  if (session.pending) {
-    const {tool,args,first}=session.pending;
-    const resumed=await followOriginalJob(mcp,tools,first,signal);
-    const row=receipt(resumed);
-    const summary=receiptSummary(resumed);
-    if (!pending(row) && !failed(resumed)) {
-      const plan=readbackPlan(args.operation,args,resumed,mcp.browserMode);
-      if (plan) {
-        const observed=await followOriginalJob(mcp,tools,await mcp.call(tool,plan.args,signal),signal);
-        const verification=!failed(observed) && !pending(receipt(observed)) ? plan.check(observed) : {verified:false,status:"readback_unavailable"};
-        onEvent({kind:"result",name:args.operation,jobId:handle(receipt(first)),terminal:row.terminal,isError:!verification.verified,verification});
-        if (verification.verified || verification.status==="navigation_url_mismatch") {
-          session.pending=null;
-          session.blocked="";
-          const text=verification.verified ? "Verificato l’effetto del job originale "+handle(receipt(first))+"." :
-            "Verifica URL non conforme. Atteso "+verification.expected_url+" · osservato "+verification.observed_url+".";
-          onEvent({kind:"assistant",text});
-          return;
-        }
-      }
-    }
-    if (!pending(row) && handle(row)===handle(receipt(first))) {
-      session.pending=null;
-      if (!failed(resumed) && (row.effect?.verified===true || row.verified===true)) {
-        session.blocked="";
-      } else if (failed(resumed) && !possiblyExecuted(row)) {
-        session.blocked="";
-      } else {
-        session.blocked="Il job "+handle(row)+" è terminale. Verifica l’effetto con una lettura prima di ripetere una scrittura.";
-      }
-      onEvent({kind:"result",name:args.operation,jobId:handle(row),terminal:true,isError:failed(resumed),detail:summary.error});
-      onEvent({kind:"assistant",text:session.blocked || (failed(resumed) ?
-        "Il job "+handle(row)+" si è chiuso con un errore prima dell’esecuzione." :
-        "Il gateway ha confermato il job "+handle(row)+".")});
-      return;
-    }
-    session.pending.first=failed(resumed) ? first : resumed;
-    onEvent({kind:"result",name:args.operation,jobId:handle(receipt(first)),terminal:row.terminal,isError:failed(resumed),detail:summary.error});
-    onEvent({kind:"assistant",text:session.blocked});
-    return;
-  }
+  if (session.pending) return settlePendingMcpJob({mcp,tools,session,signal,onEvent});
   for (let round=0; round<MAX_ROUNDS; round++) {
     signal?.throwIfAborted();
     const request = async useTextTools=>{
@@ -632,7 +677,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         onEvent({kind:"progress",text:"Scheda verificata all’indirizzo "+verifiedThisTurn.observed_url+
           ". Il modello non ha completato le azioni successive in questo turno."});
       }
-      if (textTools || config.toolMode==="native" || round!==0 ||
+      if (textTools || config.toolMode==="native" ||
           !(error instanceof ProviderToolLimitError ||
             error instanceof ProviderHttpError && [400,422].includes(error.status))) throw error;
       textTools=true;
@@ -910,7 +955,9 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
           if (originalNavigation && !raisedBlock) session.browserNavigation={operation,tool:tool.name,args,original:result,readback,userTurn};
           else {
             session.blocked ||= unresolved;
-            if (pending(row) && id) session.pending={tool:tool.name,args,first:result};
+            if (id && (pending(row) || requiresReadback && readbackPlan(operation,args,result,mcp.browserMode))) {
+              session.pending={tool:tool.name,args,first:result,readback};
+            }
           }
         } else if (originalNavigation) {
           session.browserNavigation=null;
