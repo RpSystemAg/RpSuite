@@ -776,7 +776,8 @@ test("a provider 429 keeps the verified tab available for the unfinished browser
     },
   }),error=>error.status===429);
   assert.equal(session.browserSearchPending,true);
-  assert.ok(events.some(event=>event.kind==="progress" && event.text.includes(url)));
+  assert.ok(events.some(event=>event.kind==="progress" &&
+    event.text==="Scheda verificata all’indirizzo "+url+". Il modello non ha completato le azioni successive in questo turno."));
   history.push({role:"user",content:"Continua"});
   rounds=0;
   await runMcpTurn({config,mcp,session,history,onEvent:event=>events.push(event),
