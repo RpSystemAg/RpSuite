@@ -433,10 +433,10 @@ test("WordPress opens on the paired profile and verifies the returned tab on its
       assert.equal(args.job_id,"opening");
       return {structuredContent:{ok:true,status:"completed",terminal:true,job_id:"opening",target,data:{tabId:77,url}}};
     }
-    assert.equal(args.operation,"tabs");
-    assert.deepEqual(args.args,{device_id:device,lane_handle:lane});
+    assert.equal(args.operation,"browser_verify_url");
+    assert.deepEqual(args.args,{device_id:device,lane_handle:lane,tab_id:77,url});
     assert.equal(args.read_only,true);
-    return {structuredContent:{ok:true,status:"completed",terminal:true,target,data:{tabs:[{tabId:77,url}]}}};
+    return {structuredContent:{ok:true,status:"completed",terminal:true,target,data:{tabId:77,url,matched:true}}};
   }});
   await mcp.discover();
   const status={paired:true,deviceId:device,mcpEndpoint:wordpressEndpoint};
@@ -453,7 +453,7 @@ test("WordPress opens on the paired profile and verifies the returned tab on its
     },
     requestModel:async()=>nativeOrCompatible(config,[command("browser_open",{url,tab_id:14},false)],round++!==0),
   });
-  assert.deepEqual(calls.map(row=>row.arguments.operation ?? row.name),["browser_open","prstudio_job","tabs"]);
+  assert.deepEqual(calls.map(row=>row.arguments.operation ?? row.name),["browser_open","prstudio_job","browser_verify_url"]);
   assert.ok(events.some(event=>event.jobId==="opening" && event.verification?.verified && event.verification.tab_id===77));
 });
 
@@ -1200,4 +1200,79 @@ test("a later denied operation preserves earlier click evidence even after anoth
   assert.equal(final.partial,true);
   assert.ok(final.text.includes("browser_click · job "+job+" · effetto verificato"));
   assert.match(final.text,/browser_observation_bundle · conferma non concessa/);
+});
+
+test("WordPress anchors tab inventory and resumes an unfinished opening on the same live readback job",async()=>{
+  const device="3d7ab953-ec7e-43c0-9628-5eda09ab49c5",lane="lane_"+"a".repeat(32);
+  const target={device_id:device,tab_id:77,lane_handle:lane};
+  const url="https://trends.google.com/trends/";
+  const readId="57341c89-7b51-4d2a-a251-93c832ff3665";
+  let complete=false;
+  const {mcp,calls}=fixtureGateway({
+    endpoint:"https://gateway.example/rpsuite-gateway/index.php",
+    serverInfo:{name:"RpSuite Standalone Gateway"},
+    initialInstructions:"RpConnector orchestrates the paired browser through WordPress.",
+    invoke:({name,arguments:args})=>{
+      if (name==="prstudio_job") {
+        assert.equal(args.job_id,readId);
+        return {structuredContent:{
+          ok:true,status:"completed",terminal:true,task_id:complete ? readId : "wrong_job",
+          target,data:{tabId:77,matched:true,url},
+        }};
+      }
+      assert.equal(args.args.device_id,device);
+      if (args.operation==="tabs") return success({tabs:[]});
+      if (args.operation==="browser_open") return {isError:true,structuredContent:{
+        ok:false,status:"execution_result_unverified",terminal:true,job_id:"opening_job",
+        task_id:"opening_task",effect:{executed:true},target,data:{tabId:77,url},
+      }};
+      assert.equal(args.operation,"browser_verify_url");
+      assert.deepEqual(args.args,{device_id:device,lane_handle:lane,tab_id:77,url});
+      assert.equal(args.read_only,true);
+      return {structuredContent:{ok:true,status:"running",terminal:false,task_id:readId,poll_after_ms:1}};
+    },
+  });
+  await mcp.discover();
+  assert.equal(mcp.browserMode,"wordpress");
+  const config={provider:"nvidia",model:"fixture",effort:"low"};
+  const session={},events=[],history=[{role:"user",content:"Apri una tab e vai su Google Trends"}];
+  const phases=[[command("tabs",{})],[command("browser_open",{url},false)]];
+  const base={config,mcp,session,history,pairedBrowserDevice:device,
+    onEvent:event=>events.push(event),approve:async()=>true,
+    readLocalTab:async target=>{assert.equal(target.reveal,true);return {matched:false};},
+  };
+  await runMcpTurn({...base,requestModel:async()=>nativeOrCompatible(config,phases.shift())});
+  assert.match(events.at(-1).text,/Verifica dell’effetto in corso/);
+  assert.match(events.at(-1).text,new RegExp(readId));
+  history.push({role:"user",content:"Apri la tab"});
+  complete=true;
+  await runMcpTurn({...base,requestModel:async()=>assert.fail("Recover the bound original without asking the model")});
+  assert.deepEqual(calls.map(call=>call.arguments.operation??call.name),
+    ["tabs","browser_open","browser_verify_url","prstudio_job","prstudio_job"]);
+  assert.match(events.at(-1).text,/Visibilit|visibilità/);
+  assert.match(events.at(-1).text,/non è confermata/);
+  assert.equal(session.browserNavigation,null);
+});
+
+test("tab inventory alone cannot support a model claim of an opening",async()=>{
+  const url="https://trends.google.com/trends/";
+  const device="3d7ab953-ec7e-43c0-9628-5eda09ab49c5";
+  const {mcp,calls}=fixtureGateway({
+    endpoint:"https://gateway.example/rpsuite-gateway/index.php",
+    serverInfo:{name:"RpSuite Standalone Gateway"},
+    initialInstructions:"RpConnector orchestrates the paired browser through WordPress.",
+    invoke:()=>success({tabs:[{tabId:77,url}]}),
+  });
+  await mcp.discover();
+  const config={provider:"nvidia",model:"fixture",effort:"low"};
+  const events=[];
+  let count=0;
+  await runMcpTurn({config,mcp,history:[{role:"user",content:"Apri una tab e vai su Google Trends"}],
+    pairedBrowserDevice:device,onEvent:event=>events.push(event),
+    requestModel:async()=>count++===0 ? nativeOrCompatible(config,[command("tabs",{})]) :
+      textResponse(config,"La tab è aperta, attiva e verificata."),
+  });
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].arguments.args.device_id,device);
+  assert.match(events.at(-1).text,/^Apertura non verificata/);
 });

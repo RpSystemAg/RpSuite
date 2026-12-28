@@ -8,6 +8,9 @@ function fixture(owned = true) {
   const start = source.indexOf('async function executeStep(state, step, internal = null) {');
   const end = source.indexOf('\nfunction cdpDomArgs(', start);
   assert.ok(start >= 0 && end > start, 'must exercise resident executeStep');
+  const revealStart = source.indexOf('async function revealOwnedTab(');
+  const revealEnd = source.indexOf('async function verifyPairedBrowserOpening(', revealStart);
+  assert.ok(revealStart >= 0 && revealEnd > revealStart, 'must exercise resident foreground activation');
   const tab = { id: 17, windowId: 2, active: false };
   const window = { id: 2, state: 'normal', focused: false };
   const calls = [];
@@ -37,7 +40,7 @@ function fixture(owned = true) {
     codedError: (code, message, details) => Object.assign(new Error(message), { code, details }),
   };
   vm.createContext(context);
-  vm.runInContext(`${source.slice(start, end)}\nglobalThis.runResidentStep = executeStep;`, context, { timeout: 2000 });
+  vm.runInContext(`${source.slice(start, end)}\n${source.slice(revealStart, revealEnd)}\nglobalThis.runResidentStep = executeStep;`, context, { timeout: 2000 });
   return { executeStep: context.runResidentStep, calls, tab, window };
 }
 
