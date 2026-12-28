@@ -866,3 +866,5 @@
 - Suite 52257871067 e staging 52257749661 in corso sullo SHA di distribuzione. Pannello isolato predisposto per immettere privatamente la stessa chiave OpenRouter e provare Gemma e GLM :free. Il file di ieri è ancora assente.
 
 - Suite 52257871067 e staging 52257749661 completati con successo sul commit di distribuzione 0013293. Nessun aggiornamento del gateway o del plugin WordPress richiesto dalla correzione di continuità del pannello.
+
+- 28 dicembre, ricontrollo operativo: suite Node 353/353 e apertura di una scheda locale tramite MCP sullo ZIP canonico. Un debugger di collaudo gia collegato alla scheda ha impedito la prima verifica DOM. Prossima esecuzione con debugger scollegato durante le azioni. La schermata ricevuta mostra un 429 OpenRouter e il modello DeepSeek V4.1 Flash nel catalogo NVIDIA; verifica NVIDIA NIM in corso.
