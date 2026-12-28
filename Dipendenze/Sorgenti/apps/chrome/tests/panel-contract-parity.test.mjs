@@ -445,16 +445,18 @@ test("WordPress opens on the paired profile and verifies the returned tab on its
   const config={model:"fixture-browser",effort:"low"};
   const events=[];
   let round=0;
-  await runMcpTurn({config,mcp,history:[{role:"user",content:"Apri una scheda e vai su Google Trends"}],
+  await runMcpTurn({config,mcp,history:[{role:"user",content:"Apri una scheda e vai su Google Trends. Dimmi il titolo."}],
     pairedBrowserDevice:mcp.pairedWordPressDevice(status),onEvent:event=>events.push(event),
     approve:async call=>{
       assert.equal(call.args.args.device_id,device);
       return true;
     },
-    requestModel:async()=>nativeOrCompatible(config,[command("browser_open",{url,tab_id:14},false)],round++!==0),
+    requestModel:async()=>round++===0 ? nativeOrCompatible(config,[command("browser_open",{url,tab_id:14},false)]) :
+      textResponse(config,"Titolo rilevato: Google Trends."),
   });
   assert.deepEqual(calls.map(row=>row.arguments.operation ?? row.name),["browser_open","prstudio_job","browser_verify_url"]);
   assert.ok(events.some(event=>event.jobId==="opening" && event.verification?.verified && event.verification.tab_id===77));
+  assert.equal(events.at(-1).text,"Titolo rilevato: Google Trends.");
 });
 
 test("WordPress displays an independent readback failure and preserves the original opening job",async()=>{

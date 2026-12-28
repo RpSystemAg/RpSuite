@@ -651,6 +651,9 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
   const userText=typeof userTurn?.content==="string" ? userTurn.content.trim() : "";
   const explicitBrowserOpen=/^(?:(?:ora|adesso|per favore)\s+)?(?:apri|open)\b[^.!?\n]{0,100}\b(?:tab|scheda)\b/iu.test(userText);
   const revealOpening=explicitBrowserOpen && !/\b(?:in secondo piano|in background|senza (?:attivarla|mostrarla))\b/iu.test(userText);
+  const openingDestination=userText.match(/^(?:apri (?:una |un’|la )?(?:nuova )?(?:tab|scheda)|open (?:a |the )?(?:new )?tab)(?:\s+(?:e vai su|su|and go to|at)\s+([^\n]+?))?[.!?]*$/iu);
+  const openingOnly=Boolean(openingDestination && (!openingDestination[1] ||
+    /^(?:https?:\/\/\S+|[\p{L}\d'-]+(?:\s+(?!(?:e|poi|quindi|and|then)\b)[\p{L}\d'-]+)*)$/iu.test(openingDestination[1])));
   const followupOpening=explicitBrowserOpen && session.browserNavigation && (
     userText.toLowerCase()===session.browserNavigation.userTurn?.content?.trim().toLowerCase() ||
     /^(?:apri (?:la|questa|quella) (?:tab|scheda)|open (?:the|this|that) tab)[.!?]*$/iu.test(userText));
@@ -772,7 +775,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
     if (!response.calls.length) {
       const summary=issueSummary(unresolved);
       if (summary) response.content=summary;
-      else if (explicitBrowserOpen && verifiedOpening && !explicitBrowserSearch) {
+      else if (openingOnly && verifiedOpening && !explicitBrowserSearch) {
         response.content=openingMessage(verifiedOpening.verification,verifiedOpening.id);
       }
       if (explicitBrowserSearch && externalReadObserved && !unresolved) session.browserSearchPending=false;
