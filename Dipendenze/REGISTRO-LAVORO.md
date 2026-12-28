@@ -861,3 +861,6 @@
 - Il 28 dicembre è trascorso il rinnovo indicato da OpenRouter. Il percorso del file di credenziale comunicato in precedenza risulta assente e OPENROUTER_API_KEY non è disponibile. In attesa del percorso aggiornato per la nuova prova di inferenza.
 
 - Suite Node 353/353. Controllo dell'interfaccia sullo ZIP Chrome 2ccb2c2d5004704d3b7af551052c6910f686b52da97b79bce84d9f2a451653da da e0deabb. Le risposte di inferenza erano controllate. Dopo un errore il cambio di modello con la stessa chiave ha mantenuto la chat e ripreso una sola copia della richiesta. Su un altro provider la cronologia è rimasta privata senza consenso e la ripresa è riuscita con consenso esplicito. In esecuzione la verifica finale della distribuzione.
+
+- Distribuzione di riferimento 0013293, Chrome 2ccb2c2d. Layout coerente e 14/14 prove Chromium sul gateway residente. In una prova separata dell’interfaccia, il primo polling è stato interrotto e il comando «Verifica job» ha poi letto e verificato l’unica apertura sul gateway e sul browser reali senza altre richieste al modello. La prima inferenza della prova era controllata.
+- Suite 52257871067 e staging 52257749661 in corso sullo SHA di distribuzione. Pannello isolato predisposto per immettere privatamente la stessa chiave OpenRouter e provare Gemma e GLM :free. Il file di ieri è ancora assente.
