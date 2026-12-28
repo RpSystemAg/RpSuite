@@ -864,3 +864,5 @@
 
 - Distribuzione di riferimento 0013293, Chrome 2ccb2c2d. Layout coerente e 14/14 prove Chromium sul gateway residente. In una prova separata dell’interfaccia, il primo polling è stato interrotto e il comando «Verifica job» ha poi letto e verificato l’unica apertura sul gateway e sul browser reali senza altre richieste al modello. La prima inferenza della prova era controllata.
 - Suite 52257871067 e staging 52257749661 in corso sullo SHA di distribuzione. Pannello isolato predisposto per immettere privatamente la stessa chiave OpenRouter e provare Gemma e GLM :free. Il file di ieri è ancora assente.
+
+- Suite 52257871067 e staging 52257749661 completati con successo sul commit di distribuzione 0013293. Nessun aggiornamento del gateway o del plugin WordPress richiesto dalla correzione di continuità del pannello.
