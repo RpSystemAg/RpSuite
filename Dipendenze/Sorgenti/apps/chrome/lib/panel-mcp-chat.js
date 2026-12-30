@@ -372,22 +372,36 @@ function readbackPlan(operation,args,result,browserMode,reveal=false) {
     const payload=data.observation?.data ?? data.observation ?? data;
     const resultTabId=[row.target?.tab_id,data.tab_id,data.tabId,data.tab?.id,payload.tab_id,payload.tabId]
       .find(id=>Number.isSafeInteger(id) && id>0);
-    const tabId=operation==="browser_open" ? resultTabId : args.args?.tab_id ?? resultTabId;
+    const originalTabId=args.args?.tab_id;
+    const createdTabId=[payload.tabId,payload.tab_id].find(id=>Number.isSafeInteger(id) && id>0);
     const expected=args.args?.expected_final_url ?? args.args?.url;
     const deviceId=row.target?.device_id || row.device_id || data.device_id || args.args?.device_id;
     const laneHandle=row.target?.lane_handle || payload.laneId || args.args?.lane_handle || args.lane_handle;
     const readbackArgs={domain:"browser",entity:"browser",operation:browserMode==="wordpress" ? "tabs" : "browser_tabs",
       read_only:true,args:deviceId ? {device_id:deviceId} : {}};
     if (browserMode==="wordpress" && /^lane_[a-f0-9]{32}$/.test(laneHandle ?? "")) readbackArgs.args.lane_handle=laneHandle;
-    if (!Number.isSafeInteger(tabId) || tabId<1 || !expected || browserMode!=="wordpress" && !deviceId) return null;
+    if (!expected || browserMode!=="wordpress" && !deviceId) return null;
     const observedDestination=payload.url ?? payload.domEvidence?.href ?? data.url;
     // A redirect is eligible only when the original task reported that exact
     // destination. An explicit final URL remains mandatory when supplied.
     let destination=expected;
+    let destinationInScope=false;
     try {
-      if (!args.args?.expected_final_url && observedDestination &&
-          new URL(observedDestination).origin===new URL(expected).origin) destination=observedDestination;
+      const observedUrl=new URL(observedDestination);
+      const expectedUrl=new URL(expected);
+      destinationInScope=args.args?.expected_final_url ? observedUrl.href===expectedUrl.href :
+        observedUrl.origin===expectedUrl.origin;
+      if (!args.args?.expected_final_url && destinationInScope) destination=observedDestination;
     } catch { /* Keep the originally requested destination. */ }
+    // A cross-origin navigation can create a new owned tab. Bind the readback
+    // to the executor's explicit creation receipt, not the input tab or URL alone.
+    const createdForNavigation=operation==="browser_navigate" && row.terminal===true &&
+      possiblyExecuted(row) && createdTabId && payload.created===true && payload.ownedBeforeNavigation===true &&
+      payload.tabDisposition==="created_background_tab" && destinationInScope &&
+      (!args.args?.device_id || args.args.device_id===deviceId);
+    const tabId=operation==="browser_open" ? resultTabId :
+      createdForNavigation ? createdTabId : originalTabId ?? resultTabId;
+    if (!Number.isSafeInteger(tabId) || tabId<1) return null;
     const precise=browserMode==="wordpress" && deviceId ? {...readbackArgs,operation:"browser_verify_url",
       args:{...readbackArgs.args,tab_id:tabId,url:destination}} : null;
     return {

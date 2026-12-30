@@ -1387,3 +1387,43 @@ test("WordPress observation and wait are read-only and an observed Trends 429 ke
   await runMcpTurn({...base,requestModel:async()=>assert.fail("Status needs no model")});
   assert.match(events.at(-1).text,/ricerca su Google Trends è ancora incompleta.*HTTP 429/);
 });
+
+test("resident navigation verifies the new owned tab only with a matching creation receipt",async()=>{
+  const device="3d7ab953-ec7e-43c0-9628-5eda09ab49c5",originalTab=77,newTab=78;
+  const from="https://iana.example/reserved",destination="https://rfc.example/rfc";
+  for (const scenario of ["created","unproven","other_origin","other_device"]) {
+    const actualDevice=scenario==="other_device" ? "87eac4a9-76e2-4780-a1b0-96d84c32b40f" : device;
+    const actualDestination=scenario==="other_origin" ? "https://different.example/rfc" : destination;
+    const {mcp,calls}=fixtureGateway({
+      endpoint:"https://gateway.example/rpsuite-gateway/index.php",
+      serverInfo:{name:"RpSuite Standalone Gateway"},
+      initialInstructions:"Use browser.devices and browser_tabs.",
+      invoke:({arguments:args})=>{
+        if (args.operation==="browser_navigate") {
+          assert.equal(args.args.tab_id,originalTab);
+          return {structuredContent:{ok:true,status:"completed",terminal:true,job_id:"navigation",
+            target:{tab_id:originalTab,device_id:actualDevice},result:{tabId:newTab,url:actualDestination,created:true,
+              ownedBeforeNavigation:scenario!=="unproven",tabDisposition:"created_background_tab"}}};
+        }
+        assert.equal(args.operation,"browser_tabs");
+        assert.equal(args.read_only,true);
+        return success({tabs:[{tabId:originalTab,url:from},{tabId:newTab,url:destination}]});
+      },
+    });
+    await mcp.discover();
+    const config={provider:"nvidia",model:"fixture",effort:"low"};
+    const session={verifiedBrowserTarget:{tab_id:originalTab,device_id:device,observed_url:from}},events=[];
+    let rounds=0;
+    await runMcpTurn({config,mcp,session,history:[{role:"user",content:"Vai alla pagina RFC"}],
+      approve:async()=>true,onEvent:event=>events.push(event),
+      requestModel:async()=>rounds++ ? textResponse(config,"Navigazione terminata.") :
+        nativeOrCompatible(config,[command("browser_navigate",{tab_id:originalTab,url:destination},false)]),
+    });
+    const check=events.find(event=>event.name==="browser_navigate" && event.verification)?.verification;
+    assert.equal(check.verified,scenario==="created",scenario);
+    assert.equal(check.tab_id,scenario==="created" ? newTab : originalTab);
+    assert.deepEqual(calls.map(row=>row.arguments.operation),["browser_navigate","browser_tabs"]);
+    if (scenario==="created") assert.equal(session.verifiedBrowserTarget.tab_id,newTab);
+    else assert.match(events.at(-1).text,/Verifica URL non conforme/);
+  }
+});
