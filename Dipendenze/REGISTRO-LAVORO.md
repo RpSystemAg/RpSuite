@@ -937,3 +937,5 @@
 - 2026-12-30 09:51 CET: 359 test Chrome superati. ZIP canonico generato dal commit e2279a3. Staging isolato con WordPress, WooCommerce e MariaDB inizializzato; verifica in corso con due profili Chromium e inferenza NVIDIA NIM effettiva in Low.
 
 - 2026-12-30 09:53 CET: prima prova reale sullo ZIP d03c71d: due pairing e due risposte NIM HTTP 200 in Low. Il collaudo ha fermato la proposta prima dell'apertura e ha osservato un tabs ambiguo. Corretto il routing predefinito sul profilo associato anche se il modello propone un selettore alternativo senza una scelta esplicita dell'utente; nuova prova in corso.
+
+- 2026-12-30 09:56 CET: il pacchetto 08a39f4 ha instradato tabs e browser_open sul profilo Chromium corrente con NIM Low e due pairing effettivi. Il collaudo ha rifiutato il suo URL senza barra finale per confronto testuale; controllo di collaudo normalizzato e rilanciato. Accesso diretto Chromium a Trends Explore: Google HTTP 429, nessun dato di confronto verificato.
