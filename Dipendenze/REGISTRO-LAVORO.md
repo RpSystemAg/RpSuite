@@ -957,3 +957,5 @@
 - 2026-12-30 10:18 CET: WordPress and Browser Bridge staging 52718474691 superato sul commit di distribuzione 7f2e64a, insieme alla verifica della distribuzione Browser Studio 52718474675. La Suite 52718505244 è in esecuzione.
 
 - 2026-12-30 10:19 CET: Suite checks 52718505244, staging WordPress e Browser Bridge 52718474691, Real QA phase pilot 52718475235 e verifica Browser Studio 52718474675 superati sul commit 7f2e64a. SHA-256 dello ZIP ufficiale verificato. Il confronto Google Trends resta incompleto nel collaudo a causa del 429 osservato in Chromium. I test svolti non attestano la parità operativa universale.
+
+- 2026-12-30 11:18 CET. Avviati due collaudi isolati dello ZIP pubblicato cc9a4b9 con Qwen4 35B A3B e Nemotron 3.5 Lightning, endpoint gratuiti NVIDIA NIM in Low. Il percorso usa IANA e RFC Editor per apertura, navigazione e lettura e un modulo di collaudo con valore generato per verificare compilazione, clic e risposta finale. SHA remoto iniziale e ZIP canonico verificati.
