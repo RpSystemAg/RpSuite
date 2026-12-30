@@ -213,13 +213,13 @@ def test_wordpress_mcp(product_id, devices, read_database, verify_store):
             bearer = exchanged.json()["access_token"]
             rpc_id = 0
 
-            def rpc(method, args, token=bearer, *, allow_error=False):
+            def rpc(method, args, token=bearer, *, allow_error=False, transport=None):
                 nonlocal rpc_id
                 rpc_id += 1
                 headers = {"Accept": "application/json", "MCP-Protocol-Version": "2025-06-18"}
                 if token:
                     headers["Authorization"] = "Bearer " + token
-                response = http.post(endpoint, data={"jsonrpc": "2.0", "id": rpc_id, "method": method, "params": args},
+                response = (transport or http).post(endpoint, data={"jsonrpc": "2.0", "id": rpc_id, "method": method, "params": args},
                                      headers=headers, max_redirects=0, timeout=50_000)
                 if token is None:
                     return response.status
@@ -357,6 +357,50 @@ def test_wordpress_mcp(product_id, devices, read_database, verify_store):
                     and payload(compact)["matched"] is True,
                     "Compact URL verification omitted the original tab or device")
 
+            original_product = read_database(product_id)
+            operation = {"operation": "seo.product.skill"}
+
+            def seo(action, *, read_only=True, transport=None, allow_error=False, **inputs):
+                command = {**operation, "read_only": read_only, "args": {"action": action, **inputs}}
+                result = rpc("tools/call", {"name": "prstudio_command", "arguments": command},
+                             allow_error=allow_error, transport=transport)["structuredContent"]
+                until = time.monotonic() + 40
+                while result.get("job_id") and not result.get("terminal"):
+                    require(time.monotonic() < until, "SEO skill job did not settle")
+                    time.sleep(max(.3, int(result.get("poll_after_ms", 300)) / 1000))
+                    result = rpc("tools/call", {"name": "prstudio_job", "arguments": {"job_id": result["job_id"]}},
+                                 allow_error=allow_error, transport=transport)["structuredContent"]
+                return result
+
+            audited = payload(seo("audit", product_id=product_id))
+            require(audited.get("workflow_state") == "reference_audited"
+                    and audited.get("audit", {}).get("rank_math", {}).get("title") == "Staging Rank Math title",
+                    f"SEO reference audit did not return observed Rank Math metadata: {audited.get('status')}")
+            require(audited["audit"]["original_pixels_reviewed"] is False
+                    and audited["audit"]["keyword_research_verified"] is False,
+                    "SEO audit claimed research or a visual review it did not perform")
+            request_id = audited["request_id"]
+            independent_client = playwright.request.new_context()
+            try:
+                denied = seo("register", request_id=request_id, transport=independent_client, allow_error=True)
+                require(denied.get("error", {}).get("code") == "prstudio_executor_write_forbidden",
+                        "Read-only connection accepted skill registration")
+                registered = payload(seo("register", read_only=False, request_id=request_id, transport=independent_client))
+                require(registered.get("skill", {}).get("id") == "seo-product-reference",
+                        f"Skill registration is absent: {registered.get('status')}")
+                skill = registered["skill"]
+            finally:
+                independent_client.dispose()
+            read_skill = payload(seo("read"))
+            applied = payload(seo("run", product_id=product_id))
+            require(read_skill.get("skill") == skill and applied.get("skill_id") == skill["id"]
+                    and applied.get("audit", {}).get("product_id") == product_id
+                    and skill["source_request_id"] == request_id,
+                    "A separate real MCP request did not reread and run the registered skill")
+            require(read_database(product_id) == original_product,
+                    "The reference product changed during SEO skill registration")
+            verify_store(TITLE)
+
             lookup_id = "legacy.catalog-commerce.products-manage.list"
             lookup_contract = payload(call("prstudio_capability_describe", {"capability": lookup_id}))
             require(lookup_contract.get("id") == lookup_id and lookup_contract.get("read_only") is True,
@@ -429,7 +473,8 @@ def test_wordpress_mcp(product_id, devices, read_database, verify_store):
                     "ambiguous_tabs": "compact-pre-dispatch", "browser_readback": "original-device-lane-and-tab", "mutation": "database-read-back", "lookup": "exact-mcp-title-match",
                     "lost_response_job": lost["job_id"], "lost_response_status": lost["status"],
                     "job_id": job_id, "idempotency_key": command["idempotency_key"], "original_status": result.get("status"),
-                    "replay_status": replay.get("status")}
+                    "replay_status": replay.get("status"), "seo_skill": skill["id"], "seo_skill_version": skill["version"],
+                    "seo_reference_request": request_id, "seo_resumed_with_separate_http_client": True}
         finally:
             browser.close()
 
@@ -475,6 +520,7 @@ $product->set_name('RpSuite staging Clerì Bianco 75 cl');
 $product->set_regular_price('19.45');
 $product->set_status('publish');
 $id = $product->save();
+update_post_meta($id, 'rank_math_title', 'Staging Rank Math title');
 update_option('rpsuite_staging_product_id', $id, false);
 global $wpdb;
 $title = $wpdb->get_var($wpdb->prepare("SELECT post_title FROM {$wpdb->posts} WHERE ID=%d", $id));

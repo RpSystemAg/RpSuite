@@ -72,7 +72,8 @@ final class PRSTUDIO_UC_Agent_Skill_Registry {
                 return new WP_Error('seo_skill_checkpoint_conflict', 'The original audit identity differs or could not be saved.', array('status'=>409));
             }
             return array('ok'=>true,'status'=>'completed','terminal'=>true,'request_id'=>$request_id,
-                'workflow_state'=>'reference_audited','audit'=>$audit);
+                'workflow_state'=>'reference_audited','audit'=>$audit,
+                'next_step'=>array('operation'=>'seo.product.skill','args'=>array('action'=>'register','request_id'=>$request_id)));
         }
 
         $permission = PRSTUDIO_UC_Execution_Guard::assert_write($command);
@@ -102,7 +103,9 @@ final class PRSTUDIO_UC_Agent_Skill_Registry {
         if (get_option($skill_key, false) !== $skill) {
             return new WP_Error('seo_skill_registration_conflict', 'This connection already has a different SEO skill registration or the write could not be verified.', array('status'=>409));
         }
-        return array('ok'=>true,'status'=>'completed','terminal'=>true,'workflow_state'=>'skill_registered','skill'=>$skill);
+        return array('ok'=>true,'status'=>'completed','terminal'=>true,'workflow_state'=>'skill_registered','skill'=>$skill,
+            'executed'=>true,'mutated'=>true,'verified'=>true,
+            'readback'=>array('skill_id'=>$skill['id'],'version'=>$skill['version'],'source_request_id'=>$request_id));
     }
 
     private static function product_seo_audit($id) {

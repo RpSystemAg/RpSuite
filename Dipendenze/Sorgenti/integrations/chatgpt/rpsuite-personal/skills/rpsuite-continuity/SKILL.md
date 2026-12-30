@@ -23,6 +23,10 @@ For short read-only reports, use a 3–5 minute *target*, not an endless recover
 ## App reauthentication and uncertain jobs
 If the ChatGPT tool wrapper returns `UNAUTHORIZED` or explicitly requests reauthentication, the current App call cannot establish gateway health or queue state. Preserve the same App binding and any original job handle. After the account owner reauthenticates, verify read-only gateway capacity and capability discovery before resuming. Reconcile previously dispatched work via its original handle. A public anonymous 401 and healthy OAuth metadata do not establish the state of the authenticated connection.
 
+## Product SEO skill across chats
+
+Use prstudio_command operation=seo.product.skill with read_only=true and args={action:audit, product_id} for an explicitly identified reference product. Keep the returned request_id. With the same connection in a new chat, call the same operation with args={action:register, request_id} when the user authorized registration. Read back with args={action:read} and execute the stored audit with args={action:run, product_id}. Registration changes the skill registry only. Media metadata and original file presence are not visual review. Use the actual image blocks for visual review and separate browser evidence for keyword research.
+
 ## Browser actions across gateway jobs
 
 Invoke the required diagnostic via `prstudio_command` with `read_only:true` and the exact operation `browser.studio.page_health`, `browser.studio.debug_capture`, `browser.studio.inspect_element`, `browser.studio.responsive_matrix` or `browser.studio.site_scan`. Pass `args.url` to create a suite tab or the `args.tab_id` returned in this lane. Set `args.reload:true` to include a reload or `args.query` to identify an element. Continue the original job and reuse the returned tab ID without waiting for any panel selection.
