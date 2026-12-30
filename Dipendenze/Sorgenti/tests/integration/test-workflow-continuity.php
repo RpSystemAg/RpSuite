@@ -127,7 +127,13 @@ $GLOBALS['flow_fixture'][$key] = [
 ];
 PRSTUDIO_UC_Execution_Gateway::$calls = [];
 $resume = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'durable_flow_resume');
-$done = $resume->invoke(null, 'original-flow-request', $actor);
+$recover = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'recover_workflow');
+$GLOBALS['flow_fixture'][$key]['args']['workflow_id'] = 'example_workflow';
+$status = $recover->invoke(null, ['args'=>['request_id'=>'original-flow-request']], $actor, false);
+demand_flow($status['workflow_state'] === 'waiting' && !$status['workflow_terminal']
+    && $status['workflow_resume']['read_only'] === true && $status['phases_total'] === 2
+    && PRSTUDIO_UC_Execution_Gateway::$calls === [], 'workflow status is compact and does not dispatch');
+$done = $recover->invoke(null, ['args'=>['request_id'=>'original-flow-request']], $actor, true);
 $request = PRSTUDIO_UC_Execution_Gateway::$calls[0] ?? [];
 demand_flow($done['terminal'] && $done['status'] === 'completed_verified'
     && PRSTUDIO_UC_Store::$reads === ['original-task-01']

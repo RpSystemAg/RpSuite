@@ -1260,7 +1260,8 @@ function rpsg_public_call_requires_write(string $tool, array $args, array $defin
     if ($tool === 'prstudio_cancel') return true;
     if ($tool === 'prstudio_recover') {
         $operation = strtolower(trim((string)($args['operation'] ?? '')));
-        return !in_array($operation, ['', 'status', 'inspect', 'work_status', 'read_work', 'gateway.capacity.inspect'], true);
+        if ($operation === 'workflow_resume') return !rpsg_read_only_requested($args);
+        return !in_array($operation, ['', 'status', 'inspect', 'work_status', 'read_work', 'workflow_status', 'gateway.capacity.inspect'], true);
     }
     if ($tool === 'prstudio_command' && rpsg_read_only_requested($args)) return false;
     return $definition && empty($definition['annotations']['readOnlyHint']) && !rpsg_simulation_requested($args);

@@ -1503,7 +1503,7 @@
   "prstudio_recover": {
     "name": "prstudio_recover",
     "title": "Inspect or reconcile interrupted RpSuite work",
-    "description": "Inspect with work_status. Authorized cancellation or closure may discard rollback data. For pending Rank Math redirects use finalize_redirect with the same work_id.",
+    "description": "Use workflow_status with args.request_id to inspect a workflow across chats, or workflow_resume to continue it. Use work_status for work_id and finalize_redirect for pending Rank Math redirects.",
     "inputSchema": {
       "type": "object",
       "properties": {

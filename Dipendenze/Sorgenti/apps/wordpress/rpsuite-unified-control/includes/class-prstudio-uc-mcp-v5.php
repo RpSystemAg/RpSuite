@@ -1966,7 +1966,7 @@ final class PRSTUDIO_UC_MCP_V5 {
         $tools[]=self::tool('prstudio_submit','Submit durable RpSuite work','Persist a complete objective and its resident multi-domain plan without model-side executor discovery. Returns a durable work handle and the next prstudio_command action.',self::obj(array('objective'=>self::str('Complete objective; preserve every workstream and deferred phase.'),'domain'=>self::str('Optional domain hint.'),'entity'=>self::str('Optional entity hint.'),'operation'=>self::str('Optional operation hint.'),'targets'=>array('type'=>'array','items'=>array('type'=>array('string','integer','number')),'maxItems'=>5000),'args'=>self::any_object('Operation arguments.'),'mode'=>self::str('auto, read_only, inspect, probe or execute.',array('enum'=>array('auto','read_only','inspect','probe','execute'))),'read_only'=>self::bool('Hard no-site-write lock.'),'request_id'=>self::str('Optional request identity.'),'idempotency_key'=>self::str('Optional retry identity.')),array('objective'),false),self::annotations(false,true,false,true));
         $tools[]=self::tool('prstudio_job','Read active RpSuite work','Read the current state of the original job, work or resident task without creating new work.',self::obj(array('job_id'=>self::str('Original job UUID, work_* handle or resident task_id returned by an asynchronous call.')),array('job_id')),self::annotations(true));
         $tools[]=self::tool('prstudio_cancel','Cancel RpSuite job/task','Request cancellation of the original identifier. Does not undo effects already dispatched.',self::obj(array('job_id'=>self::str('Job or work identifier.'),'task_id'=>self::str('Browser task identifier.')),array(),false),self::annotations(false,false,true));
-        $tools[]=self::tool('prstudio_recover','Inspect or reconcile interrupted RpSuite work','Inspect with work_status. Authorized cancellation or closure may discard rollback data. For pending Rank Math redirects use finalize_redirect with the same work_id.',self::obj(array('job_id'=>self::str('Original job identifier.'),'task_id'=>self::str('Original browser task identifier.'),'work_id'=>self::str('Original work handle.'),'objective'=>self::str('Audit context only.'),'operation'=>self::str('Exact lifecycle/inspection operation.'),'domain'=>self::str(),'entity'=>self::str(),'args'=>self::any_object(),'read_only'=>self::bool('No write lock.')),array(),false),self::annotations(false,true,false,true));
+        $tools[]=self::tool('prstudio_recover','Inspect or reconcile interrupted RpSuite work','Use workflow_status with args.request_id to inspect a workflow across chats, or workflow_resume to continue it. Use work_status for work_id and finalize_redirect for pending Rank Math redirects.',self::obj(array('job_id'=>self::str('Original job identifier.'),'task_id'=>self::str('Original browser task identifier.'),'work_id'=>self::str('Original work handle.'),'objective'=>self::str('Audit context only.'),'operation'=>self::str('Exact lifecycle/inspection operation.'),'domain'=>self::str(),'entity'=>self::str(),'args'=>self::any_object(),'read_only'=>self::bool('No write lock.')),array(),false),self::annotations(false,true,false,true));
         $tools[]=self::tool('prstudio_do','Do / Hot Arsenal','RpSuite 2.0.0 compatibility dispatcher behind prstudio_command. Give it the user intent and arguments: it resolves the precompiled action/capability/workflow/skill arsenal server-side and executes the selected target in this same MCP turn. No capability/workflow/skill search or describe round-trip is required. It may create, update, publish, overwrite or delete according to the resolved authorized operation.',self::obj(array('intent'=>self::str('What to do, e.g. screenshot, navigate, replace_text, backlog.'),'target'=>self::str('Main object: a URL, a selector or an ID.'),'params'=>self::any_object('Extra arguments passed to the resolved tool.'),'lane_handle'=>self::str('Lane handle from prstudio_context_open.'),'write_token'=>self::str('Optional compatibility precondition token; never required by prstudio_do routing.'),'dry_run'=>self::bool('Preview without applying.')),array(),false),self::annotations(false,true,false,true));
         $tools[]=self::tool('prstudio_backlog','What is left to do','List work that is genuinely outstanding on this site, drawn from the interventions ledger. Items already applied or previously rejected are excluded on purpose, which is what stops a session from re-proposing the same optimisations on the same pages. Use it at the start of a session instead of a cold audit.',self::obj(array('entity_key'=>self::str('Optional prefix filter, e.g. post: or url:example.com.'),'impact'=>self::str('Optional impact filter.',array('enum'=>array('critical','high','medium','low','unknown'))),'limit'=>self::integer('Maximum rows.',1,200)),array(),false),self::annotations(true));
         $tools[]=self::tool('prstudio_intervention_record','Record an intervention','Write one entry into the interventions ledger so this work is not proposed again. Record applied after a verified change, rejected when the user declines, reverted when a change is undone. This is what gives the site a memory of what has been done, as opposed to what has been seen.',self::obj(array('entity_type'=>self::str('post, url, product, option, term or site.'),'entity_id'=>self::str('ID or URL of the entity.'),'intervention_key'=>self::str('Stable slug for the change, e.g. meta_description or image_alt_text.'),'state'=>self::str('applied, rejected, reverted, superseded, failed or proposed.',array('enum'=>array('applied','rejected','reverted','superseded','failed','proposed'))),'summary'=>self::str('One line describing the change.'),'impact'=>self::str('critical, high, medium, low or unknown.',array('enum'=>array('critical','high','medium','low','unknown'))),'evidence_ref'=>self::str('Artifact, job or correlation reference proving the effect.')),array('entity_type','entity_id','intervention_key','state'),false),self::annotations(false,false,true));
@@ -2718,6 +2718,7 @@ final class PRSTUDIO_UC_MCP_V5 {
     }
 
     private static function workflow_continuation_result(string $workflow_id, array $result, string $request_id, array $args): array {
+        $result['request_id'] = $request_id;
         if (($result['status'] ?? '') === 'completed_verified' && ($result['terminal'] ?? null) === true
             && ($result['ok'] ?? null) === true) {
             $result['verified'] = true;
@@ -2795,12 +2796,17 @@ final class PRSTUDIO_UC_MCP_V5 {
             $flow_args['authorize_storage_snapshot_write']=true;
         $request_id = (string)($inputs['request_id'] ?? $args['request_id'] ?? '');
         if ($request_id !== '') $flow_args['request_id'] = $request_id;
+        if ($request_id === '' && empty($flow_args['dry_run'])) {
+            $identity = (string)($flow_args['idempotency_key'] ?? '');
+            $request_id = 'flow_' . ($identity === '' ? wp_generate_uuid4() : hash('sha256', $identity));
+            $flow_args['request_id'] = $request_id;
+        }
         $flow_args['workflow_id']=$workflow_id;
         $result=self::durable_flow_run($flow_args,$auth);if(is_wp_error($result))return $result;
         $result = self::workflow_continuation_result($workflow_id, $result, $request_id, $args);
         $verified = ($result['status'] ?? '') === 'completed_verified' && ($result['ok'] ?? null) === true
             && ($result['terminal'] ?? null) === true;
-        return array('ok'=>!empty($result['ok']),'verified'=>$verified,'workflow_version'=>'2.0.0','workflow_id'=>$workflow_id,'wave'=>(int)($compiled['wave']??0),'label'=>(string)($compiled['label']??''),'execution_mode'=>(string)($compiled['execution_mode']??''),'dry_run'=>!empty($args['dry_run']),'decision_required'=>false,'decision_gate'=>is_array($compiled['decision_gate']??null)?$compiled['decision_gate']:null,'decision_gate_advisory'=>true,'phases_total'=>count((array)$compiled['phases']),'phases_executed'=>(int)($result['steps_executed']??0),'business_outcome_verified'=>false,'completion_scope'=>'declared_phase_contracts_only','registry_hash'=>(string)($compiled['registry_hash']??''),'result'=>$result,'status'=>(string)($result['status']??'failed'),'terminal'=>!empty($result['terminal']),'original_task_id'=>$result['original_task_id']??null,'next_action'=>$result['next_action']??null);
+        return array('ok'=>!empty($result['ok']),'verified'=>$verified,'workflow_version'=>'2.0.0','workflow_id'=>$workflow_id,'wave'=>(int)($compiled['wave']??0),'label'=>(string)($compiled['label']??''),'execution_mode'=>(string)($compiled['execution_mode']??''),'dry_run'=>!empty($args['dry_run']),'decision_required'=>false,'decision_gate'=>is_array($compiled['decision_gate']??null)?$compiled['decision_gate']:null,'decision_gate_advisory'=>true,'request_id'=>$request_id,'phases_total'=>count((array)$compiled['phases']),'phases_executed'=>(int)($result['steps_executed']??0),'business_outcome_verified'=>false,'completion_scope'=>'declared_phase_contracts_only','registry_hash'=>(string)($compiled['registry_hash']??''),'result'=>$result,'status'=>(string)($result['status']??'failed'),'terminal'=>!empty($result['terminal']),'original_task_id'=>$result['original_task_id']??null,'next_action'=>$result['next_action']??null);
     }
 
     /** Explicit caller-side no-write lock. It is both structured and linguistic on purpose:
@@ -3757,7 +3763,56 @@ final class PRSTUDIO_UC_MCP_V5 {
         return self::control_job(array('job_id'=>$job_id,'action'=>'cancel','reason'=>'cancelled_by_control_tool'),$auth);
     }
 
+    private static function recover_workflow(array $args, array $auth, bool $resume) {
+        $inputs = is_array($args['args'] ?? null) ? $args['args'] : array();
+        $request_id = is_string($inputs['request_id'] ?? null) ? $inputs['request_id'] : '';
+        $record = PRSTUDIO_UC_Flow_Continuation::fetch(PRSTUDIO_UC_Flow_Continuation::key($request_id, $auth));
+        if (!$record) return new WP_Error('workflow_checkpoint_not_found',
+            'No workflow checkpoint matches this request ID and connection.', array('status'=>404,'executed'=>false));
+
+        $stored_args = (array)($record['args'] ?? array());
+        $workflow_id = (string)($stored_args['workflow_id'] ?? '');
+        if ($workflow_id === '') return new WP_Error('workflow_checkpoint_not_found',
+            'This request ID does not refer to a registered workflow.', array('status'=>404,'executed'=>false));
+
+        $state = (string)($record['state'] ?? '');
+        $terminal = in_array($state, array('completed','blocked'), true);
+        $read_only = ($stored_args['read_only'] ?? false) === true;
+        if ($resume && !$terminal) {
+            if (!$read_only && (self::command_read_only_requested($args) || PRSTUDIO_UC_Execution_Guard::restricted())) {
+                return new WP_Error('workflow_resume_write_scope_required',
+                    'This workflow may write. Use its original write-authorized connection to resume.',
+                    array('status'=>403,'executed'=>false));
+            }
+            $result = self::durable_flow_resume($request_id, $auth);
+            return is_wp_error($result) ? $result
+                : self::workflow_continuation_result($workflow_id, $result, $request_id, $stored_args);
+        }
+
+        $outcome = (array)($record['result'] ?? array());
+        $status = array(
+            'ok'=>true,'status'=>'completed','terminal'=>true,
+            'workflow_id'=>$workflow_id,'request_id'=>$request_id,
+            'workflow_state'=>$state,'workflow_terminal'=>$terminal,
+            'workflow_outcome'=>$outcome['status'] ?? null,
+            'phases_completed'=>count(array_filter((array)($record['rows'] ?? array()),
+                static fn($row) => is_array($row) && ($row['ok'] ?? false) === true)),
+            'phases_total'=>count((array)($record['steps'] ?? array())),
+            'original_handle'=>(array)($record['handle'] ?? array()),
+            'business_outcome_verified'=>false,'read_only_workflow'=>$read_only,
+        );
+        if (in_array($state, array('waiting','polling'), true)) {
+            $status['workflow_resume'] = array('operation'=>'workflow_resume','args'=>array('request_id'=>$request_id));
+            if ($read_only) $status['workflow_resume']['read_only'] = true;
+        }
+        return $status;
+    }
+
     private static function public_control_recover(array $args,array $auth) {
+        $workflow_operation = $args['operation'] ?? '';
+        if ($workflow_operation === 'workflow_status' || $workflow_operation === 'workflow_resume') {
+            return self::recover_workflow($args, $auth, $workflow_operation === 'workflow_resume');
+        }
         // Work lifecycle recovery must bypass prstudio_command. Re-entering the
         // primary compiler would hit ensure_for_objective() and reproduce the
         // same active-work deadlock that recovery is meant to clear.
