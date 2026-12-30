@@ -451,7 +451,8 @@ test("WordPress opens on the paired profile and verifies the returned tab on its
       assert.equal(call.args.args.device_id,device);
       return true;
     },
-    requestModel:async()=>round++===0 ? nativeOrCompatible(config,[command("browser_open",{url,tab_id:14},false)]) :
+    requestModel:async()=>round++===0 ? nativeOrCompatible(config,[command("browser_open",{url,tab_id:14,browser_target:"chrome",
+      device_id:"87eac4a9-76e2-4780-a1b0-96d84c32b40f"},false)]) :
       textResponse(config,"Titolo rilevato: Google Trends."),
   });
   assert.deepEqual(calls.map(row=>row.arguments.operation ?? row.name),["browser_open","prstudio_job","browser_verify_url"]);

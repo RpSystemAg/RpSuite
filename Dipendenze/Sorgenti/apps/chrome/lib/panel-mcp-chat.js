@@ -570,7 +570,7 @@ function sameBrowserResearchUrl(left,right) {
 
 function trendsComparison(value) {
   const url=browserResearchUrl(value);
-  return url?.origin==="https://trends.google.com" && url.pathname==="/trends/explore" &&
+  return url?.origin==="https://trends.google.com" && ["/explore","/trends/explore"].includes(url.pathname) &&
     Boolean(url.searchParams.get("q")?.trim());
 }
 
@@ -717,6 +717,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
   if (requestedBrowserSearch) session.browserResearchSource=trendsRequested ? "trends" : "";
   if (explicitBrowserSearch) session.browserSearchPending=true;
   const trendsResearch=explicitBrowserSearch && session.browserResearchSource==="trends";
+  const userSelectedExecutor=/\b(?:device_id|dispositivo|profilo|esecutore|device|profile|executor)\s+(?:[a-f0-9]{8}-|["“']|(?:secondari[oa]|remoto|remote|secondary)\b)/iu.test(userText);
   let independentResearch;
   if (session.browserSearchPending && !explicitBrowserSearch &&
       /^(?:fatto|completat[oa]|a che punto (?:sei|siamo)|done)[?!.\s]*$/iu.test(userText)) {
@@ -991,9 +992,11 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
           isError:checked.verification?.verified===false});
         continue;
       }
-      if (command && mcp.browserMode==="wordpress" && ["browser_open","tabs","browser_tabs"].includes(operation) && pairedBrowserDevice &&
-          !["device_id","browser_target","browser_family","target"].some(key=>args.args?.[key])) {
-        args.args={...args.args,device_id:pairedBrowserDevice};
+      if (command && mcp.browserMode==="wordpress" && ["browser_open","tabs","browser_tabs"].includes(operation) && pairedBrowserDevice) {
+        const {device_id,browser_target,browser_family,target,...browserArgs}=args.args ?? {};
+        if (!userSelectedExecutor || !(device_id || browser_target || browser_family || target)) {
+          args.args={...browserArgs,device_id:pairedBrowserDevice};
+        }
       }
       if (command) bindVerifiedBrowserTarget(args,session.verifiedBrowserTarget);
       if (command && (session.supersededBrowserOpenings ?? []).some(saved=>{

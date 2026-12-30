@@ -935,3 +935,5 @@
 - 2026-12-30 09:48 CET: regressione mirata superata, con un solo nuovo browser_open distinto e vincolato a un esecutore, lettura originaria sostituita senza replicare l'apertura incerta, pagina senza dati mantenuta come ricerca incompleta. Avviati suite completa e collaudo del pacchetto canonico.
 
 - 2026-12-30 09:51 CET: 359 test Chrome superati. ZIP canonico generato dal commit e2279a3. Staging isolato con WordPress, WooCommerce e MariaDB inizializzato; verifica in corso con due profili Chromium e inferenza NVIDIA NIM effettiva in Low.
+
+- 2026-12-30 09:53 CET: prima prova reale sullo ZIP d03c71d: due pairing e due risposte NIM HTTP 200 in Low. Il collaudo ha fermato la proposta prima dell'apertura e ha osservato un tabs ambiguo. Corretto il routing predefinito sul profilo associato anche se il modello propone un selettore alternativo senza una scelta esplicita dell'utente; nuova prova in corso.
