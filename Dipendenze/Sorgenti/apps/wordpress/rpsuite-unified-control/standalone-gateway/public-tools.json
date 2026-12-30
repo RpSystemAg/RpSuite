@@ -2,7 +2,7 @@
   "prstudio_command": {
     "name": "prstudio_command",
     "title": "RpSuite exact structured execution",
-    "description": "Execute exact structured operations in the authorized paired browser extension or WordPress.",
+    "description": "Execute an exact operation in the paired browser or WordPress. In resident mode, browser_open requires args.url and a stable idempotency_key. RpSuite selects a unique online paired browser or accepts an exact args.device_name or args.device_id. Use prstudio_job to check the original job before reporting the result.",
     "inputSchema": {
       "type": "object",
       "properties": {

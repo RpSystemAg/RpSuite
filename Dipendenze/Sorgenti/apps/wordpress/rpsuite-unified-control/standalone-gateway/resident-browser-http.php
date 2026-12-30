@@ -103,7 +103,7 @@ function rpsg_browser_operations(): array {
 function rpsg_browser_resident_instructions(): string {
     return 'RpConnector controls the paired browser directly. Use prstudio_command operation=browser.pairing.create to issue a one-time pairing code and browser.devices to discover the paired device and exact operations. '
         .'Device online means the extension contacted the gateway recently. Use browser_tabs on that device to check owned tabs. '
-        .'For every browser operation provide args.device_id. For a new tab use browser_open with args.url and a stable idempotency_key, then keep the returned tab_id and device_id together. '
+        .'For browser_open supply args.url and a stable idempotency_key. RpSuite selects the single online browser, or pass its exact args.device_name or args.device_id. Keep the returned tab_id and device_id together for all tab interactions. '
         .'If several devices are online, resolve the intended device from browser.devices and use browser_tabs on that device before any interaction. Never infer the executor from a tab ID. '
         .'Use browser_guest_open for an exclusive private session when the user has enabled private-window access for RpSuite. Use the returned device_id, tab_id and context_id together, then close it with browser_guest_close. A competing private window blocks new guest work. '
         .'For a known redirect, browser_open and browser_navigate accept exactly one authorized expected_final_url. For a mismatched destination, read the actual URL on the original job before dispatching more input. '
@@ -198,7 +198,12 @@ function rpsg_browser_mcp_result(array $state,string $clientId,string $tool,arra
     }
     [$action,,$fields]=rpsg_browser_operations()[$operation];
     $device=$args['device_id']??null;
-    if (!is_string($device) || !preg_match('/^[a-f0-9-]{36}$/D',$device)) {
+    $deviceName=$args['device_name']??null;
+    $automaticDevice=$operation==='browser_open' && $device===null;
+    if ($deviceName!==null && (!$automaticDevice || !is_string($deviceName) || trim($deviceName)==='' || strlen($deviceName)>160)) {
+        throw new RpsgResidentBrowserError('browser_device_name_invalid',400,'For browser_open, supply an exact device_name or a device_id.');
+    }
+    if (!$automaticDevice && (!is_string($device) || !preg_match('/^[a-f0-9-]{36}$/D',$device))) {
         throw new RpsgResidentBrowserError('browser_device_required',400,'Supply the paired device_id from browser.devices.');
     }
     $arguments=array_intersect_key($args,array_flip($fields));
@@ -278,5 +283,5 @@ function rpsg_browser_mcp_result(array $state,string $clientId,string $tool,arra
     if (!is_string($idempotency) || ($write && $idempotency==='')) {
         throw new RpsgResidentBrowserError('browser_idempotency_required',400,'Supply a stable idempotency_key for this write.');
     }
-    return rpsg_browser_job_result($broker->submit($tenant,$owner,$device,$action,$arguments,$idempotency),$owner);
+    return rpsg_browser_job_result($broker->submit($tenant,$owner,$device??'',$action,$arguments,$idempotency,$deviceName),$owner);
 }

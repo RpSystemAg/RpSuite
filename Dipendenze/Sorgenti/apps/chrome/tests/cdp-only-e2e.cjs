@@ -853,9 +853,18 @@ if (residentEndpoint) await check('real extension pairs, opens a tab and returns
     assert.equal(result.structuredContent.status,'completed',JSON.stringify(result.structuredContent));
     return result;
   };
-  const opened=await execute('browser_open',{device_id:paired.deviceId,url},'original-open');
-  const owned=opened.structuredContent.result.tabId;
+  const opened=await execute('browser_open',{url},'original-open');
+  const openReceipt=opened.structuredContent;
+  const owned=openReceipt.result.tabId;
+  assert.equal(openReceipt.device_id,paired.deviceId);
   assert.ok(Number.isInteger(owned));
+  const resumedOpen=await call('prstudio_command',{operation:'browser_open',
+    args:{url,device_name:'Resident QA'},idempotency_key:'resident-qa-original-open'});
+  assert.equal(resumedOpen.structuredContent.job_id,openReceipt.job_id);
+  assert.equal(resumedOpen.structuredContent.idempotent_replay,true);
+  const deviceMismatch=await rpc('tools/call',{name:'prstudio_command',arguments:{operation:'browser_open',
+    args:{url,device_name:'Different Browser'},idempotency_key:'resident-qa-original-open'}});
+  assert.match(JSON.stringify(deviceMismatch.wire),/browser_idempotency_conflict/);
   const panelUrl=new URL('/sidepanel.html',target.url).href;
   const panelTarget=await send('Target.createTarget',{url:panelUrl});
   const panelSession=(await send('Target.attachToTarget',{targetId:panelTarget.targetId,flatten:true})).sessionId;

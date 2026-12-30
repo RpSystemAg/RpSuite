@@ -6,6 +6,8 @@ description: Resume RpSuite/RpConnector job and browser task identities across p
 
 Preserve the exact `job_id`, `task_id`, `correlation_id`, target and executor returned by RpConnector. Resume only with `next_action` or the appropriate status/job tool for the *original* handle. Poll after the provider's `poll_after_ms`; do not flood a waiting queue and do not invent a completed state. If the polling budget is exhausted, leave a concrete pending handle for continuation.
 
+For a catalog workflow, preserve the returned workflow request_id. In a new chat with the same authorized RpSuite connection, call prstudio_recover with operation=workflow_status and args.request_id. Use workflow_resume with the returned request_id to continue; preserve the read_only value shown for an originally read-only workflow. Report the exact workflow state and the number of completed phases. If the checkpoint is unavailable, report that state and do not silently start a replacement.
+
 Distinguish admission, dispatch, execution, terminality and independent verification. The gateway can report `ok:true,status:pending` with a Browser task still `queued`; that is pending, not successful navigation. `preflight` with `simulation:true` has performed no effect.
 
 When `job_store_unavailable` or `gateway_job_capacity` occurs, do not clear gateway state, tokens, secrets or production receipts. Diagnose with a read-only route, preserve original job handles, identify active versus terminal jobs and require receipt integrity before any operational compaction. Do not create fresh mutations as a recovery shortcut.

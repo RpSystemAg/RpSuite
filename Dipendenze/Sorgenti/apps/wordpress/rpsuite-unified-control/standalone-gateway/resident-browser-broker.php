@@ -96,7 +96,7 @@ final class RpsgResidentBrowserBroker {
         });
     }
 
-    public function submit(string $tenant, string $owner, string $deviceId, string $action, array $arguments, string $idempotencyKey = ''): array {
+    public function submit(string $tenant, string $owner, string $deviceId, string $action, array $arguments, string $idempotencyKey = '', ?string $deviceName = null): array {
         self::principal($tenant, $owner);
         if (!preg_match('/\A[a-z][a-z0-9_]{0,80}\z/D', $action)) {
             throw new RpsgResidentBrowserError('browser_action_invalid', 400, 'A server-resolved browser action is required.');
@@ -106,18 +106,34 @@ final class RpsgResidentBrowserBroker {
         }
         $arguments['_mcp_owner_hash'] = hash('sha256', $tenant . "\0" . $owner);
         self::bounded($arguments, self::MAX_ARGUMENT_BYTES);
-        $signature = hash('sha256', self::encode([$deviceId, $action, self::canonical($arguments)]));
-        return $this->transaction(static function (array &$state, int $now) use ($tenant, $owner, $deviceId, $action, $arguments, $idempotencyKey, $signature): array {
-            $device = $state['devices'][$deviceId] ?? null;
-            if ($device === null || !self::belongsTo($device, $tenant, $owner)) self::notFound('device');
+        $signatureFor = static fn(string $id): string => hash('sha256', self::encode([$id, $action, self::canonical($arguments)]));
+        return $this->transaction(static function (array &$state, int $now) use ($tenant, $owner, $deviceId, $deviceName, $action, $arguments, $idempotencyKey, $signatureFor): array {
+            if ($deviceId !== '') {
+                $device = $state['devices'][$deviceId] ?? null;
+                if ($device === null || !self::belongsTo($device, $tenant, $owner)) self::notFound('device');
+            }
+            foreach ($state['tasks'] as $task) {
+                if ($idempotencyKey === '' || $task['idempotency_key'] !== $idempotencyKey || !self::belongsTo($task, $tenant, $owner)) continue;
+                $originalDevice = $task['device_uuid'];
+                if (($deviceId !== '' && $originalDevice !== $deviceId)
+                    || ($deviceName !== null && ($state['devices'][$originalDevice]['name'] ?? null) !== $deviceName)
+                    || !hash_equals($signatureFor($originalDevice), $task['signature'])) {
+                    throw new RpsgResidentBrowserError('browser_idempotency_conflict', 409, 'The idempotency key already refers to a different request.');
+                }
+                return self::jobView($task) + ['idempotent_replay' => true];
+            }
+            if ($deviceId === '') {
+                $matches = array_filter($state['devices'], static fn($device) =>
+                    self::belongsTo($device, $tenant, $owner) && $device['last_seen'] > $now - 90
+                    && ($deviceName === null || $device['name'] === $deviceName));
+                if (!$matches) throw new RpsgResidentBrowserError('exact_executor_unavailable', 409, 'No matching paired browser is online.');
+                if (count($matches) !== 1) throw new RpsgResidentBrowserError('prstudio_browser_executor_ambiguous', 409,
+                    'Several paired browsers match. Supply an exact device_id.');
+                $deviceId = (string)array_key_first($matches);
+            }
+            $signature = $signatureFor($deviceId);
             $queued = 0;
             foreach ($state['tasks'] as $task) {
-                if ($idempotencyKey !== '' && $task['idempotency_key'] === $idempotencyKey && self::belongsTo($task, $tenant, $owner)) {
-                    if (!hash_equals($signature, $task['signature'])) {
-                        throw new RpsgResidentBrowserError('browser_idempotency_conflict', 409, 'The idempotency key already refers to a different request.');
-                    }
-                    return self::jobView($task) + ['idempotent_replay' => true];
-                }
                 if ($task['device_uuid'] === $deviceId && !self::terminal($task['status'])) $queued++;
             }
             if ($queued >= self::DEVICE_QUEUE_LIMIT || count($state['tasks']) >= self::TASK_LIMIT) self::capacity();
