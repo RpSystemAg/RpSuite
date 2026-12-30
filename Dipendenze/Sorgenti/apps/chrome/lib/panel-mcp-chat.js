@@ -574,10 +574,13 @@ function trendsComparison(value) {
     Boolean(url.searchParams.get("q")?.trim());
 }
 
-function trendsResultObserved(data) {
-  const values=[data.text,data.visible,data.sourceText];
+function trendsResultText(data) {
+  const values=[data.title,data.text,data.visible,data.sourceText];
   if (Array.isArray(data.rows)) values.push(data.rows.flat().filter(value=>typeof value==="string").join("\n"));
-  const text=values.filter(value=>typeof value==="string").join("\n");
+  return values.filter(value=>typeof value==="string").join("\n");
+}
+
+function trendsResultObserved(text) {
   if (/(?:not enough data to show|non ci sono dati sufficienti|dati insufficienti|no data available)/iu.test(text)) return true;
   return /(?:interest over time|interesse nel tempo|related (?:queries|topics)|(?:query|argomenti) correlat[ie])/iu.test(text) &&
     /(?:\b\d{1,3}(?:[.,]\d+)?%|\bbreakout\b|\bimpennata\b|(?:^|\n)\s*\d{1,3}\s*(?:\n|$))/iu.test(text);
@@ -714,7 +717,10 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
   const resumeBrowserSearch=session.browserSearchPending &&
     /^(?:(?:s[iì]|ok),?\s+)?(?:risolvi(?:\s+e\s+)?|continua|prosegui|procedi|riprendi|continue|go ahead|resume)\b/iu.test(userText);
   const explicitBrowserSearch=requestedBrowserSearch || resumeBrowserSearch;
-  if (requestedBrowserSearch) session.browserResearchSource=trendsRequested ? "trends" : "";
+  if (requestedBrowserSearch) {
+    session.browserResearchSource=trendsRequested ? "trends" : "";
+    session.browserResearchUnavailable="";
+  }
   if (explicitBrowserSearch) session.browserSearchPending=true;
   const trendsResearch=explicitBrowserSearch && session.browserResearchSource==="trends";
   const userSelectedExecutor=/\b(?:device_id|dispositivo|profilo|esecutore|device|profile|executor)\s+(?:[a-f0-9]{8}-|["“']|(?:secondari[oa]|remoto|remote|secondary)\b)/iu.test(userText);
@@ -724,7 +730,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
     const job=handle(receipt(session.browserNavigation?.original));
     onEvent({kind:"assistant",text:"La ricerca "+(session.browserResearchSource==="trends" ? "su Google Trends " : "")+
       "è ancora incompleta. "+(job ? "L’apertura precedente è associata al job "+job+". " : "")+
-      "I risultati della ricerca restano da verificare."});
+      (session.browserResearchUnavailable || "I risultati della ricerca restano da verificare.")});
     return;
   }
   let browserContinuation=resumeBrowserSearch || resume ? session.verifiedBrowserTarget : undefined;
@@ -844,7 +850,7 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
       }
       response.content="Apertura non verificata. Per aprire la scheda serve una destinazione e un esecutore browser identificato.";
     }
-    if (!response.calls.length && explicitBrowserSearch && !externalReadObserved && !unresolved) {
+    if (!response.calls.length && explicitBrowserSearch && !externalReadObserved && !unresolved && !session.browserResearchUnavailable) {
       if (!externalReadRepaired) {
         externalReadRepaired=true;
         repairFormat="Completa la ricerca richiesta usando la scheda autorizzata. Richiedi una lettura del contenuto o del risultato, conservando l’ID della scheda e del dispositivo già restituiti.";
@@ -855,13 +861,17 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
     history.push(response);
     if (!response.calls.length) {
       const summary=issueSummary(unresolved);
-      if (summary) response.content=summary;
+      if (explicitBrowserSearch && !externalReadObserved && (summary || session.browserResearchUnavailable)) {
+        const status=session.browserResearchUnavailable || "La ricerca nel browser è ancora incompleta.";
+        response.content=[status,summary].filter(Boolean).join("\n\n");
+      } else if (summary) response.content=summary;
       else if (openingOnly && verifiedOpening && !explicitBrowserSearch) {
         response.content=openingMessage(verifiedOpening.verification,verifiedOpening.id);
       }
       if (explicitBrowserSearch && externalReadObserved && !unresolved) {
         session.browserSearchPending=false;
         session.browserResearchSource="";
+        session.browserResearchUnavailable="";
       }
       reportAssistant(response.content,Boolean(summary));
       return;
@@ -1014,10 +1024,10 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         reject(call,"panel_old_browser_target",unresolved);
         continue;
       }
-      // A resident DOM snapshot is a read. Enforce the gateway's read-only
-      // ingress lock, even when the provider omitted or mislabeled the flag.
-      if (command && mcp.browserMode==="resident" && operation==="browser_dom" &&
-          args.operation_kind!=="capability" && !args.commands?.length && !args.workflow_id) {
+      // These gateway operations observe a tab without modifying or navigating it.
+      if (command && ["resident","wordpress"].includes(mcp.browserMode) &&
+          ["browser_dom","browser_wait"].includes(operation) &&
+          (!args.operation_kind || args.operation_kind==="tool") && !args.commands?.length && !args.workflow_id) {
         args.read_only=true;
       }
       const write=!readOnlyTool(tool,args);
@@ -1134,8 +1144,16 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
             const sameTarget=target?.tab_id && args.args?.tab_id===target.tab_id &&
               (!args.args?.device_id || args.args.device_id===target.device_id);
             const url=observed.url || data.url || (sameTarget ? target.observed_url : "");
-            externalReadObserved ||= !trendsResearch ||
-              trendsComparison(url) && !/screenshot/.test(operation) && trendsResultObserved(observed);
+            if (!trendsResearch) externalReadObserved=true;
+            else if (trendsComparison(url) && !/screenshot/.test(operation)) {
+              const text=trendsResultText(observed);
+              if (/\b429\b/i.test(text) && /too many requests|sent too many requests|troppe richieste/iu.test(text)) {
+                session.browserResearchUnavailable="Google Trends ha restituito HTTP 429. I dati del confronto non sono disponibili.";
+              } else if (trendsResultObserved(text)) {
+                externalReadObserved=true;
+                session.browserResearchUnavailable="";
+              }
+            }
           }
           needsActionRecovery=false;
           if (mcp.browserMode==="resident" && operation==="browser.devices" && Array.isArray(row.browser_operations)) {

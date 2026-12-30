@@ -1359,3 +1359,31 @@ test("Trends research replaces only a lost observation and requires results from
   assert.deepEqual(calls.slice(operations.length).map(row=>row.arguments.operation),["browser_dom"]);
   assert.match(events.at(-1).text,/query correlate includono mele verdi/);
 });
+
+test("WordPress observation and wait are read-only and an observed Trends 429 keeps research incomplete",async()=>{
+  const url="https://trends.google.com/trends/explore?geo=IT&q=mele,pere";
+  const {mcp,calls}=fixtureGateway({endpoint:wordpressEndpoint,invoke:({arguments:args})=>{
+    assert.equal(args.read_only,true);
+    if (args.operation==="browser_wait") return success({ready:true});
+    assert.equal(args.operation,"browser_dom");
+    return success({url,title:"Error 429 (Too Many Requests)!!1",text:"Please try again later."});
+  }});
+  await mcp.discover();
+  const config={provider:"nvidia",model:"fixture",effort:"low"};
+  const session={},events=[],history=[{role:"user",content:"Confronta su Google Trends i termini mele e pere"}];
+  const wait=command("browser_wait",{tab_id:77,mode:"load"});
+  delete wait.args.read_only;
+  const responses=[
+    nativeOrCompatible(config,[wait,command("browser_dom",{tab_id:77,view:"text"},false,"browser","browser",{operation_kind:"tool"})]),
+    textResponse(config,"Ho completato il confronto."),
+  ];
+  const base={config,mcp,history,session,onEvent:event=>events.push(event),
+    approve:async()=>assert.fail("Observation must not ask for write approval")};
+  await runMcpTurn({...base,requestModel:async()=>responses.shift()});
+  assert.equal(session.browserSearchPending,true);
+  assert.match(events.at(-1).text,/Google Trends ha restituito HTTP 429/);
+  assert.deepEqual(calls.map(call=>call.arguments.operation),["browser_wait","browser_dom"]);
+  history.push({role:"user",content:"Fatto?"});
+  await runMcpTurn({...base,requestModel:async()=>assert.fail("Status needs no model")});
+  assert.match(events.at(-1).text,/ricerca su Google Trends è ancora incompleta.*HTTP 429/);
+});
