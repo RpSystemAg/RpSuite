@@ -4019,6 +4019,9 @@ final class PRSTUDIO_UC_MCP_V5 {
                 return self::site_implementation_context($args);
             case 'prstudio_command': {
                 $work_operation=$args['operation']??$args['intent']??'';
+                if ($work_operation === 'seo.product.skill' && empty($args['commands'])) {
+                    return PRSTUDIO_UC_Agent_Skill_Registry::product_seo_work($args, $auth);
+                }
                 if (empty($args['commands']) && in_array($work_operation,array('legacy.direct.prstudio-work-finalize','prstudio_work_finalize','work.finalize'),true)) {
                     $inputs=(array)($args['args']??array());
                     return self::public_control_recover(array('operation'=>'finalize','work_id'=>$args['work_id']??$inputs['work_id']??'','args'=>$inputs,'read_only'=>self::command_read_only_requested($args)),$auth);

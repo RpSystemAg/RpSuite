@@ -2898,7 +2898,7 @@ f92fb0860c17031ed6ef7e00dcf7f8f72b23b80ef5095a2f478d30c83e1f1ad6  Dipendenze/Sor
 8741266b701f942e9e8ef93008629ff178701e2f4856dc2ce4cd9fcfacde1955  Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-agency-runtime.php
 f7e162968d67086000b950800faf59963e5e22eb9f889e25fbfc55e85f85407f  Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-agency-state.php
 0507635d8ca39b96c88e0e9ac80e2330bd9d84c129ad9ec1917af968c9a3e3bd  Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-agent-model.php
-b5bbd11f2af563553b901475f33f44887f2983bd5b1bdcc55d6eae75d1423102  Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-agent-skill-registry.php
+e5b251ec81cadb575be5c132ce9d4cfaf2b89966849fcfb4148f53732a0b3583  Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-agent-skill-registry.php
 6a615bb2044b3f29b1c55992dceed4744e88f7a49f9ab50bfede6d99cd8fd550  Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-anti-crash-attestation.php
 d579c02debbb28e644c6716ee2c449ef5f34620084cfa589f747fa866a523ea0  Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-anti-crash.php
 7a7de1ab89fe57d75fad6e7cd5bc19e68411fdcac95e6e8cfdba9953f7645214  Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-artifacts.php
@@ -2957,7 +2957,7 @@ c5a2f4a0dd99284a1b26d66255dcc7842d3e0c9346655142c078506f586a44fb  Dipendenze/Sor
 fe4dfbf0cd7481860efd789e24f66a7bacd442a2a710874d89b026a7a089b08d  Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-log-orchestrator.php
 9933fee58efdac6ae94c7d95c6338407b02fa7c1cc7f3f20afc7d2ff94a0a3c4  Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-mcp-auth-v5.php
 6ab4b6adaa0e3fdc710e5f07ddd4ff565afcfe075a71c772bfd7a4a84eb35712  Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-mcp-toolchain.php
-522618a44c09a7665ab0fa9236addab41c9171c7b61384b7720b63289ab30836  Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-mcp-v5.php
+cfdd0b4a306bd12bc4e59c95f7b86a1c08e9f0fe6615f1a64d41bb3052825b48  Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-mcp-v5.php
 61e71b95fd3fc45b470d6900a18b6545d04a3ee7f35e9b2b4ebbffda5febd07d  Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-memory.php
 2339d277d869dcf9388cd8fb186a404ccae176a9c9e6de38e05c3d3915cc0c8f  Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-migration-v3.php
 7164ebc1d5417b2c9e90913864ae675a0e74a6b2e19909262ab8c981e763288c  Dipendenze/Sorgenti/apps/wordpress/rpsuite-unified-control/includes/class-prstudio-uc-migration-v4.php
