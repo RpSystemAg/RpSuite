@@ -939,3 +939,5 @@
 - 2026-12-30 09:53 CET: prima prova reale sullo ZIP d03c71d: due pairing e due risposte NIM HTTP 200 in Low. Il collaudo ha fermato la proposta prima dell'apertura e ha osservato un tabs ambiguo. Corretto il routing predefinito sul profilo associato anche se il modello propone un selettore alternativo senza una scelta esplicita dell'utente; nuova prova in corso.
 
 - 2026-12-30 09:56 CET: il pacchetto 08a39f4 ha instradato tabs e browser_open sul profilo Chromium corrente con NIM Low e due pairing effettivi. Il collaudo ha rifiutato il suo URL senza barra finale per confronto testuale; controllo di collaudo normalizzato e rilanciato. Accesso diretto Chromium a Trends Explore: Google HTTP 429, nessun dato di confronto verificato.
+
+- 2026-12-30 09:57 CET: distribuzione Chrome canonica rigenerata dal sorgente 32a7bc2 e verificata contro i sorgenti. SHA-256 ZIP 08a39f4e3de9fb614329490a796f3b01de8a18848b691b48dad390e1846ded79. Suite locale Chrome 359/359, verifica distribuzione superata. La prova finale sul browser con il nuovo collaudo è in corso.

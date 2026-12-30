@@ -138,7 +138,7 @@ function browserModeGuidance(mode) {
   return common + "Usa il contratto del gateway per scegliere tra il percorso WordPress e quello residente.";
 }
 
-export function buildMcpRequest(config, mcp, history, textTools = false, repairFormat = false, includeImages = true, browserContinuation) {
+export function buildMcpRequest(config, mcp, history, textTools = false, repairFormat = false, includeImages = true, browserContinuation, researchContext = "") {
   const gatewayTools = mcp.tools();
   const catalog = [...gatewayTools,...panelTools(mcp)];
   const tools = textTools ? catalog : panelMcpTools(catalog,config);
@@ -166,6 +166,7 @@ export function buildMcpRequest(config, mcp, history, textTools = false, repairF
     repairFormat ? "La risposta precedente era vuota o non conteneva una proposta valida. Continua dai risultati già ricevuti. Usa il nome esatto dello strumento dichiarato; per un’operazione del router il nome è prstudio_command e l’ID va in arguments.operation. Ripeti solo il singolo oggetto JSON completo se intendevi richiedere proprio quell’operazione autorizzata. Se era un esempio o una citazione, rispondi normalmente senza proporre una chiamata." : "",
     typeof repairFormat==="string" ? repairFormat : "",
     browserModeGuidance(mcp.browserMode),
+    researchContext,
     browserContinuation ? "Dati della verifica della scheda originale. Continua la ricerca richiesta usando questi dati come ricevuta, senza riaprire la pagina. "+JSON.stringify(browserContinuation) : "",
     "Per i workflow usa prstudio_workflow con action=search o describe per ottenere l'ID e le fasi. Se serve, usa action=validate per verificare gli input. Per avviare il workflow usa prstudio_command con operation_kind=workflow e operation uguale all'ID verificato. L'ispezione del contratto non avvia il lavoro.",
     "Per trovare un prodotto WooCommerce di cui conosci il titolo o lo SKU, descrivi legacy.catalog-commerce.products-manage.list. Se esposto dal gateway, invoca prstudio_command con domain=catalog_commerce, entity=product, operation_kind=capability, operation=legacy.catalog-commerce.products-manage.list, read_only=true e args={search:titolo esistente,per_page:20} oppure args={sku:SKU,per_page:20}. Seleziona un ID dal risultato solo quando il prodotto è univoco. Se la ricerca esatta è vuota, prova una volta il nome distintivo. Chiedi un dato ulteriore quando restano più candidati o nessuna corrispondenza. Non chiedere subito l'ID quando puoi cercare. Per cambiare il titolo descrivi commerce.product.update e usa args.changes.name. Leggi nuovamente commerce.product.read per verificare il nome salvato.",
@@ -318,7 +319,7 @@ function receiptSummary(result) {
     next_action:row.next_action,poll_after_ms:row.poll_after_ms};
 }
 
-export async function followOriginalJob(mcp, tools, first, signal) {
+export async function followOriginalJob(mcp, tools, first, signal, reportLostRead=false) {
   const id = handle(receipt(first));
   if (!id || !pending(receipt(first))) return first;
   const budget = AbortSignal.timeout(45_000);
@@ -341,6 +342,8 @@ export async function followOriginalJob(mcp, tools, first, signal) {
     try {
       await pause(Math.max(delay,notBefore,500),pollSignal);
       const refreshed=await mcp.call(tool.name,args,pollSignal);
+      if (reportLostRead && !pending(receipt(refreshed)) &&
+          receiptError(receipt(refreshed))?.code==="job_not_found") return refreshed;
       if (!receiptHandles(receipt(refreshed)).includes(ids[0])) break;
       latest=refreshed;
     } catch {
@@ -389,6 +392,7 @@ function readbackPlan(operation,args,result,browserMode,reveal=false) {
       args:{...readbackArgs.args,tab_id:tabId,url:destination}} : null;
     return {
       args:readbackArgs,precise,preferPrecise:reveal && Boolean(precise),
+      deviceId,tabId,destination,
       localTarget:operation==="browser_open" && deviceId && handlePattern.test(row.task_id ?? "") ?
         {deviceId,tabId,taskId:row.task_id,laneHandle,expectedUrl:destination,...(reveal ? {reveal:true} : {})} : null,
       check(observed, exactTab=false) {
@@ -407,7 +411,8 @@ function readbackPlan(operation,args,result,browserMode,reveal=false) {
         const matchingTab=Array.isArray(tabs) && tabs.find(tab=>(tab.tab_id ?? tab.tabId ?? tab.id)===tabId);
         const actual=exactTab ? (observation.tabId===tabId || observation.tab_id===tabId) && observation.matched===true && observation.url :
           matchingTab?.url;
-        if (!actual) return {verified:false,status:"tab_not_observed",tab_id:tabId};
+        if (!actual) return {verified:false,status:!exactTab && Array.isArray(tabs) &&
+          !observation.truncated && !observation.has_more ? "tab_not_observed" : "readback_target_missing",tab_id:tabId};
         let verified=false;
         try { verified=new URL(actual).href===new URL(destination).href; } catch {}
         return {verified,status:verified ? "verified":"navigation_url_mismatch",tab_id:tabId,
@@ -455,10 +460,16 @@ async function observeReadback({mcp,tools,tool,plan,signal,onEvent,readback,read
       if (pending(row) && handle(row)) onEvent({kind:"job",name:"Verifica "+args.operation,jobId:handle(row),
         deviceId:row.target?.device_id ?? args.args?.device_id});
     }
-    return followOriginalJob(mcp,tools,first,signal);
+    return followOriginalJob(mcp,tools,first,signal,true);
   };
   let exactTab=readback ? readback.exactTab===true : plan.preferPrecise===true;
   let observed=await read(exactTab ? plan.precise : plan.args,readback?.result);
+  if (readback && !pending(receipt(observed)) && receiptError(receipt(observed))?.code==="job_not_found") {
+    // Replace only the expired observation. The write and its original handle
+    // are still authoritative and never resubmitted by this path.
+    exactTab=Boolean(plan.precise);
+    observed=await read(exactTab ? plan.precise : plan.args);
+  }
   const primary=receipt(observed);
   const errorCode=receiptError(primary)?.code;
   const budget=errorCode==="result_readback_limit_exceeded" || resultData(primary)?.readback_only===true;
@@ -466,14 +477,19 @@ async function observeReadback({mcp,tools,tool,plan,signal,onEvent,readback,read
       "prstudio_unknown_tool","browser_action_unsupported"].includes(errorCode)) {
     exactTab=false;
     observed=await read(plan.args);
-  } else if (!exactTab && !pending(primary) && plan.precise && budget) {
+  } else if (!exactTab && !pending(primary) && plan.precise &&
+             (budget || !failed(observed) && plan.check(observed).status==="tab_not_observed")) {
     exactTab=true;
     observed=await read(plan.precise);
   }
   const row=receipt(observed);
   const waiting=pending(row);
+  const targetLost=exactTab && plan.deviceId && !waiting && failed(observed) &&
+    ["TAB_NOT_CONTROLLED","CONTROLLED_TAB_CLOSED","technical_tab_not_controlled"].includes(receiptError(row)?.code);
   const verification=waiting || failed(observed) ?
-    {verified:false,status:waiting ? "readback_pending" : "readback_unavailable",receipt:receiptSummary(observed)} : plan.check(observed,exactTab);
+    {verified:false,status:waiting ? "readback_pending" : targetLost ? "browser_target_lost" : "readback_unavailable",
+      receipt:receiptSummary(observed)} : plan.check(observed,exactTab);
+  if (verification.status==="tab_not_observed" && plan.deviceId) verification.status="browser_target_lost";
   return {verification,readback:waiting && handle(row) ? {result:observed,exactTab} : null};
 }
 
@@ -531,7 +547,40 @@ async function recoverBrowserNavigation({mcp,tools,session,signal,onEvent,readLo
       openingMessage(verification,id) : "Verificato l’effetto del job browser originale "+id+".") :
       "Verifica URL non conforme. Atteso "+verification.expected_url+" · osservato "+verification.observed_url+"."};
   }
-  return {id,verification,message:verificationMessage(verification,id)};
+  return {id,verification,plan,message:verificationMessage(verification,id)};
+}
+
+function browserResearchUrl(value) {
+  try {
+    const url=new URL(value);
+    if (!["http:","https:"].includes(url.protocol) || url.username || url.password) return null;
+    url.hash="";
+    url.pathname=url.pathname.replace(/\/+$/,"") || "/";
+    url.searchParams.sort();
+    return url;
+  } catch { return null; }
+}
+
+function sameBrowserResearchUrl(left,right) {
+  const request=browserResearchUrl(left);
+  const other=browserResearchUrl(right);
+  return request && other && request.origin===other.origin && request.pathname===other.pathname &&
+    request.search===other.search;
+}
+
+function trendsComparison(value) {
+  const url=browserResearchUrl(value);
+  return url?.origin==="https://trends.google.com" && ["/explore","/trends/explore"].includes(url.pathname) &&
+    Boolean(url.searchParams.get("q")?.trim());
+}
+
+function trendsResultObserved(data) {
+  const values=[data.text,data.visible,data.sourceText];
+  if (Array.isArray(data.rows)) values.push(data.rows.flat().filter(value=>typeof value==="string").join("\n"));
+  const text=values.filter(value=>typeof value==="string").join("\n");
+  if (/(?:not enough data to show|non ci sono dati sufficienti|dati insufficienti|no data available)/iu.test(text)) return true;
+  return /(?:interest over time|interesse nel tempo|related (?:queries|topics)|(?:query|argomenti) correlat[ie])/iu.test(text) &&
+    /(?:\b\d{1,3}(?:[.,]\d+)?%|\bbreakout\b|\bimpennata\b|(?:^|\n)\s*\d{1,3}\s*(?:\n|$))/iu.test(text);
 }
 
 async function settlePendingMcpJob({mcp,tools,session,signal,onEvent}) {
@@ -657,11 +706,27 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
   const followupOpening=explicitBrowserOpen && session.browserNavigation && (
     userText.toLowerCase()===session.browserNavigation.userTurn?.content?.trim().toLowerCase() ||
     /^(?:apri (?:la|questa|quella) (?:tab|scheda)|open (?:the|this|that) tab)[.!?]*$/iu.test(userText));
-  const requestedBrowserSearch=/^(?:ora\s+|adesso\s+|per favore\s+)?(?:cerca|confronta|search|compare)\b[^.!?\n]{0,160}\b(?:su|in|on|using)\s+(?:(?:questa|quella|the|this)\s+)?(?:google trends|chrome|browser|scheda|tab|web|(?:il\s+)?sito)\b/iu.test(userText) ||
-    /\b(?:apri|vai|open|go to)\b[^.!?\n]{0,160}\b(?:cerca(?:re)?|search|compare)\b/iu.test(userText);
-  const resumeBrowserSearch=session.browserSearchPending && /^(?:s[iì],?\s+)?(?:continua|prosegui|procedi|riprendi|continue|go ahead|resume)\b/iu.test(userText);
+  const asksForResearch=/\b(?:cerc(?:a|are)|ricerc(?:a|are)|confront(?:a|are)|trova|trovare|search|compare|find)\b/iu;
+  const trendsRequested=/\bgoogle trends\b/iu.test(userText) && asksForResearch.test(userText);
+  const requestedBrowserSearch=trendsRequested ||
+    /^(?:ora\s+|adesso\s+|per favore\s+)?(?:cerca|confronta|search|compare)\b[^.!?\n]{0,160}\b(?:su|in|on|using)\s+(?:(?:questa|quella|the|this)\s+)?(?:chrome|browser|scheda|tab|web|(?:il\s+)?sito)\b/iu.test(userText) ||
+    /\b(?:apri|vai|anda(?:re)?|open|go to)\b[^.!?\n]{0,160}\b(?:cerca(?:re)?|search|compare)\b/iu.test(userText);
+  const resumeBrowserSearch=session.browserSearchPending &&
+    /^(?:(?:s[iì]|ok),?\s+)?(?:risolvi(?:\s+e\s+)?|continua|prosegui|procedi|riprendi|continue|go ahead|resume)\b/iu.test(userText);
   const explicitBrowserSearch=requestedBrowserSearch || resumeBrowserSearch;
+  if (requestedBrowserSearch) session.browserResearchSource=trendsRequested ? "trends" : "";
   if (explicitBrowserSearch) session.browserSearchPending=true;
+  const trendsResearch=explicitBrowserSearch && session.browserResearchSource==="trends";
+  const userSelectedExecutor=/\b(?:device_id|dispositivo|profilo|esecutore|device|profile|executor)\s+(?:[a-f0-9]{8}-|["“']|(?:secondari[oa]|remoto|remote|secondary)\b)/iu.test(userText);
+  let independentResearch;
+  if (session.browserSearchPending && !explicitBrowserSearch &&
+      /^(?:fatto|completat[oa]|a che punto (?:sei|siamo)|done)[?!.\s]*$/iu.test(userText)) {
+    const job=handle(receipt(session.browserNavigation?.original));
+    onEvent({kind:"assistant",text:"La ricerca "+(session.browserResearchSource==="trends" ? "su Google Trends " : "")+
+      "è ancora incompleta. "+(job ? "L’apertura precedente è associata al job "+job+". " : "")+
+      "I risultati della ricerca restano da verificare."});
+    return;
+  }
   let browserContinuation=resumeBrowserSearch || resume ? session.verifiedBrowserTarget : undefined;
   const discoveryResults=new Map();
   const bindVerifiedBrowserTarget = (args, target) => {
@@ -693,24 +758,40 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
     const checked=await blockedNavigation();
     reportBrowserRecovery(operation,checked,session,onEvent);
     if (session.browserNavigation) {
-      onEvent({kind:"assistant",text:checked.message});
-      return;
+      const saved=session.browserNavigation;
+      const original=receipt(saved.original);
+      const oldUrl=browserResearchUrl(checked.plan?.destination);
+      if (saved.operation==="browser_open" && original.terminal===true &&
+          checked.verification?.status==="browser_target_lost" && checked.plan?.deviceId && oldUrl) {
+        independentResearch={saved,plan:checked.plan,origin:oldUrl.origin};
+        browserContinuation=undefined;
+        onEvent({kind:"progress",text:"La scheda del job "+checked.id+
+          " non è più controllabile. Per proseguire serve una nuova scheda sulla pagina dei risultati della ricerca."});
+      } else {
+        onEvent({kind:"assistant",text:checked.message});
+        return;
+      }
     }
     if (checked.verification?.verified) browserContinuation=checked.verification;
   }
+  const researchGuidance=trendsResearch ?
+    "L’utente richiede dati da Google Trends. Cerca e confronta i termini su Trends Explore e leggi i risultati effettivi. Le sole proposte di tag, l’inventario e la pagina iniziale non sono risultati. Se i dati non sono disponibili, riportalo senza inventare stime." : "";
+  const recoveryGuidance=independentResearch ?
+    "La scheda precedente non è più controllabile. Non ripetere l’apertura precedente. Proponi browser_open su una nuova pagina di risultati nello stesso sito, con URL diverso e sul dispositivo associato, poi verifica e leggi il nuovo risultato." : "";
   if (session.pending) return settlePendingMcpJob({mcp,tools,session,signal,onEvent});
   for (let round=0; round<MAX_ROUNDS; round++) {
     signal?.throwIfAborted();
     const request = async useTextTools=>{
       const includeImages=session.noImageInputs!==true;
-      const body=buildMcpRequest(config,mcp,history,useTextTools,repairFormat,includeImages,browserContinuation);
+      const context=[researchGuidance,independentResearch ? recoveryGuidance : ""].filter(Boolean).join(" ");
+      const body=buildMcpRequest(config,mcp,history,useTextTools,repairFormat,includeImages,browserContinuation,context);
       try { return await requestModel(body,signal); }
       catch (error) {
         if (!includeImages || !(error instanceof ProviderHttpError) || ![400,415,422].includes(error.status) ||
             !history.some(row=>row.role==="tool" && row.images.length)) throw error;
         // The MCP operation has already completed. Retry only inference using
         // its exact result metadata, never repeat the operation to obtain it.
-        const reply=await requestModel(buildMcpRequest(config,mcp,history,useTextTools,repairFormat,false,browserContinuation),signal);
+        const reply=await requestModel(buildMcpRequest(config,mcp,history,useTextTools,repairFormat,false,browserContinuation,context),signal);
         session.noImageInputs=true;
         onEvent({kind:"image_mode"});
         return reply;
@@ -778,7 +859,10 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
       else if (openingOnly && verifiedOpening && !explicitBrowserSearch) {
         response.content=openingMessage(verifiedOpening.verification,verifiedOpening.id);
       }
-      if (explicitBrowserSearch && externalReadObserved && !unresolved) session.browserSearchPending=false;
+      if (explicitBrowserSearch && externalReadObserved && !unresolved) {
+        session.browserSearchPending=false;
+        session.browserResearchSource="";
+      }
       reportAssistant(response.content,Boolean(summary));
       return;
     }
@@ -908,11 +992,28 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
           isError:checked.verification?.verified===false});
         continue;
       }
-      if (command && mcp.browserMode==="wordpress" && ["browser_open","tabs","browser_tabs"].includes(operation) && pairedBrowserDevice &&
-          !["device_id","browser_target","browser_family","target"].some(key=>args.args?.[key])) {
-        args.args={...args.args,device_id:pairedBrowserDevice};
+      if (command && mcp.browserMode==="wordpress" && ["browser_open","tabs","browser_tabs"].includes(operation) && pairedBrowserDevice) {
+        const {device_id,browser_target,browser_family,target,...browserArgs}=args.args ?? {};
+        if (!userSelectedExecutor || !(device_id || browser_target || browser_family || target)) {
+          args.args={...browserArgs,device_id:pairedBrowserDevice};
+        }
       }
       if (command) bindVerifiedBrowserTarget(args,session.verifiedBrowserTarget);
+      if (command && (session.supersededBrowserOpenings ?? []).some(saved=>{
+        const nested=Array.isArray(args.commands) ? args.commands : [];
+        return [args,...nested].some(step=>{
+          const target=step?.args;
+          const name=step?.operation ?? step?.intent ?? "";
+          return ["browser_open","browser.open","playwright_new_page"].includes(name) &&
+            [saved.url,saved.destination].some(url=>sameBrowserResearchUrl(url,target?.url)) ||
+            target?.tab_id===saved.tabId && (!target.device_id || target.device_id===saved.deviceId) &&
+              (step?.domain==="browser" || /^browser[._]/.test(name));
+        });
+      })) {
+        unresolved="Il job precedente va conservato. Usa la nuova scheda di ricerca già autorizzata.";
+        reject(call,"panel_old_browser_target",unresolved);
+        continue;
+      }
       // A resident DOM snapshot is a read. Enforce the gateway's read-only
       // ingress lock, even when the provider omitted or mislabeled the flag.
       if (command && mcp.browserMode==="resident" && operation==="browser_dom" &&
@@ -921,21 +1022,39 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
       }
       const write=!readOnlyTool(tool,args);
       const navigation=command && navigationOperations.has(operation);
+      let replacesLostOpening=false;
       if (write && session.browserNavigation && !independentSiteMutation(tool,args,described.get(operation))) {
-
-        const checked=await blockedNavigation();
-        if (session.browserNavigation || !checked.verification?.verified) {
-          unresolved=checked.message;
-          reject(call,"panel_browser_verification_required",unresolved);
-          continue;
+        if (independentResearch?.saved===session.browserNavigation) {
+          const previous=independentResearch;
+          const destination=browserResearchUrl(args.args?.url);
+          const distinct=destination && ![previous.saved.args.args?.url,previous.plan.destination]
+            .some(url=>sameBrowserResearchUrl(url,destination.href));
+          const exactDevice=pairedBrowserDevice || previous.plan.deviceId;
+          if (!command || operation!=="browser_open" || args.args?.tab_id || args.commands?.length ||
+              !distinct || destination.origin!==previous.origin ||
+              (trendsResearch && !trendsComparison(destination.href)) ||
+              (args.args?.device_id && args.args.device_id!==exactDevice)) {
+            unresolved="Per proseguire serve una nuova pagina di risultati sul dispositivo associato. Il job precedente resta conservato.";
+            reject(call,"panel_independent_research_required",unresolved);
+            continue;
+          }
+          args.args={...args.args,device_id:exactDevice};
+          replacesLostOpening=true;
+        } else {
+          const checked=await blockedNavigation();
+          if (session.browserNavigation || !checked.verification?.verified) {
+            unresolved=checked.message;
+            reject(call,"panel_browser_verification_required",unresolved);
+            continue;
+          }
+          if (originalBrowser && operation===originalBrowser.operation &&
+              args.args?.url===originalBrowser.args.args?.url &&
+              (operation==="browser_open" || args.args?.tab_id===originalBrowser.args.args?.tab_id)) {
+            reject(call,"panel_mutation_already_submitted",checked.message);
+            continue;
+          }
+          if (command) bindVerifiedBrowserTarget(args,checked.verification);
         }
-        if (originalBrowser && operation===originalBrowser.operation &&
-            args.args?.url===originalBrowser.args.args?.url &&
-            (operation==="browser_open" || args.args?.tab_id===originalBrowser.args.args?.tab_id)) {
-          reject(call,"panel_mutation_already_submitted",checked.message);
-          continue;
-        }
-        if (command) bindVerifiedBrowserTarget(args,checked.verification);
       }
       if (write && session.blocked) {
         reject(call,"panel_write_blocked",session.blocked);
@@ -977,6 +1096,16 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
       const previousBlock=session.blocked;
       try {
         signal?.throwIfAborted();
+        if (replacesLostOpening) {
+          const previous=independentResearch;
+          (session.supersededBrowserOpenings ??= []).push({
+            original:previous.saved.original,url:previous.saved.args.args?.url,destination:previous.plan.destination,
+            tabId:previous.plan.tabId,deviceId:previous.plan.deviceId,
+          });
+          session.browserNavigation=null;
+          session.verifiedBrowserTarget=undefined;
+          independentResearch=undefined;
+        }
         onEvent({kind:"call",name:operation,args,write});
         let result=await mcp.call(tool.name,args,signal);
         if (tool.originalName==="prstudio_capability_search" && productSearchAliases.has(args.query?.trim().toLowerCase()) &&
@@ -999,7 +1128,14 @@ export async function runMcpTurn({config,mcp,history,requestModel,signal,onEvent
         if (!write && failed(result) && possiblyExecuted(row)===false) needsActionRecovery=true;
         if (command && !failed(result) && !pending(row)) {
           if (!write && args.domain==="browser" && /(?:dom|snapshot|extract|observation|accessibility|screenshot)/.test(operation)) {
-            externalReadObserved=true;
+            const data=resultData(row);
+            const observed=data.observation?.data ?? data.observation ?? data;
+            const target=session.verifiedBrowserTarget;
+            const sameTarget=target?.tab_id && args.args?.tab_id===target.tab_id &&
+              (!args.args?.device_id || args.args.device_id===target.device_id);
+            const url=observed.url || data.url || (sameTarget ? target.observed_url : "");
+            externalReadObserved ||= !trendsResearch ||
+              trendsComparison(url) && !/screenshot/.test(operation) && trendsResultObserved(observed);
           }
           needsActionRecovery=false;
           if (mcp.browserMode==="resident" && operation==="browser.devices" && Array.isArray(row.browser_operations)) {
