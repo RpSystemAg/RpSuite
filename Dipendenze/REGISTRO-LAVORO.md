@@ -933,3 +933,5 @@
 - 2026-12-30 09:45 CET: corretta la gestione del job di lettura non più accessibile; in corso la regressione su un readback OAuth scaduto, una scheda non più controllabile e una pagina di confronto priva di risultati.
 
 - 2026-12-30 09:48 CET: regressione mirata superata, con un solo nuovo browser_open distinto e vincolato a un esecutore, lettura originaria sostituita senza replicare l'apertura incerta, pagina senza dati mantenuta come ricerca incompleta. Avviati suite completa e collaudo del pacchetto canonico.
+
+- 2026-12-30 09:51 CET: 359 test Chrome superati. ZIP canonico generato dal commit e2279a3. Staging isolato con WordPress, WooCommerce e MariaDB inizializzato; verifica in corso con due profili Chromium e inferenza NVIDIA NIM effettiva in Low.
