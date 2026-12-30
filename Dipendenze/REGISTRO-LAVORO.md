@@ -931,3 +931,5 @@
 - 30 dicembre, analizzato il nuovo estratto: ricerca Google Trends scambiata per proposta di tag, conferma pendente nonostante un job di lettura non accessibile, e scheda precedente non controllata. In corso il collaudo di nuovo readback in sola lettura, conservazione del job originale e ripresa della ricerca su una distinta pagina dei risultati autorizzata.
 
 - 2026-12-30 09:45 CET: corretta la gestione del job di lettura non più accessibile; in corso la regressione su un readback OAuth scaduto, una scheda non più controllabile e una pagina di confronto priva di risultati.
+
+- 2026-12-30 09:48 CET: regressione mirata superata, con un solo nuovo browser_open distinto e vincolato a un esecutore, lettura originaria sostituita senza replicare l'apertura incerta, pagina senza dati mantenuta come ricerca incompleta. Avviati suite completa e collaudo del pacchetto canonico.

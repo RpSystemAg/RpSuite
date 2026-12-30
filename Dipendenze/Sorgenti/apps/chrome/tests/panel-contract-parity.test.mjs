@@ -621,7 +621,7 @@ test("a verified opening redirect releases the original job and continues in the
       return {structuredContent:{ok:true,status:"completed",terminal:true,job_id:"comparison",target,data:{tabId:77,url}}};
     }
     assert.equal(args.operation,"browser_dom");
-    return success({visible:"Clerì • Firriato • Bianco frizzante • Vino bianco"});
+    return success({visible:"Related queries\nFirriato\n+45%"});
   }});
   await mcp.discover();
   assert.equal(mcp.browserMode,"wordpress");
@@ -1277,4 +1277,84 @@ test("tab inventory alone cannot support a model claim of an opening",async()=>{
   assert.equal(calls.length,1);
   assert.equal(calls[0].arguments.args.device_id,device);
   assert.match(events.at(-1).text,/^Apertura non verificata/);
+});
+
+test("Trends research replaces only a lost observation and requires results from the new comparison",async()=>{
+  const device="3d7ab953-ec7e-43c0-9628-5eda09ab49c5",lane="lane_"+"a".repeat(32);
+  const oldUrl="https://trends.google.com/trends/";
+  const newUrl="https://trends.google.com/trends/explore?geo=IT&q=mele,pere";
+  const original={isError:true,structuredContent:{ok:false,status:"execution_result_unverified",terminal:true,
+    job_id:"old_opening",task_id:"old_opening_task",effect:{executed:true},
+    target:{device_id:device,tab_id:77,lane_handle:lane},data:{tabId:77,url:oldUrl}}};
+  const session={browserNavigation:{operation:"browser_open",tool:"prstudio_command",args:{args:{url:oldUrl}},
+    original,reveal:true,readback:{exactTab:true,result:{structuredContent:{ok:true,status:"running",terminal:false,
+      task_id:"old_read",poll_after_ms:1}}}}};
+  let comparisonReady=false;
+  const {mcp,calls}=fixtureGateway({endpoint:wordpressEndpoint,invoke:({name,arguments:args})=>{
+    if (name==="prstudio_job") {
+      assert.equal(args.job_id,"old_read");
+      return {isError:true,structuredContent:{ok:false,status:"rejected",terminal:true,error:{code:"job_not_found"}}};
+    }
+    assert.equal(args.args.device_id,device);
+    if (args.operation==="browser_open") {
+      assert.equal(args.args.url,newUrl);
+      return {structuredContent:{ok:true,status:"completed",terminal:true,job_id:"new_opening",
+        target:{device_id:device,tab_id:78,lane_handle:lane},data:{tabId:78,url:newUrl}}};
+    }
+    assert.equal(args.read_only,true);
+    if (args.operation==="browser_verify_url") {
+      assert.equal(args.args.lane_handle,lane);
+      if (args.args.tab_id===77) return {isError:true,structuredContent:{ok:false,status:"failed",terminal:true,
+        error:{code:"TAB_NOT_CONTROLLED"}}};
+      return success({tabId:78,matched:true,url:newUrl});
+    }
+    if (args.operation==="tabs") return success({tabs:[{tabId:78,url:newUrl}]});
+    assert.equal(args.operation,"browser_dom");
+    assert.equal(args.args.tab_id,78);
+    assert.equal(args.args.lane_handle,lane);
+    return success({url:newUrl,text:comparisonReady ? "Related queries\nmele verdi\n+95%" : "Compare · Related queries"});
+  }});
+  await mcp.discover();
+  const config={provider:"nvidia",model:"fixture",effort:"low"};
+  const events=[],history=[{role:"user",content:"No devi andare su Google Trends e cercare le migliori parole chiave per questo prodotto"}];
+  let approvals=0;
+  const base={config,mcp,session,history,pairedBrowserDevice:device,
+    onEvent:event=>events.push(event),approve:async()=>{approvals++;return true;}};
+  const requests=[
+    [command("browser_open",{url:oldUrl},false)],
+    [command("browser_open",{url:"https://example.test/other"},false)],
+    [command("browser_open",{url:newUrl},false)],
+    [command("browser_dom",{tab_id:78})],
+  ];
+  await runMcpTurn({...base,requestModel:async body=>{
+    assert.match(systemFrom(config,body),/dati da Google Trends/);
+    const next=requests.shift();
+    return next ? nativeOrCompatible(config,next) : textResponse(config,"Ho letto i risultati.");
+  }});
+  assert.equal(approvals,1);
+  assert.equal(session.browserNavigation,null);
+  assert.equal(session.supersededBrowserOpenings[0].original,original);
+  assert.equal(session.browserSearchPending,true);
+  assert.match(events.at(-1).text,/Nessun risultato è stato letto/);
+  const operations=calls.map(row=>row.arguments.operation ?? row.name);
+  assert.deepEqual(operations.slice(0,3),["prstudio_job","browser_verify_url","browser_open"]);
+  assert.equal(operations.filter(name=>name==="browser_open").length,1);
+
+  history.push({role:"user",content:"Fatto?"});
+  await runMcpTurn({...base,requestModel:async()=>assert.fail("Status needs no model")});
+  assert.match(events.at(-1).text,/ricerca su Google Trends è ancora incompleta/);
+  assert.equal(calls.length,operations.length);
+
+  history.push({role:"user",content:"Risolvi e procedi"});
+  comparisonReady=true;
+  const followup=[
+    [command("browser_dom",{tab_id:77})],
+    [command("browser_dom",{tab_id:78})],
+  ];
+  await runMcpTurn({...base,requestModel:async()=>followup.length ? nativeOrCompatible(config,followup.shift()) :
+    textResponse(config,"Le query correlate includono mele verdi.")});
+  assert.equal(session.browserSearchPending,false);
+  assert.equal(approvals,1);
+  assert.deepEqual(calls.slice(operations.length).map(row=>row.arguments.operation),["browser_dom"]);
+  assert.match(events.at(-1).text,/query correlate includono mele verdi/);
 });
