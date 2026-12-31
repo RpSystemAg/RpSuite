@@ -1875,8 +1875,8 @@
     },
     {
       "path": "lib/rpconnector-skills.js",
-      "bytes": 55298,
-      "sha256": "94bb7e6f8377058ce9fb86d9344d2b52b9449972e33f5aed104544960ee6db74"
+      "bytes": 55486,
+      "sha256": "deb62203eed66c37690a869c562aab66e2f8f298b2de9876d31940f815c719e1"
     },
     {
       "path": "lib/runtime-capabilities.js",
@@ -2013,7 +2013,7 @@
   "release": "chat-handoff-predispatch-recovery",
   "schema_version": "1.0.0",
   "top_level_folder": "prstudio-unified-browser-agent",
-  "tree_digest": "984f0de971ee4454786ea9b52b184117371d1bb856b1a0ae86e39bc8f4a522d3",
+  "tree_digest": "229322d0264e66d1da5d9b4708c1ef211456a83394864fc2867cca91f52858d6",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.31",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
