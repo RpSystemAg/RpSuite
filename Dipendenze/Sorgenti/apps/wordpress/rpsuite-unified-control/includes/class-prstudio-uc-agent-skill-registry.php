@@ -97,7 +97,7 @@ final class PRSTUDIO_UC_Agent_Skill_Registry {
                 array('phase'=>'research_keywords','source'=>'Google Trends','requires_browser_evidence'=>true),
                 array('phase'=>'draft','fields'=>array('commercial_title','short_description','description','slug',
                     'rank_math_title','rank_math_description','rank_math_focus_keyword','media_alt','media_title','media_caption','media_description')),
-                array('phase'=>'apply_and_read_back','workflow_id'=>'commerce_product_seo','requires_write_authorization'=>true),
+                array('phase'=>'apply_and_read_back','workflow_id'=>'commerce_product_seo','requires_write_scope'=>true),
             ),'product_effect'=>'read_only');
         add_option($skill_key, $skill, '', false);
         if (get_option($skill_key, false) !== $skill) {

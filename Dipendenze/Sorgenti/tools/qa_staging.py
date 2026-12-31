@@ -400,7 +400,13 @@ def test_wordpress_mcp(product_id, devices, read_database, verify_store, read_sk
                     and applied.get("audit", {}).get("product_id") == product_id
                     and skill["source_request_id"] == request_id,
                     "A separate real MCP request did not reread and run the registered skill")
-            require(read_skill_registry() == [skill], "MariaDB did not store exactly the SEO skill reread through MCP")
+            saved_skills = read_skill_registry()
+            require(len(saved_skills) == 1, "MariaDB did not store exactly one SEO skill")
+            divergent_fields = sorted(key for key in saved_skills[0].keys() | skill.keys()
+                                      if saved_skills[0].get(key) != skill.get(key))
+            require(not divergent_fields, f"SEO skill differs between MariaDB and MCP fields: {divergent_fields}")
+            require(skill["procedure"][-1]["requires_write_scope"] is True,
+                    "The skill did not preserve the write-scope requirement")
             require(read_database(product_id) == original_product,
                     "The reference product changed during SEO skill registration")
             verify_store(TITLE)
