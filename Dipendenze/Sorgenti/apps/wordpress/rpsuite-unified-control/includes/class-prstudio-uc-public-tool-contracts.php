@@ -355,6 +355,13 @@ final class PRSTUDIO_UC_Public_Tool_Contracts {
                     'pattern' => '^[A-Za-z0-9_-]+$',
                     'description' => 'Exact MCP tool name. Omit to return the manual index.',
                 ) );
+                self::merge_property( $input, 'skill_id', array(
+                    'minLength' => 1,
+                    'maxLength' => 96,
+                    'pattern' => '^[a-z0-9][a-z0-9_-]*$',
+                ) );
+                self::merge_property( $input, 'skill_query', array( 'maxLength' => 96 ) );
+                self::merge_property( $input, 'skill_offset', array( 'minimum' => 0 ) );
                 break;
 
             case 'sentinel_scan':
@@ -497,7 +504,7 @@ final class PRSTUDIO_UC_Public_Tool_Contracts {
             'prstudio_job_get' => 'Read one durable PR STUDIO job and optionally wait for it to settle.',
             'prstudio_observe' => 'Observe one site entity and return content, mutation preconditions, and a signed write_token when writable.',
             'prstudio_seo_autopilot_status' => 'Read SEO autopilot state counters for the active or a named campaign without mutating it.',
-            'prstudio_tool_manual' => 'Read complete operating guidance, safety annotations, and the exact input schema for one tool.',
+            'prstudio_tool_manual' => 'Read a tool contract, search installed skills with skill_query, or read one installed procedure with skill_id.',
             'sentinel_scan' => 'Scan bounded durable health, queue, and content-backlog dimensions and persist Sentinel findings.',
             'sequential_thinking_session' => 'Read one explicit structured Sequential Thinking session by session ID.',
             'sequential_thinking_status' => 'Inspect Sequential Thinking native/sidecar readiness and bounded session metrics.',

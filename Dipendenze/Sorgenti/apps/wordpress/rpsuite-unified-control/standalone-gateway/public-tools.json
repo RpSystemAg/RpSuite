@@ -2916,7 +2916,7 @@
   "prstudio_tool_manual": {
     "name": "prstudio_tool_manual",
     "title": "Tool manual",
-    "description": "Read complete operating guidance, safety annotations, and the exact input schema for one tool.",
+    "description": "Read a tool contract, search installed skills with skill_query, or read one installed procedure with skill_id.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -2926,6 +2926,23 @@
           "minLength": 1,
           "maxLength": 64,
           "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "skill_id": {
+          "type": "string",
+          "description": "Read one installed skill by exact ID.",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$"
+        },
+        "skill_query": {
+          "type": "string",
+          "description": "Search installed skill IDs and kinds, or pass an empty string to browse.",
+          "maxLength": 96
+        },
+        "skill_offset": {
+          "type": "integer",
+          "description": "Next offset returned by the skill catalog.",
+          "minimum": 0
         }
       },
       "additionalProperties": false

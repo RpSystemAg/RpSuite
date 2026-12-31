@@ -1286,7 +1286,7 @@
     {
       "path": "agent-skills/skill-registry.json",
       "bytes": 70651,
-      "sha256": "dea7c2adf7e0e907ce81ea76626e4821dcb3efeb135ada27196e2268a80d8f67"
+      "sha256": "d8af9a786a919974acb6447629c59e85f9b90151830f27da700b627618c5e3c3"
     },
     {
       "path": "agent-skills/social-strategist/SKILL.md",
@@ -9715,8 +9715,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-agent-skill-registry.php",
-      "bytes": 12749,
-      "sha256": "4329231f8907540724821d6439da9736ff716f258fb4d8863a1e51a063a0bb39"
+      "bytes": 14858,
+      "sha256": "c61a501499f42ad6c2c7eb91727d70ccce36b9c9ff929cfa28d4f2e15370eaca"
     },
     {
       "path": "includes/class-prstudio-uc-anti-crash-attestation.php",
@@ -10010,8 +10010,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-mcp-v5.php",
-      "bytes": 425320,
-      "sha256": "fb321d17f999b0cbb30c0a652923f4d27cc3acb283ca9374bc9bb45200edd174"
+      "bytes": 425811,
+      "sha256": "ded2159d6294965955491ca220c346a96683f00406beafcc81b85f078159f2a3"
     },
     {
       "path": "includes/class-prstudio-uc-memory.php",
@@ -10105,8 +10105,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-public-tool-contracts.php",
-      "bytes": 31320,
-      "sha256": "53cbad1dcb4b6c562f2e65a69a63779016847cf35cbc068a5cb47fbe05670adb"
+      "bytes": 31744,
+      "sha256": "53d69c6b1b9f68fcabe61271b0ea07155c354c5f7bab638582a7f4b7ad3be167"
     },
     {
       "path": "includes/class-prstudio-uc-publish-transaction.php",
@@ -10980,8 +10980,8 @@
     },
     {
       "path": "standalone-gateway/mcp-http.php",
-      "bytes": 9701,
-      "sha256": "b24fe0a46ea7f353b0c18ca21bb22738179462502d8e2f9eb9af0afe6ab98d49"
+      "bytes": 10003,
+      "sha256": "01e91d3f36d09f269b9b1b1a673a8fd3f1cb5423f0df99e842512572051ab4fe"
     },
     {
       "path": "standalone-gateway/provision-resident-gateway.php",
@@ -10990,8 +10990,8 @@
     },
     {
       "path": "standalone-gateway/public-tools.json",
-      "bytes": 98722,
-      "sha256": "162d3f86471a58184dbbf0916cdb6e184d4d35f0c86eb19a0886a3977cc1c7e6"
+      "bytes": 99314,
+      "sha256": "ce8701dc854bbb5f28035d85bebb15f49db52231ec777e7b56e398ade23ade67"
     },
     {
       "path": "standalone-gateway/resident-browser-broker.php",
@@ -11028,7 +11028,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "9aed49361f59bb086aa7b6535cf92d3a0f81b27b24ea1426b4836e9b7cd85bfc",
+  "tree_digest": "970a4b92a08658417c7b450b164a8fe93038eac9be9248ce50913cc563882f52",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.66",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

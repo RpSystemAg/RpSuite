@@ -34,6 +34,46 @@ final class PRSTUDIO_UC_Agent_Skill_Registry {
         );
     }
 
+    public static function manual(array $args): array {
+        $skills = (array)(self::load()['skills'] ?? array());
+        if (isset($args['skill_id'])) {
+            $id = (string)$args['skill_id'];
+            $path = $id . '/SKILL.md';
+            if (!preg_match('/\A[a-z0-9][a-z0-9_-]{0,95}\z/D', $id)) {
+                return array('found'=>false, 'reason'=>'skill_not_found');
+            }
+            foreach ($skills as $skill) {
+                if ($skill['id'] !== $id || $skill['path'] !== $path) continue;
+                $file = dirname(self::path()) . '/' . $path;
+                $text = is_readable($file) ? file_get_contents($file, false, null, 0, 8193) : false;
+                if (is_string($text)) {
+                    $text = str_replace("\r\n", "\n", $text);
+                    if (strlen($text) <= 8192 && hash_equals($skill['sha256'], hash('sha256', $text))) {
+                        return array('found'=>true, 'skill_id'=>$id, 'kind'=>$skill['kind'],
+                            'sha256'=>$skill['sha256'], 'guidance'=>$text);
+                    }
+                }
+                return array('found'=>false, 'reason'=>'skill_integrity_unverified');
+            }
+            return array('found'=>false, 'reason'=>'skill_not_found');
+        }
+
+        $query = trim(str_replace(array('-', '_'), ' ', strtolower((string)($args['skill_query'] ?? ''))));
+        $terms = preg_split('/\s+/', $query, -1, PREG_SPLIT_NO_EMPTY);
+        $items = array();
+        foreach ($skills as $skill) {
+            $name = str_replace(array('-', '_'), ' ', $skill['id'] . ' ' . $skill['kind']);
+            foreach ($terms as $term) {
+                if (!str_contains($name, $term)) continue 2;
+            }
+            $items[] = array('skill_id'=>$skill['id'], 'kind'=>$skill['kind']);
+        }
+        $offset = max(0, (int)($args['skill_offset'] ?? 0));
+        $page_size = 12;
+        return array('items'=>array_slice($items, $offset, $page_size), 'total'=>count($items),
+            'next_offset'=>$offset + $page_size < count($items) ? $offset + $page_size : null);
+    }
+
     private const PRODUCT_SEO_ID = 'seo-product-reference';
     private const PRODUCT_SEO_VERSION = '1.0.0';
 

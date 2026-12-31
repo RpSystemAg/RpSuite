@@ -357,6 +357,19 @@ def test_wordpress_mcp(product_id, devices, read_database, verify_store, read_sk
                     and payload(compact)["matched"] is True,
                     "Compact URL verification omitted the original tab or device")
 
+            def manual(arguments):
+                return payload(rpc("tools/call", {"name": "prstudio_tool_manual", "arguments": arguments})["structuredContent"])
+
+            skills = manual({"skill_query": "browser fasttest"})
+            require("pr-studio-browser-fasttest" in {item["skill_id"] for item in skills.get("items", ())},
+                    "Installed browser skill was not found through the public MCP manual")
+            installed_skill = manual({"skill_id": "pr-studio-browser-fasttest"})
+            require(installed_skill["found"] and "## Operating method" in installed_skill["guidance"]
+                    and hashlib.sha256(installed_skill["guidance"].encode()).hexdigest() == installed_skill["sha256"],
+                    "The gateway did not deliver the complete installed browser skill")
+            require(manual({"skill_id": "not-an-installed-skill"}).get("reason") == "skill_not_found",
+                    "An unknown skill unexpectedly returned guidance")
+
             original_product = read_database(product_id)
             operation = {"operation": "seo.product.skill"}
 
@@ -505,7 +518,8 @@ def test_wordpress_mcp(product_id, devices, read_database, verify_store, read_sk
                     "lost_response_job": lost["job_id"], "lost_response_status": lost["status"],
                     "job_id": job_id, "idempotency_key": command["idempotency_key"], "original_status": result.get("status"),
                     "replay_status": replay.get("status"), "seo_skill": skill["id"], "seo_skill_version": skill["version"],
-                    "seo_reference_request": request_id, "seo_resumed_with_separate_http_client": True}
+                    "seo_reference_request": request_id, "seo_resumed_with_separate_http_client": True,
+                    "installed_skill_readback": installed_skill["skill_id"]}
         finally:
             browser.close()
 

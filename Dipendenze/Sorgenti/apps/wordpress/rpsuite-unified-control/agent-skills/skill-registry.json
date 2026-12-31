@@ -38,7 +38,7 @@
     "verification_requires_second_turn": false,
     "workflow_registry_canonical": true
   },
-  "registry_hash": "144c5e80c49d597eaf64249cb9ac07954fbd6334faa7f4e6662264c085d86286",
+  "registry_hash": "3a1da67032453bf599998b2cc1bb435fe74294d78eba13f39a31cfb50fa6ce00",
   "release": "RPSUITE-2.0.0",
   "schema_version": "2.0.0-r10",
   "skills": [
@@ -46,13 +46,13 @@
       "id": "pr-studio-orchestrator",
       "kind": "foundation",
       "path": "pr-studio-orchestrator/SKILL.md",
-      "sha256": "20b71a7f3d638f81da26387c5ee40208320aec1e2364a1aa2cb54b680858a09b"
+      "sha256": "822ddc631f18c5b111ae93e12bb6eedde691fc48d14dc50ac1ab5365b3df2a2e"
     },
     {
       "id": "pr-studio-site-operations",
       "kind": "foundation",
       "path": "pr-studio-site-operations/SKILL.md",
-      "sha256": "705bf7c2d2587241fb4c0dc0993ca9f94dda866f703a5f85cf9940b0b1bd35f7"
+      "sha256": "c536b79a5334266df10980e3b4904a6009484aa9e88ed4b245fdade94bca0323"
     },
     {
       "id": "pr-studio-engineering-release",
@@ -238,7 +238,7 @@
       "id": "browser-agent-operations",
       "kind": "control",
       "path": "browser-agent-operations/SKILL.md",
-      "sha256": "6fcd92142d4fcbb5477e2440dc5e7d3dcc05e68150c00ec00f85dc1cd2fba623"
+      "sha256": "2c531c2c3b9a1167c81ad5b74af20de7c1b37f54e4a97e96baa3e27c5cb95557"
     },
     {
       "id": "durable-continuation",
@@ -313,7 +313,7 @@
       "id": "domain-ai-agent-orchestration",
       "kind": "domain",
       "path": "domain-ai-agent-orchestration/SKILL.md",
-      "sha256": "6da2a32a9d4d5ca63ca7deec2e3151f25963e7d81f6a9d60ae222b224e7fd01c",
+      "sha256": "c641abc8299336b7c9caddef71499a0739009b024bf1d66cb476aac9a99886ac",
       "workflow_count": 100
     },
     {

@@ -170,6 +170,33 @@ foreach (PRSTUDIO_UC_MCP_HTTP::PUBLIC_TOOL_ORDER as $name) {
     demand($entry['direct_public_tool'] && $entry['public_entry'] === $name && !isset($entry['command_binding']),
         "Manual must guide callers to the direct public tool $name");
 }
+(static function (string $root): void {
+    require_once $root . '/includes/class-prstudio-uc-agent-skill-registry.php';
+    $registered = json_decode(file_get_contents("$root/agent-skills/skill-registry.json"), true, 512, JSON_THROW_ON_ERROR);
+    $recorded = array_column($registered['skills'], 'sha256', 'id');
+    $seen = [];
+    $page = PRSTUDIO_UC_MCP_V5::tool_manual(['skill_query'=>'']);
+    do {
+        demand(count($page['items']) <= 12 && $page['total'] === count($recorded), 'Skill discovery must be complete and bounded');
+        foreach ($page['items'] as $entry) {
+            $id = $entry['skill_id'];
+            demand(isset($recorded[$id]) && !isset($seen[$id]) && !isset($entry['guidance']), 'Skill discovery must return unique references only');
+            $read = PRSTUDIO_UC_MCP_V5::tool_manual(['skill_id'=>$id]);
+            demand($read['found'] && $read['skill_id'] === $id && $read['sha256'] === $recorded[$id] &&
+                hash('sha256', $read['guidance']) === $recorded[$id], "Invalid reference or guidance for $id");
+            $seen[$id] = true;
+        }
+        if ($page['next_offset'] === null) break;
+        $page = PRSTUDIO_UC_MCP_V5::tool_manual(['skill_offset'=>$page['next_offset']]);
+    } while (count($seen) < count($recorded));
+    demand(count($seen) === count($recorded), 'Skill catalog omitted a registered ID');
+    $filtered = PRSTUDIO_UC_MCP_V5::tool_manual(['skill_query'=>'browser fasttest']);
+    demand(in_array('pr-studio-browser-fasttest', array_column($filtered['items'], 'skill_id'), true), 'Browser skills cannot be located by keywords');
+    demand(PRSTUDIO_UC_MCP_V5::tool_manual(['skill_id'=>'../prstudio-unified-control']) ===
+        ['found'=>false, 'reason'=>'skill_not_found'], 'Skill manual must reject paths');
+    echo 'PASS ' . count($seen) . " installed skills discovered and their complete bodies verified\n";
+})($root);
+
 $browserManual = PRSTUDIO_UC_MCP_V5::tool_manual(['tool'=>'browser_screenshot']);
 demand(!$browserManual['direct_public_tool'] && $browserManual['public_entry'] === 'prstudio_command'
     && $browserManual['command_binding']['operation'] === 'browser_screenshot',
