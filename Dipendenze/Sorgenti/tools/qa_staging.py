@@ -452,14 +452,22 @@ def test_wordpress_mcp(product_id, devices, read_database, verify_store, read_sk
             uuid = secrets.token_hex(12)
             base = {"domain": "commerce", "entity": "product", "operation_kind": "capability",
                     "objective": "RpSuite staging " + uuid}
-            lookup = payload(call("prstudio_command", {
+            lookup_result = call("prstudio_command", {
                 **base, "domain": "catalog_commerce", "operation": lookup_id, "read_only": True,
                 "args": {"search": TITLE_SEARCH, "per_page": 20},
-            }))
-            matches = [item for item in (lookup.get("items") or lookup.get("products") or [])
-                       if item.get("name") == TITLE]
+            })
+            lookup_deadline = time.monotonic() + 40
+            while lookup_result.get("terminal") is False and lookup_result.get("job_id"):
+                require(time.monotonic() < lookup_deadline, "The original product lookup job did not settle")
+                time.sleep(max(.3, int(lookup_result.get("poll_after_ms", 300)) / 1000))
+                lookup_result = call("prstudio_job", {"job_id": lookup_result["job_id"]})
+            lookup = payload(lookup_result)
+            items = lookup.get("items") or lookup.get("products") or []
+            matches = [item for item in items if item.get("name") == TITLE]
             require(len(matches) == 1 and matches[0].get("id") == product_id,
-                    "MCP lookup by the title did not identify the staged product")
+                    f"MCP lookup did not identify staged product {product_id}: "
+                    f"status={lookup_result.get('status')}, terminal={lookup_result.get('terminal')}, "
+                    f"fields={sorted(lookup)}, observed IDs={[item.get('id') for item in items]}")
             call("prstudio_capability_describe", {"capability": "commerce.product.update"})
             command = {**base, "operation": "commerce.product.update", "read_only": False,
                        "idempotency_key": "staging-update-" + uuid,
