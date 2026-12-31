@@ -2,7 +2,7 @@
   "prstudio_command": {
     "name": "prstudio_command",
     "title": "RpSuite exact structured execution",
-    "description": "Execute an exact operation in the paired browser or WordPress. In resident mode, browser_open requires args.url and a stable idempotency_key. RpSuite selects a unique online paired browser or accepts an exact args.device_name or args.device_id. Use prstudio_job to check the original job. Use seo.product.skill with args.action=audit and product_id to save a read-only reference, register with the returned request_id, or read/run the registered skill.",
+    "description": "Execute an exact operation in the paired browser or WordPress. Use browser_open for a new tab or seo.product.skill for a product SEO audit and skill.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1503,7 +1503,7 @@
   "prstudio_recover": {
     "name": "prstudio_recover",
     "title": "Inspect or reconcile interrupted RpSuite work",
-    "description": "Use workflow_status with args.request_id to inspect a workflow across chats, or workflow_resume to continue it. Use work_status for work_id and finalize_redirect for pending Rank Math redirects.",
+    "description": "Use workflow_status or workflow_resume with args.request_id. Use work_status for work_id and finalize_redirect for pending Rank Math redirects.",
     "inputSchema": {
       "type": "object",
       "properties": {

@@ -12,7 +12,7 @@
     },
     "COMPONENT-MANIFEST.json": {
       "size": 74977,
-      "sha256": "9083c13ff75efadaf23db8c175314bc64ae5e73b81d66ad91667b80c44701e27"
+      "sha256": "04aef6402cd6b7da1eb69aa71c991277475ac0556671e798c676ddc14cc72c6b"
     },
     "LICENSE": {
       "size": 1077,
@@ -1503,8 +1503,8 @@
       "sha256": "32bf000043dcacd21befd34c0c3e2376e68955d6012ed8fda4980d89ca3629a1"
     },
     "lib/rpconnector-skills.js": {
-      "size": 54125,
-      "sha256": "9ffc7c0b07419f187e8c92e0b7bd11b75a35528faf556ed50aacc0f9557a00e4"
+      "size": 55298,
+      "sha256": "94bb7e6f8377058ce9fb86d9344d2b52b9449972e33f5aed104544960ee6db74"
     },
     "lib/runtime-capabilities.js": {
       "size": 2738,
