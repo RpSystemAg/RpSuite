@@ -52,8 +52,8 @@ final class PRSTUDIO_UC_Agent_Skill_Registry {
             return array('ok'=>true,'status'=>'completed','terminal'=>true,'skill_id'=>$skill['id'],
                 'skill_version'=>$skill['version'],'audit'=>$result,'procedure'=>$skill['procedure']);
         }
-        if (!in_array($action, array('audit','register'), true)) {
-            return new WP_Error('seo_skill_action_invalid', 'Use audit, register, read or run.', array('status'=>400));
+        if (!in_array($action, array('audit','status','register'), true)) {
+            return new WP_Error('seo_skill_action_invalid', 'Use audit, status, register, read or run.', array('status'=>400));
         }
         if (PRSTUDIO_UC_Execution_Guard::simulation($command)) {
             return array('ok'=>true,'status'=>'planned','terminal'=>true,'executed'=>false,'action'=>$action);
@@ -71,9 +71,18 @@ final class PRSTUDIO_UC_Agent_Skill_Registry {
             if (get_option($audit_key, false) !== $checkpoint) {
                 return new WP_Error('seo_skill_checkpoint_conflict', 'The original audit identity differs or could not be saved.', array('status'=>409));
             }
-            return array('ok'=>true,'status'=>'completed','terminal'=>true,'request_id'=>$request_id,
-                'workflow_state'=>'reference_audited','audit'=>$audit,
-                'next_step'=>array('operation'=>'seo.product.skill','args'=>array('action'=>'register','request_id'=>$request_id)));
+            $receipt = self::product_seo_checkpoint($request_id, $checkpoint, get_option($skill_key, false));
+            if (empty($inputs['compact'])) $receipt['audit'] = $audit;
+            if ($receipt['registration_available']) {
+                $receipt['next_step'] = array('operation'=>'seo.product.skill','args'=>array('action'=>'register','request_id'=>$request_id));
+            }
+            return $receipt;
+        }
+        if ($action === 'status') {
+            $checkpoint = get_option($audit_key, false);
+            if (!is_array($checkpoint)) return new WP_Error('seo_skill_audit_not_found',
+                'No saved reference audit matches this request and connection.', array('status'=>404));
+            return self::product_seo_checkpoint($request_id, $checkpoint, get_option($skill_key, false));
         }
 
         $permission = PRSTUDIO_UC_Execution_Guard::assert_write($command);
@@ -106,6 +115,27 @@ final class PRSTUDIO_UC_Agent_Skill_Registry {
         return array('ok'=>true,'status'=>'completed','terminal'=>true,'workflow_state'=>'skill_registered','skill'=>$skill,
             'executed'=>true,'mutated'=>true,'verified'=>true,
             'readback'=>array('skill_id'=>$skill['id'],'version'=>$skill['version'],'source_request_id'=>$request_id));
+    }
+
+    private static function product_seo_checkpoint(string $request_id, array $checkpoint, $saved_skill): array {
+        $registered = is_array($saved_skill) && ($saved_skill['source_request_id'] ?? '') === $request_id;
+        $receipt = array(
+            'ok'=>true,'status'=>'completed','terminal'=>true,'request_id'=>$request_id,
+            'workflow_state'=>$registered ? 'skill_registered' : 'reference_audited',
+            'reference_product_id'=>$checkpoint['product_id'],'reference_sha256'=>$checkpoint['reference'],
+            'registration_available'=>!is_array($saved_skill),
+            'handoff'=>array(
+                'prompt'=>'@RpSuite controlla in sola lettura lo stato del lavoro SEO ' . $request_id . '.',
+                'tool'=>'prstudio_command',
+                'arguments'=>array('operation'=>'seo.product.skill','read_only'=>true,
+                    'args'=>array('action'=>'status','request_id'=>$request_id)),
+            ),
+        );
+        if ($registered) {
+            $receipt['skill_id'] = $saved_skill['id'];
+            $receipt['skill_version'] = $saved_skill['version'];
+        }
+        return $receipt;
     }
 
     private static function product_seo_audit($id) {

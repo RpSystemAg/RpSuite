@@ -25,7 +25,7 @@ If the ChatGPT tool wrapper returns `UNAUTHORIZED` or explicitly requests reauth
 
 ## Product SEO skill across chats
 
-Use prstudio_command operation=seo.product.skill with read_only=true and args={action:audit, product_id} for an explicitly identified reference product. Keep the returned request_id. With the same connection in a new chat, call the same operation with args={action:register, request_id} when the user authorized registration. Read back with args={action:read} and execute the stored audit with args={action:run, product_id}. Registration changes the skill registry only. Media metadata and original file presence are not visual review. Use the actual image blocks for visual review and separate browser evidence for keyword research.
+Use prstudio_command operation=seo.product.skill with read_only=true and args={action:audit, product_id} for an explicitly identified reference product. Pass args.compact=true to obtain a short receipt when the user needs a handoff. Offer handoff.prompt before ending the chat. In a new chat with the same connection, use handoff.arguments (action=status with the exact request_id) to read the saved audit without repeating it. Call action=register with that request_id only when the user authorized registration. Read back with args={action:read} and execute the stored audit with args={action:run, product_id}. Registration changes the skill registry only. Media metadata and original file presence are not visual review. Use the actual image blocks for visual review and separate browser evidence for keyword research.
 
 ## Browser actions across gateway jobs
 

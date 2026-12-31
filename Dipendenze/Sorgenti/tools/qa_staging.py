@@ -383,8 +383,25 @@ def test_wordpress_mcp(product_id, devices, read_database, verify_store, read_sk
                     and audited["audit"]["keyword_research_verified"] is False,
                     "SEO audit claimed research or a visual review it did not perform")
             request_id = audited["request_id"]
+            compact = payload(seo("audit", product_id=product_id, request_id=request_id, compact=True))
+            require("audit" not in compact and compact["handoff"]["arguments"] == {
+                **operation, "read_only": True, "args": {"action": "status", "request_id": request_id},
+            }, "SEO handoff does not carry the original read-only status call")
+            require(request_id in compact["handoff"]["prompt"] and len(compact["handoff"]["prompt"]) < 220,
+                    "SEO handoff is not a short reference to the original request")
             independent_client = playwright.request.new_context()
             try:
+                handoff = compact["handoff"]
+                resumed = payload(rpc("tools/call", {"name": handoff["tool"], "arguments": handoff["arguments"]},
+                                      transport=independent_client)["structuredContent"])
+                require(resumed["workflow_state"] == "reference_audited" and resumed["reference_product_id"] == product_id
+                        and resumed["reference_sha256"] == audited["audit"]["state_sha256"]
+                        and resumed["registration_available"] is True and read_skill_registry() == [],
+                        "The independent client did not recover the original SEO checkpoint without registering")
+                missing = seo("status", request_id="missing-audit-" + secrets.token_hex(8),
+                              transport=independent_client, allow_error=True)
+                require(missing.get("error", {}).get("code") == "seo_skill_audit_not_found",
+                        "An unknown checkpoint must not select or create a different job")
                 denied = seo("register", request_id=request_id, transport=independent_client, allow_error=True)
                 require(denied.get("error", {}).get("code") == "prstudio_executor_write_forbidden",
                         "Read-only connection accepted skill registration")
@@ -394,6 +411,10 @@ def test_wordpress_mcp(product_id, devices, read_database, verify_store, read_sk
                 skill = registered["skill"]
             finally:
                 independent_client.dispose()
+            after = payload(seo("status", request_id=request_id))
+            require(after.get("workflow_state") == "skill_registered" and after.get("skill_id") == skill["id"]
+                    and after.get("skill_version") == skill["version"] and after.get("registration_available") is False,
+                    "Read-only handoff did not show the persisted registration")
             read_skill = payload(seo("read"))
             applied = payload(seo("run", product_id=product_id))
             require(read_skill.get("skill") == skill and applied.get("skill_id") == skill["id"]

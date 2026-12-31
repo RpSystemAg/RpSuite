@@ -9715,8 +9715,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-agent-skill-registry.php",
-      "bytes": 11056,
-      "sha256": "df3ea7a2957a4ebef4f3b81e817c6e2721fc60d39df918f57ea38f8a93b415a7"
+      "bytes": 12749,
+      "sha256": "4329231f8907540724821d6439da9736ff716f258fb4d8863a1e51a063a0bb39"
     },
     {
       "path": "includes/class-prstudio-uc-anti-crash-attestation.php",
@@ -11028,7 +11028,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "ceb806ed0a598e840f315f2ba23fe41d0483ee52f9642311c4fa59637a2471da",
+  "tree_digest": "9aed49361f59bb086aa7b6535cf92d3a0f81b27b24ea1426b4836e9b7cd85bfc",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.66",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
