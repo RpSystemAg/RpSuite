@@ -1684,8 +1684,12 @@ final class PRSTUDIO_UC_Command_Compiler {
         if($domain&&$allowed&&!in_array($domain,$allowed,true))return self::invalid_ir('command_domain_route_conflict',$envelope,$resolved);
         // The explicit entity must also agree with exact operation IDs/family tools.
         if(in_array($entity,array('browser','browser_dom'),true)&&!str_starts_with($intent,'browser')&&'browser'!==$lane)return self::invalid_ir('command_entity_route_conflict',$envelope,$resolved);
-        if($entity&&('browser'===$lane||str_starts_with($intent,'browser'))&&!in_array($entity,array('browser','browser_dom'),true))return self::invalid_ir('command_entity_route_conflict',$envelope,$resolved);
-        if($entity){
+        // A tab/page can name the target of an exact browser-open tool. It
+        // does not change the executor, arguments, or required write access.
+        $browser_open_target = $lane === 'browser' && ($resolved['kind'] ?? '') === 'tool'
+            && ($resolved['tool'] ?? '') === 'browser_open' && in_array($entity,array('tab','browser_tab','page'),true);
+        if($entity&&('browser'===$lane||str_starts_with($intent,'browser'))&&!$browser_open_target&&!in_array($entity,array('browser','browser_dom'),true))return self::invalid_ir('command_entity_route_conflict',$envelope,$resolved);
+        if($entity&&!$browser_open_target){
             static $ownership=null;if(null===$ownership){$d=json_decode((string)file_get_contents(self::root().'contract/unified-operation-index-v1/structured-entity-routes.json'),true);$ownership=(array)($d['aliases']??array());}
             $declared_entity=self::segment((string)($envelope['entity']??$entity));$expected_route=(string)($ownership[$declared_entity]??'');
             $actual_route=(string)($resolved['operation_contract']['route']??'');

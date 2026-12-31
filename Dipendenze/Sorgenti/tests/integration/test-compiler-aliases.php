@@ -73,6 +73,21 @@ $summary = ['aliases'=>count($entries),'canonical_routes'=>count(array_unique(ar
     'admission_disagreements'=>count(array_filter($entries,fn($row)=>$row['mcp_read'] !== $row['control_read'])),
     'catalog_sha256'=>hash_file('sha256',"$root/contract/command-routes-compact.json"),
     'compiler_sha256'=>hash_file('sha256',"$root/includes/class-prstudio-uc-command-compiler.php")];
+$browser_url = 'https://www.iana.org/domains/reserved';
+$browser_open = ['domain'=>'browser','operation'=>'browser_open','args'=>['url'=>$browser_url]];
+$browser_route = $compile->invoke(null, $browser_open + ['entity'=>'browser']);
+foreach (['tab','browser_tab','page'] as $label) {
+    $target_route = $compile->invoke(null, $browser_open + ['entity'=>$label]);
+    if (empty($target_route['compiled']) || array_intersect_key($target_route, $fields) !== array_intersect_key($browser_route, $fields)
+        || $read_only->invoke(null, $target_route)) {
+        throw new RuntimeException("Browser open with $label changed the executor or mutation contract");
+    }
+}
+$unrelated = $compile->invoke(null, $browser_open + ['entity'=>'product']);
+if (($unrelated['error'] ?? '') !== 'command_entity_route_conflict') {
+    throw new RuntimeException('Browser open accepted an unrelated target entity');
+}
+echo 'PASS browser open accepts equivalent tab targets and rejects conflicting entities', PHP_EOL;
 if (isset($argv[2])) {
     $report = fopen($argv[2], 'x') ?: throw new RuntimeException('Cannot open evidence');
     fwrite($report, json_encode(['summary'=>$summary,'entries'=>$entries],JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE));

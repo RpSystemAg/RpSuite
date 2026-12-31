@@ -140,7 +140,7 @@ require __DIR__.'/wordpress/index.php';
             thread.join(timeout=5)
 
 
-def test_wordpress_mcp(product_id, devices, read_database, verify_store):
+def test_wordpress_mcp(product_id, devices, read_database, verify_store, read_skill_registry):
     from playwright.sync_api import sync_playwright
 
     root = BASE + "/?rest_route=/prstudio-unified/v1/"
@@ -376,6 +376,9 @@ def test_wordpress_mcp(product_id, devices, read_database, verify_store):
             require(audited.get("workflow_state") == "reference_audited"
                     and audited.get("audit", {}).get("rank_math", {}).get("title") == "Staging Rank Math title",
                     f"SEO reference audit did not return observed Rank Math metadata: {audited.get('status')}")
+            media = audited["audit"]["media"]
+            require(len(media) == 1 and media[0]["original_available"] is True and media[0]["alt"] == "Staging label",
+                    "SEO audit did not locate the staged original and its attachment metadata")
             require(audited["audit"]["original_pixels_reviewed"] is False
                     and audited["audit"]["keyword_research_verified"] is False,
                     "SEO audit claimed research or a visual review it did not perform")
@@ -397,6 +400,7 @@ def test_wordpress_mcp(product_id, devices, read_database, verify_store):
                     and applied.get("audit", {}).get("product_id") == product_id
                     and skill["source_request_id"] == request_id,
                     "A separate real MCP request did not reread and run the registered skill")
+            require(read_skill_registry() == [skill], "MariaDB did not store exactly the SEO skill reread through MCP")
             require(read_database(product_id) == original_product,
                     "The reference product changed during SEO skill registration")
             verify_store(TITLE)
@@ -501,6 +505,13 @@ if (PHP_SAPI !== 'cli' || wp_get_environment_type() !== 'local'
     || DB_NAME !== 'rpsuite_fixture' || DB_HOST !== '127.0.0.1:39473') {
     throw new RuntimeException('fixture fence');
 }
+if (($argv[1] ?? '') === 'skill') {
+    global $wpdb;
+    $rows = $wpdb->get_col($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name LIKE %s",
+        $wpdb->esc_like('prstudio_seo_skill_') . '%'));
+    echo 'QA_SEO_SKILL '.json_encode(array_map('maybe_unserialize',$rows), JSON_THROW_ON_ERROR).PHP_EOL;
+    exit;
+}
 if (isset($argv[1])) {
     $id = (int) $argv[1];
     global $wpdb;
@@ -521,6 +532,18 @@ $product->set_regular_price('19.45');
 $product->set_status('publish');
 $id = $product->save();
 update_post_meta($id, 'rank_math_title', 'Staging Rank Math title');
+$image = imagecreatetruecolor(64, 32);
+imagefill($image, 0, 0, imagecolorallocate($image, 124, 32, 52));
+ob_start();
+imagepng($image);
+$upload = wp_upload_bits('seo-staging-label.png', null, ob_get_clean());
+if (!empty($upload['error'])) throw new RuntimeException('fixture image upload failed');
+$attachment = wp_insert_attachment(['post_mime_type'=>'image/png','post_title'=>'Staging image',
+    'post_content'=>'Original staging label','post_excerpt'=>'Staging caption'], $upload['file'], $id, true);
+if (is_wp_error($attachment)) throw new RuntimeException('fixture attachment failed');
+update_post_meta($attachment, '_wp_attachment_image_alt', 'Staging label');
+$product->set_image_id($attachment);
+$product->save();
 update_option('rpsuite_staging_product_id', $id, false);
 global $wpdb;
 $title = $wpdb->get_var($wpdb->prepare("SELECT post_title FROM {$wpdb->posts} WHERE ID=%d", $id));
@@ -546,6 +569,9 @@ add_action('post_updated', static function ($id, $after, $before) {
     def read_database(product_id):
         return record(cli(fixture, str(product_id)), "QA_PRODUCT ")
 
+    def read_skill_registry():
+        return record(cli(fixture, "skill"), "QA_SEO_SKILL ")
+
     with serve(php, wp, work):
         client = build_opener(ProxyHandler({}))
         def verify_store(expected_title):
@@ -556,7 +582,7 @@ add_action('post_updated', static function ($id, $after, $before) {
                     f"Public Store API failed to observe title {expected_title!r} with the original price")
 
         verify_store(TITLE)
-        mcp = test_wordpress_mcp(product["id"], product["devices"], read_database, verify_store)
+        mcp = test_wordpress_mcp(product["id"], product["devices"], read_database, verify_store, read_skill_registry)
 
     print(json.dumps({"scope": "wordpress-staging-http-and-database", "mcp": mcp,
                       "delivery": receipt["source"], "package": receipt["inputs"]["rpsuite"],
