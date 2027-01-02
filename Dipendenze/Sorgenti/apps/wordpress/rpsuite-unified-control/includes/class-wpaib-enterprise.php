@@ -916,7 +916,7 @@ final class WPAIB_Enterprise {
 			return new WP_Error(
 				'wpaib_product_missing',
 				'Prodotto non trovato.',
-				array( 'status' => 404 )
+				array( 'status'=>404, 'executed'=>false, 'mutated'=>false )
 			);
 		}
 
@@ -936,8 +936,10 @@ final class WPAIB_Enterprise {
 				'wpaib_product_conflict',
 				'Prodotto modificato nel frattempo.',
 				array(
-					'status'  => 409,
-					'current' => $before,
+					'status'   => 409,
+					'current'  => $before,
+					'executed' => false,
+					'mutated'  => false,
 				)
 			);
 		}
@@ -948,7 +950,8 @@ final class WPAIB_Enterprise {
 			$requested_global_id = sanitize_text_field( (string) $args['global_unique_id'] );
 			$current_global_id = (string) $product->get_global_unique_id();
 			if ( '' !== $requested_global_id && $requested_global_id !== $current_global_id && function_exists( 'wc_product_has_global_unique_id' ) && ! wc_product_has_global_unique_id( $product->get_id(), $requested_global_id ) ) {
-				return new WP_Error( 'wpaib_global_unique_id_conflict', 'Global Unique ID già assegnato a un altro prodotto.', array( 'status' => 409, 'requested' => $requested_global_id ) );
+				return new WP_Error( 'wpaib_global_unique_id_conflict', 'Global Unique ID già assegnato a un altro prodotto.',
+					array( 'status'=>409, 'requested'=>$requested_global_id, 'executed'=>false, 'mutated'=>false ) );
 			}
 			$args['global_unique_id'] = $requested_global_id;
 		}

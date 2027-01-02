@@ -66,6 +66,10 @@ expect_gateway(PRSTUDIO_UC_MCP_HTTP::validate_request($rpc)['error']['code'] ===
     'modern requests without a JSON-RPC ID do not enter dispatch');
 
 $jobId = 'job_' . str_repeat('a', 24);
+expect_gateway(rpsg_recovery_job_handle(['operation'=>'workflow_status','args'=>['request_id'=>$jobId]]) === $jobId
+    && rpsg_recovery_job_handle(['operation'=>'workflow_status','args'=>['request_id'=>'ordinary-workflow']]) === ''
+    && rpsg_recovery_job_handle(['operation'=>'finalize_redirect','args'=>['request_id'=>$jobId]]) === '',
+    'misrouted workflow status keeps only a concrete outer gateway job identity');
 $seed = [
     'job_id'=>$jobId, 'effect'=>'write', 'status'=>'queued', 'not_before'=>time(),
     'created_at'=>time(), 'updated_at'=>time(), 'site_calls'=>0, 'dispatch_count'=>0,

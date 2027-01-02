@@ -166,7 +166,30 @@ final class PRSTUDIO_UC_Work_Session {
         // started. This preserves fail-closed behavior for ambiguous failures.
         if($scope===array('browser'))return true;
         $details=is_array($checkpoint['last_details']??null)?$checkpoint['last_details']:array();
-        return array_key_exists('execution_observed',$details) && false === $details['execution_observed'];
+        if (($details['execution_observed']??null)!==false || !empty($work['plan']) ||
+            !empty($work['prior_effect_observed'])) return false;
+        // A refusal only describes the current step. Earlier or still-running
+        // steps may have effects even without a file backup or change log.
+        foreach ((array)($work['step_journal']??array()) as $entry) {
+            if (!is_array($entry) ||
+                !in_array($entry['state']??'',array('failed','cancelled','expired','technical_error','error','interrupted'),true) ||
+                ($entry['details']['execution_observed']??null)!==false ||
+                ($entry['details']['mutated']??false)!==false) return false;
+        }
+        return true;
+    }
+
+    private static function finalize_verified_checkpoint(array $work, string $owner_hash) {
+        if (($work['checkpoint']['last_state']??'')!=='verified' || !empty($work['recovery_required']) ||
+            !empty($work['captured_files']) || !empty($work['finalization_gate']['files']) ||
+            (int)($work['finalization_gate']['expected_files']??0)>0 ||
+            !empty($work['completion_contract']['visual_evidence_required']) ||
+            ($work['completion_contract']['type']??'')==='visual_change') return null;
+        foreach ((array)($work['plan']??array()) as $step) {
+            if (!is_array($step) || !in_array($step['status']??'',array('completed','verified','skipped'),true)) return null;
+        }
+        return self::finalize_locked(array('work_id'=>(string)$work['work_id'],
+            'postcondition_verified'=>true,'connectivity_verified'=>true,'verified'=>true,'_owner_hash'=>$owner_hash));
     }
 
     /** Preserve uncertain external effects and the original journal; release only
@@ -265,10 +288,18 @@ final class PRSTUDIO_UC_Work_Session {
             if($reserved===''&&empty($c['changes'])&&empty($c['captured_files'])&&empty($c['plan']))
                 $reserved=self::target_resource((array)($c['nonfile_recovery']['target']??array()));
             if($resource!==''&&$reserved!==''&&$resource!==$reserved)continue;
+            $cf=(string)($c['objective_fingerprint']??self::objective_fingerprint((string)($c['objective']??'')));
+            // Retry only finalization that the original server checkpoint
+            // already authorized. No new effect, proposal or rollback.
+            if ($owner_hash!=='' && !empty($c['_owner_hash']) && self::matches_owner($c,$owner_hash) &&
+                $fp!=='' && $cf!=='' && !hash_equals($fp,$cf) &&
+                self::scopes_conflict((array)($c['scope']??array('wordpress')),$requested_scope)) {
+                $closed=self::finalize_verified_checkpoint($c,$owner_hash);
+                if (is_array($closed) && !self::get((string)$wid)) continue;
+            }
             if($reserved!==''&&$resource===''&&self::scopes_conflict((array)($c['scope']??['wordpress']),$requested_scope)){
                 $active_other=$c;break;
             }
-            $cf=(string)($c['objective_fingerprint']??self::objective_fingerprint((string)($c['objective']??'')));
             if(''!==$fp&&''!==$cf&&hash_equals($cf,$fp)&&self::matches_owner($c,$owner_hash)){
                 if(!empty($c['recovery_required'])||!empty($c['nonfile_recovery']))return new WP_Error('prstudio_active_work_requires_verification','Recovery-required work must be reconciled before new writes.',array('status'=>409,'work_id'=>(string)$wid,'executed'=>false,'mutated'=>false,'committed'=>false,'retryable'=>false,'automatic_rollback'=>false));
                 return self::activate((string)$wid);
@@ -342,7 +373,12 @@ final class PRSTUDIO_UC_Work_Session {
         return self::with_lifecycle_lock(static fn()=>self::checkpoint_for_locked($work_id,$step_id,$state,$details,$idempotency_key,$owner_hash),array('status'=>'work_lifecycle_busy','verified'=>false));
     }
     private static function checkpoint_for_locked( string $work_id,string $step_id,string $state,array $details=array(),string $idempotency_key='',string $owner_hash='' ): array {
-        $w=self::get($work_id);if(!$w||'active'!==(string)($w['status']??'')||!self::matches_owner($w,$owner_hash))return array();$step_id=sanitize_key($step_id);$state=sanitize_key($state);if(!isset($w['step_journal'])||!is_array($w['step_journal']))$w['step_journal']=array();$key=''!==$idempotency_key?hash('sha256',$step_id.'|'.$idempotency_key):hash('sha256',$step_id);$w['step_journal'][$key]=array('step_id'=>$step_id,'state'=>$state,'details'=>$details,'gmt'=>gmdate('c'));
+        $w=self::get($work_id);if(!$w||'active'!==(string)($w['status']??'')||!self::matches_owner($w,$owner_hash))return array();$step_id=sanitize_key($step_id);$state=sanitize_key($state);if(!isset($w['step_journal'])||!is_array($w['step_journal']))$w['step_journal']=array();$key=''!==$idempotency_key?hash('sha256',$step_id.'|'.$idempotency_key):hash('sha256',$step_id);
+        $prior=$w['step_journal'][$key]??array();
+        if (($prior['details']['execution_observed']??null)===true || ($prior['details']['mutated']??null)===true ||
+            in_array($prior['state']??'',array('completed','completed_unverified','awaiting_verification','verified'),true))
+            $w['prior_effect_observed']=true;
+        $w['step_journal'][$key]=array('step_id'=>$step_id,'state'=>$state,'details'=>$details,'gmt'=>gmdate('c'));
         foreach((array)($w['plan']??array()) as $i=>$stream){if((string)($stream['id']??'')!==$step_id)continue;$w['plan'][$i]['status']=$state;if(in_array($state,array('completed','verified','skipped'),true))$w['checkpoint']['next_index']=max((int)($w['checkpoint']['next_index']??0),$i+1);break;}$w['checkpoint']['last_step']=$step_id;$w['checkpoint']['last_state']=$state;$w['checkpoint']['last_details']=$details;$w['checkpoint']['updated_gmt']=gmdate('c');self::save($w,false);
         // A definitive pre-execution failure owns no persistent effect and must
         // not poison the next objective with an active work lock.
@@ -355,11 +391,8 @@ final class PRSTUDIO_UC_Work_Session {
         // pending plan are complete now. File writes still finalize exclusively
         // through register_file_readback(), and visual contracts retain their
         // stronger rendered postcondition gate.
-        if('verified'===$state&&!empty($w['work_id'])&&empty($w['recovery_required'])){
-            $gate=(array)($w['finalization_gate']??array());$contract=(array)($w['completion_contract']??array());$visual=!empty($contract['visual_evidence_required'])||'visual_change'===(string)($contract['type']??'');
-            $pending=false;foreach((array)($w['plan']??array()) as $row){if(is_array($row)&&!in_array((string)($row['status']??'pending'),array('completed','verified','skipped'),true)){$pending=true;break;}}
-            if(!$visual&&!$pending&&empty($w['captured_files'])&&(int)($gate['expected_files']??0)===0){$done=self::finalize(array('work_id'=>(string)$w['work_id'],'postcondition_verified'=>true,'connectivity_verified'=>true,'verified'=>true,'_owner_hash'=>$owner_hash));if(!is_wp_error($done))return$done;}
-        }
+        $done=self::finalize_verified_checkpoint($w,$owner_hash);
+        if(is_array($done))return $done;
         return$w;
     }
 

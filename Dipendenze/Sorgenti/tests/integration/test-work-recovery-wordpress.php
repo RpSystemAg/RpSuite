@@ -54,6 +54,44 @@ try {
     if (PRSTUDIO_UC_Work_Session::get($workId)) PRSTUDIO_UC_Work_Session::abort(['work_id'=>$workId]);
 }
 
+$work = PRSTUDIO_UC_Work_Session::begin(['force'=>true,'objective'=>'Recover verified closure','_owner_hash'=>$owner]);
+$workId = $work['work_id'];
+$receiptPath = (new ReflectionMethod(PRSTUDIO_UC_Work_Session::class, 'receipt_path'))->invoke(null, $workId);
+$following = [];
+try {
+    demand_recovery(mkdir($receiptPath), 'fixture can interrupt receipt persistence');
+    PRSTUDIO_UC_Work_Session::checkpoint_for($workId, 'native_write', 'verified', ['mutated'=>true], '', $owner);
+    demand_recovery(PRSTUDIO_UC_Work_Session::get($workId)['checkpoint']['last_state'] === 'verified',
+        'failed closure preserves the original verified checkpoint');
+    rmdir($receiptPath);
+    $foreign = PRSTUDIO_UC_Work_Session::ensure_for_objective('Other principal', '', ['wordpress'], str_repeat('c', 64));
+    demand_recovery(is_wp_error($foreign) && $foreign->get_error_code() === 'prstudio_foreign_work_conflict',
+        'another principal cannot close the verified work');
+    $following = PRSTUDIO_UC_Work_Session::ensure_for_objective('Following independent objective', '', ['wordpress'], $owner);
+    $receipt = PRSTUDIO_UC_Work_Session::completion_receipt($workId, $owner);
+    demand_recovery(is_array($following) && $following['work_id'] !== $workId && !PRSTUDIO_UC_Work_Session::get($workId)
+        && !empty($receipt['postcondition_verified']) && !empty($receipt['work_released']),
+        'next independent operation automatically retries only closure and preserves its original receipt');
+} finally {
+    if (is_dir($receiptPath)) rmdir($receiptPath);
+    if (PRSTUDIO_UC_Work_Session::get($workId)) PRSTUDIO_UC_Work_Session::abort(['work_id'=>$workId]);
+    if (!empty($following['work_id'])) PRSTUDIO_UC_Work_Session::abort(['work_id'=>$following['work_id']]);
+}
+
+$work = PRSTUDIO_UC_Work_Session::begin(['force'=>true,'objective'=>'Earlier effect remains unverified','_owner_hash'=>$owner]);
+$workId = $work['work_id'];
+try {
+    PRSTUDIO_UC_Work_Session::checkpoint_for($workId, 'same_step', 'completed_unverified',
+        ['execution_observed'=>true,'mutated'=>true], '', $owner);
+    PRSTUDIO_UC_Work_Session::checkpoint_for($workId, 'same_step', 'failed',
+        ['execution_observed'=>false,'mutated'=>false], '', $owner);
+    $blocked = PRSTUDIO_UC_Work_Session::ensure_for_objective('Following uncertain effect', '', ['wordpress'], $owner);
+    demand_recovery(is_wp_error($blocked) && $blocked->get_error_code() === 'prstudio_active_work_requires_verification',
+        'a later definitive refusal does not discard an earlier unresolved effect');
+} finally {
+    if (PRSTUDIO_UC_Work_Session::get($workId)) PRSTUDIO_UC_Work_Session::abort(['work_id'=>$workId]);
+}
+
 $owned=PRSTUDIO_UC_Work_Session::begin(['force'=>true,'objective'=>'Owned recovery fixture','scope'=>['browser'],'_owner_hash'=>$owner]);
 $ownedId=$owned['work_id'];
 try {

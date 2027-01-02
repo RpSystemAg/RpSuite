@@ -495,7 +495,18 @@ def test_wordpress_mcp(product_id, devices, read_database, verify_store, read_sk
                     and payload(media_result(read_media))["alt"] == media_fields["alt"],
                     "Stale media mutation did not return the conflict and preserve the attachment")
 
-            # The normal product mutation below must proceed after this definitive pre-execution refusal.
+            stale_price = media_result({
+                "objective": "Staging sale price with an obsolete product version",
+                "operation_kind": "capability", "operation": "legacy.direct.update-product",
+                "args": {"id": product_id, "sale_price": "0.91",
+                         "expected_modified_gmt": "2000-01-01T00:00:00+00:00"},
+            }, allow_error=True)
+            require(stale_price.get("error", {}).get("code") == "wpaib_product_conflict"
+                    and stale_price.get("effect", {}).get("mutated") is not True,
+                    "Stale pricing request should return a definite pre-execution refusal")
+            verify_store(TITLE)
+
+            # The normal product mutation must proceed after both definitive refusals.
             lookup_id = "legacy.catalog-commerce.products-manage.list"
             lookup_contract = payload(call("prstudio_capability_describe", {"capability": lookup_id}))
             require(lookup_contract.get("id") == lookup_id and lookup_contract.get("read_only") is True,
@@ -543,7 +554,12 @@ def test_wordpress_mcp(product_id, devices, read_database, verify_store, read_sk
                     require(result.get("job_id") == job_id, "MCP job changed during polling")
                 return result
 
-            result = wait_for_job(call("prstudio_command", command), UPDATED_TITLE)
+            queued = call("prstudio_command", command)
+            recovery = call("prstudio_recover", {"operation": "workflow_status", "read_only": True,
+                                                "args": {"request_id": queued["job_id"]}})
+            require(recovery.get("job_id") == queued["job_id"] and "workflow_state" not in recovery,
+                    "Workflow status confused the original outer job with a workflow checkpoint")
+            result = wait_for_job(recovery, UPDATED_TITLE)
             job_id = result["job_id"]
             committed = read_database(product_id)
             failure = result.get("error")
@@ -599,6 +615,8 @@ def verify(php, inputs, work):
 
     cli(work / "bootstrap.php")
     runtime = record(cli(work / "guard.php"), "QA_RUNTIME ")
+    lifecycle_test = Path(__file__).resolve().parents[1] / "tests" / "integration" / "test-work-recovery-wordpress.php"
+    print(cli(lifecycle_test, str(wp / "wp-load.php")), end="")
     fixture = work / "product.php"
     fixture.write_text("""<?php
 require __DIR__.'/wordpress/wp-load.php';

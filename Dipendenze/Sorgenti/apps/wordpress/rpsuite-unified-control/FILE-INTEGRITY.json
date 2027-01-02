@@ -10265,8 +10265,8 @@
     },
     {
       "path": "includes/class-prstudio-uc-work-session.php",
-      "bytes": 97937,
-      "sha256": "15b6bb50081b3b85c8f8a3fbfd58960bcf8cffd2f6d2673a7057b618a20b1bcb"
+      "bytes": 99698,
+      "sha256": "15020e21199e0b1a1bdb505ee0fc0b9a38c40f3090116a93cc0ce7a175ee96be"
     },
     {
       "path": "includes/class-prstudio-uc-workspace-snapshots.php",
@@ -10305,8 +10305,8 @@
     },
     {
       "path": "includes/class-wpaib-enterprise.php",
-      "bytes": 74130,
-      "sha256": "be097516c24dd08b390373ddbe238ee8b293d7f49db33f9228f4aa09e66c8619"
+      "bytes": 74260,
+      "sha256": "ce29460afabf1b508b8e57a484f4ef449a82a74f7266c27188481a5503b9a52d"
     },
     {
       "path": "includes/class-wpaib-files.php",
@@ -10975,13 +10975,13 @@
     },
     {
       "path": "standalone-gateway/index.php",
-      "bytes": 163970,
-      "sha256": "0f3367923056748286db8a2c15d32cd532c4b98f1f978ca785e61e1416e955ac"
+      "bytes": 164571,
+      "sha256": "03b2073b6ba94b4a99c2680844f2aec82b46691d5e642feb9913ec95c55ee31b"
     },
     {
       "path": "standalone-gateway/mcp-http.php",
-      "bytes": 10259,
-      "sha256": "b9c7cae44e0885f052788c51ee0268db0a959b5d2bac27d272ce8333b61e8396"
+      "bytes": 10577,
+      "sha256": "be09a73a2d6b9beb57d497122d979f9ed988ba6e4c326d04e9d4b6f9303c478b"
     },
     {
       "path": "standalone-gateway/provision-resident-gateway.php",
@@ -11028,7 +11028,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "71bd4fae8fda45b36d48954177db1ee84ddcf6b620232e3e350cd69cc4c48dc1",
+  "tree_digest": "82105326209f149bc6c782f9450faa00899be055a1c42b201c0b8ba4ed989baa",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.66",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."

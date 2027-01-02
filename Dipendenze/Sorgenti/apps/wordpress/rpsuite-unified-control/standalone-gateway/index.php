@@ -1256,6 +1256,14 @@ function rpsg_is_work_handle(string $id): bool {
     return preg_match('/^work_[A-Za-z0-9._-]+$/', trim($id)) === 1;
 }
 
+function rpsg_recovery_job_handle(array $args): string {
+    $jobId = is_string($args['job_id'] ?? null) ? trim($args['job_id']) : '';
+    if ($jobId !== '') return $jobId;
+    if (!in_array($args['operation'] ?? '', ['workflow_status', 'workflow_resume'], true)) return '';
+    $requestId = $args['args']['request_id'] ?? null;
+    return is_string($requestId) && preg_match('/^job_[a-f0-9]{24}$/D', $requestId) ? $requestId : '';
+}
+
 function rpsg_public_call_requires_write(string $tool, array $args, array $definition): bool {
     if ($tool === 'prstudio_cancel') return true;
     if ($tool === 'prstudio_recover') {
@@ -2274,7 +2282,9 @@ function rpsg_handle_mcp(array $state): never {
                 'terminal'=>true,'data'=>$capacity,'capacity'=>$capacity,
                 'effect'=>['requested'=>'read','executed'=>true,'mutated'=>false,'committed'=>false]])),200);
         }
-        $existing=rpsg_get_job((string)($args['job_id']??''));
+        // A model may put the outer job ID in a workflow status request.
+        // Return its existing receipt without calling a worker or dispatching.
+        $existing=rpsg_get_job(rpsg_recovery_job_handle($args));
         if ($existing) {
             if (!rpsg_job_owned($existing,$clientId)) {
                 rpsg_json(rpsg_rpc_result($id,rpsg_tool_result(['ok'=>false,'error'=>['code'=>'job_owner_mismatch'],'terminal'=>true],true)),403);
