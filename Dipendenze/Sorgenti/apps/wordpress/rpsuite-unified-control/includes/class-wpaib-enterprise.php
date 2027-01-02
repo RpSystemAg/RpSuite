@@ -685,62 +685,57 @@ final class WPAIB_Enterprise {
 			);
 		}
 
-		$payload = array( 'ID' => $id );
-
-		foreach (
-			array(
-				'title'       => 'post_title',
-				'caption'     => 'post_excerpt',
-				'description' => 'post_content',
-			) as $input => $field
-		) {
-			if ( array_key_exists( $input, $args ) ) {
-				$payload[ $field ] = 'description' === $input
-					? wp_kses_post( (string) $args[ $input ] )
-					: sanitize_text_field( (string) $args[ $input ] );
+		$requested = array();
+		foreach ( array( 'title', 'alt', 'caption', 'description' ) as $field ) {
+			if ( array_key_exists( $field, $args ) ) {
+				$requested[$field] = 'description' === $field
+					? wp_kses_post( (string) $args[$field] )
+					: sanitize_text_field( (string) $args[$field] );
 			}
 		}
+		if ( ! $requested ) {
+			return new WP_Error( 'wpaib_media_fields_required', 'Supply at least one editable media field.', array( 'status'=>400 ) );
+		}
 
+		$payload = array( 'ID'=>$id );
+		foreach ( array( 'title'=>'post_title', 'caption'=>'post_excerpt', 'description'=>'post_content' ) as $field=>$column ) {
+			if ( isset( $requested[$field] ) && (string) $before[$field] !== $requested[$field] ) {
+				$payload[$column] = $requested[$field];
+			}
+		}
 		if ( count( $payload ) > 1 ) {
 			$result = wp_update_post( wp_slash( $payload ), true );
-
-			if ( is_wp_error( $result ) ) {
-				return $result;
-			}
+			if ( is_wp_error( $result ) ) { return $result; }
+		}
+		if ( isset( $requested['alt'] ) && (string) $before['alt'] !== $requested['alt'] ) {
+			update_post_meta( $id, '_wp_attachment_image_alt', wp_slash( $requested['alt'] ) );
 		}
 
-		if ( array_key_exists( 'alt', $args ) ) {
-			update_post_meta(
-				$id,
-				'_wp_attachment_image_alt',
-				sanitize_text_field( (string) $args['alt'] )
-			);
-		}
-
+		clean_post_cache( $id );
 		$after = self::media_item( $id );
-
-		WPAIB_Audit::log(
-			'enterprise.media.update',
-			'success',
-			(string) $id,
-			array(
-				'before' => $before,
-				'after'  => $after,
-				'readback_available' => is_array( $after ),
-			)
-		);
-
-		PRSTUDIO_Report::record_change(
-			'Media',
-			(string) $id,
-			$before,
-			$after,
-			array( 'url' => $after['url'] ?? '' )
-		);
-
+		$mismatches = array();
+		$changed = false;
+		foreach ( $requested as $field=>$expected ) {
+			$observed = is_array( $after ) ? (string) $after[$field] : null;
+			if ( $expected !== $observed ) { $mismatches[] = $field; }
+			if ( null !== $observed && (string) $before[$field] !== $observed ) { $changed = true; }
+		}
+		$verified = is_array( $after ) && $id === $after['id'] && ! $mismatches;
+		$receipt_after = is_array( $after ) ? $after : null;
+		WPAIB_Audit::log( 'enterprise.media.update', $verified ? 'success' : 'degraded', (string) $id,
+			array( 'before'=>$before, 'after'=>$receipt_after, 'verified'=>$verified, 'mismatches'=>$mismatches ) );
+		if ( $changed ) {
+			PRSTUDIO_Report::record_change( 'Media', (string) $id, $before, $receipt_after,
+				array( 'url'=>$receipt_after['url'] ?? '' ) );
+		}
 		return array(
-			'before' => $before,
-			'after'  => $after,
+			'id'=>$id, 'attachment_id'=>$id, 'before'=>$before, 'after'=>$receipt_after,
+			'_operation_context'=>array( 'targets'=>array( $id ) ),
+			'requested_effect_verified'=>$verified, 'mismatches'=>$mismatches,
+			'readback'=>array( 'attachment_id'=>$id, 'verified'=>$verified, 'fields'=>array_keys( $requested ) ),
+			'_control_outcome'=>array( 'status'=>$verified ? 'completed' : 'degraded', 'executed'=>true,
+				'mutated'=>$changed, 'verified'=>$verified,
+				'reason'=>$verified ? ( $changed ? '' : 'already_in_requested_state' ) : 'media_field_readback_mismatch' ),
 		);
 	}
 

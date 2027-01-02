@@ -445,6 +445,50 @@ def test_wordpress_mcp(product_id, devices, read_database, verify_store, read_sk
                     "The reference product changed during SEO skill registration")
             verify_store(TITLE)
 
+            media_id = media[0]["id"]
+            read_media = {"operation_kind": "capability", "operation": "legacy.media-stories.media-manage.get",
+                          "read_only": True, "args": {"id": media_id}}
+            first_media = payload(call("prstudio_command", read_media))
+            require(first_media.get("id") == media_id and first_media.get("alt") == "Staging label",
+                    f"The native media read did not return the exact attachment: {sorted(first_media)}")
+            media_fields = {"title": "Checked staging image", "alt": "Checked front label",
+                            "caption": "Checked staging caption", "description": "Checked package label"}
+            media_write = {"operation_kind": "capability", "operation": "legacy.media-stories.media-manage.update",
+                           "args": {"id": media_id, **media_fields}}
+
+            def media_result(command):
+                observed = call("prstudio_command", command)
+                deadline = time.monotonic() + 40
+                job_id = observed.get("job_id")
+                while job_id and observed.get("terminal") is False:
+                    require(time.monotonic() < deadline, "The original media job did not settle")
+                    time.sleep(max(.3, int(observed.get("poll_after_ms", 300)) / 1000))
+                    observed = call("prstudio_job", {"job_id": job_id})
+                return observed
+
+            rejected = rpc("tools/call", {"name": "prstudio_command", "arguments": {
+                **media_write, "read_only": True}}, allow_error=True)["structuredContent"]
+            require(rejected.get("effect", {}).get("mutated") is not True
+                    and payload(call("prstudio_command", read_media))["alt"] == first_media["alt"],
+                    "Read-only media update changed an attachment")
+            written = media_result({**media_write, "idempotency_key": "staging-media-" + secrets.token_hex(12)})
+            observed_media = payload(call("prstudio_command", read_media))
+            require(written.get("verified") is True
+                    and media_id in written.get("target", {}).get("ids", [])
+                    and observed_media.get("id") == media_id
+                    and all(observed_media[field] == value for field, value in media_fields.items()),
+                    f"Media mutation is unverified or targets the wrong object: {written.get('status')}, {written.get('target')}")
+            no_effect = media_result({**media_write, "idempotency_key": "staging-media-" + secrets.token_hex(12)})
+            require(no_effect.get("verified") is True and no_effect.get("effect", {}).get("mutated") is False,
+                    "An already-correct attachment did not yield a verified no-op")
+            stale = rpc("tools/call", {"name": "prstudio_command", "arguments": {
+                **media_write, "args": {**media_write["args"], "alt": "Stale edit",
+                                        "expected_modified_gmt": "2000-01-01T00:00:00+00:00"}}},
+                allow_error=True)["structuredContent"]
+            require(stale.get("effect", {}).get("mutated") is not True
+                    and payload(call("prstudio_command", read_media))["alt"] == media_fields["alt"],
+                    "Stale media mutation overwrote a newer attachment")
+
             lookup_id = "legacy.catalog-commerce.products-manage.list"
             lookup_contract = payload(call("prstudio_capability_describe", {"capability": lookup_id}))
             require(lookup_contract.get("id") == lookup_id and lookup_contract.get("read_only") is True,
@@ -527,7 +571,8 @@ def test_wordpress_mcp(product_id, devices, read_database, verify_store, read_sk
                     "job_id": job_id, "idempotency_key": command["idempotency_key"], "original_status": result.get("status"),
                     "replay_status": replay.get("status"), "seo_skill": skill["id"], "seo_skill_version": skill["version"],
                     "seo_reference_request": request_id, "seo_resumed_with_separate_http_client": True,
-                    "installed_skill_readback": installed_skill["skill_id"]}
+                    "installed_skill_readback": installed_skill["skill_id"],
+                    "attachment_fields_verified": sorted(media_fields)}
         finally:
             browser.close()
 

@@ -10305,8 +10305,8 @@
     },
     {
       "path": "includes/class-wpaib-enterprise.php",
-      "bytes": 72548,
-      "sha256": "b3ded55a1c80bbc9e282829f2dbd4fca75acd06947883b952c4fbadaf214692a"
+      "bytes": 73929,
+      "sha256": "87ac9e6a47017e3b1f56700817b0d716001ba4e7be375fd01aded1895b9c66fc"
     },
     {
       "path": "includes/class-wpaib-files.php",
@@ -10980,8 +10980,8 @@
     },
     {
       "path": "standalone-gateway/mcp-http.php",
-      "bytes": 10003,
-      "sha256": "01e91d3f36d09f269b9b1b1a673a8fd3f1cb5423f0df99e842512572051ab4fe"
+      "bytes": 10259,
+      "sha256": "b9c7cae44e0885f052788c51ee0268db0a959b5d2bac27d272ce8333b61e8396"
     },
     {
       "path": "standalone-gateway/provision-resident-gateway.php",
@@ -11028,7 +11028,7 @@
   "release": "local-process-receipts-and-resumable-discovery",
   "schema_version": "1.0.0",
   "top_level_folder": "rpsuite-unified-control",
-  "tree_digest": "970a4b92a08658417c7b450b164a8fe93038eac9be9248ce50913cc563882f52",
+  "tree_digest": "2590cd70da4aa1a48bc4d729c707908e0cc1e3ce9fdd900393522a101f50736d",
   "tree_digest_algorithm": "SHA-256 sorted path NUL byte-count NUL file-sha256 LF",
   "version": "2.0.66",
   "build_milestone": "Cycle 05 integrated build. Deployment receipts are recorded separately."
