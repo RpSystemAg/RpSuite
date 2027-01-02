@@ -135,6 +135,12 @@ foreach ([$online, $fallback] as $page) {
     demand($tool_names($page) === PRSTUDIO_UC_MCP_HTTP::PUBLIC_TOOL_ORDER && $page['nextCursor'] === '',
         'The first tools/list response must include all public tools, including workflows and the manual');
     demand($page['tokens'] <= PRSTUDIO_UC_MCP_HTTP::TOOL_PAGE_TOKEN_BUDGET, 'Public catalog exceeded the page budget');
+    foreach ($page['tools'] as $wireTool) {
+        foreach (['anyOf','oneOf','allOf'] as $composition) {
+            demand(!array_key_exists($composition, $wireTool['inputSchema']),
+                "Public tools/list schema must omit top-level $composition for {$wireTool['name']}");
+        }
+    }
 }
 echo "PASS all public tools are visible in the first tools/list response\n";
 

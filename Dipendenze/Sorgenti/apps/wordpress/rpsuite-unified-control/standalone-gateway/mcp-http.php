@@ -94,6 +94,15 @@ final class PRSTUDIO_UC_MCP_HTTP {
             $tool = (array) $named[self::PUBLIC_TOOL_ORDER[$next]];
             // Full output schemas are available through the tool manual.
             unset($tool['outputSchema']);
+            // Some MCP hosts project anyOf into a union and retain only the
+            // branch properties. Strict anyOf branches then reject host-added
+            // arguments. Advertise a flat object; tools/call still validates
+            // the complete schema server-side.
+            if (isset($tool['inputSchema'])) {
+                $input = (array) $tool['inputSchema'];
+                unset($input['anyOf'], $input['oneOf'], $input['allOf']);
+                $tool['inputSchema'] = $input;
+            }
             $encoded = json_encode($tool, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
             if ($encoded === false) {
                 return ['code'=>'tool_descriptor_invalid', 'message'=>'Invalid descriptor in the public tool catalog.', 'status'=>500];

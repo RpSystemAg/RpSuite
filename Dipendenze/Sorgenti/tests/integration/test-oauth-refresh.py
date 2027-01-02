@@ -228,6 +228,8 @@ def main():
                     name = tool['name']
                     assert name in expected and name not in seen
                     wanted = {k:v for k,v in expected[name].items() if k!='outputSchema'}
+                    wanted['inputSchema'] = {k:v for k,v in wanted['inputSchema'].items()
+                                             if k not in ('anyOf','oneOf','allOf')}
                     assert tool==wanted, f'wire descriptor mismatch: {name}'
                     assert isinstance(tool['inputSchema'],dict)
                     seen[name]=tool
