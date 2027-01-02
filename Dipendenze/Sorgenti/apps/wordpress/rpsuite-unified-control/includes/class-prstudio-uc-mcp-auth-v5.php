@@ -244,7 +244,7 @@ final class PRSTUDIO_UC_MCP_Auth_V5 {
         $host = strtolower( (string) $parts['host'] );
         if ( 'http' === $scheme ) { return in_array( $host, array( 'localhost', '127.0.0.1', '::1', '[::1]' ), true ); }
         if ( 'https' !== $scheme ) { return false; }
-        if ( $host === 'chatgpt.com' || str_ends_with( $host, '.chatgpt.com' ) || $host === 'openai.com' || str_ends_with( $host, '.openai.com' ) ) { return true; }
+        if ( $host === 'chatgpt.com' || str_ends_with( $host, '.chatgpt.com' ) || $host === 'openai.com' || str_ends_with( $host, '.openai.com' ) || 'console.mistral.ai' === $host ) { return true; }
         $allowed = (array) apply_filters( 'prstudio_mcp_v5_allowed_redirect_hosts', array() );
         return in_array( $host, array_map( 'strtolower', array_map( 'strval', $allowed ) ), true );
     }

@@ -382,7 +382,7 @@ function rpsg_redirect_valid(string $uri): bool {
     $scheme = strtolower((string)$parts['scheme']); $host = strtolower((string)$parts['host']);
     if ($scheme === 'http') { return in_array($host, ['localhost', '127.0.0.1', '::1', '[::1]'], true); }
     if ($scheme !== 'https') { return false; }
-    return $host === 'chatgpt.com' || str_ends_with($host, '.chatgpt.com') || $host === 'openai.com' || str_ends_with($host, '.openai.com');
+    return $host === 'chatgpt.com' || str_ends_with($host, '.chatgpt.com') || $host === 'openai.com' || str_ends_with($host, '.openai.com') || $host === 'console.mistral.ai';
 }
 
 function rpsg_body_params(): array {

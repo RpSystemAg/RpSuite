@@ -24,14 +24,14 @@ function observe($stage,$ok){
 $oldip=$_SERVER['REMOTE_ADDR']??null;$_SERVER['REMOTE_ADDR']='192.0.2.15';
 $counter='prstudio_mcp_v5_dcr_'.substr(hash('sha256','192.0.2.15|'.wp_salt('auth')),0,32);
 try{
- foreach(['http://example.invalid/callback','https://chatgpt.com.example.invalid/callback','https://user@chatgpt.com/callback','https://chatgpt.com/callback#fragment','http://[::2]:12345/callback'] as $i=>$uri){
+ foreach(['http://example.invalid/callback','https://chatgpt.com.example.invalid/callback','https://console.mistral.ai.example.invalid/callback','https://evil.console.mistral.ai/callback','https://user@chatgpt.com/callback','https://chatgpt.com/callback#fragment','http://[::2]:12345/callback'] as $i=>$uri){
   $res=$register([$uri]);observe('invalid_redirect_'.$i,$res->get_status()===400&&($res->get_data()['code']??null)==='invalid_redirect_uri'&&$registry()===$initial);
  }
- foreach(['http://127.0.0.1:12345/callback','http://[::1]:12345/callback','https://chatgpt.com/callback'] as $i=>$uri){
+ foreach(['http://127.0.0.1:12345/callback','http://[::1]:12345/callback','https://chatgpt.com/callback','https://console.mistral.ai/oauth/callback'] as $i=>$uri){
   $res=$register([$uri,$uri]);$data=$res->get_data();$id=$data['client_id']??'';
-  observe('valid_redirect_'.$i,$res->get_status()===200&&$id!==''&&($data['redirect_uris']??null)===[$uri]&&($data['scope']??null)==='prstudio.read'&&($data['application_type']??null)===($i===2?'web':'native')&&!isset($data['client_secret'])&&($registry()[$id]??null)===$data);
+  observe('valid_redirect_'.$i,$res->get_status()===200&&$id!==''&&($data['redirect_uris']??null)===[$uri]&&($data['scope']??null)==='prstudio.read'&&($data['application_type']??null)===($i<2?'native':'web')&&!isset($data['client_secret'])&&($registry()[$id]??null)===$data);
  }
- observe('registry_exact_count',count($registry())===count($initial)+3);
+ observe('registry_exact_count',count($registry())===count($initial)+4);
 }finally{
  if($old===false)delete_option($option);else update_option($option,$old,false);
  delete_transient($counter);

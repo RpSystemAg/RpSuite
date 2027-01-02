@@ -4,7 +4,7 @@
 
 ## Architettura prevista
 
-ChatGPT si collega al gateway HTTPS WordPress mediante OAuth. L'estensione Chrome si associa direttamente allo stesso WordPress mediante URL e codice di pairing. Le operazioni browser sono eseguite nelle schede autorizzate dell'estensione; quelle WordPress dal plugin. Non è previsto alcun programma, servizio o runtime nativo sul PC.
+ChatGPT si collega al gateway HTTPS WordPress mediante OAuth. Per Mistral Studio, la registrazione OAuth del gateway autonomo accetta il callback HTTPS esatto registrato dal client su `console.mistral.ai`; non sono ammessi host callback arbitrari. L'estensione Chrome si associa direttamente allo stesso WordPress mediante URL e codice di pairing. Le operazioni browser sono eseguite nelle schede autorizzate dell'estensione; quelle WordPress dal plugin. Non è previsto alcun programma, servizio o runtime nativo sul PC.
 
 ## Procedura dopo il collaudo della nuova build
 

@@ -100,7 +100,8 @@ def main():
             except HTTPError as result:
                 return result.code, json.load(result), result.headers
 
-        def exchange_approved(scope, renewable=None, code_generation=None, override=None, replay=False):
+        def exchange_approved(scope, renewable=None, code_generation=None, override=None, replay=False,
+                              client_id=client, redirect_uri=None):
             # Fixture only: the production authorization endpoint writes this
             # record only after logged-in admin consent and a valid nonce.
             code_id = secrets.token_hex(10)
@@ -109,8 +110,9 @@ def main():
             from base64 import urlsafe_b64encode
             challenge = urlsafe_b64encode(sha256(verifier.encode()).digest()).decode().rstrip('=')
             saved = json.loads(state_file.read_text(encoding='utf-8').split('\n',1)[1])
+            redirect_uri = redirect_uri or resource + '/callback'
             record = {'hash': hmac.digest(bytes.fromhex(saved['secret']), code.encode(), 'sha256').hex(),
-                      'client_id': client, 'redirect_uri': resource + '/callback',
+                      'client_id': client_id, 'redirect_uri': redirect_uri,
                       'scope': scope, 'resource': resource, 'code_challenge': challenge,
                       'generation': saved['generation'] if code_generation is None else code_generation,
                       'expires_at': int(time.time()) + 60}
@@ -120,8 +122,8 @@ def main():
                 saved['codes'] = {}
             saved['codes'][code_id] = record
             state_file.write_text(prefix + json.dumps(saved), encoding='utf-8', newline='\n')
-            payload={'grant_type':'authorization_code','client_id':client,'code':code,
-                     'code_verifier':verifier,'resource':resource,'redirect_uri':resource+'/callback'}
+            payload={'grant_type':'authorization_code','client_id':client_id,'code':code,
+                     'code_verifier':verifier,'resource':resource,'redirect_uri':redirect_uri}
             payload.update(override or {})
             body=urlencode(payload).encode('ascii')
             request=Request(resource+'?oauth=token',body,{'Content-Type':'application/x-www-form-urlencoded'})
@@ -273,20 +275,30 @@ def main():
                 return json.loads(state_file.read_text(encoding='utf-8').partition(chr(10))[2])
             initial_clients=read_state().get('clients',{})
             for redirect in ('http://example.invalid/callback','https://chatgpt.com.example.invalid/callback',
+                             'https://console.mistral.ai.example.invalid/callback','https://evil.console.mistral.ai/callback',
                              'https://user@chatgpt.com/callback','https://chatgpt.com/callback#fragment',
                              'http://[::2]:12345/callback','ftp://localhost/callback'):
                 code,body=register([redirect])
                 assert code==400 and body['error']=='invalid_client_metadata', ('unexpected redirect admission',redirect,code)
                 assert read_state().get('clients',{})==initial_clients
-            for redirect in (resource+'/callback','http://[::1]:12345/callback','https://chatgpt.com/callback'):
+            for redirect in (resource+'/callback','http://[::1]:12345/callback','https://chatgpt.com/callback',
+                             'https://console.mistral.ai/oauth/callback'):
                 code,body=register([redirect,redirect])
                 assert code==201, ('DCR valid loopback or approved origin refused',redirect,code)
                 assert body['redirect_uris']==[redirect] and body['scope']=='prstudio.read'
                 assert body['token_endpoint_auth_method']=='none' and 'client_secret' not in body
                 assert read_state()['clients'][body['client_id']]==body
-            assert len(read_state()['clients'])==len(initial_clients)+3
+                if redirect == 'https://console.mistral.ai/oauth/callback':
+                    mistral_client = body['client_id']
+            assert len(read_state()['clients'])==len(initial_clients)+4
             print('QA_ACCEPTANCE '+json.dumps({'obligation':'interface:gateway-registration',
                 'check':'registered-and-denied','oracle':'real-http-dcr-registry-readback','pass':True}),flush=True)
+            mistral_status,mistral_tokens=exchange_approved('prstudio.read',client_id=mistral_client,
+                redirect_uri='https://console.mistral.ai/oauth/callback')
+            assert mistral_status==200 and mistral_tokens['scope']=='prstudio.read'
+            assert tools_status(mistral_tokens['access_token'])==200
+            print('QA_ACCEPTANCE '+json.dumps({'obligation':'interface:mistral-oauth-read-only',
+                'check':'registered-callback-token-tools-list','oracle':'http-token-exchange-and-authenticated-tools-list','pass':True}),flush=True)
             for override,error in (({'code_verifier':'short'},'invalid_grant'),
                                    ({'code_verifier':'x'*64},'invalid_grant'),
                                    ({'client_id':'foreign-client'},'invalid_grant'),
