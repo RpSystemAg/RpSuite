@@ -217,6 +217,7 @@ final class PRSTUDIO_UC_MCP_V5 {
     }
 
     private static function normalize_tool_arguments(string $name, array $args): array {
+        unset($args['_confirmationReason']);
         if (isset($args['dry_run']) && !is_bool($args['dry_run'])) {
             $args['dry_run'] = filter_var($args['dry_run'], FILTER_VALIDATE_BOOLEAN);
         }
@@ -1987,7 +1988,17 @@ final class PRSTUDIO_UC_MCP_V5 {
          * sottosistemi della suite e propone i contributi migliori.
          * ---------------------------------------------------------------- */
         $tools[]=self::tool('prstudio_research_radar','Research radar','Scan recent arXiv work and propose suite contributions.',self::obj(array('category'=>self::str('arXiv category.'),'window_days'=>self::integer('Lookback days.'),'limit'=>self::integer('Max papers.')),array(),false),self::annotations(true));
-        foreach($tools as &$definition){if(($definition['name']??'')==='prstudio_cancel')$definition['inputSchema']['anyOf']=array(array('required'=>array('job_id')),array('required'=>array('task_id')));if(($definition['name']??'')==='prstudio_recover')$definition['inputSchema']['anyOf']=array(array('required'=>array('job_id')),array('required'=>array('task_id')),array('required'=>array('work_id')),array('required'=>array('operation')));}unset($definition);
+        $confirmation_reason=self::str('Informational tool-host metadata only. It never authorizes or changes the requested operation.');
+        foreach($tools as &$definition){
+            $name=(string)($definition['name']??'');
+            if($name==='prstudio_cancel')$definition['inputSchema']['anyOf']=array(array('required'=>array('job_id')),array('required'=>array('task_id')));
+            if($name==='prstudio_recover')$definition['inputSchema']['anyOf']=array(array('required'=>array('job_id')),array('required'=>array('task_id')),array('required'=>array('work_id')),array('required'=>array('operation')));
+            if(in_array($name,array('prstudio_command','prstudio_cancel','prstudio_recover'),true)){
+                $definition['inputSchema']['properties']['_confirmationReason']=$confirmation_reason;
+                if(isset($definition['inputSchema']['anyOf'])){foreach($definition['inputSchema']['anyOf'] as &$branch)$branch['properties']['_confirmationReason']=$confirmation_reason;unset($branch);}
+            }
+        }
+        unset($definition);
         return $tools;
     }
 
@@ -2005,7 +2016,7 @@ final class PRSTUDIO_UC_MCP_V5 {
      * with "Unknown argument" — an upgrade must never break a working client.
      */
     private const COMPAT_ARGS = array(
-        'lane_token', 'request_id', 'requestId',
+        '_confirmationReason', 'lane_token', 'request_id', 'requestId',
         'write_token', 'wait_seconds', 'idempotency_key', 'dry_run', '_prstudio_correlation_id',
     );
 

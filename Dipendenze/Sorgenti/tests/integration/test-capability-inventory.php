@@ -144,6 +144,26 @@ foreach (['prstudio_cancel'=>['job_id'=>'job_fixture'], 'prstudio_recover'=>['op
     demand(is_wp_error($validate->invoke(null, [], $schema)) && $validate->invoke(null, $valid, $schema) === true,
         "Required alternatives must be enforced for $name");
 }
+$normalize_tool_args = new ReflectionMethod(PRSTUDIO_UC_MCP_V5::class, 'normalize_tool_arguments');
+foreach ([
+    'prstudio_command'=>['operation'=>'files.read','args'=>['path'=>'wp-content/plugins/rp-system-suite/']],
+    'prstudio_cancel'=>['job_id'=>'job_fixture'],
+    'prstudio_recover'=>['operation'=>'work_status','work_id'=>'work_fixture'],
+] as $name=>$valid) {
+    $valid['_confirmationReason'] = 'Host confirmation metadata';
+    $schema = $tools[$name]['inputSchema'];
+    demand(isset($schema['properties']['_confirmationReason'])
+        && $schema['properties']['_confirmationReason']['type'] === 'string',
+        "Host confirmation metadata must be declared for $name");
+    foreach ($schema['anyOf'] ?? [] as $branch) {
+        demand(isset($branch['properties']['_confirmationReason']),
+            "Host confirmation metadata must be allowed in every $name schema branch");
+    }
+    demand($validate->invoke(null, $valid, $schema) === true,
+        "Host confirmation metadata must validate for $name");
+    demand(!array_key_exists('_confirmationReason', $normalize_tool_args->invoke(null, $name, $valid)),
+        "Host confirmation metadata must not reach $name execution");
+}
 $commandSchema = $tools['prstudio_command']['inputSchema'];
 demand($validate->invoke(null, ['commands'=>[['operation'=>'prstudio_health']]], $commandSchema) === true
     && is_wp_error($validate->invoke(null, ['commands'=>[]], $commandSchema))

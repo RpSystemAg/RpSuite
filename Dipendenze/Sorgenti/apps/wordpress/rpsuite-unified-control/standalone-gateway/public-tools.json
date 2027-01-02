@@ -107,6 +107,10 @@
         "dry_run": {
           "type": "boolean",
           "description": "Preview when requested."
+        },
+        "_confirmationReason": {
+          "type": "string",
+          "description": "Informational tool-host metadata only. It never authorizes or changes the requested operation."
         }
       },
       "additionalProperties": false,
@@ -216,6 +220,10 @@
             "dry_run": {
               "type": "boolean",
               "description": "Preview when requested."
+            },
+            "_confirmationReason": {
+              "type": "string",
+              "description": "Informational tool-host metadata only. It never authorizes or changes the requested operation."
             }
           },
           "additionalProperties": false,
@@ -328,6 +336,10 @@
             "dry_run": {
               "type": "boolean",
               "description": "Preview when requested."
+            },
+            "_confirmationReason": {
+              "type": "string",
+              "description": "Informational tool-host metadata only. It never authorizes or changes the requested operation."
             }
           },
           "additionalProperties": false,
@@ -440,6 +452,10 @@
             "dry_run": {
               "type": "boolean",
               "description": "Preview when requested."
+            },
+            "_confirmationReason": {
+              "type": "string",
+              "description": "Informational tool-host metadata only. It never authorizes or changes the requested operation."
             }
           },
           "additionalProperties": false,
@@ -552,6 +568,10 @@
             "dry_run": {
               "type": "boolean",
               "description": "Preview when requested."
+            },
+            "_confirmationReason": {
+              "type": "string",
+              "description": "Informational tool-host metadata only. It never authorizes or changes the requested operation."
             }
           },
           "additionalProperties": false,
@@ -1186,6 +1206,10 @@
         "task_id": {
           "type": "string",
           "description": "Browser task identifier."
+        },
+        "_confirmationReason": {
+          "type": "string",
+          "description": "Informational tool-host metadata only. It never authorizes or changes the requested operation."
         }
       },
       "additionalProperties": false,
@@ -1193,12 +1217,24 @@
         {
           "required": [
             "job_id"
-          ]
+          ],
+          "properties": {
+            "_confirmationReason": {
+              "type": "string",
+              "description": "Informational tool-host metadata only. It never authorizes or changes the requested operation."
+            }
+          }
         },
         {
           "required": [
             "task_id"
-          ]
+          ],
+          "properties": {
+            "_confirmationReason": {
+              "type": "string",
+              "description": "Informational tool-host metadata only. It never authorizes or changes the requested operation."
+            }
+          }
         }
       ]
     },
@@ -1544,6 +1580,10 @@
         "read_only": {
           "type": "boolean",
           "description": "No write lock."
+        },
+        "_confirmationReason": {
+          "type": "string",
+          "description": "Informational tool-host metadata only. It never authorizes or changes the requested operation."
         }
       },
       "additionalProperties": false,
@@ -1551,22 +1591,46 @@
         {
           "required": [
             "job_id"
-          ]
+          ],
+          "properties": {
+            "_confirmationReason": {
+              "type": "string",
+              "description": "Informational tool-host metadata only. It never authorizes or changes the requested operation."
+            }
+          }
         },
         {
           "required": [
             "task_id"
-          ]
+          ],
+          "properties": {
+            "_confirmationReason": {
+              "type": "string",
+              "description": "Informational tool-host metadata only. It never authorizes or changes the requested operation."
+            }
+          }
         },
         {
           "required": [
             "work_id"
-          ]
+          ],
+          "properties": {
+            "_confirmationReason": {
+              "type": "string",
+              "description": "Informational tool-host metadata only. It never authorizes or changes the requested operation."
+            }
+          }
         },
         {
           "required": [
             "operation"
-          ]
+          ],
+          "properties": {
+            "_confirmationReason": {
+              "type": "string",
+              "description": "Informational tool-host metadata only. It never authorizes or changes the requested operation."
+            }
+          }
         }
       ]
     },
