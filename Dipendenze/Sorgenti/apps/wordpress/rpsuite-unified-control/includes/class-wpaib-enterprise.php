@@ -592,7 +592,7 @@ final class WPAIB_Enterprise {
 	}
 
 	private static function media_item( int $id ) {
-		$post = get_post( $id );
+		$post = $id > 0 ? get_post( $id ) : null;
 
 		if ( ! $post || 'attachment' !== $post->post_type ) {
 			return new WP_Error(
@@ -668,6 +668,7 @@ final class WPAIB_Enterprise {
 		$before = self::media_item( $id );
 
 		if ( is_wp_error( $before ) ) {
+			$before->add_data( array( 'status'=>404, 'executed'=>false, 'mutated'=>false ) );
 			return $before;
 		}
 
@@ -679,8 +680,10 @@ final class WPAIB_Enterprise {
 				'wpaib_media_conflict',
 				'Allegato modificato nel frattempo.',
 				array(
-					'status'  => 409,
-					'current' => $before,
+					'status'   => 409,
+					'current'  => $before,
+					'executed' => false,
+					'mutated'  => false,
 				)
 			);
 		}
@@ -694,7 +697,8 @@ final class WPAIB_Enterprise {
 			}
 		}
 		if ( ! $requested ) {
-			return new WP_Error( 'wpaib_media_fields_required', 'Supply at least one editable media field.', array( 'status'=>400 ) );
+			return new WP_Error( 'wpaib_media_fields_required', 'Supply at least one editable media field.',
+				array( 'status'=>400, 'executed'=>false, 'mutated'=>false ) );
 		}
 
 		$payload = array( 'ID'=>$id );
