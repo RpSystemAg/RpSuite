@@ -92,6 +92,47 @@ try {
     if (PRSTUDIO_UC_Work_Session::get($workId)) PRSTUDIO_UC_Work_Session::abort(['work_id'=>$workId]);
 }
 
+foreach (['explicit-finalize','wrapped-readback'] as $mode) {
+    $work = PRSTUDIO_UC_Work_Session::begin(['force'=>true,'objective'=>'File closure fixture '.$mode,'_owner_hash'=>$owner]);
+    $workId = $work['work_id'];
+    $path = 'wp-content/'.$workId.'.js';
+    $content = str_repeat("/* independent resident file proof */\n", 2400);
+    try {
+        file_put_contents(ABSPATH.$path, "/* previous */\n");
+        $change = WPAIB_Files::write_raw($path,$content,hash_file('sha256',ABSPATH.$path));
+        demand_recovery(!is_wp_error($change) && ($change['after_sha256']??'')===hash('sha256',$content),
+            'native code write records the completed asset');
+        $finalize = ['operation'=>'work_finalize','work_id'=>$workId,
+            'args'=>['postcondition_verified'=>true,'connectivity_verified'=>true]];
+        if ($mode==='explicit-finalize') {
+            $denied = $resolve->invoke(null,$finalize,$other);
+            demand_recovery(is_wp_error($denied) && PRSTUDIO_UC_Work_Session::get($workId),
+                'different OAuth client cannot finalize the recorded file');
+            file_put_contents(ABSPATH.$path,$content.'/* unrelated later change */');
+            $mismatch = $resolve->invoke(null,$finalize,$client);
+            demand_recovery(is_wp_error($mismatch) && $mismatch->get_error_code()==='prstudio_file_readback_required'
+                && is_file(PRSTUDIO_UC_Work_Session::work_dir($workId).'/prechange.json'),
+                'changed disk bytes block finalization and preserve the original rollback material');
+            file_put_contents(ABSPATH.$path,$content);
+            $done = $resolve->invoke(null,$finalize,$client);
+            demand_recovery(!is_wp_error($done),'explicit finalization independently reads the original asset');
+        } else {
+            $page = WPAIB_Files::read_file($path,0,1);
+            demand_recovery(is_array($page) && $page['complete']===false && $page['consistent']===true,
+                'native page carries a complete consistent file digest without delivering all bytes');
+            $seen = $reflect('bind_file_readback_lifecycle')->invoke(null,['result'=>['data'=>[$page]]],$workId,$owner);
+            demand_recovery(!empty($seen['auto_finalized']),'wrapped native readback automatically closes the correct work');
+        }
+        $receipt = PRSTUDIO_UC_Work_Session::completion_receipt($workId,$owner);
+        demand_recovery(!PRSTUDIO_UC_Work_Session::get($workId) && !empty($receipt['work_released'])
+            && ($receipt['file_readbacks'][0]['sha256']??'')===hash('sha256',$content)
+            && file_get_contents(ABSPATH.$path)===$content, 'verified file closure retains its evidence and does not rewrite it');
+    } finally {
+        if (PRSTUDIO_UC_Work_Session::get($workId)) PRSTUDIO_UC_Work_Session::abort(['work_id'=>$workId]);
+        if (is_file(ABSPATH.$path)) unlink(ABSPATH.$path);
+    }
+}
+
 $owned=PRSTUDIO_UC_Work_Session::begin(['force'=>true,'objective'=>'Owned recovery fixture','scope'=>['browser'],'_owner_hash'=>$owner]);
 $ownedId=$owned['work_id'];
 try {

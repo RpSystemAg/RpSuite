@@ -3068,8 +3068,12 @@ final class PRSTUDIO_UC_MCP_V5 {
             $work=PRSTUDIO_UC_Work_Session::get($work_id);
             if(!$work||!PRSTUDIO_UC_Work_Session::matches_owner($work,$owner_hash))return array();
         }
-        $candidates=array();$walk=function($value)use(&$walk,&$candidates):void{
-            if(!is_array($value))return;
+        $candidates=array();$walk=function($value,int $depth=0)use(&$walk,&$candidates):void{
+            if(!is_array($value)||$depth>8||count($candidates)>=16)return;
+            if(array_is_list($value)){
+                foreach(array_slice($value,0,16) as $row)$walk($row,$depth+1);
+                return;
+            }
             $path=trim((string)($value['path']??''));$sha=strtolower(trim((string)($value['sha256']??'')));
             if(''!==$path&&preg_match('/^[a-f0-9]{64}$/',$sha)&&array_key_exists('complete',$value)){
                 $consistent=!array_key_exists('consistent',$value)||!empty($value['consistent']);
@@ -3077,7 +3081,7 @@ final class PRSTUDIO_UC_MCP_V5 {
                 $complete=!empty($value['complete'])||($consistent&&$native_full_hash_witness);
                 $candidates[]=array('path'=>$path,'sha256'=>$sha,'complete'=>$complete,'consistent'=>$consistent);
             }
-            foreach(array('result','steps','results','items') as $key){if(isset($value[$key]))$walk($value[$key]);}
+            foreach(array('result','data','steps','results','items') as $key){if(isset($value[$key]))$walk($value[$key],$depth+1);}
         };$walk($result);
         $events=array();
         foreach(array_slice($candidates,0,16) as $candidate){
@@ -3894,7 +3898,7 @@ final class PRSTUDIO_UC_MCP_V5 {
         foreach (array('postcondition_verified','connectivity_verified','verified','visual_evidence_verified') as $key) {
             if (isset($inputs[$key]) && !is_bool($inputs[$key])) return new WP_Error('prstudio_work_verification_flag_invalid','Verification flags must be JSON booleans.',array('status'=>400,'field'=>$key));
         }
-        return PRSTUDIO_UC_Work_Session::finalize(array_replace($inputs,array('work_id'=>$work_id,'_owner_hash'=>$owner)));
+        return PRSTUDIO_UC_Work_Session::finalize(array_replace($inputs,array('work_id'=>$work_id,'_owner_hash'=>$owner)),true);
     }
 
     private static function preflight_plan(array $compiled,array $source=array()): array {

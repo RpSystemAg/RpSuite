@@ -562,10 +562,10 @@ final class PRSTUDIO_UC_Work_Session {
         self::remove_work($wid);
         return $receipt;
     }
-    public static function finalize( array $args = array() ) {
-        return self::with_lifecycle_lock(static fn()=>self::finalize_locked($args),new WP_Error('prstudio_work_lifecycle_busy','Work lifecycle busy.',array('status'=>409,'executed'=>false)));
+    public static function finalize( array $args = array(), bool $read_recorded_files = false ) {
+        return self::with_lifecycle_lock(static fn()=>self::finalize_locked($args,$read_recorded_files),new WP_Error('prstudio_work_lifecycle_busy','Work lifecycle busy.',array('status'=>409,'executed'=>false)));
     }
-    private static function finalize_locked( array $args = array() ) {
+    private static function finalize_locked( array $args = array(), bool $read_recorded_files = false ) {
         $wid=self::clean_id((string)($args['work_id']??''));
         if(''===$wid)return new WP_Error('prstudio_work_id_required','work_id è obbligatorio per finalizzare un lavoro.',array('status'=>400));
         $w=self::get($wid);if(!$w||'active'!==(string)($w['status']??''))return new WP_Error('prstudio_work_missing','Il work_id non identifica un lavoro attivo.',array('status'=>404,'work_id'=>$wid));
@@ -578,6 +578,23 @@ final class PRSTUDIO_UC_Work_Session {
         }
         if ( ! empty( $w['finalization_gate']['files'] ) || ! empty( $w['finalization_gate']['expected_files'] ) ) {
             $w['finalization_gate'] = self::refresh_finalization_gate( $w );
+            if ($read_recorded_files && empty($w['finalization_gate']['ready']) && class_exists('WPAIB_Files')) {
+                // Verification belongs to the server. Re-read only files the
+                // original work recorded, with the guarded native reader. A
+                // one-byte page still streams and checks the entire file hash.
+                foreach ($w['finalization_gate']['files'] as &$file) {
+                    if (!is_array($file) || !empty($file['verified']) || empty($file['resource'])) continue;
+                    $observed = WPAIB_Files::read_file($file['resource'], 0, 1);
+                    if (!is_array($observed) || ($observed['consistent']??null)!==true ||
+                        self::normalize_resource((string)($observed['path']??''))!==$file['resource'] ||
+                        !is_string($observed['sha256']??null) ||
+                        !hash_equals((string)($file['after_sha256']??''),$observed['sha256'])) continue;
+                    $file['readback_sha256']=$observed['sha256'];
+                    $file['readback_gmt']=gmdate('c');
+                }
+                unset($file);
+                $w['finalization_gate'] = self::refresh_finalization_gate( $w );
+            }
             if ( empty( $w['finalization_gate']['ready'] ) ) {
                 self::save( $w, false );
                 return new WP_Error( 'prstudio_file_readback_required', 'Ogni file modificato richiede una rilettura completa e coerente.', array( 'status'=>409, 'work_id'=>$wid, 'finalization_gate'=>$w['finalization_gate'] ) );
